@@ -85,3 +85,24 @@ def test_create_and_delete_project_by_recipe_headless(eclipse):
     assert rep["ok"], R.format_report(rep)
     assert not eclipse.find(f'treeitem "{name}"')
     assert cursor() == mouse, "the mouse moved"
+
+
+def test_create_project_add_class_and_run_it_headless(eclipse):
+    """Create a project, write a main class, run it, and read its output from the Console."""
+    name = "UiAgentRun" + uuid.uuid4().hex[:6]
+    msg = "hello-" + uuid.uuid4().hex[:8]
+    mouse = cursor()
+    rep = R.run(ROOT / "recipes" / "eclipse_new_java_project.json", eclipse, params={"project": name})
+    assert rep["ok"], R.format_report(rep)
+    try:
+        rep = R.run(ROOT / "recipes" / "eclipse_run_java_class.json", eclipse,
+                    params={"project": name, "message": msg})
+        assert rep["ok"], R.format_report(rep)
+        assert all(not s.get("method", "").startswith("input:") for s in rep["steps"]), R.format_report(rep)
+        console = eclipse.read('pane "Console" >> edit')
+        assert f"{msg}, Java " in console
+    finally:
+        eclipse.act("menu", None, value="File > Close All Editors")
+        rep = R.run(ROOT / "recipes" / "eclipse_delete_project.json", eclipse, params={"project": name})
+        assert rep["ok"], R.format_report(rep)
+    assert cursor() == mouse, "the mouse moved"

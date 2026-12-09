@@ -35,3 +35,11 @@ def test_menu_text_cleanup_and_matching():
         nativemenu._match(items, "P")
     with pytest.raises(nativemenu.MenuError, match="available"):
         nativemenu._match(items, "Interface")
+
+
+def test_menu_match_ignores_numbered_prefix():
+    items = [nativemenu.Item(t, "", i, True, False, False)
+             for i, t in enumerate(["1 Java Application", "2 JUnit Test", "Run Configurations..."])]
+    assert nativemenu._match(items, "Java Application").text == "1 Java Application"
+    assert nativemenu._match(items, "1 Java Application").text == "1 Java Application"
+    assert nativemenu._match(items, "JUnit").text == "2 JUnit Test"

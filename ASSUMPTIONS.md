@@ -31,7 +31,7 @@ What this project is betting on. Updated whenever evidence changes.
 
 ## A5: The agent never needs coordinates or screenshots
 - Status: holding for the tested flows
-- Evidence: the WinForms demo and Eclipse (create and delete project, wizard, dialogs, menus) run under the headless policy. The tests assert that the mouse never moved and that no step used input. Not yet tested: custom-drawn editors (Eclipse text editor content), drag and drop.
+- Evidence: the WinForms demo and Eclipse (create and delete project, wizard, dialogs, menus) run under the headless policy. The tests assert that the mouse never moved and that no step used input. Since 2026-12-09 also: writing code into the Eclipse Java editor (its ValuePattern), saving, Run As > Java Application and reading the Console (test_create_project_add_class_and_run_it_headless). Not yet tested: editors that expose no Value or Text pattern, drag and drop.
 - Last checked: 2026-12-09
 
 ## A6: Headless actions keep working with the session locked (overnight runs)

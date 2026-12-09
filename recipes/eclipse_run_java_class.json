@@ -1,0 +1,26 @@
+{
+  "name": "Eclipse: add a main class to a project and run it",
+  "description": "New Java Class wizard, write the code through the editor's ValuePattern, save, Run As > Java Application, read the Console. Headless: no mouse, no keyboard, no screenshots.",
+  "params": {"project": "DemoProject", "package": "hello", "class": "Main", "message": "Hello from uiagent"},
+  "app": {"window": "Eclipse IDE", "process": "eclipse.exe"},
+  "steps": [
+    {"do": "select", "target": "tab \"Package Explorer\" >> treeitem \"${project}\"",
+     "note": "the class wizard takes its source folder from the selection"},
+    {"do": "menu", "value": "File > New > Class"},
+    {"do": "wait", "target": "window \"New Java Class\"", "timeout": 20},
+    {"do": "expect", "checks": [{"target": "window \"New Java Class\" >> edit \"Source folder:\"", "value": "${project}/src"}]},
+    {"do": "set_value", "target": "window \"New Java Class\" >> edit \"Package:\"", "value": "${package}"},
+    {"do": "set_value", "target": "window \"New Java Class\" >> edit \"Name:\"", "value": "${class}"},
+    {"do": "check", "target": "window \"New Java Class\" >> checkbox \"public static void main(String[] args)\""},
+    {"do": "click", "target": "window \"New Java Class\" >> button \"Finish\""},
+    {"do": "wait", "target": "window \"New Java Class\"", "state": "gone", "timeout": 30},
+    {"do": "wait", "target": "pane \"${class}.java\" >> edit", "timeout": 20},
+    {"do": "set_value", "target": "pane \"${class}.java\" >> edit",
+     "value": "package ${package};\r\n\r\npublic class ${class} {\r\n\r\n\tpublic static void main(String[] args) {\r\n\t\tSystem.out.println(\"${message}, Java \" + System.getProperty(\"java.version\"));\r\n\t}\r\n\r\n}\r\n",
+     "note": "Eclipse's editor (SWT StyledText) exposes the whole document as a UIA Value"},
+    {"do": "menu", "value": "File > Save"},
+    {"do": "menu", "value": "Run > Run As > Java Application",
+     "note": "the item is listed as '1 Java Application'; the number is optional"},
+    {"do": "expect", "checks": [{"target": "pane \"Console\" >> edit", "value_contains": "${message}, Java"}], "timeout": 60}
+  ]
+}

@@ -197,7 +197,8 @@ class Node:
 
 
 def clip(s: str, n: int) -> str:
-    s = s.replace("\r", " ").replace("\n", "\\n")
+    # One line per node: mark line breaks visibly (an escaped "\n" would be escaped again by quote()).
+    s = s.replace("\r\n", "\n").replace("\r", "\n").replace("\n", "↵")
     return s if len(s) <= n else s[: n - 1] + "…"
 
 

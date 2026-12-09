@@ -198,7 +198,9 @@ The integration tests assert that the mouse never moves and no step falls back t
 ## Limits (be realistic)
 
 - Only what the app exposes to UI Automation is visible. Custom-drawn canvases (e.g. some
-  editor surfaces) need `keyboard`/`mouse` policy or the screenshot fallback.
+  editor surfaces) need `keyboard`/`mouse` policy or the screenshot fallback. Eclipse's
+  Java editor and Console are fine: they expose their whole text as a UIA Value, so
+  `recipes/eclipse_run_java_class.json` writes code, runs it and reads the output headlessly.
 - Headless menus need a native Win32 menu bar (Win32, MFC, WinForms `MainMenu`, SWT/Eclipse).
   Ribbon and owner-drawn menus are reached through their UIA elements instead.
 - Physical input (keyboard/mouse policy) needs an unlocked session. Headless pattern calls do not depend on the screen, but running with the session locked has not been tested yet.

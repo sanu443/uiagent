@@ -22,7 +22,7 @@ def test_password_value_is_never_rendered():
 def test_long_and_multiline_text_is_clipped():
     n = Node(role="text", name="a\nb" + "x" * 200)
     line = n.line()
-    assert "\\n" in line and len(line) < 100
+    assert "a↵b" in line and "\\" not in line and len(line) < 100
 
 
 def test_render_folds_unnamed_wrappers_and_hides_offscreen():

@@ -96,7 +96,12 @@ def _items(menu: Menu) -> List[Item]:
 
 def _match(items: List[Item], want: str) -> Item:
     w = norm(want)
-    for rule in (lambda t: t == w, lambda t: t.startswith(w)):
+    # Dynamic lists number their entries ("1 Java Application", "2 Main.java"):
+    # let the agent write the name without that number.
+    bare = lambda t: re.sub(r"^\d+\s+", "", t)  # noqa: E731
+    rules = (lambda t: t == w, lambda t: bare(t) == w,
+             lambda t: t.startswith(w), lambda t: bare(t).startswith(w))
+    for rule in rules:
         hits = [it for it in items if rule(norm(it.text))]
         if len(hits) == 1:
             return hits[0]
