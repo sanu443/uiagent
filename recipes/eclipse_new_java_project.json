@@ -1,0 +1,16 @@
+{
+  "name": "Eclipse: create a Java project",
+  "description": "File > New > Java Project, fill the wizard, finish, check the project shows in Package Explorer. Fully headless: no mouse, no keyboard, no screenshots.",
+  "params": {"project": "DemoProject"},
+  "app": {"window": "Eclipse IDE", "process": "eclipse.exe"},
+  "steps": [
+    {"do": "menu", "value": "File > New > Java Project"},
+    {"do": "wait", "target": "window \"New Java Project\"", "timeout": 20},
+    {"do": "set_value", "target": "window \"New Java Project\" >> edit[label=\"Project name\"]", "value": "${project}",
+     "expect": [{"target": "window \"New Java Project\" >> button \"Finish\"", "state": "enabled"}]},
+    {"do": "uncheck", "target": "window \"New Java Project\" >> checkbox \"Create module-info.java file\""},
+    {"do": "click", "target": "window \"New Java Project\" >> button \"Finish\""},
+    {"do": "wait", "target": "window \"New Java Project\"", "state": "gone", "timeout": 60},
+    {"do": "expect", "checks": [{"target": "tab \"Package Explorer\" >> treeitem \"${project}\""}], "timeout": 15}
+  ]
+}

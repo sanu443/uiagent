@@ -1,0 +1,531 @@
+"""Session: the agent-facing API.
+
+Holds the target application (a process, so all its windows and dialogs are in
+scope), gives every element a ref that stays the same across snapshots, resolves
+refs or selectors, performs actions, reports what changed, verifies expectations
+and records successful steps as a replayable recipe.
+"""
+from __future__ import annotations
+
+import difflib
+import re
+import subprocess
+import time
+from typing import Optional
+
+from . import actions as A
+from . import nativemenu
+from . import snapshot as S
+from .model import Node, render, stable_selector
+from .selector import SelectorError, parse, select
+
+REF_RE = re.compile(r"^e\d+$")
+ACTIONS = {"click", "double_click", "right_click", "set_value", "toggle", "check", "uncheck",
+           "expand", "collapse", "select", "focus", "scroll_into_view", "set_range", "keys",
+           "type", "close", "menu"}
+
+
+class TargetError(LookupError):
+    pass
+
+
+def _structural_key(n: Node) -> tuple:
+    """Parent ref + role/name/id + position among same-looking siblings."""
+    p = n.parent
+    nth = 0
+    if p is not None:
+        for sib in p.children:
+            if sib is n:
+                break
+            if sib.role == n.role and sib.name == n.name and sib.aid == n.aid:
+                nth += 1
+    return ("s", p.ref if p is not None else "", n.role, n.name, n.stable_aid, nth)
+
+
+class RefRegistry:
+    """Gives elements refs that survive across snapshots.
+
+    UIA runtime ids are the primary identity, but some providers (MSAA-proxied
+    toolbars, SWT split buttons) reuse one runtime id for several children or mint
+    a new one on every query. So a runtime id is only trusted when it is unique in
+    the snapshot, and a structural key (parent ref, role, name, id, nth) backs it up.
+    """
+
+    def __init__(self):
+        self._map: dict = {}
+        self._next = 1
+
+    def clear(self):
+        self._map.clear()
+        self._next = 1
+
+    def assign(self, root: Node) -> None:
+        counts: dict = {}
+        for n in root.walk():
+            if n.runtime_id:
+                counts[n.runtime_id] = counts.get(n.runtime_id, 0) + 1
+        root.ref = "app"
+        used: set = set()
+        for n in root.descendants():  # parents are visited before children
+            rk = ("r",) + tuple(n.runtime_id) if n.runtime_id and counts[n.runtime_id] == 1 else None
+            sk = _structural_key(n)
+            ref = self._map.get(rk) if rk else None
+            if ref is None or ref in used:
+                ref = self._map.get(sk)
+            if ref is None or ref in used:
+                ref = f"e{self._next}"
+                self._next += 1
+            if rk:
+                self._map[rk] = ref
+            self._map[sk] = ref
+            used.add(ref)
+            n.ref = ref
+
+
+class Session:
+    def __init__(self, settle: float = 0.3, policy: str = "headless"):
+        self.policy = policy
+        self.pid: Optional[int] = None
+        self.window_pattern: Optional[str] = None
+        self.settle = settle
+        self.refs = RefRegistry()
+        self.last: Optional[Node] = None
+        self.recording: Optional[dict] = None
+
+    # ------------------------------------------------------------------ attach
+    def windows(self, pattern_: Optional[str] = None) -> list:
+        out = []
+        for w in S.top_windows():
+            if not w.name and not w.cls:
+                continue
+            title = _title(w)
+            if pattern_ and not (re.search(pattern_, w.name, re.I) or re.search(pattern_, title, re.I)):
+                continue
+            out.append({"title": title, "name": w.name, "pid": w.pid, "process": S.process_name(w.pid),
+                        "class": w.cls, "hwnd": w.hwnd, "framework": w.framework})
+        return out
+
+    def attach(self, window: Optional[str] = None, pid: Optional[int] = None,
+               process: Optional[str] = None, timeout: float = 0.0) -> dict:
+        deadline = time.time() + timeout
+        while True:
+            for w in S.top_windows(pid):
+                pname = S.process_name(w.pid)
+                if process and pname.lower() != process.lower():
+                    continue
+                if window and not (re.search(window, w.name, re.I) or re.search(window, _title(w), re.I)):
+                    continue
+                if not (window or pid or process):
+                    continue
+                self.pid = w.pid
+                self.window_pattern = window
+                self.refs.clear()
+                return {"pid": w.pid, "process": pname, "window": _title(w) or w.name}
+            if time.time() >= deadline:
+                raise TargetError(f"no window matches window={window!r} pid={pid} process={process!r}. "
+                                  f"Open windows: {[x['title'] for x in self.windows()][:25]}")
+            time.sleep(0.5)
+
+    def launch(self, command: list | str, window: Optional[str] = None, timeout: float = 60.0) -> dict:
+        from pywinauto import Application
+        if isinstance(command, (list, tuple)):
+            command = subprocess.list2cmdline([str(c) for c in command])
+        app = Application(backend="uia").start(command, wait_for_idle=False)
+        if window:
+            return self.attach(window=window, timeout=timeout)
+        return self.attach(pid=app.process, timeout=timeout)
+
+    def _require(self):
+        if self.pid is None:
+            raise TargetError("no application attached: call attach(window=...) first")
+
+    # ---------------------------------------------------------------- snapshot
+    def snap(self) -> Node:
+        self._require()
+        root = S.app_root(self.pid)
+        if not root.children:
+            raise TargetError(f"process {self.pid} has no windows (closed?)")
+        self.refs.assign(root)
+        self.last = root
+        return root
+
+    def snapshot(self, root: Optional[str] = None, **kw) -> str:
+        tree = self.snap()
+        node = self._find_one(tree, root) if root else tree
+        text = render(node, **kw)
+        if node is tree:
+            menus = [w for w in tree.children if nativemenu.has_menu(w.hwnd)]
+            if menus:
+                text += ("\n# native menu bar: read it with ui_menu / menu(path), fire an item with "
+                         "act(action=\"menu\", value=\"File > ...\") (no focus or mouse needed)")
+        return text
+
+    # --------------------------------------------------------------- resolving
+    def _find(self, tree: Node, target: str) -> list:
+        target = target.strip()
+        if REF_RE.match(target):
+            return [n for n in tree.walk() if n.ref == target]
+        return select(tree, target)
+
+    def _find_one(self, tree: Node, target: str) -> Node:
+        try:
+            found = self._find(tree, target)
+        except SelectorError as e:
+            raise TargetError(f"bad selector {target!r}: {e}")
+        if len(found) == 1:
+            return found[0]
+        if not found:
+            raise TargetError(f"nothing matches {target!r}." + self._suggest(tree, target))
+        # Prefer the single visible match before calling it ambiguous.
+        vis = [n for n in found if not n.offscreen]
+        if len(vis) == 1:
+            return vis[0]
+        lines = "\n".join("  " + n.line() + "   selector: " + stable_selector(n, tree) for n in found[:8])
+        raise TargetError(f"{len(found)} elements match {target!r}; refine with a parent (`… >> …`), "
+                          f"an attribute, or :nth(k). Candidates:\n{lines}")
+
+    def _suggest(self, tree: Node, target: str) -> str:
+        if REF_RE.match(target):
+            return " The element is gone (its window closed or the view changed); take a new snapshot."
+        try:
+            sel = parse(target)
+            want = [a.value for _, c in sel.steps for a in c.attrs if a.key in ("name", "label", "text")]
+            role = sel.steps[-1][1].role
+        except SelectorError:
+            return ""
+        pool = [n for n in tree.walk() if n.name or n.label]
+        if role:
+            same_role = [n for n in pool if n.role == role]
+            pool = same_role or pool
+        names = {}
+        for n in pool:
+            for s in (n.name, n.label):
+                if s:
+                    names.setdefault(s, n)
+        out = []
+        for w in want:
+            for m in difflib.get_close_matches(w, list(names), n=5, cutoff=0.5):
+                n = names[m]
+                out.append("  " + n.line() + "   selector: " + stable_selector(n, tree))
+        if not out and role:
+            out = ["  " + n.line() for n in pool[:5]]
+        return (" Did you mean:\n" + "\n".join(dict.fromkeys(out))) if out else ""
+
+    def resolve(self, target: str, timeout: float = 0.0) -> Node:
+        deadline = time.time() + timeout
+        while True:
+            tree = self.snap()
+            try:
+                return self._find_one(tree, target)
+            except TargetError:
+                if time.time() >= deadline:
+                    raise
+            time.sleep(0.25)
+
+    def find(self, selector: str, limit: int = 20) -> list:
+        tree = self.snap()
+        found = self._find(tree, selector)
+        return [dict(line=n.line(), selector=stable_selector(n, tree), **n.to_dict()) for n in found[:limit]]
+
+    def describe(self, target: str) -> dict:
+        tree = self.snap()
+        n = self._find_one(tree, target)
+        anc = [a for a in n.ancestors() if a.parent is not None and a.is_interesting()]
+        sibs = [s for s in (n.parent.children if n.parent else []) if s is not n and s.is_interesting()]
+        window = next((a for a in n.ancestors() if a.role == "window"), None)
+        return {
+            "element": n.line(),
+            "selector": stable_selector(n, tree),
+            "window": window.name if window else None,
+            "path": " > ".join(a.line(with_ref=True) for a in reversed(anc)),
+            "label": n.label or None,
+            "actions": n.actions,
+            "states": n.states(),
+            "value": n.value,
+            "help": n.help or None,
+            "class": n.cls,
+            "framework": n.framework,
+            "rect": list(n.rect),
+            "siblings": [s.line() for s in sibs[:12]],
+            "children": [c.line() for c in n.children if c.is_interesting()][:20],
+        }
+
+    # ------------------------------------------------------------------- acting
+    def _menu_window(self, node: Optional[Node], window: Optional[str]) -> int:
+        """hwnd of the top-level window whose native menu bar should be used."""
+        tree = self.last or self.snap()
+        if node is not None:
+            for a in [node, *node.ancestors()]:
+                if a.parent is not None and a.parent.role == "app" and nativemenu.has_menu(a.hwnd):
+                    return a.hwnd
+        cands = [w for w in tree.children if nativemenu.has_menu(w.hwnd)]
+        if window:
+            cands = [w for w in cands if re.search(window, w.title or w.name, re.I)]
+        if not cands:
+            raise TargetError("no window of this application has a native menu bar")
+        return cands[0].hwnd
+
+    def menu(self, path: Optional[str] = None, window: Optional[str] = None) -> dict:
+        """List a native menu (or the whole bar) without opening anything on screen."""
+        self._require()
+        self.snap()
+        hwnd = self._menu_window(None, window)
+        if not path:
+            its = nativemenu.tree(hwnd, depth=1)
+            return {"path": "", "items": nativemenu.render(its)}
+        it = nativemenu.resolve(hwnd, path)
+        return {"path": path, "item": it.line(),
+                "items": nativemenu.render(it.children) if it.children else None}
+
+    def act(self, action: str, target: Optional[str] = None, value=None, *,
+            timeout: float = 5.0, policy: Optional[str] = None, expect: Optional[list] = None,
+            window: Optional[str] = None) -> dict:
+        """Perform `action` on `target` (ref or selector) and report what changed.
+
+        action "menu" takes `value` = "File > New > Java Project" and fires the item through
+        the window's native menu (no focus, no mouse).
+        """
+        policy = policy or self.policy
+        if policy not in A.POLICIES:
+            raise ValueError(f"policy must be one of {A.POLICIES}")
+        node = None
+        if target:
+            node = self.resolve(target, timeout=timeout)
+            before = self.last
+            sel = stable_selector(node, before)
+            line = node.line()
+            if not node.enabled and action not in ("focus", "close"):
+                raise A.ActionError(f"{line} is disabled")
+        else:
+            before = self.snap()
+            sel, line = None, None
+        extra = {}
+
+        if action == "menu":
+            hwnd = self._menu_window(node, window)
+            item = nativemenu.invoke(hwnd, value)
+            method = "native_menu:wm_command"
+            line = line or f"menu {value!r}"
+            extra["menu_item"] = item.line()
+        elif action in ("click", "expand") and node is not None and A.is_menubar_item(node) \
+                and nativemenu.has_menu(self._menu_window(node, None)) and not A.allows(policy, "keyboard"):
+            # Headless: do not pop the menu on screen; show its items instead.
+            hwnd = self._menu_window(node, None)
+            it = nativemenu.resolve(hwnd, node.name)
+            method = "native_menu:listed"
+            extra["menu_items"] = nativemenu.render(it.children)
+            extra["hint"] = (f"menus are not opened on screen in headless mode; run "
+                             f"act(action='menu', value='{it.text} > <item>') to fire an item")
+        elif action == "click":
+            method = A.click(node, policy=policy)
+        elif action == "double_click":
+            method = A.physical_click(node, double=True, policy=policy)
+        elif action == "right_click":
+            method = A.physical_click(node, button="right", policy=policy)
+        elif action == "set_value":
+            method = A.set_value(node, str(value), policy=policy)
+        elif action == "toggle":
+            method = A.toggle(node, value if value in ("on", "off", "mixed") else None, policy=policy)
+        elif action in ("check", "uncheck"):
+            method = A.toggle(node, "on" if action == "check" else "off", policy=policy)
+        elif action == "expand":
+            method = A.expand(node, True, policy=policy)
+        elif action == "collapse":
+            method = A.expand(node, False, policy=policy)
+        elif action == "select" and value is not None:
+            method = self._select_option(node, str(value), policy)
+        elif action == "select":
+            method = A.select(node, policy=policy)
+        elif action == "focus":
+            method = A.focus(node)
+        elif action == "scroll_into_view":
+            method = A.scroll_into_view(node)
+        elif action == "set_range":
+            method = A.set_range(node, value)
+        elif action == "keys":
+            method = A.keys(node, str(value), policy=policy)
+        elif action == "type":
+            method = A.type_text(node, str(value), policy=policy)
+        elif action == "close":
+            method = A.close_window(node)
+        else:
+            raise ValueError(f"unknown action {action!r}; one of {sorted(ACTIONS)}")
+
+        A.settle(self.settle)
+        after = self._safe_snap()
+        result = {"ok": True, "action": action, "method": method, "target": line, "selector": sel, **extra,
+                  "changes": diff(before, after) if after is not None else ["application closed"]}
+        if method.startswith("input:"):
+            result["note"] = "used physical input (took focus); no headless path was available"
+        if expect:
+            result["verify"] = self.expect(expect)
+            result["ok"] = result["verify"]["ok"]
+        if self.recording is not None and method != "native_menu:listed":
+            step = {"do": action}
+            if sel:
+                step["target"] = sel
+            if value is not None:
+                step["value"] = value
+            if expect:
+                step["expect"] = expect
+            self.recording["steps"].append(step)
+        return result
+
+    def _select_option(self, node: Node, option: str, policy: str) -> str:
+        return A.select_option(node, option, policy) + f" option={option!r}"
+
+    def _safe_snap(self) -> Optional[Node]:
+        try:
+            return self.snap()
+        except TargetError:
+            return None
+
+    # --------------------------------------------------------------- verifying
+    def check(self, cond: dict, tree: Optional[Node] = None) -> tuple:
+        """Evaluate one expectation. Returns (ok, message)."""
+        tree = tree or self.snap()
+        target = cond.get("target")
+        try:
+            found = self._find(tree, target) if target else [tree]
+        except SelectorError as e:
+            return False, f"bad selector {target!r}: {e}"
+        state = cond.get("state", "exists")
+        if state == "gone":
+            return (not found), (f"{target} gone" if not found else f"{target} still present: {found[0].line()}")
+        if "count" in cond:
+            return len(found) == int(cond["count"]), f"{target}: {len(found)} matches (want {cond['count']})"
+        if not found:
+            return False, f"{target}: not found"
+        n = found[0]
+        if state == "exists":
+            pass
+        elif state in ("enabled", "disabled"):
+            if n.enabled != (state == "enabled"):
+                return False, f"{n.line()} is not {state}"
+        elif state in ("checked", "unchecked"):
+            if n.toggle != ("on" if state == "checked" else "off"):
+                return False, f"{n.line()} is not {state}"
+        elif state in ("expanded", "collapsed", "selected", "focused", "visible"):
+            ok = {"expanded": n.expand == "expanded", "collapsed": n.expand == "collapsed",
+                  "selected": bool(n.selected), "focused": n.focused, "visible": not n.offscreen}[state]
+            if not ok:
+                return False, f"{n.line()} is not {state}"
+        else:
+            return False, f"unknown state {state!r}"
+        for key, op in (("value", "="), ("value_contains", "*="), ("value_matches", "~="),
+                        ("name", "="), ("name_contains", "*="), ("text_contains", "*=")):
+            if key not in cond:
+                continue
+            want = str(cond[key])
+            if key.startswith("text"):
+                have = A.read_text(n)
+            elif key.startswith("value"):
+                have = n.value if n.value is not None else A.read_text(n)
+            else:
+                have = n.name
+            have = have or ""
+            ok = (have == want if op == "=" else want.lower() in have.lower() if op == "*="
+                  else re.search(want, have, re.I) is not None)
+            if not ok:
+                return False, f"{n.line()}: {key} {have[:200]!r} does not satisfy {want!r}"
+        return True, f"ok: {n.line()}"
+
+    def expect(self, conds: list, timeout: float = 5.0) -> dict:
+        """All conditions must hold; polls until `timeout` because trees lag behind actions."""
+        deadline = time.time() + float(timeout)
+        while True:
+            tree = self._safe_snap()
+            res = [self.check(c, tree) if tree is not None else
+                   ((c.get("state") == "gone"), "application closed") for c in conds]
+            ok = all(r[0] for r in res)
+            if ok or time.time() >= deadline:
+                return {"ok": ok, "results": [r[1] for r in res]}
+            time.sleep(0.25)
+
+    def wait_for(self, target: str, state: str = "exists", timeout: float = 10.0) -> dict:
+        r = self.expect([{"target": target, "state": state}], timeout=timeout)
+        if self.recording is not None and r["ok"]:
+            self.recording["steps"].append({"do": "wait", "target": target, "state": state, "timeout": timeout})
+        return r
+
+    def read(self, target: str) -> str:
+        return A.read_text(self.resolve(target))
+
+    def screenshot(self, target: Optional[str] = None) -> bytes:
+        from . import capture
+        tree = self.snap()
+        if target:
+            n = self._find_one(tree, target)
+            top = next((a for a in [n, *n.ancestors()] if a.hwnd and a.parent is not None and a.parent.role == "app"), None)
+            hwnd = (top or n).hwnd
+            return capture.screenshot(hwnd, n.rect if n is not top else None)
+        win = next((w for w in tree.children if w.hwnd and not w.offscreen), tree.children[0])
+        return capture.screenshot(win.hwnd)
+
+    # ----------------------------------------------------------------- recipes
+    def record_start(self, name: str) -> None:
+        self.recording = {"name": name, "app": {"window": self.window_pattern} if self.window_pattern else {"pid": self.pid},
+                          "steps": []}
+
+    def record_stop(self) -> dict:
+        rec, self.recording = self.recording, None
+        return rec or {}
+
+
+def _title(w: Node) -> str:
+    """Real Win32 caption (SWT reports a product name as the UIA Name of the shell)."""
+    return w.title or S.window_text(w.hwnd) or w.name
+
+
+# ---------------------------------------------------------------------- diff
+def _sig(n: Node) -> tuple:
+    return (n.name, n.value, tuple(n.states()))
+
+
+def diff(before: Node, after: Node, limit: int = 25) -> list:
+    """Human/LLM-readable summary of what changed between two snapshots."""
+    b = {n.ref: n for n in before.walk()}
+    a = {n.ref: n for n in after.walk()}
+    out = []
+    added = [n for k, n in a.items() if k not in b and n.parent is not None and n.parent.ref in b]
+    removed = [n for k, n in b.items() if k not in a and n.parent is not None and n.parent.ref in a]
+    # Toolkits often rebuild identical controls (new runtime ids, same look): not a change.
+    removed_sigs = {}
+    for n in removed:
+        k = (n.role, n.name, n.stable_aid, tuple(n.states()))
+        removed_sigs[k] = removed_sigs.get(k, 0) + 1
+    rebuilt = []
+    for n in added:
+        k = (n.role, n.name, n.stable_aid, tuple(n.states()))
+        if removed_sigs.get(k):
+            removed_sigs[k] -= 1
+            rebuilt.append(n)
+    rebuilt_keys = {}
+    for n in rebuilt:
+        k = (n.role, n.name, n.stable_aid, tuple(n.states()))
+        rebuilt_keys[k] = rebuilt_keys.get(k, 0) + 1
+    added = [n for n in added if n not in rebuilt]
+    keep_removed = []
+    for n in removed:
+        k = (n.role, n.name, n.stable_aid, tuple(n.states()))
+        if rebuilt_keys.get(k):
+            rebuilt_keys[k] -= 1
+        else:
+            keep_removed.append(n)
+    removed = keep_removed
+    for n in added:
+        if n.offscreen and n.role != "window":
+            continue
+        cnt = sum(1 for x in n.descendants() if x.is_interesting())
+        if n.is_interesting() or cnt:
+            out.append(f"+ {n.line()}" + (f" (+{cnt} inside)" if cnt else ""))
+    for n in removed:
+        if n.is_interesting():
+            out.append(f"- {n.line()}")
+    for k, n in a.items():
+        o = b.get(k)
+        if o is not None and _sig(o) != _sig(n) and n.is_interesting() and not (o.offscreen and n.offscreen):
+            out.append(f"~ {o.line()}  ->  {n.line(with_ref=False)}")
+    if len(out) > limit:
+        out = out[:limit] + [f"… {len(out) - limit} more changes (take a snapshot)"]
+    return out or ["no visible change in the UI tree"]

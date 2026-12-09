@@ -1,0 +1,380 @@
+"""Element actions on top of pywinauto's UIA wrappers.
+
+Pattern first (silent: no mouse, no keyboard, no focus change), then, only if the
+input policy allows it, keyboard or mouse. Every function returns the method that
+actually worked so callers and recipes can see when an action was not silent.
+
+Input policy, from least to most intrusive:
+  "headless": UIA patterns and window messages only (default).
+  "keyboard": may bring the target window to the front and send keystrokes.
+  "mouse":    may also click at an element's centre (taken from the UIA tree,
+              never from a screenshot). Off unless explicitly enabled.
+"""
+from __future__ import annotations
+
+import threading
+import time
+
+import comtypes
+
+from . import _uia, inputs
+from .model import Node
+
+POLICIES = ("headless", "keyboard", "mouse")
+
+
+class ActionError(RuntimeError):
+    pass
+
+
+def allows(policy: str, level: str) -> bool:
+    return POLICIES.index(policy) >= POLICIES.index(level)
+
+
+def _need(policy: str, level: str, what: str):
+    if not allows(policy, level):
+        raise ActionError(f"{what} needs input policy '{level}' (current: '{policy}'): "
+                          f"no headless path exists for this element.")
+
+
+def W(n: Node):
+    """pywinauto wrapper for a snapshot node."""
+    if n.element is None:
+        raise ActionError("node has no live element")
+    return _uia.wrap(n.element)
+
+
+def _call_with_timeout(fn, timeout: float):
+    """Run a (possibly blocking) pattern call in an MTA worker.
+
+    Win32/SWT providers sometimes return from Invoke only after the modal dialog
+    (or menu loop) the call opened is closed; the agent must not hang on that.
+    Returns (finished, error).
+    """
+    box = {}
+
+    def run():
+        try:
+            _uia.uia()  # joins the MTA
+            fn()
+        except Exception as e:  # noqa: BLE001
+            box["err"] = e
+
+    t = threading.Thread(target=run, daemon=True)
+    t.start()
+    t.join(timeout)
+    return (not t.is_alive()), box.get("err")
+
+
+def _top_hwnd(n: Node) -> int:
+    for a in [n, *n.ancestors()]:
+        if a.hwnd:
+            return inputs.toplevel_of(a.hwnd)
+    return 0
+
+
+def _focus_window_of(n: Node):
+    if not inputs.foreground(_top_hwnd(n)):
+        raise ActionError("could not bring the target window to the foreground for physical input")
+
+
+def physical_click(n: Node, button="left", double=False, policy: str = "mouse") -> str:
+    _need(policy, "mouse", "a physical mouse click")
+    _focus_window_of(n)
+    l, t, r, b = n.rect
+    if r <= l or b <= t:
+        raise ActionError(f"element has no on-screen area: {n.line(False)}")
+    inputs.click_at((l + r) // 2, (t + b) // 2, button=button, double=double)
+    return "input:mouse"
+
+
+def _expanded_now(n: Node) -> bool:
+    try:
+        return W(n).iface_expand_collapse.CurrentExpandCollapseState in (1, 2)
+    except (comtypes.COMError, _uia.NoPatternInterfaceError, ActionError):
+        return False
+
+
+def _wait_expanded(n: Node, secs: float = 0.8) -> bool:
+    end = time.time() + secs
+    while time.time() < end:
+        if _expanded_now(n):
+            return True
+        time.sleep(0.08)
+    return False
+
+
+def is_menubar_item(n: Node) -> bool:
+    return (n.role == "menuitem" and n.parent is not None and n.parent.role == "menubar"
+            and n.parent.aid != "SystemMenuBar")
+
+
+def _mnemonic(n: Node) -> str:
+    if n.access_key and "+" in n.access_key:
+        k = n.access_key.split("+")[-1].strip()
+        if len(k) == 1:
+            return k
+    name = n.name.replace("&&", "")
+    if "&" in name:
+        j = name.index("&")
+        return name[j + 1: j + 2]
+    return ""
+
+
+def open_menubar_item(n: Node, policy: str) -> str:
+    """Show a menu-bar menu on screen (keyboard policy). Headless callers should use
+    the native menu channel (nativemenu) instead, which never shows the menu."""
+    if n.expand == "expanded":
+        return "already open"
+    _need(policy, "keyboard", "opening a menu-bar menu on screen")
+    hwnd = _top_hwnd(n)
+    key = _mnemonic(n)
+    if hwnd and key:
+        inputs.foreground(hwnd)
+        inputs.user32.PostMessageW(hwnd, 0x0112, 0xF100, ord(key.lower()))  # WM_SYSCOMMAND, SC_KEYMENU
+        if _wait_expanded(n):
+            return "sc_keymenu"
+    return physical_click(n, policy=policy)
+
+
+def open_submenu(n: Node, policy: str) -> str:
+    if n.expand == "expanded":
+        return "already open"
+    done, err = _call_with_timeout(lambda: W(n).expand(), 1.0)
+    if done and not err and _wait_expanded(n, 0.4):
+        return "expand"
+    _need(policy, "keyboard", "opening a submenu on screen")
+    try:
+        W(n).iface_selection_item.Select()
+    except Exception:  # noqa: BLE001
+        pass
+    inputs.keys("right")
+    if _wait_expanded(n, 0.6):
+        return "input:keyboard(right)"
+    if allows(policy, "mouse"):
+        physical_click(n, policy=policy)
+        if _wait_expanded(n, 0.6):
+            return "input:mouse"
+    raise ActionError("could not open the submenu")
+
+
+def click(n: Node, timeout: float = 1.5, policy: str = "headless") -> str:
+    p = set(n.patterns)
+    if is_menubar_item(n):
+        return open_menubar_item(n, policy)
+    if n.role == "menuitem" and "expand" in p and n.expand in ("collapsed", "partial"):
+        return open_submenu(n, policy)
+    w = W(n)
+    attempts = []
+    if "invoke" in p:
+        attempts.append(("invoke", w.invoke))
+    if "toggle" in p:
+        attempts.append(("toggle", lambda: w.iface_toggle.Toggle()))
+    if "select" in p and n.role in ("listitem", "treeitem", "tabitem", "radio", "dataitem"):
+        attempts.append(("select", lambda: w.iface_selection_item.Select()))
+    if "expand" in p and n.role in ("combobox", "splitbutton", "treeitem"):
+        def _ec():
+            if w.iface_expand_collapse.CurrentExpandCollapseState == 1:
+                w.collapse()
+            else:
+                w.expand()
+        attempts.append(("expand", _ec))
+    if "legacy" in p and n.legacy_action:
+        attempts.append(("legacy:default_action", lambda: w.iface_legacy_iaccessible.DoDefaultAction()))
+    errors = []
+    for name, fn in attempts:
+        done, err = _call_with_timeout(fn, timeout)
+        if not done:
+            return name + " (call still blocked: it probably opened a modal dialog or menu)"
+        if err is None:
+            return name
+        errors.append(f"{name}: {err}")
+    if allows(policy, "mouse"):
+        return physical_click(n, policy=policy)
+    raise ActionError("no UIA pattern could click this element ("
+                      + "; ".join(errors or ["it exposes no actionable pattern"])
+                      + "). Try a keyboard shortcut, the native menu, or input policy 'mouse'.")
+
+
+def set_value(n: Node, text: str, policy: str = "headless") -> str:
+    w = W(n)
+    errors = []
+    if "value" in n.patterns:
+        try:
+            w.iface_value.SetValue(text)
+            return "value"
+        except (comtypes.COMError, _uia.NoPatternInterfaceError) as e:
+            errors.append(f"value: {e}")
+    if "legacy" in n.patterns:
+        try:
+            w.iface_legacy_iaccessible.SetValue(text)
+            return "legacy:set_value"
+        except comtypes.COMError as e:
+            errors.append(f"legacy: {e}")
+    _need(policy, "keyboard", "typing into an element without ValuePattern ("
+          + "; ".join(errors or ["no value pattern"]) + ")")
+    focus(n)
+    _focus_window_of(n)
+    inputs.keys("ctrl+a delete")
+    inputs.type_text(text)
+    return "input:keyboard"
+
+
+def toggle(n: Node, want: str | None = None, policy: str = "headless") -> str:
+    if "toggle" not in n.patterns:
+        return click(n, policy=policy)
+    tp = W(n).iface_toggle
+    states = {0: "off", 1: "on", 2: "mixed"}
+    if want is None:
+        tp.Toggle()
+        return "toggle"
+    for _ in range(3):
+        if states.get(tp.CurrentToggleState) == want:
+            return "toggle"
+        tp.Toggle()
+        time.sleep(0.05)
+    if states.get(tp.CurrentToggleState) == want:
+        return "toggle"
+    raise ActionError(f"could not reach toggle state {want}")
+
+
+def expand(n: Node, open_: bool = True, policy: str = "headless") -> str:
+    if open_ and n.role == "menuitem":
+        return open_menubar_item(n, policy) if is_menubar_item(n) else open_submenu(n, policy)
+    if "expand" not in n.patterns:
+        raise ActionError("element does not support expand/collapse")
+    w = W(n)
+    done, err = _call_with_timeout(w.expand if open_ else w.collapse, 1.5)
+    if err:
+        raise ActionError(str(err))
+    if open_ and done and not _wait_expanded(n, 0.5):
+        if allows(policy, "mouse"):
+            return physical_click(n, policy=policy) + " (Expand had no effect)"
+        raise ActionError("Expand was accepted but the element did not expand")
+    return "expand" if open_ else "collapse"
+
+
+def select(n: Node, policy: str = "headless") -> str:
+    if "select" not in n.patterns:
+        return click(n, policy=policy)
+    W(n).iface_selection_item.Select()
+    return "select"
+
+
+def select_option(n: Node, option: str, policy: str = "headless") -> str:
+    """Pick a combobox/list option by text, using pywinauto's ComboBox/ListBox logic."""
+    w = W(n)
+    if n.role == "combobox":
+        if allows(policy, "mouse"):
+            w.select(option)  # pywinauto's full routine (may fall back to click_input)
+            return "pywinauto:combobox.select"
+        # headless subset of the same routine: expand, select the item by pattern, collapse
+        try:
+            w.expand()
+        except Exception:  # noqa: BLE001
+            pass
+        try:
+            try:
+                w._select(option)
+            except Exception:  # noqa: BLE001
+                lists = w.children(control_type="List")
+                if not lists:
+                    raise
+                item = lists[0].children(title=option)
+                if not item:
+                    raise ActionError(f"no option {option!r}; options: {lists[0].texts()[:30]}")
+                try:
+                    item[0].iface_selection_item.Select()
+                except Exception:  # noqa: BLE001
+                    item[0].invoke()
+        finally:
+            try:
+                w.collapse()
+            except Exception:  # noqa: BLE001
+                pass
+        return "select_option"
+    if hasattr(w, "select"):
+        w.select(option)
+        return "pywinauto:select"
+    raise ActionError(f"{n.role} does not support picking an option")
+
+
+def focus(n: Node) -> str:
+    try:
+        n.element.SetFocus()
+        return "focus"
+    except comtypes.COMError as e:
+        raise ActionError(f"SetFocus failed: {e}")
+
+
+def scroll_into_view(n: Node) -> str:
+    try:
+        W(n).iface_scroll_item.ScrollIntoView()
+    except _uia.NoPatternInterfaceError:
+        raise ActionError("element does not support ScrollItem")
+    return "scroll_item"
+
+
+def set_range(n: Node, value: float) -> str:
+    try:
+        W(n).iface_range_value.SetValue(float(value))
+    except _uia.NoPatternInterfaceError:
+        raise ActionError("element does not support RangeValue")
+    return "range"
+
+
+def close_window(n: Node) -> str:
+    w = W(n)
+    try:
+        iface = w.iface_window
+    except _uia.NoPatternInterfaceError:
+        raise ActionError("element is not a window")
+    done, err = _call_with_timeout(iface.Close, 3.0)
+    if err:
+        raise ActionError(str(err))
+    return "window:close"
+
+
+def read_text(n: Node) -> str:
+    """Full text of an element: TextPattern document, else value, else name."""
+    if n.element is not None:
+        w = W(n)
+        if "text" in n.patterns:
+            try:
+                return w.iface_text.DocumentRange.GetText(-1)
+            except (comtypes.COMError, _uia.NoPatternInterfaceError):
+                pass
+        if "value" in n.patterns:
+            try:
+                return w.iface_value.CurrentValue
+            except (comtypes.COMError, _uia.NoPatternInterfaceError):
+                pass
+    return n.value if n.value else n.name
+
+
+def keys(n: Node | None, spec: str, policy: str = "keyboard") -> str:
+    _need(policy, "keyboard", "sending keystrokes")
+    if n is not None:
+        try:
+            n.element.SetFocus()
+        except comtypes.COMError:
+            pass
+        _focus_window_of(n)
+    inputs.keys(spec)
+    return "input:keyboard"
+
+
+def type_text(n: Node | None, text: str, policy: str = "keyboard") -> str:
+    _need(policy, "keyboard", "typing keystrokes")
+    if n is not None:
+        try:
+            n.element.SetFocus()
+        except comtypes.COMError:
+            pass
+        _focus_window_of(n)
+    inputs.type_text(text)
+    return "input:keyboard"
+
+
+def settle(seconds: float = 0.25):
+    time.sleep(seconds)

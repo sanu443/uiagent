@@ -1,0 +1,76 @@
+"""Command line.
+
+  python -m uiagent mcp                                   # MCP server on stdio
+  python -m uiagent windows [filter]
+  python -m uiagent snapshot --window "Eclipse IDE" [--root SEL] [--interactive]
+  python -m uiagent find --window "Eclipse IDE" 'button "Finish"'
+  python -m uiagent menu --window "Eclipse IDE" ["File > New"]
+  python -m uiagent run recipes/eclipse_new_java_project.json [--param project=Demo]
+"""
+from __future__ import annotations
+
+import argparse
+import io
+import json
+import sys
+
+
+def main(argv=None):
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(encoding="utf-8")
+    ap = argparse.ArgumentParser(prog="uiagent")
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    sub.add_parser("mcp")
+    w = sub.add_parser("windows")
+    w.add_argument("filter", nargs="?")
+    for name in ("snapshot", "find", "menu", "describe"):
+        p = sub.add_parser(name)
+        p.add_argument("--window")
+        p.add_argument("--process")
+        if name == "snapshot":
+            p.add_argument("--root")
+            p.add_argument("--interactive", action="store_true")
+            p.add_argument("--offscreen", action="store_true")
+            p.add_argument("--max-nodes", type=int, default=400)
+        elif name in ("find", "describe"):
+            p.add_argument("selector")
+        else:
+            p.add_argument("path", nargs="?")
+    r = sub.add_parser("run")
+    r.add_argument("recipe")
+    r.add_argument("--param", action="append", default=[])
+    r.add_argument("--json", action="store_true")
+    a = ap.parse_args(argv)
+
+    if a.cmd == "mcp":
+        from .mcp_server import serve
+        serve(io.TextIOWrapper(sys.stdin.buffer, encoding="utf-8"),
+              io.TextIOWrapper(sys.stdout.buffer, encoding="utf-8", newline="\n"))
+        return 0
+    from .session import Session
+    s = Session()
+    if a.cmd == "windows":
+        for x in s.windows(a.filter):
+            print(f"{x['process']:<22} pid={x['pid']:<6} {x['title']}")
+        return 0
+    if a.cmd == "run":
+        from . import recipe as R
+        params = dict(p.split("=", 1) for p in a.param)
+        rep = R.run(a.recipe, s, params, log=lambda e: print(("ok  " if e["ok"] else "FAIL") + f" {e['i']:>2} {e['do']} {e.get('target') or ''}", file=sys.stderr))
+        print(json.dumps(rep, indent=1, ensure_ascii=False) if a.json else R.format_report(rep))
+        return 0 if rep["ok"] else 1
+    s.attach(window=a.window, process=a.process, timeout=5)
+    if a.cmd == "snapshot":
+        print(s.snapshot(root=a.root, interactive_only=a.interactive, include_offscreen=a.offscreen, max_nodes=a.max_nodes))
+    elif a.cmd == "find":
+        for m in s.find(a.selector):
+            print(f"{m['line']}\n    selector: {m['selector']}")
+    elif a.cmd == "describe":
+        print(json.dumps(s.describe(a.selector), indent=1, ensure_ascii=False))
+    elif a.cmd == "menu":
+        print(json.dumps(s.menu(a.path), indent=1, ensure_ascii=False))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

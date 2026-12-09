@@ -1,0 +1,15 @@
+{
+  "name": "Eclipse: delete a project (and its files)",
+  "params": {"project": "DemoProject"},
+  "app": {"window": "Eclipse IDE", "process": "eclipse.exe"},
+  "steps": [
+    {"do": "select", "target": "tab \"Package Explorer\" >> treeitem \"${project}\"",
+     "note": "selecting in the tree also makes Package Explorer the active part, which enables Edit > Delete"},
+    {"do": "menu", "value": "Edit > Delete"},
+    {"do": "wait", "target": "window \"Delete Resources\"", "timeout": 20},
+    {"do": "check", "target": "window \"Delete Resources\" >> checkbox[name^=\"Delete project contents\"]"},
+    {"do": "click", "target": "window \"Delete Resources\" >> button \"OK\""},
+    {"do": "wait", "target": "window \"Delete Resources\"", "state": "gone", "timeout": 30},
+    {"do": "expect", "checks": [{"target": "treeitem \"${project}\"", "state": "gone"}], "timeout": 15}
+  ]
+}

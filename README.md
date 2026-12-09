@@ -1,0 +1,206 @@
+# uiagent
+
+Agent-friendly Windows desktop automation, built on **[pywinauto](https://github.com/pywinauto/pywinauto)**
+(BSD-3, 6.5k stars) and exposed as an **MCP server** for GitHub Copilot, Claude, Cursor or any other MCP client.
+
+uiagent drives an application through its **UI Automation tree**, the same tree that
+Accessibility Insights for Windows, FlaUInspect and Inspect.exe show. It needs:
+
+- **no screenshots** to find, act on or verify anything,
+- **no screen coordinates**: the default policy never moves the mouse, never types and never
+  changes focus,
+- **no admin rights**: `pip install --user`, and the only dependency is pywinauto (with its comtypes and pywin32).
+
+Because elements are found by role, name, AutomationId and label, a recipe works unchanged
+on another PC with a different monitor, DPI, window position or taskbar. The app does
+not even need to be visible on your screen.
+
+Nothing in uiagent is specific to one application. Eclipse is used as a demanding test
+target (SWT, MSAA-proxied toolbars, native menus, wizards), alongside a classic WinForms demo app.
+
+## What pywinauto gives, and what uiagent adds
+
+| From pywinauto | Added by uiagent, for agents |
+|---|---|
+| Element wrappers and UIA pattern actions (Invoke, Toggle, Value, SelectionItem, ExpandCollapse, Window) | **Compact snapshot**: one indented line per element, unnamed layout panes folded away, truncation always announced. Taken in one cross-process call (CacheRequest): ~0.5 s for a full Eclipse window, vs ~1.5 s for pywinauto's own walk |
+| Win32 menu reading (`Menu`, `MenuItem`, WM_INITMENUPOPUP) | **Headless menus**: items fired by *posting* WM_COMMAND, so nothing opens on screen and a modal dialog can't block the caller. UIA alone can't open Eclipse's menu bar without taking the foreground |
+| ComboBox / ListBox selection logic | **Stable refs** (`e42`) that survive snapshots, even where providers reuse or re-mint UIA runtime ids |
+| Keyboard (`send_keys`), mouse, `set_focus`, app start | **Selectors** that are copied straight from snapshot lines: `window "New" >> button "Finish"` |
+| | **Relations**: label of each input, container path, siblings (`describe`) |
+| | **Change report** after every action (`+` appeared, `-` gone, `~` changed) |
+| | **Verification** by reading the tree, polled until the UI settles |
+| | **Input policy**: `headless` (default) / `keyboard` / `mouse` |
+| | **Recipes**: record what worked once, replay deterministically with checks |
+| | **Helpful errors**: "did you mean" candidates with their selectors |
+
+### Why pywinauto (and not the others)
+
+Checked 2026-12-09 by reading each project's code and trying it on Eclipse:
+
+| Project | Stars | Verdict |
+|---|---|---|
+| [pywinauto](https://github.com/pywinauto/pywinauto) | 6.5k | **Base.** Python, BSD-3, `pip --user`, UIA and Win32 backends, headless Win32 menus. It has no MCP server or agent-oriented output, and those are what uiagent adds. |
+| [CursorTouch/Windows-MCP](https://github.com/CursorTouch/Windows-MCP) | 12.7k | Click/Type resolve a label to **screen coordinates and move the real mouse**. Sends PostHog telemetry by default. Needs Python ≥ 3.14 plus dxcam, Pillow and fastmcp. |
+| [vercel-labs/agent-desktop](https://github.com/vercel-labs/agent-desktop) | 28.6k | Headless UIA CLI with MCP; good design. Refuses to open Eclipse's menu bar headless, refs are valid for one snapshot only, output is verbose JSON (~21 KB for Eclipse), Rust (harder to extend here). Good alternative if a single exe is preferred. |
+| [microsoft/UFO](https://github.com/microsoft/UFO) | 10.3k | Full agent with its own LLM endpoint/key; screenshot + tree; not a tool for Copilot. |
+
+## Install
+
+```powershell
+py -m pip install --user pywinauto
+git clone <this repo> C:\tools\uiagent
+```
+
+No admin rights are needed. Python 3.10+ is required; it was tested on 3.15.
+
+## Use from GitHub Copilot (VS Code)
+
+`.vscode/mcp.json` in your workspace (a copy is in this repo):
+
+```json
+{
+  "servers": {
+    "uiagent": {
+      "type": "stdio",
+      "command": "py",
+      "args": ["-m", "uiagent", "mcp"],
+      "cwd": "C:\\tools\\uiagent"
+    }
+  }
+}
+```
+
+Open Copilot Chat in **Agent** mode and ask, for example, "attach to Eclipse and create a Java project called Demo".
+Your organisation must allow MCP servers in Copilot (policy "MCP servers in Copilot").
+
+Claude Code: `claude mcp add uiagent -- py -m uiagent mcp` (run from the repo folder).
+
+## Tools
+
+| Tool | What it does |
+|---|---|
+| `ui_windows` | list top-level windows |
+| `ui_attach` | pick the app (window title regex / process / pid), optionally `launch` it |
+| `ui_snapshot` | compact outline of all the app's windows and dialogs (`root`, `interactive_only`, `max_nodes`, `max_depth`) |
+| `ui_find` | elements matching a selector, each with its stable selector |
+| `ui_describe` | relations of one element: path, label, siblings, children, actions, selector |
+| `ui_act` | `click`, `set_value`, `select` (with `value` = option text), `check`, `uncheck`, `toggle`, `expand`, `collapse`, `focus`, `scroll_into_view`, `set_range`, `close`, `menu`, `keys`, `type`, `double_click`, `right_click`; returns the change report; optional `expect` |
+| `ui_menu` | read a native menu bar or submenu without opening it |
+| `ui_wait` / `ui_verify` | wait for / check states by reading the tree |
+| `ui_read` | full text of an element |
+| `ui_recipe_start` / `ui_recipe_save` / `ui_recipe_run` | record, save and replay |
+| `ui_policy` | `headless` (default), `keyboard`, `mouse` |
+| `ui_screenshot` | **last resort**: PNG rendered off-screen (PrintWindow) for controls the tree does not expose |
+
+### A snapshot (Eclipse "New Java Project" wizard, `interactive_only`)
+
+```
+[e2] window "New Java Project"
+  [e12] edit "Project name:" label="Project name"
+  [e14] checkbox "Use default location" {checked}
+  [e16] edit "Location:" value="C:\\Users\\me\\eclipse-ws" {disabled}
+  [e19] radio "Use an execution environment JRE:" {checked, selected}
+  [e20] combobox value="JavaSE-25" {collapsed}
+  [e43] checkbox "Create module-info.java file" {checked}
+  [e55] button "Finish" {disabled}
+  [e56] button "Cancel"
+```
+
+After `ui_act set_value edit[label="Project name"] = "Demo"` the reply includes:
+
+```
+~ [e12] edit "Project name:"  ->  edit value="Demo" {focused}
+~ [e55] button "Finish" {disabled}  ->  button "Finish"
+```
+
+### Selectors
+
+Any snapshot line without its `[ref]` is a selector.
+
+| Selector | Matches |
+|---|---|
+| `button "Finish"` | role + exact name (`&` mnemonics, accelerators and padding ignored) |
+| `edit#projectName` | role + AutomationId |
+| `edit[label="Project name"]` | input labelled by that text (relation inferred from the preceding label) |
+| `[name*="java"]` `[name^="New"]` `[name$="..."]` `[name~="^src(/main)?$"]` | contains / prefix / suffix / regex, case-insensitive |
+| `window "New" >> button "OK"` | descendant |
+| `menubar > menuitem "File"` | direct child |
+| `treeitem:nth(0)` `:last` `:enabled` `:disabled` `:checked` `:visible` `:expanded` `:selected` | pseudos |
+
+Attributes: `name id class value role help label text title accel`.
+
+### Input policy
+
+| Policy | Allowed | Use |
+|---|---|---|
+| `headless` (default) | UIA patterns, window messages | everything that the tree supports; nobody's mouse or focus is touched |
+| `keyboard` | + bring window to front, keystrokes | controls without patterns, shortcuts |
+| `mouse` | + click at an element's centre (from the tree, never from pixels) | last resort for custom-drawn controls |
+
+Every result says which method was used (`invoke`, `value`, `toggle`, `native_menu:wm_command`, `input:keyboard`, ...).
+
+## Recipes: explore once, replay many times
+
+```json
+{
+  "name": "Eclipse: create a Java project",
+  "params": {"project": "DemoProject"},
+  "app": {"window": "Eclipse IDE", "process": "eclipse.exe"},
+  "steps": [
+    {"do": "menu", "value": "File > New > Java Project"},
+    {"do": "wait", "target": "window \"New Java Project\"", "timeout": 20},
+    {"do": "set_value", "target": "window \"New Java Project\" >> edit[label=\"Project name\"]", "value": "${project}",
+     "expect": [{"target": "window \"New Java Project\" >> button \"Finish\"", "state": "enabled"}]},
+    {"do": "click", "target": "window \"New Java Project\" >> button \"Finish\""},
+    {"do": "wait", "target": "window \"New Java Project\"", "state": "gone", "timeout": 60},
+    {"do": "expect", "checks": [{"target": "tab \"Package Explorer\" >> treeitem \"${project}\""}]}
+  ]
+}
+```
+
+```powershell
+py -m uiagent run recipes\eclipse_new_java_project.json --param project=Demo
+```
+
+An agent records one with `ui_recipe_start`, works through the task, then calls `ui_recipe_save`.
+Only steps that succeeded are recorded, with their stable selectors. More examples are in [recipes/](recipes).
+
+## CLI (for people and scripts)
+
+```powershell
+py -m uiagent windows eclipse
+py -m uiagent snapshot --window "Eclipse IDE" --interactive
+py -m uiagent find --window "Eclipse IDE" 'button[name^="Save"]'
+py -m uiagent menu --window "Eclipse IDE" "File > New"
+```
+
+## Inspectors
+
+Inspectors are for people, to cross-check what the agent sees. uiagent reads the same UI Automation tree itself.
+
+- **Accessibility Insights for Windows** v1.1.2924 (Microsoft, MSI from the
+  [GitHub releases](https://github.com/microsoft/accessibility-insights-windows/releases); needs admin to install).
+  Use Live Inspect and hover over a control: its Name, ControlType and AutomationId are what selectors use.
+- **FlaUInspect** (`winget install FlaUI.FlaUInspect`, or the zip, no install).
+- `py -m uiagent snapshot` gives the same information as text.
+
+## Tests
+
+```powershell
+py -m pip install --user pytest
+py -m pytest tests/unit                         # pure logic + MCP protocol, no GUI
+py -m pytest tests/integration/test_demo_app.py # classic WinForms app (ships in tests/fixtures)
+py -m pytest tests/integration/test_eclipse.py  # Eclipse IDE; set UIAGENT_ECLIPSE=path\to\eclipse.exe
+```
+
+The integration tests assert that the mouse never moves and no step falls back to physical input.
+
+## Limits (be realistic)
+
+- Only what the app exposes to UI Automation is visible. Custom-drawn canvases (e.g. some
+  editor surfaces) need `keyboard`/`mouse` policy or the screenshot fallback.
+- Headless menus need a native Win32 menu bar (Win32, MFC, WinForms `MainMenu`, SWT/Eclipse).
+  Ribbon and owner-drawn menus are reached through their UIA elements instead.
+- Physical input (keyboard/mouse policy) needs an unlocked session. Headless pattern calls do not depend on the screen, but running with the session locked has not been tested yet.
+- A non-elevated process cannot automate an elevated (administrator) app.
+- See [ASSUMPTIONS.md](ASSUMPTIONS.md) for what the design bets on and the evidence.

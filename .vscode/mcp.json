@@ -1,0 +1,10 @@
+{
+  "servers": {
+    "uiagent": {
+      "type": "stdio",
+      "command": "py",
+      "args": ["-m", "uiagent", "mcp"],
+      "cwd": "${workspaceFolder}"
+    }
+  }
+}

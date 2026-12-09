@@ -1,0 +1,17 @@
+{
+  "name": "Demo app: add a project",
+  "params": {"name": "Alpha", "kind": "Plugin"},
+  "app": {"window": "^uiagent demo"},
+  "steps": [
+    {"do": "set_value", "target": "edit[label=\"Project name\"]", "value": "${name}",
+     "expect": [{"target": "button#add", "state": "enabled"}]},
+    {"do": "select", "target": "combobox#kind", "value": "${kind}",
+     "expect": [{"target": "combobox#kind", "value": "${kind}"}]},
+    {"do": "check", "target": "checkbox#createTests"},
+    {"do": "click", "target": "button#add"},
+    {"do": "expect", "checks": [
+      {"target": "list#projects >> listitem[name^=\"${name} (${kind}\"]"},
+      {"target": "text#status", "name": "Added ${name}"}
+    ]}
+  ]
+}

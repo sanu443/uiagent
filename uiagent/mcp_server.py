@@ -1,0 +1,210 @@
+"""MCP server (stdio, JSON-RPC 2.0) exposing uiagent to any MCP client:
+GitHub Copilot in VS Code, Claude Code, Claude Desktop, Cursor, ...
+
+No MCP SDK dependency on purpose: corporate PCs often block installing packages,
+and the protocol subset needed here (initialize, tools/list, tools/call, ping) is small.
+
+Run:  python -m uiagent mcp
+"""
+from __future__ import annotations
+
+import base64
+import json
+import sys
+import traceback
+
+from . import __version__
+from . import recipe as R
+from .session import ACTIONS, Session
+
+PROTOCOL_VERSIONS = ("2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05")
+
+INSTRUCTIONS = """\
+uiagent drives Windows desktop apps through the UI Automation tree: no screenshots, no
+screen coordinates, and by default no mouse, keyboard or focus changes (policy "headless").
+
+Loop: ui_attach -> ui_snapshot -> ui_act (it returns what changed) -> ui_verify.
+- Targets are refs from the last snapshot (e.g. "e42", stable across snapshots) or
+  selectors. Every snapshot line minus its [ref] is a valid selector:
+  button "Finish" | edit[label="Project name"] | window "New" >> button "OK" |
+  menubar > menuitem "File" | treeitem[name*="src"]:nth(0)
+- Menu bars: use ui_menu to read and act(action="menu", value="File > New > Project")
+  to fire items. This works without opening the menu on screen.
+- Dialogs are separate windows of the same app and appear in the same snapshot.
+- When a target is missing or ambiguous, the error lists the closest candidates and
+  their selectors.
+- Save what worked with ui_recipe_start / ui_recipe_save, and replay it with ui_recipe_run.
+- ui_screenshot is a last resort for controls the tree does not expose.
+"""
+
+
+def _schema(props: dict, required=()) -> dict:
+    return {"type": "object", "properties": props, "required": list(required), "additionalProperties": False}
+
+
+S = {"type": "string"}
+N = {"type": "number"}
+B = {"type": "boolean"}
+CHECK = {"type": "object", "properties": {
+    "target": S, "state": {"type": "string", "enum": ["exists", "gone", "enabled", "disabled", "checked",
+                                                      "unchecked", "expanded", "collapsed", "selected",
+                                                      "focused", "visible"]},
+    "value": S, "value_contains": S, "value_matches": S, "name": S, "name_contains": S,
+    "text_contains": S, "count": {"type": "integer"}}}
+
+TOOLS = [
+    ("ui_windows", "List top-level windows (title, process, pid).", _schema({"filter": S})),
+    ("ui_attach", "Choose the application to work on: by window title regex, process name or pid. "
+                  "Optionally launch it first (launch = command line).",
+     _schema({"window": S, "process": S, "pid": {"type": "integer"}, "launch": S, "timeout": N})),
+    ("ui_snapshot", "Compact outline of the app's UI tree (all its windows and dialogs). Each line: "
+                    "[ref] role \"name\" #automationId label=... value=... {states}. Unnamed layout "
+                    "panes are folded away; truncation is always announced.",
+     _schema({"root": S, "max_depth": {"type": "integer"}, "max_nodes": {"type": "integer"},
+              "interactive_only": B, "include_offscreen": B})),
+    ("ui_find", "Find elements by selector; returns each match with a stable selector.",
+     _schema({"selector": S, "limit": {"type": "integer"}}, ["selector"])),
+    ("ui_describe", "Relations of one element: path of containers, label, siblings, children, "
+                    "available actions, stable selector.", _schema({"target": S}, ["target"])),
+    ("ui_act", "Perform an action and return what changed in the tree. Actions: "
+               + ", ".join(sorted(ACTIONS)) + ". value is the text for set_value/type, the key spec for keys "
+               "('ctrl+s', 'alt+f n'), the menu path for menu. expect: checks verified after the action.",
+     _schema({"action": {"type": "string", "enum": sorted(ACTIONS)}, "target": S, "value": S,
+              "expect": {"type": "array", "items": CHECK},
+              "policy": {"type": "string", "enum": ["headless", "keyboard", "mouse"]},
+              "window": S, "timeout": N}, ["action"])),
+    ("ui_menu", "Read a native menu bar without opening it: no path = top menus; "
+                "'File' or 'File > New' = that submenu's items (dynamic menus are populated).",
+     _schema({"path": S, "window": S})),
+    ("ui_wait", "Wait until an element reaches a state (exists, gone, enabled, ...).",
+     _schema({"target": S, "state": S, "timeout": N}, ["target"])),
+    ("ui_verify", "Check expectations by reading the tree (polled until timeout). "
+                  "Example: [{\"target\": \"treeitem \\\"Demo\\\"\", \"state\": \"exists\"}]",
+     _schema({"checks": {"type": "array", "items": CHECK}, "timeout": N}, ["checks"])),
+    ("ui_read", "Full text of an element (document text, value or name).", _schema({"target": S}, ["target"])),
+    ("ui_screenshot", "LAST RESORT: PNG of the app window or one element, rendered off-screen. Use "
+                      "only for controls the tree does not expose.", _schema({"target": S})),
+    ("ui_recipe_start", "Start recording successful actions as a recipe.", _schema({"name": S}, ["name"])),
+    ("ui_recipe_save", "Stop recording and save the recipe JSON (returns it).", _schema({"path": S}, ["path"])),
+    ("ui_recipe_run", "Replay a recipe (file path or JSON text) step by step with verification.",
+     _schema({"recipe": S, "params": {"type": "object"}, "stop_on_error": B}, ["recipe"])),
+    ("ui_policy", "Set the input policy: headless (default, never touches mouse/keyboard/focus), "
+                  "keyboard (may focus the window and send keys), mouse (may also click on an "
+                  "element's tree-derived centre).",
+     _schema({"policy": {"type": "string", "enum": ["headless", "keyboard", "mouse"]}}, ["policy"])),
+]
+
+
+class Server:
+    def __init__(self, session: Session | None = None):
+        self.s = session or Session()
+
+    # ---- tool implementations -------------------------------------------------
+    def call(self, name: str, a: dict):
+        s = self.s
+        if name == "ui_windows":
+            return s.windows(a.get("filter"))
+        if name == "ui_attach":
+            if a.get("launch"):
+                return s.launch(a["launch"], window=a.get("window"), timeout=a.get("timeout", 60))
+            return s.attach(window=a.get("window"), pid=a.get("pid"), process=a.get("process"),
+                            timeout=a.get("timeout", 5))
+        if name == "ui_snapshot":
+            kw = {k: a[k] for k in ("max_depth", "max_nodes", "interactive_only", "include_offscreen") if k in a}
+            return s.snapshot(root=a.get("root"), **kw)
+        if name == "ui_find":
+            return s.find(a["selector"], a.get("limit", 20))
+        if name == "ui_describe":
+            return s.describe(a["target"])
+        if name == "ui_act":
+            return s.act(a["action"], a.get("target"), a.get("value"), expect=a.get("expect"),
+                         policy=a.get("policy"), window=a.get("window"), timeout=a.get("timeout", 5))
+        if name == "ui_menu":
+            return s.menu(a.get("path"), a.get("window"))
+        if name == "ui_wait":
+            return s.wait_for(a["target"], a.get("state", "exists"), a.get("timeout", 10))
+        if name == "ui_verify":
+            return s.expect(a["checks"], a.get("timeout", 5))
+        if name == "ui_read":
+            return s.read(a["target"])
+        if name == "ui_screenshot":
+            return {"__image__": s.screenshot(a.get("target"))}
+        if name == "ui_recipe_start":
+            s.record_start(a["name"])
+            return f"recording {a['name']!r}"
+        if name == "ui_recipe_save":
+            rec = s.record_stop()
+            path = R.save(rec, a["path"])
+            return {"saved": path, "recipe": rec}
+        if name == "ui_recipe_run":
+            rep = R.run(a["recipe"], s, a.get("params"), a.get("stop_on_error", True))
+            return R.format_report(rep)
+        if name == "ui_policy":
+            s.policy = a["policy"]
+            return f"policy = {s.policy}"
+        raise KeyError(f"unknown tool {name}")
+
+    # ---- JSON-RPC ---------------------------------------------------------------
+    def handle(self, msg: dict):
+        mid = msg.get("id")
+        method = msg.get("method")
+        if mid is None:  # notification
+            return None
+        try:
+            if method == "initialize":
+                want = (msg.get("params") or {}).get("protocolVersion")
+                ver = want if want in PROTOCOL_VERSIONS else PROTOCOL_VERSIONS[0]
+                res = {"protocolVersion": ver, "capabilities": {"tools": {"listChanged": False}},
+                       "serverInfo": {"name": "uiagent", "version": __version__},
+                       "instructions": INSTRUCTIONS}
+            elif method == "ping":
+                res = {}
+            elif method == "tools/list":
+                res = {"tools": [{"name": n, "description": d, "inputSchema": sch} for n, d, sch in TOOLS]}
+            elif method == "tools/call":
+                p = msg.get("params") or {}
+                res = self._tool(p.get("name"), p.get("arguments") or {})
+            else:
+                return {"jsonrpc": "2.0", "id": mid, "error": {"code": -32601, "message": f"method not found: {method}"}}
+        except Exception as e:  # noqa: BLE001
+            return {"jsonrpc": "2.0", "id": mid, "error": {"code": -32603, "message": str(e)}}
+        return {"jsonrpc": "2.0", "id": mid, "result": res}
+
+    def _tool(self, name, args):
+        if name not in {t[0] for t in TOOLS}:
+            return {"content": [{"type": "text", "text": f"unknown tool {name}"}], "isError": True}
+        try:
+            out = self.call(name, args)
+        except Exception as e:  # noqa: BLE001 - tool errors go back to the model, not the transport
+            text = f"{type(e).__name__}: {e}"
+            if not isinstance(e, (LookupError, ValueError, RuntimeError)):
+                text += "\n" + traceback.format_exc(limit=3)
+            return {"content": [{"type": "text", "text": text}], "isError": True}
+        if isinstance(out, dict) and "__image__" in out:
+            return {"content": [{"type": "image", "mimeType": "image/png",
+                                 "data": base64.b64encode(out["__image__"]).decode()}]}
+        text = out if isinstance(out, str) else json.dumps(out, indent=1, ensure_ascii=False)
+        return {"content": [{"type": "text", "text": text}], "isError": False}
+
+
+def serve(stdin=None, stdout=None):
+    stdin = stdin or sys.stdin
+    out = stdout or sys.stdout
+    sys.stdout = sys.stderr  # stray prints must never corrupt the protocol stream
+    srv = Server()
+    for line in stdin:
+        line = line.strip()
+        if not line:
+            continue
+        try:
+            msg = json.loads(line)
+        except json.JSONDecodeError:
+            out.write(json.dumps({"jsonrpc": "2.0", "id": None,
+                                  "error": {"code": -32700, "message": "parse error"}}) + "\n")
+            out.flush()
+            continue
+        msgs = msg if isinstance(msg, list) else [msg]
+        replies = [r for r in (srv.handle(m) for m in msgs) if r is not None]
+        for r in replies:
+            out.write(json.dumps(r, ensure_ascii=False) + "\n")
+        out.flush()

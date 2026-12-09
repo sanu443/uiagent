@@ -1,0 +1,80 @@
+# Small classic Win32/WinForms app used as a deterministic test target.
+# Runs on stock Windows PowerShell 5.1 (.NET Framework): no install needed.
+# It has a native menu bar (MainMenu -> HMENU), labelled inputs, a checkbox, a combo,
+# a list, a status label and a modal dialog, i.e. the shapes classic apps are made of.
+param([string]$Title = "uiagent demo")
+
+Add-Type -AssemblyName System.Windows.Forms
+[System.Windows.Forms.Application]::EnableVisualStyles()
+
+$form = New-Object System.Windows.Forms.Form
+$form.Text = $Title
+$form.Width = 520; $form.Height = 420
+$form.StartPosition = "Manual"; $form.Left = 40; $form.Top = 40
+
+$lblName = New-Object System.Windows.Forms.Label
+$lblName.Text = "Project name:"; $lblName.Left = 12; $lblName.Top = 16; $lblName.AutoSize = $true
+$txtName = New-Object System.Windows.Forms.TextBox
+$txtName.Name = "projectName"; $txtName.Left = 120; $txtName.Top = 12; $txtName.Width = 250
+
+$lblKind = New-Object System.Windows.Forms.Label
+$lblKind.Text = "Kind:"; $lblKind.Left = 12; $lblKind.Top = 50; $lblKind.AutoSize = $true
+$cmbKind = New-Object System.Windows.Forms.ComboBox
+$cmbKind.Name = "kind"; $cmbKind.Left = 120; $cmbKind.Top = 46; $cmbKind.Width = 150
+$cmbKind.DropDownStyle = "DropDownList"
+[void]$cmbKind.Items.AddRange(@("Library", "Application", "Plugin"))
+$cmbKind.SelectedIndex = 0
+
+$chk = New-Object System.Windows.Forms.CheckBox
+$chk.Name = "createTests"; $chk.Text = "Create tests"; $chk.Left = 120; $chk.Top = 80; $chk.AutoSize = $true
+
+$lst = New-Object System.Windows.Forms.ListBox
+$lst.Name = "projects"; $lst.Left = 12; $lst.Top = 150; $lst.Width = 480; $lst.Height = 120
+
+$btnAdd = New-Object System.Windows.Forms.Button
+$btnAdd.Name = "add"; $btnAdd.Text = "Add"; $btnAdd.Left = 120; $btnAdd.Top = 110; $btnAdd.Enabled = $false
+
+$btnAbout = New-Object System.Windows.Forms.Button
+$btnAbout.Name = "aboutButton"; $btnAbout.Text = "About..."; $btnAbout.Left = 210; $btnAbout.Top = 110
+
+$status = New-Object System.Windows.Forms.Label
+$status.Name = "status"; $status.Text = "Ready"; $status.Left = 12; $status.Top = 285; $status.Width = 480
+
+$txtName.Add_TextChanged({ $btnAdd.Enabled = ($txtName.Text.Trim().Length -gt 0) })
+$doAdd = {
+    $item = "{0} ({1}{2})" -f $txtName.Text, $cmbKind.SelectedItem, ($(if ($chk.Checked) { ", tests" } else { "" }))
+    [void]$lst.Items.Add($item)
+    $status.Text = "Added " + $txtName.Text
+    $txtName.Text = ""
+}
+$btnAdd.Add_Click($doAdd)
+$showAbout = {
+    $dlg = New-Object System.Windows.Forms.Form
+    $dlg.Text = "About demo"; $dlg.Width = 300; $dlg.Height = 160
+    $dlg.StartPosition = "CenterParent"
+    $msg = New-Object System.Windows.Forms.Label
+    $msg.Text = "uiagent demo 1.0"; $msg.Left = 20; $msg.Top = 20; $msg.AutoSize = $true
+    $ok = New-Object System.Windows.Forms.Button
+    $ok.Text = "OK"; $ok.Name = "ok"; $ok.Left = 100; $ok.Top = 70
+    $ok.DialogResult = [System.Windows.Forms.DialogResult]::OK
+    $dlg.Controls.AddRange(@($msg, $ok)); $dlg.AcceptButton = $ok
+    [void]$dlg.ShowDialog($form)
+    $status.Text = "About closed"
+}
+$btnAbout.Add_Click($showAbout)
+
+# Classic native menu bar (HMENU), like old Win32 / MFC apps.
+$menu = New-Object System.Windows.Forms.MainMenu
+$mFile = $menu.MenuItems.Add("&File")
+$mNew = $mFile.MenuItems.Add("&New")
+[void]$mNew.MenuItems.Add("&Project", { $txtName.Text = "FromMenu"; $status.Text = "New project from menu" })
+[void]$mFile.MenuItems.Add("-")
+[void]$mFile.MenuItems.Add("&Clear list", { $lst.Items.Clear(); $status.Text = "List cleared" })
+$mDisabled = $mFile.MenuItems.Add("&Disabled item"); $mDisabled.Enabled = $false
+[void]$mFile.MenuItems.Add("E&xit", { $form.Close() })
+$mHelp = $menu.MenuItems.Add("&Help")
+[void]$mHelp.MenuItems.Add("&About...", $showAbout)
+$form.Menu = $menu
+
+$form.Controls.AddRange(@($lblName, $txtName, $lblKind, $cmbKind, $chk, $btnAdd, $btnAbout, $lst, $status))
+[System.Windows.Forms.Application]::Run($form)
