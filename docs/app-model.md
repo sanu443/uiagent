@@ -68,6 +68,22 @@ the top-level windows), `menu_items(window)`, `invoke_menu(window, path)`, `act(
 |---|---|
 | `PywinautoBackend(pid)` | native UIA client; broken on PCs hit by A9 |
 
+## Knowledge seed (docs → index)
+
+```python
+from uiagent.explore import seed
+seed("eclipse", r"C:\docs\eclipse-help", agent, models=None)   # a file or a folder
+```
+
+`explore/seed.py` reads `.md`, `.txt`, `.rst`, `.html`/`.htm` files (tags stripped, at most 60 000
+characters) and makes one `agent.seed` call. The answer (purpose, areas with "open when the task
+is …", app terms, candidate Goals) is checked and merged into `knowledge.json`; every item from docs
+gets status **`unverified`**: documentation, not observed behaviour. An empty area guide is
+rendered for each area. Re-seeding only adds: purpose is kept if already set, an observed area
+keeps its status and summary (it only gains a missing `open_when`), observed terms keep their text,
+and cards and the graph are untouched. A malformed answer is returned in the report's `error` and
+nothing is written.
+
 ## The Survey (crawler)
 
 `explore/crawler.py`, class `Crawler`. No LLM. It keeps a Frontier and repeatedly takes the next
@@ -183,3 +199,5 @@ virtual clock. Tests read the App Model from `tmp_path`.
   inputs/Next, unreached items stay `unknown`.
 - `tests/unit/test_explore_describe.py` (stub agent `stubagent.py`): one Describe call per Episode,
   input shape, Episode cap, cards and area guides, prose kept out of the graph, unknown States ignored.
+- `tests/unit/test_explore_seed.py`: docs read (HTML stripped), index gains areas/terms/Goals marked
+  `unverified`, area stubs, re-seed keeps observed items, malformed answer not written.

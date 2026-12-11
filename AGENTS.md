@@ -42,6 +42,7 @@ It is built on pywinauto.
 | `uiagent/explore/agent.py` | The injected `Agent` protocol (seed, triage, describe, propose/fix capability), answer validators, `AgentError` |
 | `uiagent/explore/appmodel.py` | `AppModel`: the stores (`graph.json`, `knowledge.json`, `capabilities/`), `apply_describe`, and the Markdown tree rendered from them |
 | `uiagent/explore/backend.py` | `Backend` protocol, `PywinautoBackend`, pure tree helpers (`fingerprint`, `label_of`, `own_controls`) |
+| `uiagent/explore/seed.py` | `seed()`: docs → app index (purpose, areas, terms, Goals), all `unverified`; merges without touching observed items |
 | `uiagent/explore/crawler.py` | `Crawler` (Survey): Frontier order, reach/act/observe/settle, safety rails, Episodes. `Budget` |
 | `recipes/*.json` | Example recipes (WinForms demo app, Eclipse) |
 | `tests/unit/` | Pure logic and the MCP protocol on fake trees (`fakes.py`). No GUI. `fakeapp.py`: scripted fake app behind the Exploration Backend; `stubagent.py`: canned Agent answers; `test_explore_*.py` test at the `explore()` seam |

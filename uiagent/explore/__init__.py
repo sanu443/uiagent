@@ -14,8 +14,9 @@ from typing import Optional
 
 from .appmodel import AppModel, models_dir
 from .crawler import Budget, Crawler, Stop
+from .seed import seed
 
-__all__ = ["explore", "Budget", "AppModel", "Stop", "load_profile"]
+__all__ = ["explore", "seed", "Budget", "AppModel", "Stop", "load_profile"]
 
 
 def load_profile(model: AppModel, profile) -> dict:
