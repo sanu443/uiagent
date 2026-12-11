@@ -44,7 +44,7 @@ It is built on pywinauto.
 | `uiagent/explore/backend.py` | `Backend` protocol, `PywinautoBackend`, pure tree helpers (`fingerprint`, `label_of`, `own_controls`) |
 | `uiagent/explore/probe.py` | `Probe`: Required-field probe; measures required/accepted/rejected per form field, never presses a gate |
 | `uiagent/explore/seed.py` | `seed()`: docs → app index (purpose, areas, terms, Goals), all `unverified`; merges without touching observed items |
-| `uiagent/explore/crawler.py` | `Crawler` (Survey): Frontier order, reach/act/observe/settle, safety rails, Episodes. `Budget` |
+| `uiagent/explore/crawler.py` | `Crawler` (Survey): Frontier order, Goal + Triage pruning, reach/act/observe/settle, safety rails, Episodes and Describe. `Budget` |
 | `recipes/*.json` | Example recipes (WinForms demo app, Eclipse) |
 | `tests/unit/` | Pure logic and the MCP protocol on fake trees (`fakes.py`). No GUI. `fakeapp.py`: scripted fake app behind the Exploration Backend; `stubagent.py`: canned Agent answers; `test_explore_*.py` test at the `explore()` seam |
 | `tests/integration/` | Real apps: `test_demo_app.py` (WinForms fixture in `tests/fixtures/demo_app.ps1`), `test_eclipse.py` (`UIAGENT_ECLIPSE`) |

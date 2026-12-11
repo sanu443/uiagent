@@ -10,12 +10,12 @@ Stories: 19, 20, 21.
 
 **Blocked by:** 04
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] Goal parameter on the Exploration entry point; without a Goal the Survey behaves as before
-- [ ] One Triage call per new Frontier (asserted on the stub)
-- [ ] Fake app with an irrelevant branch (e.g. a Languages preferences page): stub skips it, the fake backend shows it was never clicked
-- [ ] Pruned items appear in the area guide's Frontier with `pruned`, reason and Goal
-- [ ] A later run with a different Goal can rank a previously pruned item and explore it
-- [ ] Run report adds items pruned
-- [ ] App Model guide documents Goals, Triage and pruning
+- [x] Goal parameter on the Exploration entry point; without a Goal the Survey behaves as before
+- [x] One Triage call per new Frontier (asserted on the stub)
+- [x] Fake app with an irrelevant branch (e.g. a Languages preferences page): stub skips it, the fake backend shows it was never clicked
+- [x] Pruned items appear in the area guide's Frontier with `pruned`, reason and Goal
+- [x] A later run with a different Goal can rank a previously pruned item and explore it
+- [x] Run report adds items pruned
+- [x] App Model guide documents Goals, Triage and pruning

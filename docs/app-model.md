@@ -136,6 +136,22 @@ Constants at the top of `crawler.py`; extend them per app with the [profile](#pr
 
 The filters match **English** labels (see [limitations.md](limitations.md#gui-map), M8).
 
+## Goals and Triage
+
+`explore(..., goal="project management: create/remove projects", agent=agent)`. Without a Goal (or
+without an agent) the Survey behaves as above.
+
+- Before each pick, `Crawler.triage_new` collects the Frontier items that appeared since the last
+  call (status `unknown`, not yet triaged for this Goal) and makes **one** `agent.triage(goal, items)`
+  call. Items are one-line labels: `menu File > New > Java Project...`, `page Languages in Preferences`.
+- The answer's `rank` sets each item's `rank` (order within its kind priority); each `skip` becomes
+  `status: pruned` with `reason` and `goal`. Pruned items are never clicked; they appear in their area
+  guide's Frontier as `` `pruned` (reason; Goal: …) ``. A malformed answer is reported in
+  `agent_errors` and the items keep discovery order.
+- A run with a **different** Goal reopens items pruned by another Goal (`reopen_pruned`), so they are
+  triaged again and may be explored. Deny-listed items stay pruned.
+- Report: `triage_calls`, `items_pruned`.
+
 ## Required-field probe
 
 `explore/probe.py`, run by the crawler after the Frontier loop (`explore(..., probe=True)`, the
@@ -223,3 +239,5 @@ virtual clock. Tests read the App Model from `tmp_path`.
   `unverified`, area stubs, re-seed keeps observed items, malformed answer not written.
 - `tests/unit/test_explore_probe.py`: field that enables Next is required, rejected value with error
   text, no gate pressed and the form cancelled, measured flags kept apart from prose, works with no agent.
+- `tests/unit/test_explore_triage.py`: no Triage without a Goal, one call per new Frontier, skipped branch
+  never clicked and listed as pruned in the area guide, rank order, a later Goal reopens a pruned item.

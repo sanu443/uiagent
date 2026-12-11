@@ -16,7 +16,7 @@ from dataclasses import dataclass
 from typing import Optional
 
 from ..model import Node
-from .agent import check_describe
+from .agent import check_describe, check_triage
 from .appmodel import AppModel, action_text
 from .backend import (controls_summary, find_control, fingerprint, interactive, is_transient, label_of,
                       own_controls, window_title)
@@ -77,7 +77,7 @@ class Crawler:
         self.report = {"app": model.app, "goal": goal, "states_found": 0, "new_states": 0, "transitions": 0,
                        "actions": 0, "replays": 0, "skipped": [], "stopped": None, "stuck": None,
                        "describe_calls": 0, "states_described": 0, "tokens": 0, "agent_errors": [],
-                       "forms_probed": 0}
+                       "forms_probed": 0, "triage_calls": 0, "items_pruned": 0}
         self.episode: Optional[dict] = None
         self.episodes: list = []
         self.t0 = 0.0
@@ -91,6 +91,7 @@ class Crawler:
         self.main_hwnd = main.hwnd
         home, _ = self.record_state(main, via=[], dialog=None, depth=0)
         g["home"] = home
+        self.reopen_pruned()
         self.add_menu_items(main, home)
         stuck = False
         try:
@@ -187,7 +188,52 @@ class Crawler:
             elif c.role in ("edit", "combobox") and "value" in c.patterns and not c.readonly and lab:
                 self.add_item(sid, "input", lab, c.role, depth)
 
+    # ================================================================ Goal and Triage
+    def triaging(self) -> bool:
+        return bool(self.goal) and self.agent is not None
+
+    def reopen_pruned(self) -> None:
+        """Items another Goal pruned are open again for this one (deny-listed items never are)."""
+        if not self.triaging():
+            return
+        for it in self.m.graph["frontier"].values():
+            if it["status"] == "pruned" and it.get("reason") != "deny list" and it.get("goal") != self.goal:
+                it.update(status="unknown", rank=None, triaged_for=None)
+
+    def item_line(self, it: dict) -> str:
+        where = self.m.graph["states"].get(it["state"], {}).get("title", "?")
+        return f"menu {it['label']}" if it["kind"] == "menu" else f"{it['kind']} {it['label']} in {where}"
+
+    def triage_new(self) -> None:
+        """One Triage call for the Frontier items that appeared since the last call."""
+        if not self.triaging():
+            return
+        new = [i for i in self.m.graph["frontier"].values()
+               if i["status"] == "unknown" and i.get("triaged_for") != self.goal
+               and (self.scope is None or self.scope(i))]
+        if not new:
+            return
+        ids = {i["id"] for i in new}
+        try:
+            ans = check_triage(self.agent.triage(self.goal, [{"id": i["id"], "label": self.item_line(i)} for i in new]), ids)
+        except Exception as e:  # noqa: BLE001 - reported; items stay in discovery order
+            self.report["agent_errors"].append(f"triage: {e}")
+            for i in new:
+                i["triaged_for"] = self.goal
+            return
+        self.report["triage_calls"] += 1
+        self.report["tokens"] += int(ans.get("tokens") or 0)
+        f = self.m.graph["frontier"]
+        for n, iid in enumerate(ans.get("rank", [])):
+            f[iid]["rank"] = n
+        for s in ans.get("skip", []):
+            f[s["id"]].update(status="pruned", reason=s.get("reason") or "skipped by Triage", goal=self.goal)
+            self.report["items_pruned"] += 1
+        for i in new:
+            i["triaged_for"] = self.goal
+
     def next_item(self) -> Optional[dict]:
+        self.triage_new()
         cands = [i for i in self.m.graph["frontier"].values()
                  if i["status"] == "unknown" and i["id"] not in self.tried and i["depth"] <= self.budget.depth
                  and (self.scope is None or self.scope(i))]
