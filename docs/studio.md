@@ -21,9 +21,12 @@ The main area shows one of:
    to automate something the agent answers with a **Script**; its code block has **Save as Script**, which
    asks for title, group and Parameter file values. A new chat starts centred with suggestions, like
    ChatGPT; each chat keeps its own provider, model and tools.
-2. **Script**: editor with highlighting, the **Parameter file** values, **Run Script** with
-   the step list and console, Save, Delete, status (`draft`/`verified`/`failing`), and a "Command" button
-   that copies the command line.
+2. **Script** (a step list, [Scripts](#scripts)): the plain-language steps and **Run**, nothing else.
+   **Values** opens the Parameter form (save it as the Parameter file), **Show code** the generated Python.
+   A run shows one progress line ("Step 3 of 7: …", then "Passed" or "Failed at step 4: …"); a click on it
+   lists each step, a failed one with what was expected and what was found.
+   An older hand-written **Python Script** opens in the code editor instead: Parameter file values, Run
+   with the `::step` list and console, Save, Delete, status, and a "Command" button.
 3. **App Model**: counts (States, described, verified Capabilities, Frontier left, pruned by Triage), the
    Knowledge status bar, and a reader (app index → area guides → Capabilities → Screen cards), plus the
    **Explore** dialog (Survey / Goal / Practice). Explore returns 501 until the Exploration backend is
@@ -44,7 +47,9 @@ browser (static/: index.html, app.js, md.js, app.css, sw.js, manifest)    vanill
    │ fetch JSON / Server-Sent Events, header X-Studio: 1
    ▼
 server.py   ThreadingHTTPServer on 127.0.0.1; routes /api/*; one warm CLI conversation per chat (LRU, at most 4)
-   ├─ store.py      apps.json, settings.json, App Model summary/pages, Scripts on disk, native pickers,
+   ├─ scripts.py    Script store: step-list Scripts and their Parameter files on disk
+   │     └─ uiagent/script.py   Script runtime (run on a Backend → step events), plain-language steps, generated Python
+   ├─ store.py      apps.json, settings.json, App Model summary/pages, Python Scripts on disk, native pickers,
    │                Parameter files, the agent's brief (system_prompt + SCRIPT_TEMPLATE)
    └─ providers.py  CopilotConversation (copilot --acp) / ClaudeConversation (claude -p stream-json),
                     sign-in status/login/token/logout; both start `python -m uiagent mcp` as MCP server
@@ -55,12 +60,13 @@ docstring; that list is the reference.
 
 | File | Owns |
 |---|---|
-| `uiagent/studio/server.py` | HTTP routes, SSE streaming of chat and Script runs, `Conversations` registry, host/header guard, `open_window` |
+| `uiagent/studio/server.py` | HTTP routes, SSE streaming of chat and Script runs (`_run_steps`: step-list Scripts in-process; `_run_script`: Python Scripts as a subprocess), the injectable `backend_factory`, `Conversations` registry, host/header guard, `open_window` |
+| `uiagent/studio/scripts.py` | Script store: `list_scripts`, `get`, `save` (create when no id), `delete`, `values`, `save_values`, `code` |
 | `uiagent/studio/providers.py` | The two CLI conversations and their event mapping; the tool list (`all_tools`: read or act, from `mcp_server.TOOLS`; `READ_TOOLS`) and the CLI flags that enforce a chat's tools; `status`, `login`, `login_with_token`, `logout` |
 | `uiagent/studio/store.py` | Studio state, App Model reading (`model_summary`, `read_page`), Script and Parameter file CRUD, `pick`, `system_prompt(app, tools)` |
-| `uiagent/studio/static/` | The UI. `app.js`: state `S`, one render function per region (`renderSidebar`, `renderChatView`/`renderComposer`, `renderScriptView`, `renderModel`), chats in localStorage; `md.js`: escaping Markdown renderer |
-| `uiagent/studio/sample/eclipse/` | Hand-written sample App Model (from the verified Eclipse recipes) for the "Load sample" button |
-| `uiagent/script.py` | Script helpers used by generated scripts: `header`, `with_header`, `params` (reads the Parameter file), `step` |
+| `uiagent/studio/static/` | The UI. `app.js`: state `S`, one render function per region (`renderSidebar`, `renderChatView`/`renderComposer`, `renderStepsView` (step-list Script) / `renderScriptView` (Python Script), `renderModel`), chats in localStorage; `md.js`: escaping Markdown renderer |
+| `uiagent/studio/sample/eclipse/` | Hand-written sample App Model (from the verified Eclipse recipes) for the "Load sample" button, with one step-list Script |
+| `uiagent/script.py` | Script runtime: `normalize`, `say`/`steps_text`, `run`, `generate`, `main`, `backend_for`; and the helpers of Python Scripts: `header`, `with_header`, `params` (reads the Parameter file), `step` |
 
 ## Providers and sign-in
 
@@ -101,28 +107,59 @@ as `context` with the next message, so the chat goes on.
 
 ## Scripts
 
-A Script is a `.py` file whose first line is the header Studio reads:
+A Script is a **step list** ([adr/0003](adr/0003-script-is-a-step-list.md)) in the Capability step schema
+([app-model/practice.md](app-model/practice.md#capability-format-capabilitiesnamejson)), stored as
+`<App Model>/scripts/<id>/script.json`:
 
-```python
-# uiagent-script: {"title": "Create a Java project", "group": "Projects", "params": {"project": "Demo"}, "status": "draft"}
-from uiagent.script import params, step
-from uiagent.session import Session
-P = params({"project": "Demo"})        # defaults < UIAGENT_PARAMS (JSON) < --param k=v
-s = Session()
-with step("attach"):                    # prints ::step ok|fail <s> <name>; a failure exits 1
-    s.attach(window="Eclipse IDE", process="eclipse.exe", timeout=10)
+```json
+{"title": "Create a Java project", "group": "Projects", "status": "draft",
+ "app": {"window": "Eclipse IDE", "process": "eclipse.exe"},
+ "params": [{"name": "project", "label": "Project name", "default": "Demo"}],
+ "steps": [{"do": "menu", "value": "File > New > Java Project"},
+           {"do": "set_value", "target": "window \"New Java Project\" >> edit[label=\"Project name\"]",
+            "value": "${project}", "expect": [{"target": "... >> button \"Finish\"", "state": "enabled"}]},
+           {"do": "expect", "target": "treeitem \"${project}\"", "state": "exists", "say": "Check the project is there"}],
+ "postcondition": [{"target": "tab \"Package Explorer\" >> treeitem \"${project}\"", "state": "exists"}]}
 ```
 
-`group` is the App Model area; `status` is `draft`, `verified` or `failing` (set by the user for now).
+- **Steps:** the Practice Runner's `do`s (`menu`, `click`, `set_value`, `select`, `toggle`, `check`/`uncheck`,
+  `expand`, `close`, `wait` with `state` exists/gone) plus `expect` (one condition, or `checks: [...]`);
+  an action may carry recipe-style `expect` conditions checked right after it. States: exists, gone,
+  enabled, disabled, checked, unchecked (and `value`). `timeout` per step or condition (default 10 s).
+- **Parameters** (`params`): `{name, label?, default}` for now; a Capability's `{name: {example}}` is accepted.
+  Every `${name}` in the steps must be a Parameter, or saving is refused (400).
+- **Plain language:** each step's own `say`, else generated (`script.say`: "Type {project} into Project
+  name", "Wait for New Java Project to close"). The postcondition shows as the last steps ("Check that …").
+- **Values** a run uses, lowest first: Parameter defaults < the Parameter file (`scripts/<id>/values.json`,
+  `POST .../scripts/<id>/values`) < the values sent with the run.
 
-The **Parameter file** is `<name>.params.json` next to the Script: the values it runs with. Studio edits it
-in the Script view (`POST .../script/params`) and in "Save as Script". `params()` merges, lowest first: the
-header's defaults, the Parameter file, `UIAGENT_PARAMS` (JSON), `--param k=v`. So a Script run from a
-terminal uses the same values as from Studio.
-The agent is told to write exactly this shape (`store.SCRIPT_TEMPLATE`), to take selectors only from the
-App Model, Capabilities or a snapshot, and to list where each step's selector came from. A run is
-`python <script> --param k=v` (the values shown in the Script view) with `PYTHONPATH` set to the repo, cwd = the App Model; Studio parses `::step`
-lines into the step list.
+**Runtime** (`uiagent.script.run(script, values, backend)`): fills in the values, runs each step through the
+Practice `Runner` on a Backend (no deny list: it is the user's own Script), and yields events: `start`
+(`total`, `steps`, `values`), `step` (`index`, `text`, `ok`, `seconds`; a failure adds `expected` (the
+selector and state the step needed), `found` (what was there, with the windows open at that moment) and
+`change`), and `done` (`ok`, `failed_step`). It stops at the first failure. Studio runs it in-process and
+streams the events as SSE; the Backend comes from the server's `backend_factory(app, script)` (tests inject
+`tests/unit/scriptapp.py`), else `script.backend_for` attaches to the app's window/process (the Studio app's
+`window`/`process` fill in what the Script leaves out) and uses `explore.config.make_backend`.
+
+**Generated Python** (`GET .../scripts/<id>/code`, "Show code"; later export) embeds the step list and calls
+`uiagent.script.main`, so a terminal run goes through the same `run`:
+
+```powershell
+py create_a_java_project.py --param project=Demo          # ::step ok|fail <s> <text>, ::expected / ::found on a failure
+py create_a_java_project.py --param project=Demo --json   # one JSON event per line, as Studio receives them
+```
+
+Values there come from `params()`: defaults < `<file>.params.json` < `UIAGENT_PARAMS` < `--param`. Exit code
+0 passed, 1 a step failed, 2 the app was not found. `UIAGENT_SCRIPT_BACKEND=module:factory` replaces the
+Backend (`factory(script)`); the tests run generated files on the fake app this way.
+
+**Python Scripts** (before ticket 03): hand-written `.py` files under `scripts/<group>/` with a
+`# uiagent-script:` header, `with step(...)` blocks and a `<name>.params.json` Parameter file. They are not
+converted (arbitrary Python can't be read back into steps, which is why ADR 0003 exists); Studio still lists
+them (`kind: "python"`), opens them in the code editor and runs them as a subprocess
+(`POST .../script/run`), parsing `::step` lines. The chat agent still answers with this format
+(`store.SCRIPT_TEMPLATE`, "Save as Script") until Script chats write step lists (ticket 04).
 
 **Careful:** running a Script acts on the real app. A Script on the sample App Model drives whatever Eclipse
 is open on this PC.
@@ -133,7 +170,8 @@ is open on this PC.
 |---|---|
 | `%LOCALAPPDATA%\uiagent\studio\apps.json` (`UIAGENT_STUDIO_DIR`) | registered apps |
 | `%LOCALAPPDATA%\uiagent\studio\settings.json` | default provider and model, Copilot host, tools for new chats, sidebar side |
-| `<App Model>/scripts/<group>/<name>.py`, `<name>.params.json` | Scripts and their Parameter files |
+| `<App Model>/scripts/<id>/script.json`, `values.json` | a Script (step list) and its Parameter file (`studio/scripts.py`) |
+| `<App Model>/scripts/<group>/<name>.py`, `<name>.params.json` | Python Scripts (before ticket 03) and their Parameter files |
 | `<App Model>/flows/…` (before 2026-12) | the old name for `scripts/`: moved there on first access (`store._migrate_legacy`), rewriting the `# uiagent-flow:` header and `from uiagent.flow import` lines; a file already in `scripts/` is never overwritten |
 | browser `localStorage`: `studio.chats.<app>` (list: id, title, provider, model, tools), `studio.chat.<app>.<id>` (last 80 messages) | chats; the CLI conversations themselves are not persisted |
 
@@ -153,12 +191,18 @@ counts, prompt per tool set, Parameter file, migration of a pre-rename `flows/` 
 tool set, and the two providers' event and permission mapping fed with recorded CLI lines. No LLM, no GUI. A live check
 against both CLIs was done by hand on 2026-12-11 (read-only chat, read tool allowed, act tool refused).
 
+`tests/unit/test_studio_scripts.py`: step-list Scripts through the HTTP API with the fake app
+(`tests/unit/scriptapp.py`, injected as `backend_factory`): save, run with values → ok events and the
+project in the fake app; a failing step stops the run with expected vs found; a failing postcondition;
+the generated Python run as a subprocess (`--json`, `UIAGENT_SCRIPT_BACKEND`) gives the same step results;
+validation, Parameter file, listing next to Python Scripts, guards, delete.
+
 ## Next steps
 
 The agreed target for Script authoring and running (roles, Projects, Script chats on disk, typed
 Parameters, import/export) is [.scratch/script-authoring/spec.md](../.scratch/script-authoring/spec.md);
-it replaces the `.py` Script format above with a step list ([adr/0003](adr/0003-script-is-a-step-list.md)).
-The items below are the earlier list.
+Done: Scripts are step lists with a runtime and generated Python (ticket 03). The items below are the
+earlier list.
 
 1. **Wire Explore** to `uiagent.explore.explore()` in a background thread, streaming the run report;
    needs a Backend for the app's pid and the real Agent (ticket 12).

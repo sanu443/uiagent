@@ -68,7 +68,8 @@ saved under `runs/`.
   knowledge.json           agent-written meaning: purpose, areas, terms, Goals, cards
   profile.json             optional, hand-written: deny/allow, inputs, Sandbox
   runs/<time>.json         run reports
-  scripts/<group>/<name>.py  Scripts saved from Studio (docs/studio.md); never rendered or rewritten by explore()
+  scripts/<id>/script.json   Scripts (step lists) from Studio (docs/studio.md); older hand-written ones are
+                             scripts/<group>/<name>.py. Never rendered or rewritten by explore()
 ```
 
 The stores are `graph.json`, `knowledge.json` and `capabilities/`. The `.md` pages are views,
@@ -108,7 +109,8 @@ virtual clock. Tests read the App Model from `tmp_path`.
   a snapshot missing the main window is retried.
 - `tests/unit/test_explore_describe.py` (stub agent `stubagent.py`): one Describe call per Episode,
   input shape, Episode cap, cards and area guides, prose kept out of the graph, unknown States ignored,
-  the three `episodes` batchings and the `chains` default.
+  the three `episodes` batchings and the `chains` default, known areas in the input, area names differing
+  only in case kept as one area.
 - `tests/unit/test_explore_seed.py`: docs read (HTML stripped), index gains areas/terms/Goals marked
   `unverified`, area stubs, re-seed keeps observed items, malformed answer not written.
 - `tests/unit/test_explore_probe.py`: field that enables Next is required, rejected value with error
@@ -118,7 +120,8 @@ virtual clock. Tests read the App Model from `tmp_path`.
 - `tests/unit/test_explore_practice.py`: refuses without a Sandbox, verified after reset, fixed from the
   change report on retry, retry limit keeps it unverified with the last failure, linked by name from the
   area guide and cards, Sandbox from the profile, malformed fix reported, deny-listed step refused,
-  `WorkspaceSandbox` (fresh template copy, backend re-attached, user's own instance never stopped).
+  `WorkspaceSandbox` (fresh template copy, backend re-attached, user's own instance never stopped),
+  a Capability's area spelled another way lands in the cards' area.
 - `tests/unit/test_explore_lookup.py`: none + nearest area, gap exploration touches only the gap's
   branch and writes back a verified Capability, repeated lookup explores nothing, `ui_capability` tool,
   one shared word is no match, nearest area is the best-matching one.

@@ -362,3 +362,13 @@ textarea.input { height: auto; padding: 8px 10px; resize: vertical; }
 
 @media (max-width: 1100px) { .script { grid-template-columns: minmax(0, 1fr) 290px; } .tiles { grid-template-columns: repeat(3, 1fr); } }
 @media (max-width: 820px) { .sidebar { position: fixed; top: 0; bottom: 0; z-index: 35; box-shadow: var(--shadow); } .sb-right .sidebar { right: 0; } .sb-left .sidebar { left: 0; } }
+
+/* step-list Script page: steps, one progress line; values, step details and code only on click */
+.steps-page { flex: 1; overflow: auto; padding: 22px 32px 40px; display: grid; gap: 16px; align-content: start; max-width: 860px; }
+.steps-list { margin: 0; padding-left: 22px; display: grid; gap: 8px; font-size: 14px; line-height: 1.5; }
+.values-panel { display: grid; gap: 10px; padding: 14px 16px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel); }
+.run-line { display: flex; align-items: center; gap: 8px; width: 100%; text-align: left; font: inherit; font-size: 13px; color: var(--text);
+  background: var(--panel-2); border: 1px solid var(--line); border-radius: var(--radius-sm); padding: 8px 10px; cursor: pointer; }
+.run-line .i { margin-left: auto; transition: transform .15s; } .run-line .i.up { transform: rotate(180deg); }
+.run-fail { font-size: 12.5px; padding: 4px 8px 8px 24px; display: grid; gap: 3px; color: var(--muted); }
+.run-fail code { white-space: pre-wrap; word-break: break-word; }

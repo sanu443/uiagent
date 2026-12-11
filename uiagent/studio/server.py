@@ -16,8 +16,15 @@ bar); Edge can also install it as an app (it is a PWA). API (JSON unless noted):
   POST /api/apps/sample                   register the bundled Eclipse sample App Model
   DELETE /api/apps/<id>                   forget (files stay)
   GET  /api/apps/<id>/model               App Model summary;  GET .../page?path=areas/x.md  one page
-  GET  /api/apps/<id>/scripts               list;  GET .../script?path=  one;  POST .../script  save;  DELETE .../script?path=
-  POST /api/apps/<id>/script/run            {path, params} -> text/event-stream of {type: line|step|exit}
+  GET  /api/apps/<id>/scripts             list: step-list Scripts {id, kind: "steps", ...} and Python ones {path, kind: "python", ...}
+  POST /api/apps/<id>/scripts             {script} create a step-list Script (uiagent/script.py) -> {id, script, steps_text, values}
+  GET  /api/apps/<id>/scripts/<sid>       one;  POST  {script} save;  DELETE  remove (studio/scripts.py)
+  POST /api/apps/<id>/scripts/<sid>/run   {values} -> text/event-stream of start | step {index, text, ok, seconds,
+                                          expected?, found?, change?} | done {ok, failed_step}  (uiagent.script.run)
+  GET  /api/apps/<id>/scripts/<sid>/code  {code}: the generated Python ("Show code", export)
+  POST /api/apps/<id>/scripts/<sid>/values  {values} save its Parameter file
+  GET  .../script?path=  one Python Script;  POST .../script  save;  DELETE .../script?path=
+  POST /api/apps/<id>/script/run          {path, params} Python Script -> text/event-stream of {type: line|step|exit}
   GET  /api/tools                         uiagent MCP tools {name, description, kind: read|act}
   POST /api/apps/<id>/chat                {chat_id, provider, model, tools, message, context?} -> event stream;
                                           context (earlier turns) is used only when the chat's CLI conversation
@@ -27,6 +34,9 @@ bar); Edge can also install it as an app (it is a PWA). API (JSON unless noted):
   POST /api/apps/<id>/reveal              open the App Model folder in Explorer
   POST /api/apps/<id>/explore             501 until the Exploration backend is wired (see docs/studio.md)
   POST /api/pick                          {kind: file|folder} native dialog -> {path}
+
+The Backend a step-list Script runs on comes from the server's `backend_factory(app, script)` when set (tests
+inject the fake app), else `uiagent.script.backend_for` attaches to the app's window/process.
 
 Requests that change anything must carry `X-Studio: 1` (browsers can't add it cross-site without a CORS
 preflight, which this server never grants) and a Host of 127.0.0.1/localhost (DNS rebinding).
@@ -48,7 +58,9 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
+from .. import script as SC
 from . import providers as P
+from . import scripts as SS
 from . import store as S
 
 STATIC = Path(__file__).resolve().parent / "static"
@@ -260,7 +272,11 @@ class Handler(BaseHTTPRequestHandler):
             if sub == ["page"]:
                 return self._json(S.read_page(a, q["path"]))
             if sub == ["scripts"]:
-                return self._json({"scripts": S.scripts(a)})
+                if method == "POST":
+                    return self._json(SS.save(a, self._body().get("script") or {}))
+                return self._json({"scripts": SS.list_scripts(a) + [{**x, "kind": "python"} for x in S.scripts(a)]})
+            if len(sub) >= 2 and sub[0] == "scripts":
+                return self._step_script(a, method, sub[1], sub[2:])
             if sub == ["script"]:
                 if method == "GET":
                     return self._json(S.read_script(a, q["path"]))
@@ -295,6 +311,34 @@ class Handler(BaseHTTPRequestHandler):
                                    "planned": {"call": "uiagent.explore.explore(app, backend, agent, budget, goal)",
                                                "request": b}}, 501)
         raise KeyError("no such API: /" + "/".join(["api"] + p))
+
+    def _step_script(self, a: dict, method: str, sid: str, rest: list):
+        if not rest:
+            if method == "GET":
+                return self._json(SS.get(a, sid))
+            if method == "DELETE":
+                SS.delete(a, sid)
+                return self._json({"ok": True})
+            return self._json(SS.save(a, self._body().get("script") or {}, sid))
+        if rest == ["code"]:
+            return self._json({"code": SS.code(a, sid)})
+        if rest == ["values"] and method == "POST":
+            return self._json(SS.save_values(a, sid, self._body().get("values") or {}))
+        if rest == ["run"] and method == "POST":
+            return self._run_steps(a, sid, self._body().get("values") or {})
+        raise KeyError("no such API: " + "/".join(["scripts", sid] + rest))
+
+    def _run_steps(self, a: dict, sid: str, values: dict):
+        """Run a step-list Script in this process through the same runtime as its generated Python."""
+        script = SS.get(a, sid)["script"]
+        script = {**script, "app": {"window": a.get("window") or "", "process": a.get("process") or "",
+                                    **{k: v for k, v in script["app"].items() if v}}}
+        vals = {**SS.values(a, sid), **values}
+        backend = (getattr(self.server, "backend_factory", None) or (lambda app, s: SC.backend_for(s)))(a, script)
+        self._sse_start()
+        for ev in SC.run(script, vals, backend):
+            if not self._sse(ev):
+                return
 
     # ------------------------------------------------------------ long calls
     def _models(self, prov: str, host):

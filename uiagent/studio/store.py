@@ -3,7 +3,7 @@
 On disk (Studio's own state; App Models stay where uiagent.explore keeps them):
   %LOCALAPPDATA%\\uiagent\\studio\\apps.json      [{id, name, exe, window, process, model_dir, docs_dir}]
   %LOCALAPPDATA%\\uiagent\\studio\\settings.json  {provider, models: {copilot, claude}, copilot_host, tools, sidebar}
-  <model_dir>/scripts/<group>/<name>.py            Scripts (header line: see uiagent/script.py)
+  <model_dir>/scripts/<group>/<name>.py            Python Scripts (header line: see uiagent/script.py); step lists: scripts.py
   <model_dir>/scripts/<group>/<name>.params.json   the Script's Parameter file (values it runs with)
 """
 from __future__ import annotations

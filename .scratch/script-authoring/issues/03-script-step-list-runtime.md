@@ -4,8 +4,8 @@
 
 **Blocked by:** 01
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] Through the Studio HTTP API with the fake app: save a Script, run it with values, receive ok/fail step events (fail carries expected vs found), fake app ends in the expected state
-- [ ] Generated Python run from a terminal gives the same step results
-- [ ] UI adds nothing on screen unless the user asks for it (details behind an explicit click)
+- [x] Through the Studio HTTP API with the fake app: save a Script, run it with values, receive ok/fail step events (fail carries expected vs found), fake app ends in the expected state
+- [x] Generated Python run from a terminal gives the same step results
+- [x] UI adds nothing on screen unless the user asks for it (details behind an explicit click)

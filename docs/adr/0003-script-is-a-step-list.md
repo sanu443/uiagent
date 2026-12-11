@@ -10,3 +10,14 @@ gets clever, or be written by an LLM and drift from the code. So the step list (
 waits, checks, Parameters with types, options, targets and form layout) is the source of truth, and the
 `.py` file is generated from it to run or export. The current hand-written Flow format
 (`# uiagent-flow:` header + `with step(...)`) becomes the generator's output, not an authoring format.
+
+## Refinements (ticket 03, 2026-12-11)
+
+- The step list is stored as `<App Model>/scripts/<id>/script.json`, one folder per Script so revisions,
+  named Parameter files, chats and run history can sit beside it (Script store: `uiagent/studio/scripts.py`).
+- One runtime, `uiagent.script.run`, executes a step list on a Backend through the Practice `Runner` and
+  emits the step events. The generated `.py` embeds the step list and calls that runtime (`script.main`);
+  it is not a translation of the steps into `Session` calls, so a terminal run and a Studio run cannot drift.
+- Plain-language step text is generated from the step (`script.say`) unless the step carries its own `say`.
+- Hand-written Python Scripts saved before this are not converted (they can't be read back into steps):
+  Studio keeps listing and running them as before. New Scripts are step lists; the bundled sample was converted.

@@ -82,7 +82,10 @@ def test_sample_summary_counts_statuses(dirs):
     assert s["states"] == 11 and s["state_status"]["verified"] == 1 and s["frontier_status"]["pruned"] == 3
     assert {c["name"] for c in s["capabilities"]} == {"create_java_project", "delete_project"}
     assert {"index.md", "areas/projects.md", "screens/new-java-project.md"} <= {p["path"] for p in s["pages"]}
-    assert S.scripts(a)[0]["status"] == "verified"
+    from uiagent.studio import scripts as SS
+    [sample] = SS.list_scripts(a)
+    assert sample["status"] == "verified" and S.scripts(a) == []           # a step list, no Python Script
+    assert SS.get(a, sample["id"])["steps_text"][2] == "Type {project} into Project name"
 
 
 def test_system_prompt_names_the_selected_tools(dirs):

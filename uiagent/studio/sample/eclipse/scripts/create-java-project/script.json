@@ -1,0 +1,18 @@
+{
+ "title": "Create a Java project",
+ "group": "Projects",
+ "status": "verified",
+ "description": "Composed from the verified Capability create_java_project.",
+ "app": {"window": "Eclipse IDE", "process": "eclipse.exe"},
+ "params": [{"name": "project", "label": "Project name", "default": "DemoProject"}],
+ "steps": [
+  {"do": "menu", "value": "File > New > Java Project", "say": "Open File > New > Java Project"},
+  {"do": "wait", "target": "window \"New Java Project\"", "timeout": 20},
+  {"do": "set_value", "target": "window \"New Java Project\" >> edit[label=\"Project name\"]", "value": "${project}",
+   "expect": [{"target": "window \"New Java Project\" >> button \"Finish\"", "state": "enabled"}]},
+  {"do": "uncheck", "target": "window \"New Java Project\" >> checkbox \"Create module-info.java file\""},
+  {"do": "click", "target": "window \"New Java Project\" >> button \"Finish\""},
+  {"do": "wait", "target": "window \"New Java Project\"", "state": "gone", "timeout": 60}
+ ],
+ "postcondition": [{"target": "tab \"Package Explorer\" >> treeitem \"${project}\"", "state": "exists", "timeout": 15}]
+}

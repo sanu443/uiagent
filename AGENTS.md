@@ -53,15 +53,16 @@ It is built on pywinauto.
 | `uiagent/explore/probe.py` | `Probe`: Required-field probe; measures required/accepted/rejected per form field, never presses a gate |
 | `uiagent/explore/seed.py` | `seed()`: docs → app index (purpose, areas, terms, Goals), all `unverified`; merges without touching observed items |
 | `uiagent/explore/crawler.py` | `Crawler` (Survey): Frontier order, Goal + Triage pruning, reach/act/observe/settle, safety rails, Episodes and Describe. `Budget` |
-| `uiagent/script.py` | Helpers imported by Script files: `header`/`with_header` (the `# uiagent-script:` line), `params` (defaults < Parameter file < env < `--param`), `step` (`::step` lines) |
+| `uiagent/script.py` | Script runtime (ADR 0003): `normalize` a step list, `say`/`steps_text` (plain-language steps), `run` (on a Backend through the Practice `Runner`, yields step events ok/fail with expected vs found), `generate` (the Python for "Show code"/export, which calls `main`), `backend_for`. Also the helpers of hand-written Python Scripts: `header`/`with_header`, `params` (defaults < Parameter file < env < `--param`), `step` |
 | `uiagent/studio/server.py` | Studio: stdlib HTTP server + SSE, API routes (docstring), warm CLI conversation per chat, `open_window` |
 | `uiagent/studio/providers.py` | Studio: `CopilotConversation` (`copilot --acp`), `ClaudeConversation` (`claude -p` stream-json), the uiagent tool list and the CLI flags enforcing a chat's tools, sign-in status/login |
-| `uiagent/studio/store.py` | Studio: apps/settings JSON, App Model summary and pages, Script files and Parameter files (and the one-time move of a pre-rename `flows/` folder to `scripts/`), native pickers, the agent's `system_prompt` |
+| `uiagent/studio/scripts.py` | Studio: the Script store, step-list Scripts on disk (`scripts/<id>/script.json`, `values.json` = Parameter file): list, get, save, delete, values, generated code |
+| `uiagent/studio/store.py` | Studio: apps/settings JSON, App Model summary and pages, Python Script files and Parameter files (and the one-time move of a pre-rename `flows/` folder to `scripts/`), native pickers, the agent's `system_prompt` |
 | `uiagent/studio/static/` | Studio UI (PWA, vanilla JS): `app.js`, `md.js` (escaping Markdown), `app.css`, `sw.js`, manifest |
 | `uiagent/studio/sample/eclipse/` | Sample App Model for the "Load sample" button (from the verified Eclipse recipes) |
 | `recipes/*.json` | Example recipes (WinForms demo app, Eclipse) |
 | `profiles/*.json` | Exploration profiles per app (deny/allow, extra menu entries, inputs, Sandbox): `eclipse.json` |
-| `tests/unit/` | Pure logic and the MCP protocol on fake trees (`fakes.py`). No GUI. `fakeapp.py`: scripted fake app behind the Exploration Backend; `stubagent.py`: canned Agent answers; `test_explore_*.py` test at the `explore()` seam; `test_studio.py`: Studio store, HTTP API and provider event mapping |
+| `tests/unit/` | Pure logic and the MCP protocol on fake trees (`fakes.py`). No GUI. `fakeapp.py`: scripted fake app behind the Exploration Backend; `stubagent.py`: canned Agent answers; `test_explore_*.py` test at the `explore()` seam; `test_studio.py`: Studio store, HTTP API and provider event mapping; `test_studio_scripts.py`: step-list Scripts through the HTTP API on `scriptapp.py` (the fake app they run on), and their generated Python run as a subprocess |
 | `tests/integration/` | Real apps: `test_demo_app.py` (WinForms fixture in `tests/fixtures/demo_app.ps1`), `test_eclipse.py` (`UIAGENT_ECLIPSE`), `test_explore_eclipse.py` (Exploration through the bridge, `UIAGENT_EXPLORE=1`) |
 
 ## Run and test

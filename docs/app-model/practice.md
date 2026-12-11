@@ -3,7 +3,9 @@
 Part of the [App Model guide](../app-model.md). Read it to change how a Goal becomes a verified Capability: the Capability format, the Runner, the fix loop, Sandboxes.
 
 - **Code:** `uiagent/explore/practice.py` (`practice`, `Runner`, `CommandSandbox`, `WorkspaceSandbox`, `make_sandbox`, `PracticeRefused`), `check_capability` in `agent.py`.
-- **Called by:** `fill_gap` in `lookup.py` (and so `ui_learn`); `practice()` directly.
+- **Called by:** `fill_gap` in `lookup.py` (and so `ui_learn`); `practice()` directly. The `Runner` (and
+  `StepFailed`, `report`) is also the engine of the Script runtime, `uiagent.script.run` ([studio guide](../studio.md#scripts)):
+  keep its step schema and failure messages stable.
 - **Checks:** `tests/unit/test_explore_practice.py`; on Eclipse `tests/integration/test_explore_eclipse.py::test_goal_create_java_project_becomes_a_verified_capability`.
 
 ## Practice: verified Capabilities
@@ -16,8 +18,9 @@ report = practice("eclipse", backend, agent, "create a Java project", sandbox=No
 `explore/practice.py`. **Refuses to run** (`PracticeRefused`) without a Sandbox: pass any object with
 `reset()`, or declare one in the profile (`CommandSandbox`).
 
-1. `agent.propose_capability(goal, context)`: `context` = every State (title, purpose, controls,
-   measured fields, how to reach it by Transition name) and the verified Capabilities.
+1. `agent.propose_capability(goal, context)`: `context` = the known areas (to pick the Capability's
+   area from), every State (title, purpose, controls, measured fields, how to reach it by Transition
+   name) and the verified Capabilities.
 2. Each attempt: `sandbox.reset()`, then the `Runner` executes the steps (params substituted from each
    param's `example`) and checks the postcondition by polling the tree. Practice is the only mode that
    may press OK/Finish/Apply; every other deny-listed menu path or button (the Survey's `DENY` plus the
@@ -27,7 +30,7 @@ report = practice("eclipse", backend, agent, "create a Java project", sandbox=No
    goes to `agent.fix_capability`, up to `retries` times. Out of retries, or a malformed fix
    (`agent_error` in the report) → saved with `status: described` and `last_failure`.
 4. The Capability records the States it went through (`screens`); its area is the agent's, else the
-   first touched card's. The area guide and those Screen cards link it by name. A verified Goal gets
+   first touched card's, matched to a known area by `AppModel.area_name`. The area guide and those Screen cards link it by name. A verified Goal gets
    `status: verified` and the Capability's name in the index.
 
 Report: `capabilities_verified`, `attempts`, `tokens`, `capability`, `status`, `last_failure`.

@@ -105,10 +105,10 @@ const S = {
   models: { copilot: store.get("models.copilot", []), claude: [] },
   tools: [],                                   // uiagent MCP tools {name, description, kind}
   appId: store.get("appId", null), summary: {}, scripts: [],
-  view: "chat",                                // chat | script | model
+  view: "chat",                                // chat | steps (step-list Script) | script (Python Script) | model
   chats: [], chatId: null, pending: null,      // pending: settings of a chat not sent yet
   msgs: [], busy: false, ctrl: null,
-  openScript: null, kbPage: null, filter: "", toolsOpen: false,
+  openScript: null, openSteps: null, kbPage: null, filter: "", toolsOpen: false,
   closedGroups: new Set(store.get("closedGroups", [])),
 };
 const curApp = () => S.apps.find(a => a.id === S.appId);
@@ -162,7 +162,7 @@ function applyLayout() {
   app.classList.toggle("sb-collapsed", !!store.get("sbCollapsed", false));
 }
 
-// Deep links: #model, #settings, #add-app, #explore, #script=<path>, #chat=<id>
+// Deep links: #model, #settings, #add-app, #explore, #steps=<id> (step-list Script), #script=<path> (Python), #chat=<id>
 async function route() {
   const h = decodeURIComponent(location.hash.slice(1));
   if (!h) return;
@@ -172,6 +172,7 @@ async function route() {
   if (k === "add-app") openAppModal();
   if (k === "explore") { showModel(); openExplore(); }
   if (k === "script" && v) await openScript(v);
+  if (k === "steps" && v) await openSteps(v);
   if (k === "chat" && v) openChat(v);
 }
 
@@ -194,7 +195,7 @@ async function saveSettings(patch) {
 async function selectApp(id) {
   if (S.busy) stopChat();
   S.appId = id; store.set("appId", id);
-  S.summary = {}; S.scripts = []; S.openScript = null; S.kbPage = null;
+  S.summary = {}; S.scripts = []; S.openScript = null; S.openSteps = null; S.kbPage = null;
   S.chats = id ? store.get(chatsKey(), []) : [];
   S.chatId = null; S.pending = newPending(); S.msgs = []; S.view = "chat";
   render();
@@ -214,6 +215,8 @@ function coverageBar(sum, cls = "coverage") {
   return `<div class="${cls}">${STATUS_ORDER.map(s => c[s] ? `<i style="width:${100 * c[s] / total}%;background:var(--st-${s})" title="${s}: ${c[s]}"></i>` : "").join("")}</div>`;
 }
 
+const isOpen = fl => fl.kind === "steps" ? S.view === "steps" && S.openSteps?.id === fl.id
+  : S.view === "script" && S.openScript?.path === fl.path;
 function renderSidebar() {
   const sb = $("#sidebar"), a = curApp();
   const pst = p => { const st = S.providers[p] || {}; return `<span title="${esc(PROVIDERS[p].name)}${st.account ? ": " + esc(st.account) : ""}"><span class="dot ${st.signed_in ? "ok" : st.signed_in === false || st.installed === false ? "bad" : ""}"></span>${PROVIDERS[p].short}</span>`; };
@@ -226,7 +229,7 @@ function renderSidebar() {
   const scriptsHtml = Object.keys(groups).length ? Object.entries(groups).sort().map(([g, items]) => `
       <div class="group ${S.closedGroups.has(S.appId + "/" + g) ? "closed" : ""}" data-group="${esc(g)}">
         <div class="group-head">${icon("chevron")}<span>${esc(g)}</span><span class="count">${items.length}</span></div>
-        ${items.map(fl => `<div class="item ${S.view === "script" && S.openScript?.path === fl.path ? "on" : ""}" data-script="${esc(fl.path)}" title="${esc(fl.path)} · ${esc(fl.status)}">
+        ${items.map(fl => `<div class="item ${isOpen(fl) ? "on" : ""}" ${fl.kind === "steps" ? `data-steps="${esc(fl.id)}"` : `data-script="${esc(fl.path)}"`} title="${esc(fl.title)} · ${esc(fl.status)}">
           <span class="dot s-${esc(fl.status)}"></span><span class="t">${esc(fl.title)}</span></div>`).join("")}
       </div>`).join("")
     : `<div class="side-empty">${S.scripts.length ? "No Script matches." : "No Scripts yet. Ask in a chat, then save the Script the agent writes."}</div>`;
@@ -274,6 +277,7 @@ function renderSidebar() {
     store.set("closedGroups", [...S.closedGroups]); el.parentElement.classList.toggle("closed");
   });
   $$("[data-script]", sb).forEach(el => el.onclick = () => openScript(el.dataset.script));
+  $$("[data-steps]", sb).forEach(el => el.onclick = () => openSteps(el.dataset.steps));
   $$("[data-chat]", sb).forEach(el => el.onclick = e => {
     if (e.target.closest("[data-delchat]")) return deleteChat(el.dataset.chat);
     openChat(el.dataset.chat);
@@ -311,6 +315,7 @@ function renderMain() {
   const m = $("#main");
   if (!S.appId) { m.innerHTML = `${headBar("")}${onboardingHtml()}`; bindHead(); bindOnboarding(m); return; }
   if (S.view === "script") return renderScriptView();
+  if (S.view === "steps") return renderStepsView();
   if (S.view === "model") return renderModel();
   m.innerHTML = `<div class="main-head" id="head"></div><div class="view" id="view"></div>`;
   renderHead(); renderChatView();
@@ -789,6 +794,90 @@ async function runScript() {
   } catch (e) { f.run.lines.push(String(e.message)); f.run.exit = -1; f.run.seconds = 0; }
   f.running = false;
   if (S.openScript === f && S.view === "script") renderScriptView();
+}
+
+// ------------------------------------------------------------------ step-list Script view
+// A Script is a step list (ADR 0003): the page shows its plain-language steps and Run. Values, per-step run
+// results and the generated code each stay hidden until their control is clicked.
+async function openSteps(id) {
+  try {
+    const r = await api.get(`/api/apps/${S.appId}/scripts/${encodeURIComponent(id)}`);
+    S.openSteps = { id, script: r.script, steps: r.steps_text, values: { ...r.values }, show: null, code: null, run: null, runOpen: false };
+  } catch (e) { return toast(e.message, "bad"); }
+  S.view = "steps"; renderMain(); renderSidebar();
+}
+function renderStepsView() {
+  const f = S.openSteps; if (!f) { S.view = "chat"; return renderMain(); }
+  const params = f.script.params || [];
+  const panel = f.show === "values" ? valuesHtml(f, params)
+    : f.show === "code" ? `<div class="codeblock"><div class="bar"><span class="lang">python</span><div class="acts"><button class="btn sm ghost" id="stCopy">${icon("copy")}Copy</button></div></div><pre><code>${f.code == null ? "Loading…" : hlPy(f.code)}</code></pre></div>`
+    : "";
+  $("#main").innerHTML = `${headBar(`${icon("code")}<h2>${esc(f.script.title)}</h2>
+      ${params.length ? `<button class="btn ghost ${f.show === "values" ? "on" : ""}" id="stValues">Values</button>` : ""}
+      <button class="btn ghost ${f.show === "code" ? "on" : ""}" id="stCode">${f.show === "code" ? "Hide code" : "Show code"}</button>
+      <button class="btn primary" id="stRun" ${f.running ? "disabled" : ""}>${icon(f.running ? "refresh" : "play", f.running ? "spin" : "")}${f.running ? "Running…" : "Run"}</button>`, "bordered")}
+    <div class="view"><div class="steps-page">
+      ${panel}
+      <ol class="steps-list">${f.steps.map(s => `<li>${esc(s)}</li>`).join("")}</ol>
+      <div id="stProgress">${progressHtml(f)}</div>
+    </div></div>`;
+  bindHead();
+  const vb = $("#stValues"); if (vb) vb.onclick = () => { f.show = f.show === "values" ? null : "values"; renderStepsView(); };
+  $("#stCode").onclick = showStepsCode;
+  $("#stRun").onclick = runSteps;
+  const cp = $("#stCopy"); if (cp) cp.onclick = () => { navigator.clipboard.writeText(f.code || ""); toast("Code copied"); };
+  $$("[data-sv]").forEach(i => i.oninput = () => { f.values[i.dataset.sv] = i.value; });
+  const sv = $("#stSaveValues"); if (sv) sv.onclick = saveStepValues;
+  bindProgress(f);
+}
+function valuesHtml(f, params) {
+  return `<div class="values-panel"><div class="params-grid">${params.map(p => `<label title="default: ${esc(p.default)}">${esc(p.label || p.name)}</label><input class="input" data-sv="${esc(p.name)}" value="${esc(f.values[p.name] ?? p.default ?? "")}">`).join("")}</div>
+    <div class="btn-row"><button class="btn sm" id="stSaveValues">${icon("save")}Save as the Parameter file</button><span class="hint">Run uses these values; saving keeps them for next time.</span></div></div>`;
+}
+// One line while running; the per-step list (expected vs found on a failure) only after a click on it.
+function progressHtml(f) {
+  const r = f.run; if (!r) return "";
+  const n = r.total || f.steps.length, failed = r.steps.find(s => !s.ok);
+  const line = r.done == null ? `<span class="dot busy"></span>Step ${Math.min(r.steps.length + 1, n)} of ${n}${r.steps.length < n ? ": " + esc(r.texts[r.steps.length] || "") : ""}`
+    : r.done.error ? `<span class="dot bad"></span>Could not run: ${esc(r.done.error)}`
+    : r.done.ok ? `<span class="dot ok"></span>Passed · ${n} steps · ${r.done.seconds.toFixed(1)} s`
+    : `<span class="dot bad"></span>Failed at step ${failed ? failed.index + 1 : "?"}${failed ? ": " + esc(failed.text) : ""}`;
+  const details = r.steps.map(s => `<div class="run-step ${s.ok ? "" : "fail"}"><span class="dot ${s.ok ? "ok" : "bad"}"></span>${s.index + 1}. ${esc(s.text)}<span class="t">${s.seconds.toFixed(2)} s</span></div>
+      ${s.ok ? "" : `<div class="run-fail"><div><b>Expected</b> <code>${esc(s.expected)}</code></div><div><b>Found</b> ${esc(s.found)}</div></div>`}`).join("");
+  return `<button class="run-line" id="stLine" title="${r.steps.length ? "Show or hide each step" : ""}">${line}${r.steps.length ? icon("chevron", f.runOpen ? "up" : "") : ""}</button>
+    ${f.runOpen && r.steps.length ? `<div class="run-steps">${details}</div>` : ""}`;
+}
+function bindProgress(f) { const l = $("#stLine"); if (l) l.onclick = () => { f.runOpen = !f.runOpen; updProgress(f); }; }
+function updProgress(f) { const el = $("#stProgress"); if (el && S.openSteps === f && S.view === "steps") { el.innerHTML = progressHtml(f); bindProgress(f); } }
+async function showStepsCode() {
+  const f = S.openSteps; if (!f) return;
+  f.show = f.show === "code" ? null : "code"; renderStepsView();
+  if (f.show === "code" && f.code == null) {
+    try { f.code = (await api.get(`/api/apps/${S.appId}/scripts/${encodeURIComponent(f.id)}/code`)).code; }
+    catch (e) { f.show = null; toast(e.message, "bad"); }
+    if (S.openSteps === f && S.view === "steps") renderStepsView();
+  }
+}
+async function saveStepValues() {
+  const f = S.openSteps;
+  try { const r = await api.post(`/api/apps/${S.appId}/scripts/${encodeURIComponent(f.id)}/values`, { values: f.values }); f.values = { ...r.values }; toast("Parameter file saved"); }
+  catch (e) { toast(e.message, "bad"); }
+}
+async function runSteps() {
+  const f = S.openSteps; if (!f || f.running) return;
+  f.running = true; f.runOpen = false; f.run = { steps: [], texts: f.steps, total: f.steps.length, done: null };
+  renderStepsView();
+  try {
+    await api.stream(`/api/apps/${S.appId}/scripts/${encodeURIComponent(f.id)}/run`, { values: f.values }, ev => {
+      if (ev.type === "start") { f.run.total = ev.total; f.run.texts = ev.steps; }
+      else if (ev.type === "step") f.run.steps.push(ev);
+      else if (ev.type === "done") f.run.done = ev;
+      updProgress(f);
+    });
+  } catch (e) { f.run.done = { ok: false, error: e.message, seconds: 0 }; }
+  if (!f.run.done) f.run.done = { ok: false, error: "the run ended early", seconds: 0 };
+  f.running = false;
+  if (S.openSteps === f && S.view === "steps") renderStepsView();
 }
 
 // ------------------------------------------------------------------ App Model view
