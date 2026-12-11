@@ -1,0 +1,355 @@
+"""Studio's data: registered apps, settings, the App Model of each app (read-only here) and its Flows.
+
+On disk (Studio's own state; App Models stay where uiagent.explore keeps them):
+  %LOCALAPPDATA%\\uiagent\\studio\\apps.json      [{id, name, exe, window, process, model_dir, docs_dir}]
+  %LOCALAPPDATA%\\uiagent\\studio\\settings.json  {provider, models: {copilot, claude}, copilot_host, tools, sidebar}
+  <model_dir>/flows/<group>/<name>.py            Flows (header line: see uiagent/flow.py)
+  <model_dir>/flows/<group>/<name>.params.json   the Flow's Parameter file (values it runs with)
+"""
+from __future__ import annotations
+
+import json
+import os
+import re
+import shutil
+import subprocess
+import time
+from pathlib import Path
+from typing import Optional
+
+from .. import flow as F
+
+try:
+    from ..explore.appmodel import models_dir
+except Exception:  # explore is optional for Studio
+    def models_dir() -> Path:
+        return Path(os.environ.get("LOCALAPPDATA") or Path.home()) / "uiagent" / "models"
+
+HERE = Path(__file__).resolve().parent
+SAMPLE = HERE / "sample"
+NO_WINDOW = subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0
+
+
+def studio_dir() -> Path:
+    d = Path(os.environ.get("UIAGENT_STUDIO_DIR") or
+             Path(os.environ.get("LOCALAPPDATA") or Path.home()) / "uiagent" / "studio")
+    d.mkdir(parents=True, exist_ok=True)
+    return d
+
+
+def _read_json(p: Path, default):
+    try:
+        return json.loads(p.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return default
+
+
+def _write_json(p: Path, obj) -> None:
+    p.parent.mkdir(parents=True, exist_ok=True)
+    tmp = p.with_suffix(p.suffix + ".tmp")
+    tmp.write_text(json.dumps(obj, indent=1, ensure_ascii=False), encoding="utf-8")
+    os.replace(tmp, p)
+
+
+def slug(s: str) -> str:
+    return re.sub(r"[^a-z0-9]+", "-", s.lower()).strip("-")[:48] or "app"
+
+
+# --------------------------------------------------------------------- settings
+
+# tools: uiagent MCP tools a new chat starts with (read-only ones). sidebar: "right" or "left".
+DEFAULT_SETTINGS = {"provider": "copilot", "models": {"copilot": None, "claude": "sonnet"},
+                    "copilot_host": "", "tools": None, "sidebar": "right"}
+
+
+def settings() -> dict:
+    from .providers import READ_TOOLS
+    s = dict(DEFAULT_SETTINGS)
+    s.update(_read_json(studio_dir() / "settings.json", {}))
+    if not isinstance(s.get("tools"), list):
+        s["tools"] = list(READ_TOOLS)
+    return s
+
+
+def save_settings(patch: dict) -> dict:
+    s = settings()
+    for k, v in patch.items():
+        if k in DEFAULT_SETTINGS:
+            if k == "models" and isinstance(v, dict):
+                s["models"] = {**s["models"], **v}
+            else:
+                s[k] = v
+    _write_json(studio_dir() / "settings.json", s)
+    return s
+
+
+# ------------------------------------------------------------------------- apps
+
+def apps() -> list:
+    return _read_json(studio_dir() / "apps.json", [])
+
+
+def app(app_id: str) -> dict:
+    for a in apps():
+        if a["id"] == app_id:
+            return a
+    raise KeyError(f"unknown app {app_id!r}")
+
+
+def save_app(data: dict) -> dict:
+    items = apps()
+    name = (data.get("name") or "").strip()
+    if not name:
+        raise ValueError("an app needs a name")
+    app_id = data.get("id") or slug(name)
+    taken = {a["id"] for a in items if a["id"] != data.get("id")}
+    base, n = app_id, 2
+    while app_id in taken:
+        app_id, n = f"{base}-{n}", n + 1
+    exe = (data.get("exe") or "").strip().strip('"')
+    rec = {
+        "id": app_id, "name": name, "exe": exe,
+        "process": (data.get("process") or Path(exe).name or "").strip(),
+        "window": (data.get("window") or "").strip(),
+        "model_dir": (data.get("model_dir") or "").strip().strip('"') or str(models_dir() / app_id),
+        "docs_dir": (data.get("docs_dir") or "").strip().strip('"'),
+        "created": data.get("created") or time.strftime("%Y-%m-%d %H:%M"),
+    }
+    Path(rec["model_dir"]).mkdir(parents=True, exist_ok=True)
+    items = [a for a in items if a["id"] != data.get("id")] + [rec]
+    _write_json(studio_dir() / "apps.json", items)
+    return rec
+
+
+def delete_app(app_id: str) -> None:
+    """Forget the app in Studio. Its App Model folder and Flows stay on disk."""
+    _write_json(studio_dir() / "apps.json", [a for a in apps() if a["id"] != app_id])
+
+
+def add_sample() -> dict:
+    """Register the bundled Eclipse sample App Model (a copy, so it can be edited)."""
+    dest = models_dir() / "eclipse-sample"
+    if not dest.exists():
+        shutil.copytree(SAMPLE / "eclipse", dest)
+    existing = next((a for a in apps() if a["id"] == "eclipse-sample"), None)
+    return existing or save_app({"id": "eclipse-sample", "name": "Eclipse (sample)", "exe": r"C:\eclipse\eclipse.exe",
+                                 "process": "eclipse.exe", "window": "Eclipse", "model_dir": str(dest)})
+
+
+# ------------------------------------------------------------------ App Model
+
+STATUSES = ("unknown", "seen", "described", "verified", "pruned", "unverified")
+
+
+def model_summary(a: dict) -> dict:
+    """Counts and the page tree of the App Model. Reads graph.json, knowledge.json, capabilities/, *.md."""
+    root = Path(a["model_dir"])
+    graph = _read_json(root / "graph.json", {})
+    states = graph.get("states") or {}
+    frontier = graph.get("frontier") or {}
+
+    def count(items):
+        c = {s: 0 for s in STATUSES}
+        for x in items:
+            c[x.get("status", "unknown")] = c.get(x.get("status", "unknown"), 0) + 1
+        return c
+
+    caps = []
+    for p in sorted((root / "capabilities").glob("*.json")):
+        d = _read_json(p, {})
+        caps.append({"name": p.stem, "title": d.get("title") or d.get("name") or p.stem,
+                     "status": d.get("status", "seen"), "params": d.get("params", {}),
+                     "verified_on": d.get("verified_on"), "path": f"capabilities/{p.name}"})
+    pages = []
+    for sub, kind in (("", "index"), ("areas", "area"), ("screens", "screen")):
+        folder = root / sub if sub else root
+        for p in sorted(folder.glob("*.md")):
+            if not sub and p.name != "index.md":
+                continue
+            text = p.read_text(encoding="utf-8", errors="replace")
+            m = re.search(r"^#\s+(.+)$", text, re.M)
+            st = re.search(r"(?i)status[:*\s|]+`?(unknown|seen|described|verified|pruned|unverified)", text)
+            pages.append({"path": f"{sub}/{p.name}".lstrip("/"), "kind": kind,
+                          "title": m.group(1).strip() if m else p.stem,
+                          "status": st.group(1).lower() if st else None})
+    runs = sorted((root / "runs").glob("*.json"), reverse=True)
+    last_run = _read_json(runs[0], {}) if runs else None
+    return {"exists": root.exists(), "model_dir": str(root),
+            "states": len(states), "state_status": count(states.values()),
+            "transitions": len(graph.get("transitions") or []),
+            "frontier": len(frontier), "frontier_status": count(frontier.values()),
+            "capabilities": caps, "pages": pages, "last_run": last_run,
+            "has_index": (root / "index.md").exists()}
+
+
+def _inside(root: Path, rel: str) -> Path:
+    p = (root / rel).resolve()
+    if root.resolve() not in p.parents and p != root.resolve():
+        raise PermissionError("path outside the App Model folder")
+    return p
+
+
+def read_page(a: dict, rel: str) -> dict:
+    p = _inside(Path(a["model_dir"]), rel)
+    if p.suffix not in (".md", ".json", ".py", ".txt"):
+        raise PermissionError("only .md, .json, .py and .txt files are served")
+    return {"path": rel, "text": p.read_text(encoding="utf-8", errors="replace")}
+
+
+# ------------------------------------------------------------------------ Flows
+
+def _flows_root(a: dict) -> Path:
+    return Path(a["model_dir"]) / "flows"
+
+
+def flows(a: dict) -> list:
+    out = []
+    root = _flows_root(a)
+    for p in sorted(root.rglob("*.py")):
+        text = p.read_text(encoding="utf-8", errors="replace")
+        meta = F.header(text)
+        rel = p.relative_to(root).as_posix()
+        out.append({"path": rel, "title": meta.get("title") or p.stem.replace("_", " "),
+                    "group": meta.get("group") or (rel.split("/")[0] if "/" in rel else "Ungrouped"),
+                    "status": meta.get("status", "draft"), "params": meta.get("params", {}),
+                    "description": meta.get("description", ""),
+                    "modified": time.strftime("%Y-%m-%d %H:%M", time.localtime(p.stat().st_mtime))})
+    return out
+
+
+def _param_file(p: Path) -> Path:
+    return p.with_name(p.stem + ".params.json")
+
+
+def read_flow(a: dict, rel: str) -> dict:
+    p = _inside(_flows_root(a), rel)
+    text = p.read_text(encoding="utf-8", errors="replace")
+    meta = F.header(text)
+    values = {**(meta.get("params") or {}), **_read_json(_param_file(p), {})}
+    return {"path": rel, "code": text, "meta": meta, "param_values": values,
+            "param_file": _param_file(p).name if _param_file(p).exists() else None}
+
+
+def save_param_file(a: dict, rel: str, values: dict) -> dict:
+    """The Parameter file next to the Flow: the values it runs with (defaults stay in the header)."""
+    p = _inside(_flows_root(a), rel)
+    _write_json(_param_file(p), {k: v for k, v in values.items()})
+    return read_flow(a, rel)
+
+
+def save_flow(a: dict, code: str, meta: dict, path: Optional[str] = None,
+              param_values: Optional[dict] = None) -> dict:
+    meta = {**F.header(code), **{k: v for k, v in meta.items() if v not in (None, "")}}
+    meta.setdefault("title", "Untitled flow")
+    meta.setdefault("group", "Ungrouped")
+    meta.setdefault("status", "draft")
+    if not path:
+        path = f"{slug(meta['group']).replace('-', '_')}/{slug(meta['title']).replace('-', '_')}.py"
+    p = _inside(_flows_root(a), path)
+    if p.suffix != ".py":
+        raise ValueError("a Flow is a .py file")
+    p.parent.mkdir(parents=True, exist_ok=True)
+    p.write_text(F.with_header(code.replace("\r\n", "\n"), meta), encoding="utf-8")
+    if param_values is not None:
+        _write_json(_param_file(p), param_values)
+    return read_flow(a, path)
+
+
+def delete_flow(a: dict, rel: str) -> None:
+    p = _inside(_flows_root(a), rel)
+    p.unlink(missing_ok=True)
+    _param_file(p).unlink(missing_ok=True)
+
+
+def flow_command(a: dict, rel: str, params: dict) -> list:
+    import sys
+    p = _inside(_flows_root(a), rel)
+    cmd = [sys.executable, str(p)]
+    for k, v in params.items():
+        cmd += ["--param", f"{k}={v}"]
+    return cmd
+
+
+# ------------------------------------------------------------- native pickers
+
+def pick(kind: str, start: str = "") -> Optional[str]:
+    """A native Windows open-file / folder dialog (WinForms through Windows PowerShell; no packages)."""
+    if kind == "folder":
+        script = ("Add-Type -AssemblyName System.Windows.Forms;"
+                  "$d=New-Object System.Windows.Forms.FolderBrowserDialog;$d.ShowNewFolderButton=$true;"
+                  f"$d.SelectedPath='{start.replace(chr(39), '')}';"
+                  "if($d.ShowDialog((New-Object System.Windows.Forms.Form -Property @{TopMost=$true}))-eq'OK'){$d.SelectedPath}")
+    else:
+        script = ("Add-Type -AssemblyName System.Windows.Forms;"
+                  "$d=New-Object System.Windows.Forms.OpenFileDialog;"
+                  "$d.Filter='Programs (*.exe;*.lnk;*.bat;*.cmd)|*.exe;*.lnk;*.bat;*.cmd|All files (*.*)|*.*';"
+                  "if($d.ShowDialog((New-Object System.Windows.Forms.Form -Property @{TopMost=$true}))-eq'OK'){$d.FileName}")
+    r = subprocess.run(["powershell.exe", "-NoProfile", "-STA", "-Command", script], capture_output=True,
+                       text=True, encoding="utf-8", timeout=600, creationflags=NO_WINDOW)
+    out = r.stdout.strip()
+    return out or None
+
+
+# ---------------------------------------------------------- the agent's brief
+
+FLOW_TEMPLATE = '''# uiagent-flow: {"title": "<what it does>", "group": "<area>", "params": {"name": "default"}, "status": "draft"}
+from uiagent.flow import params, step
+from uiagent.session import Session
+
+P = params({"name": "default"})
+s = Session()  # policy "headless": no mouse, keyboard or focus
+with step("attach"):
+    s.attach(window="<window title regex>", process="<process.exe>", timeout=10)
+with step("<step name>"):
+    s.act("menu", value="File > New > ...")
+    assert s.wait_for('window "<dialog title>"', timeout=20)["ok"], "the dialog did not open"
+with step("<step name>"):
+    s.act("set_value", 'window "<dialog>" >> edit[label="<label>"]', P["name"],
+          expect=[{"target": 'window "<dialog>" >> button "Finish"', "state": "enabled"}])
+    s.act("click", 'window "<dialog>" >> button "Finish"')
+with step("verify"):
+    r = s.expect([{"target": 'treeitem "' + P["name"] + '"'}], timeout=10)
+    assert r["ok"], r'''
+
+
+def system_prompt(a: dict, tools) -> str:
+    from .providers import READ_TOOLS
+    tools = sorted(tools or ())
+    acting = [t for t in tools if t not in READ_TOOLS]
+    docs = (f"The user's own documentation for this app is in {a['docs_dir']}; read it when the App Model "
+            "does not answer the question, and say which facts came from the docs (unverified)."
+            if a.get("docs_dir") else
+            "No documentation was provided for this app: rely on the App Model and the live app.")
+    if not tools:
+        act = "No uiagent tool is enabled in this chat: work from the App Model files only."
+    elif acting:
+        act = (f"The user enabled these uiagent tools: {', '.join(tools)}. You may act on the live app with "
+               f"{', '.join(acting)} to check a step, but never press buttons that delete, remove, overwrite or "
+               "exit without asking the user first.")
+    else:
+        act = (f"The user enabled only reading tools: {', '.join(tools)}. Don't act on the live app; if a step "
+               "can only be confirmed by acting, say so and mark it unverified.")
+    return f"""You are the automation author inside uiagent Studio, for the Windows app "{a['name']}" \
+(executable {a.get('exe') or 'unknown'}, process {a.get('process') or 'unknown'}, window title like {a.get('window') or 'unknown'!r}).
+
+Your working folder is this app's App Model (its knowledge base). Read it progressively: index.md first \
+(purpose, areas, terms, Goals), then only the area guide (areas/*.md) and Screen cards (screens/*.md) the task needs. \
+capabilities/*.json are parameterized step lists; status "verified" means they passed in a Sandbox. \
+flows/ holds Flows the user already saved. graph.json is the crawler's structural graph: search it, don't read it whole. \
+Each item carries a Knowledge status: unknown, seen, described, verified, pruned, unverified.
+{docs}
+
+The uiagent MCP server is connected (tools ui_*, possibly listed as uiagent-ui_* or found through tool search): it drives the app through the UI Automation tree, headless by default. \
+{act} Call tools one at a time when one of them may be refused. There is no shell: don't try to run commands.
+
+When the user asks to automate something, the answer is ONE deterministic Python script (a Flow) that runs with no LLM, \
+in a single ```python block, built like this template:
+```python
+{FLOW_TEMPLATE}
+```
+Rules for Flows: the first line is the `# uiagent-flow:` header with valid JSON (title, group = the App Model area, \
+params with defaults, status "draft"); every step is a `with step(...)` block; selectors come from the App Model, \
+Capabilities or a snapshot, never invented; prefer composing verified Capabilities; wait for dialogs and verify the \
+outcome by reading the tree; no sleeps, coordinates or screenshots. After the block, list in one short table each step \
+with where its selector came from (Capability, Screen card, live snapshot, docs, guess) so the user sees what is unverified. \
+Answer questions about the app briefly and cite the App Model page you used."""

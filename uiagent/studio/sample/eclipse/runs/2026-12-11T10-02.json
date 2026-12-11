@@ -1,0 +1,9 @@
+{
+ "app": "eclipse",
+ "started": "2026-12-11T10:02:00",
+ "stopped": "budget: actions",
+ "states_found": 11,
+ "new_states": 3,
+ "actions": 60,
+ "elapsed_s": 136
+}

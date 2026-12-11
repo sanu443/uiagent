@@ -1,0 +1,157 @@
+{
+ "states": {
+  "eclipse-ide": {
+   "title": "Eclipse IDE",
+   "status": "verified",
+   "cls": "SWT_Window0"
+  },
+  "new-java-project": {
+   "title": "New Java Project",
+   "status": "described",
+   "cls": "SWT_Window0"
+  },
+  "delete-resources": {
+   "title": "Delete Resources",
+   "status": "described",
+   "cls": "SWT_Window0"
+  },
+  "new-java-class": {
+   "title": "New Java Class",
+   "status": "seen",
+   "cls": "SWT_Window0"
+  },
+  "preferences": {
+   "title": "Preferences",
+   "status": "seen",
+   "cls": "SWT_Window0"
+  },
+  "about": {
+   "title": "About Eclipse IDE",
+   "status": "seen",
+   "cls": "SWT_Window0"
+  },
+  "new-interface": {
+   "title": "New Java Interface",
+   "status": "seen",
+   "cls": "SWT_Window0"
+  },
+  "import": {
+   "title": "Import",
+   "status": "seen",
+   "cls": "SWT_Window0"
+  },
+  "search": {
+   "title": "Search",
+   "status": "seen",
+   "cls": "SWT_Window0"
+  },
+  "run-configs": {
+   "title": "Run Configurations",
+   "status": "seen",
+   "cls": "SWT_Window0"
+  },
+  "properties": {
+   "title": "Properties for Demo",
+   "status": "pruned",
+   "cls": "SWT_Window0"
+  }
+ },
+ "transitions": [
+  {
+   "id": "t0"
+  },
+  {
+   "id": "t1"
+  },
+  {
+   "id": "t2"
+  },
+  {
+   "id": "t3"
+  },
+  {
+   "id": "t4"
+  },
+  {
+   "id": "t5"
+  },
+  {
+   "id": "t6"
+  },
+  {
+   "id": "t7"
+  },
+  {
+   "id": "t8"
+  },
+  {
+   "id": "t9"
+  },
+  {
+   "id": "t10"
+  },
+  {
+   "id": "t11"
+  },
+  {
+   "id": "t12"
+  },
+  {
+   "id": "t13"
+  }
+ ],
+ "frontier": {
+  "f0": {
+   "label": "File > New > Java Project",
+   "status": "seen"
+  },
+  "f1": {
+   "label": "File > New > Class",
+   "status": "seen"
+  },
+  "f2": {
+   "label": "Edit > Delete",
+   "status": "seen"
+  },
+  "f3": {
+   "label": "Window > Preferences",
+   "status": "seen"
+  },
+  "f4": {
+   "label": "File > Import...",
+   "status": "unknown"
+  },
+  "f5": {
+   "label": "File > New > Interface",
+   "status": "unknown"
+  },
+  "f6": {
+   "label": "Project > Properties",
+   "status": "pruned"
+  },
+  "f7": {
+   "label": "Preferences \u203a Appearance",
+   "status": "pruned"
+  },
+  "f8": {
+   "label": "Preferences \u203a Languages",
+   "status": "pruned"
+  },
+  "f9": {
+   "label": "Help > About",
+   "status": "seen"
+  },
+  "f10": {
+   "label": "Search > Search...",
+   "status": "seen"
+  },
+  "f11": {
+   "label": "Run > Run Configurations...",
+   "status": "unknown"
+  },
+  "f12": {
+   "label": "New Java Project \u203a Next >",
+   "status": "unknown"
+  }
+ }
+}

@@ -18,9 +18,15 @@ each; the decisions behind them are in [docs/adr/](docs/adr/).
 | **Capability** | A parameterized, machine-readable step list for one workflow (params, preconditions, steps, postcondition, `verified_on`). Saved as `verified` only after it passed in a Sandbox. |
 | **Practice** | Running a proposed Capability in a Sandbox with OK/Finish allowed, then checking its postcondition in the tree. |
 | **Survey** | Exploration with no LLM: reads the menu tree and opens every safe dialog read-only, dismissing with Cancel. Never presses OK/Finish/Apply. |
-| **Sandbox** | A throwaway place the app can work in and be reset, declared in the app's profile (Eclipse: a scratch workspace). Practice runs only in one. |
+| **Sandbox** | A throwaway place the app can work in and be reset, declared in the app's profile (Eclipse: a scratch workspace), or a playground Project the user provides. Practice, and any action that changes things, runs only in one; outside it the agent asks the user first. _Avoid_: playground. |
 | **Knowledge status** | What we know about an item: `unknown → seen → described → verified`, plus `pruned` (with reason and Goal) and `unverified` (taken from docs, never observed). |
-| **Flow** | A deterministic script composed of verified Capabilities that runs with no LLM. Its format is out of scope for now. |
-| **Parameter file** | The values a Flow runs with (project name, test parameter …), validated against what the Required-field probe measured. |
+| **Script** | A deterministic automation of one workflow in one app, built from verified Capabilities, that runs with no LLM. Its configurable values are Parameters. Either general (for the app, any Project) or specific to one Project. Can be imported and exported. _Avoid_: Flow, App Script, Project Script (the code still says `flow` until it is renamed). |
+| **Script chat** | A saved conversation with an LLM about one Script (creating it, asking about it, repairing it). A Script can have several; each keeps its full history so it can be resumed later. |
+| **Parameter** | A value of a Script the user can set before a run (text, long text, checkbox, choice, checklist, file/folder path), tied to the app control it fills. The Author decides which values are Parameters; the agent only records them. The Project path is always one. |
+| **Project** | A document or workspace the app opens (a vFlash project, an Eclipse workspace), registered in Studio with its path next to the app's. What it contains (block names, files) differs per Project; the App Model describes the app itself. |
+| **Project profile** | What was learned about one Project (its items, names, last paths). A cache: Scripts read live values again before acting. |
+| **Author** | A person who builds Scripts: chats with the agent, runs Explorations, edits code. |
+| **Operator** | A person who only runs Scripts: picks one, sets its Parameters, presses Run; never sees chats or code. _Avoid_: end user. |
+| **Parameter file** | A named set of values a Script runs with; a Script has several, one of them the default. The values (project name, test parameter …), validated against what the Required-field probe measured. |
 | **Backend** | The injected UIA access layer Exploration uses: pywinauto (native UIA client) or the .NET bridge (managed client, the A9 workaround). |
 | **Agent** | The injected LLM interface Exploration uses: Seed, Triage, Describe, Propose/Fix Capability. Absent → Survey only. |

@@ -1,0 +1,277 @@
+"""uiagent Studio: Flow headers, the app/Flow store, the HTTP API, and how CLI events become chat events.
+
+No GUI and no LLM: the server runs on a free port against temp folders, the providers are fed
+recorded CLI lines.
+"""
+import json
+import queue
+import sys
+import threading
+import urllib.error
+import urllib.request
+from http.server import ThreadingHTTPServer
+
+import pytest
+
+from uiagent import flow as F
+from uiagent.studio import providers as P
+
+
+# ---------------------------------------------------------------------------- Flow header / params
+
+def test_flow_header_roundtrip():
+    code = "print('hi')\n"
+    out = F.with_header(code, {"title": "Make X", "group": "Projects", "params": {"name": "A"}})
+    assert F.header(out) == {"title": "Make X", "group": "Projects", "params": {"name": "A"}}
+    again = F.with_header(out, {"title": "Make Y"})
+    assert F.header(again) == {"title": "Make Y"} and again.endswith("print('hi')\n")
+    assert F.header("# not a header\n") == {} and F.header('# uiagent-flow: {broken\n') == {}
+
+
+def test_flow_params_env_then_args(monkeypatch):
+    monkeypatch.setenv("UIAGENT_PARAMS", json.dumps({"a": "env", "b": "env"}))
+    assert F.params({"a": "d", "b": "d", "c": "d"}, ["--param", "b=arg", "--param", "x=1=2"]) == \
+        {"a": "env", "b": "arg", "c": "d", "x": "1=2"}
+
+
+def test_flow_step_reports_and_exits(capsys):
+    with F.step("good"):
+        pass
+    with pytest.raises(SystemExit) as e:
+        with F.step("bad"):
+            raise RuntimeError("boom")
+    out = capsys.readouterr().out.splitlines()
+    assert out[0].startswith("::step ok ") and out[0].endswith(" good")
+    assert out[1].startswith("::step fail ") and out[2] == "::error RuntimeError: boom" and e.value.code == 1
+
+
+# ---------------------------------------------------------------------------- store
+
+@pytest.fixture
+def dirs(tmp_path, monkeypatch):
+    monkeypatch.setenv("UIAGENT_STUDIO_DIR", str(tmp_path / "studio"))
+    monkeypatch.setenv("UIAGENT_MODEL_DIR", str(tmp_path / "models"))
+    return tmp_path
+
+
+def test_apps_flows_and_path_guard(dirs):
+    from uiagent.studio import store as S
+    a = S.save_app({"name": "My App", "exe": r'"C:\x\myapp.exe"'})
+    b = S.save_app({"name": "My App"})
+    assert (a["id"], b["id"]) == ("my-app", "my-app-2") and a["process"] == "myapp.exe"
+    assert a["model_dir"] == str(dirs / "models" / "my-app")
+
+    f = S.save_flow(a, 'print("x")\n', {"title": "Do Thing", "group": "Area One", "params": {"p": 1}})
+    assert f["path"] == "area_one/do_thing.py" and f["meta"]["status"] == "draft"
+    [listed] = S.flows(a)
+    assert (listed["title"], listed["group"], listed["params"]) == ("Do Thing", "Area One", {"p": 1})
+    with pytest.raises(PermissionError):
+        S.read_flow(a, "../../studio/apps.json")
+    with pytest.raises(PermissionError):
+        S.read_page(a, "../other/index.md")
+    S.delete_flow(a, f["path"])
+    assert S.flows(a) == []
+    S.delete_app(b["id"])
+    assert [x["id"] for x in S.apps()] == ["my-app"]
+
+
+def test_sample_summary_counts_statuses(dirs):
+    from uiagent.studio import store as S
+    a = S.add_sample()
+    s = S.model_summary(a)
+    assert s["states"] == 11 and s["state_status"]["verified"] == 1 and s["frontier_status"]["pruned"] == 3
+    assert {c["name"] for c in s["capabilities"]} == {"create_java_project", "delete_project"}
+    assert {"index.md", "areas/projects.md", "screens/new-java-project.md"} <= {p["path"] for p in s["pages"]}
+    assert S.flows(a)[0]["status"] == "verified"
+
+
+def test_system_prompt_names_the_selected_tools(dirs):
+    from uiagent.studio import store as S
+    a = {"name": "Calc", "exe": "calc.exe", "process": "calc.exe", "window": "Calculator", "docs_dir": r"C:\docs"}
+    none, read, act = (S.system_prompt(a, t) for t in ([], ["ui_snapshot"], ["ui_snapshot", "ui_act"]))
+    assert "No uiagent tool is enabled" in none
+    assert "only reading tools: ui_snapshot" in read and "act on the live app with ui_act" in act
+    assert r"C:\docs" in read and "# uiagent-flow:" in read
+
+
+def test_param_file_next_to_flow(dirs, monkeypatch):
+    from uiagent.studio import store as S
+    a = S.save_app({"name": "P"})
+    f = S.save_flow(a, "x = 1\n", {"title": "T", "group": "G", "params": {"n": "1", "m": "2"}}, param_values={"n": "9"})
+    assert f["param_values"] == {"n": "9", "m": "2"} and f["param_file"] == "t.params.json"
+    f = S.save_param_file(a, f["path"], {"n": "5", "m": "6"})
+    assert f["param_values"] == {"n": "5", "m": "6"}
+    script = str(dirs / "models" / "p" / "flows" / f["path"])
+    monkeypatch.delenv("UIAGENT_PARAMS", raising=False)
+    assert F.params({"n": "1", "m": "2"}, ["--param", "m=7"], script=script) == {"n": "5", "m": "7"}
+    S.delete_flow(a, f["path"])
+    assert not (dirs / "models" / "p" / "flows" / "g" / "t.params.json").exists()
+
+
+# ---------------------------------------------------------------------------- HTTP API
+
+@pytest.fixture
+def server(dirs):
+    from uiagent.studio.server import Handler
+    httpd = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    threading.Thread(target=httpd.serve_forever, daemon=True).start()
+    yield f"http://127.0.0.1:{httpd.server_address[1]}"
+    httpd.shutdown()
+
+
+def call(base, method, path, body=None, headers=None):
+    h = {"Content-Type": "application/json", "X-Studio": "1", **(headers or {})}
+    req = urllib.request.Request(base + path, method=method, headers=h,
+                                 data=None if body is None else json.dumps(body).encode())
+    try:
+        with urllib.request.urlopen(req, timeout=30) as r:
+            raw = r.read().decode()
+            return r.status, raw if r.headers.get_content_type() == "text/event-stream" else json.loads(raw)
+    except urllib.error.HTTPError as e:
+        return e.code, json.loads(e.read().decode())
+
+
+def test_api_guards(server):
+    assert call(server, "POST", "/api/apps/sample", {}, {"X-Studio": ""})[0] == 403
+    assert call(server, "GET", "/api/state", headers={"Host": "evil.example"})[0] == 403
+    assert call(server, "GET", "/api/nope")[0] == 404
+    assert call(server, "GET", "/api/apps/missing/model")[0] == 404
+
+
+def test_api_app_flow_run_and_explore_stub(server):
+    code, a = call(server, "POST", "/api/apps", {"name": "Demo"})
+    assert code == 200
+    script = ("from uiagent.flow import params, step\nP = params({'n': '1'})\n"
+              "with step('first'):\n    print('n=' + P['n'])\nwith step('second'):\n    raise ValueError('nope')\n")
+    code, f = call(server, "POST", f"/api/apps/{a['id']}/flow", {"code": script, "meta": {"title": "T", "group": "G"}})
+    assert code == 200 and f["meta"]["title"] == "T"
+    code, stream = call(server, "POST", f"/api/apps/{a['id']}/flow/run", {"path": f["path"], "params": {"n": "7"}})
+    events = [json.loads(l[6:]) for l in stream.splitlines() if l.startswith("data: ")]
+    steps = [(e["name"], e["ok"]) for e in events if e["type"] == "step"]
+    assert steps == [("first", True), ("second", False)]
+    assert any(e.get("text") == "n=7" for e in events) and events[-1] == {**events[-1], "type": "exit", "code": 1}
+    code, r = call(server, "POST", f"/api/apps/{a['id']}/explore", {"mode": "survey"})
+    assert code == 501 and r["planned"]["request"] == {"mode": "survey"}
+    code, r = call(server, "GET", "/api/tools")
+    kinds = {t["name"]: t["kind"] for t in r["tools"]}
+    assert kinds["ui_snapshot"] == "read" and kinds["ui_act"] == "act"
+
+
+# ---------------------------------------------------------------------------- provider event parsing
+
+def drain(q):
+    out = []
+    while not q.empty():
+        x = q.get_nowait()
+        out.append(x if isinstance(x, dict) else "DONE")
+    return out
+
+
+def test_claude_stream_json_becomes_events():
+    c = P.ClaudeConversation("C:/m", "sys", "haiku", ["ui_windows"])
+    lines = [
+        {"type": "system", "subtype": "init", "model": "claude-haiku-5-5", "mcp_servers": [{"name": "uiagent", "status": "connected"}]},
+        {"type": "stream_event", "event": {"type": "content_block_delta", "delta": {"type": "text_delta", "text": "Hi"}}},
+        {"type": "stream_event", "event": {"type": "content_block_delta", "delta": {"type": "thinking_delta", "thinking": ""}}},
+        {"type": "assistant", "message": {"content": [{"type": "tool_use", "id": "t1", "name": "mcp__uiagent__ui_windows", "input": {"filter": "x"}}]}},
+        {"type": "user", "message": {"content": [{"type": "tool_result", "tool_use_id": "t1", "content": [{"type": "text", "text": "[]"}]}]}},
+        {"type": "result", "duration_ms": 2500, "num_turns": 2, "total_cost_usd": 0.01,
+         "permission_denials": [{"tool_name": "mcp__uiagent__ui_act"}]},
+    ]
+    for m in lines:
+        c._on_line(m)
+    ev = drain(c._q)
+    assert ev[0]["type"] == "mcp" and ev[1] == {"type": "text", "text": "Hi"}
+    assert ev[2] == {"type": "tool", "id": "t1", "name": "ui_windows", "input": '{\n "filter": "x"\n}', "status": "running"}
+    assert ev[3]["status"] == "done" and ev[3]["output"] == "[]" and ev[3]["name"] == "ui_windows"
+    assert ev[4] == {"type": "permission", "tool": "ui_act", "decision": "denied"}
+    assert ev[5]["type"] == "done" and ev[5]["stats"]["seconds"] == 2.5 and ev[6] == "DONE"
+
+
+class FakeProc:
+    def __init__(self):
+        self.sent = []
+        self.stderr_tail = []
+
+    def send(self, obj):
+        self.sent.append(obj)
+
+
+READ = list(P.READ_TOOLS)
+
+
+@pytest.mark.parametrize("title,tools,expected", [
+    ("uiagent-ui_snapshot", READ, "allow_once"),
+    ("uiagent-ui_snapshot", [], "reject_once"),
+    ("uiagent-ui_act", READ, "reject_once"),
+    ("uiagent-ui_act", READ + ["ui_act"], "allow_once"),
+    ("Viewing index.md", [], "allow_once"),
+    ("Run shell: rm -rf", READ + ["ui_act"], "reject_once"),
+])
+def test_copilot_permission_answers(title, tools, expected):
+    c = P.CopilotConversation("C:/m", "", None, tools)
+    c.proc = FakeProc()
+    c._on_line({"jsonrpc": "2.0", "id": 9, "method": "session/request_permission", "params": {
+        "toolCall": {"title": title}, "options": [{"optionId": "a", "kind": "allow_once"}, {"optionId": "r", "kind": "reject_once"}]}})
+    reply = c.proc.sent[-1]
+    assert reply["id"] == 9 and reply["result"]["outcome"]["optionId"] == {"allow_once": "a", "reject_once": "r"}[expected]
+
+
+def test_copilot_updates_become_events():
+    c = P.CopilotConversation("C:/m", "", None, READ)
+    c.proc = FakeProc()
+    c._prompt_id = 5
+    for up in ({"sessionUpdate": "agent_message_chunk", "content": {"type": "text", "text": "ok"}},
+               {"sessionUpdate": "tool_call", "toolCallId": "x", "title": "uiagent-ui_map", "status": "pending", "rawInput": {}},
+               {"sessionUpdate": "tool_call_update", "toolCallId": "x", "status": "completed",
+                "content": [{"type": "content", "content": {"type": "text", "text": "screens"}}]}):
+        c._on_line({"jsonrpc": "2.0", "method": "session/update", "params": {"update": up}})
+    c._on_line({"jsonrpc": "2.0", "id": 5, "result": {"stopReason": "end_turn"}})
+    ev = drain(c._q)
+    assert ev[0] == {"type": "text", "text": "ok"}
+    assert ev[1]["status"] == "running" and ev[2] == {"type": "tool", "id": "x", "name": "uiagent-ui_map", "status": "done", "output": "screens"}
+    assert ev[3] == {"type": "done", "stats": {"stopReason": "end_turn"}} and ev[4] == "DONE"
+
+
+def test_cli_flags_follow_the_selected_tools(monkeypatch):
+    started = {}
+
+    class Grab:
+        def __init__(self, args, cwd, on_line, env=None):
+            started["args"] = args
+    monkeypatch.setattr(P, "_Proc", Grab)
+    monkeypatch.setattr(P, "exe", lambda name: name)
+    P.ClaudeConversation("C:/m", "s", "haiku", ["ui_snapshot"]).start()
+    a = started["args"]
+    allowed, hidden = a[a.index("--allowedTools") + 1], a[a.index("--disallowedTools") + 1]
+    assert "mcp__uiagent__ui_snapshot" in allowed and "mcp__uiagent__ui_act" not in allowed
+    assert "mcp__uiagent__ui_act" in hidden and "mcp__uiagent__ui_snapshot" not in hidden
+
+    c = P.CopilotConversation("C:/m", "s", None, ["ui_snapshot"])
+    monkeypatch.setattr(c, "_call", lambda *a, **k: {"sessionId": "s1"})
+    c.start()
+    a = started["args"]
+    pairs = {a[i + 1]: a[i] for i in range(len(a) - 1) if a[i] in ("--allow-tool", "--deny-tool") and a[i + 1].startswith("uiagent(")}
+    assert pairs["uiagent(ui_snapshot)"] == "--allow-tool" and pairs["uiagent(ui_act)"] == "--deny-tool"
+
+
+def test_conversations_one_per_chat_and_capped(dirs, monkeypatch):
+    from uiagent.studio import server, store as S
+
+    class Conv:
+        closed = 0
+
+        def __init__(self, *a, **k):
+            self.tools = a[3]
+
+        def close(self):
+            Conv.closed += 1
+    monkeypatch.setitem(P.CONVERSATIONS, "claude", Conv)
+    a = S.save_app({"name": "C"})
+    reg = server.Conversations()
+    one = reg.get(a, "chat1", "claude", None, ["ui_map"])
+    assert reg.get(a, "chat1", "claude", None, ["ui_map"]) is one
+    assert reg.get(a, "chat1", "claude", None, ["ui_map", "ui_act"]) is not one  # tools changed: new CLI
+    for i in range(2, 7):
+        reg.get(a, f"chat{i}", "claude", None, [])
+    assert len(reg._items) == reg.MAX and reg.peek(a["id"], "chat1") is None and Conv.closed == 3

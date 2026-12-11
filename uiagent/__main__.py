@@ -1,6 +1,7 @@
 """Command line.
 
   python -m uiagent mcp                                   # MCP server on stdio
+  python -m uiagent studio [--port 8770] [--no-window]    # desktop web app (docs/studio.md)
   python -m uiagent windows [filter]
   python -m uiagent snapshot --window "Eclipse IDE" [--root SEL] [--interactive]
   python -m uiagent find --window "Eclipse IDE" 'button "Finish"'
@@ -40,8 +41,14 @@ def main(argv=None):
     r.add_argument("recipe")
     r.add_argument("--param", action="append", default=[])
     r.add_argument("--json", action="store_true")
+    st = sub.add_parser("studio")
+    st.add_argument("--port", type=int)
+    st.add_argument("--no-window", action="store_true")
     a = ap.parse_args(argv)
 
+    if a.cmd == "studio":
+        from .studio.server import main as studio_main
+        return studio_main((["--port", str(a.port)] if a.port else []) + (["--no-window"] if a.no_window else []))
     if a.cmd == "mcp":
         from .mcp_server import serve
         serve(io.TextIOWrapper(sys.stdin.buffer, encoding="utf-8"),

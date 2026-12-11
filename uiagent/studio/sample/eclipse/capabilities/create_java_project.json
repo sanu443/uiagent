@@ -1,0 +1,72 @@
+{
+ "name": "create_java_project",
+ "title": "Create a Java project",
+ "description": "File > New > Java Project, name it, Finish; the project appears in Package Explorer.",
+ "status": "verified",
+ "params": {
+  "project": "DemoProject"
+ },
+ "app": {
+  "window": "Eclipse IDE",
+  "process": "eclipse.exe"
+ },
+ "preconditions": [
+  "Eclipse main window open",
+  "no project named ${project}"
+ ],
+ "steps": [
+  {
+   "do": "menu",
+   "value": "File > New > Java Project"
+  },
+  {
+   "do": "wait",
+   "target": "window \"New Java Project\"",
+   "timeout": 20
+  },
+  {
+   "do": "set_value",
+   "target": "window \"New Java Project\" >> edit[label=\"Project name\"]",
+   "value": "${project}",
+   "expect": [
+    {
+     "target": "window \"New Java Project\" >> button \"Finish\"",
+     "state": "enabled"
+    }
+   ]
+  },
+  {
+   "do": "uncheck",
+   "target": "window \"New Java Project\" >> checkbox \"Create module-info.java file\""
+  },
+  {
+   "do": "click",
+   "target": "window \"New Java Project\" >> button \"Finish\""
+  },
+  {
+   "do": "wait",
+   "target": "window \"New Java Project\"",
+   "state": "gone",
+   "timeout": 60
+  },
+  {
+   "do": "expect",
+   "checks": [
+    {
+     "target": "tab \"Package Explorer\" >> treeitem \"${project}\""
+    }
+   ],
+   "timeout": 15
+  }
+ ],
+ "postcondition": {
+  "target": "tab \"Package Explorer\" >> treeitem \"${project}\"",
+  "state": "exists"
+ },
+ "verified_on": {
+  "app_version": "Eclipse 2026-09 (4.39)",
+  "date": "2026-12-09",
+  "sandbox": "scratch workspace"
+ },
+ "source": "recipes/eclipse_new_java_project.json"
+}

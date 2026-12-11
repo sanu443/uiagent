@@ -1,0 +1,1047 @@
+// uiagent Studio client. No framework, no build: state in `S`, one render function per region.
+// Layout (ChatGPT-like): main area (Chat, Flow or App Model) + one sidebar: App switcher, New chat,
+// App Model, Flows, Chats. Names follow GLOSSARY.md (App Model, State, Capability, Flow, Parameter file …).
+"use strict";
+
+// ------------------------------------------------------------------ helpers
+const $ = (sel, el = document) => el.querySelector(sel);
+const $$ = (sel, el = document) => [...el.querySelectorAll(sel)];
+const esc = s => window.escapeHtml(String(s ?? ""));
+const html = s => { const t = document.createElement("template"); t.innerHTML = s.trim(); return t.content.firstElementChild; };
+const store = {
+  get(k, d) { try { const v = localStorage.getItem("studio." + k); return v == null ? d : JSON.parse(v); } catch { return d; } },
+  set(k, v) { try { localStorage.setItem("studio." + k, JSON.stringify(v)); } catch { /* full */ } },
+  del(k) { localStorage.removeItem("studio." + k); },
+};
+
+const ICON_PATHS = {
+  chat: '<path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12Z"/>',
+  edit: '<path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/>',
+  book: '<path d="M4 5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2Z"/><path d="M4 19V5"/><path d="M9 7h6"/>',
+  code: '<path d="m8 8-4 4 4 4"/><path d="m16 8 4 4-4 4"/><path d="m14 4-4 16"/>',
+  play: '<path d="M7 4.5v15l12-7.5Z"/>',
+  plus: '<path d="M12 5v14M5 12h14"/>',
+  gear: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1Z"/>',
+  folder: '<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/>',
+  send: '<path d="M12 19V5"/><path d="m5 12 7-7 7 7"/>',
+  stop: '<rect x="7" y="7" width="10" height="10" rx="1.5"/>',
+  check: '<path d="m5 12 5 5 9-10"/>',
+  x: '<path d="M18 6 6 18M6 6l12 12"/>',
+  refresh: '<path d="M20 11a8 8 0 0 0-14.8-4M4 4v4h4"/><path d="M4 13a8 8 0 0 0 14.8 4M20 20v-4h-4"/>',
+  trash: '<path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3"/>',
+  copy: '<rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/>',
+  spark: '<path d="M12 3v4M12 17v4M3 12h4M17 12h4M6 6l2.5 2.5M15.5 15.5 18 18M6 18l2.5-2.5M15.5 8.5 18 6"/>',
+  search: '<circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>',
+  chevron: '<path d="m6 9 6 6 6-6"/>',
+  updown: '<path d="m7 9 5-5 5 5M7 15l5 5 5-5"/>',
+  tool: '<path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 0 0 5.4-5.4l-2.6 2.6-2.4-.6-.6-2.4Z"/>',
+  save: '<path d="M5 3h11l3 3v13a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2Z"/><path d="M7 3v5h8V3M7 21v-7h10v7"/>',
+  compass: '<circle cx="12" cy="12" r="9"/><path d="m15.5 8.5-2 5-5 2 2-5Z"/>',
+  layers: '<path d="m12 3 9 5-9 5-9-5Z"/><path d="m3 13 9 5 9-5"/>',
+  panel: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M15 4v16"/>',
+  panelL: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16"/>',
+  hand: '<path d="M18 11V6a2 2 0 0 0-4 0v5M14 10V4a2 2 0 0 0-4 0v6M10 10.5V6a2 2 0 0 0-4 0v8a8 8 0 0 0 16 0v-3a2 2 0 0 0-4 0"/>',
+  external: '<path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/>',
+  key: '<circle cx="8" cy="15" r="4"/><path d="m11 12 9-9M17 6l3 3M15 8l2 2"/>',
+  app: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18"/>',
+  eye: '<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/>',
+  pointer: '<path d="m4 4 7 17 2.5-7.5L21 11Z"/>',
+};
+const icon = (n, cls = "") => `<svg class="i ${cls}" viewBox="0 0 24 24" aria-hidden="true">${ICON_PATHS[n] || ""}</svg>`;
+
+function toast(text, kind = "ok") {
+  const el = html(`<div class="toast ${kind}">${icon(kind === "bad" ? "x" : "check")}<span>${esc(text)}</span></div>`);
+  $("#toasts").append(el);
+  setTimeout(() => el.remove(), kind === "bad" ? 6000 : 2600);
+}
+function ago(t) {
+  const s = (Date.now() - t) / 1000;
+  if (s < 60) return "now"; if (s < 3600) return `${Math.floor(s / 60)}m`; if (s < 86400) return `${Math.floor(s / 3600)}h`;
+  if (s < 7 * 86400) return `${Math.floor(s / 86400)}d`; return new Date(t).toLocaleDateString();
+}
+
+const api = {
+  async call(method, path, body) {
+    const r = await fetch(path, { method, headers: { "Content-Type": "application/json", "X-Studio": "1" },
+      body: body === undefined ? undefined : JSON.stringify(body) });
+    const data = await r.json().catch(() => ({}));
+    if (!r.ok) { const e = new Error(data.error || r.statusText); e.status = r.status; e.data = data; throw e; }
+    return data;
+  },
+  get: p => api.call("GET", p),
+  post: (p, b = {}) => api.call("POST", p, b),
+  del: p => api.call("DELETE", p),
+  async stream(path, body, onEvent, signal) {
+    const r = await fetch(path, { method: "POST", headers: { "Content-Type": "application/json", "X-Studio": "1" }, body: JSON.stringify(body), signal });
+    if (!r.ok) { const d = await r.json().catch(() => ({})); throw new Error(d.error || r.statusText); }
+    const reader = r.body.getReader(), dec = new TextDecoder();
+    let buf = "";
+    for (;;) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      buf += dec.decode(value, { stream: true });
+      let i;
+      while ((i = buf.indexOf("\n\n")) >= 0) {
+        const chunk = buf.slice(0, i); buf = buf.slice(i + 2);
+        const line = chunk.split("\n").find(l => l.startsWith("data: "));
+        if (line) onEvent(JSON.parse(line.slice(6)));
+      }
+    }
+  },
+};
+
+const PROVIDERS = {
+  copilot: { name: "GitHub Copilot", short: "Copilot", color: "#24292f", mark: "GH" },
+  claude: { name: "Claude Code", short: "Claude", color: "#d97757", mark: "C" },
+};
+const STATUS_ORDER = ["verified", "described", "seen", "unverified", "pruned", "unknown"];
+const AVATAR_COLORS = ["#6574f5", "#2f9e72", "#d9822b", "#b45bd6", "#2b8fd9", "#d94b6a", "#5e8c31"];
+const avatarColor = id => AVATAR_COLORS[[...id].reduce((a, c) => a + c.charCodeAt(0), 0) % AVATAR_COLORS.length];
+const initials = name => name.replace(/\(.*?\)/g, "").trim().split(/\s+/).slice(0, 2).map(w => w[0]).join("").toUpperCase() || "?";
+
+// ------------------------------------------------------------------ state
+const S = {
+  settings: {}, apps: [], providers: { copilot: {}, claude: {} },
+  models: { copilot: store.get("models.copilot", []), claude: [] },
+  tools: [],                                   // uiagent MCP tools {name, description, kind}
+  appId: store.get("appId", null), summary: {}, flows: [],
+  view: "chat",                                // chat | flow | model
+  chats: [], chatId: null, pending: null,      // pending: settings of a chat not sent yet
+  msgs: [], busy: false, ctrl: null,
+  openFlow: null, kbPage: null, filter: "", toolsOpen: false,
+  closedGroups: new Set(store.get("closedGroups", [])),
+};
+const curApp = () => S.apps.find(a => a.id === S.appId);
+const curChat = () => S.chats.find(c => c.id === S.chatId) || S.pending;
+const chatsKey = () => `chats.${S.appId}`;
+const msgsKey = id => `chat.${S.appId}.${id}`;
+const modelName = (p, id) => (S.models[p] || []).find(m => m.id === id)?.name || id;
+const isRead = name => (S.tools.find(t => t.name === name) || {}).kind === "read";
+
+function newPending() {
+  const s = S.settings;
+  return { id: null, provider: s.provider || "copilot", model: (s.models || {})[s.provider || "copilot"] || null,
+    tools: [...(s.tools || [])] };
+}
+
+// ------------------------------------------------------------------ boot
+async function boot() {
+  if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").catch(() => {});
+  document.addEventListener("keydown", e => {
+    if (e.key === "Escape") { closeModal(); closeMenu(); if (S.toolsOpen) { S.toolsOpen = false; renderComposer(); } }
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s" && S.view === "flow") { e.preventDefault(); saveFlow(); }
+    if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === "o") { e.preventDefault(); newChat(); }
+  });
+  document.addEventListener("mousedown", e => {
+    if (!e.target.closest(".menu")) closeMenu();
+    if (S.toolsOpen && !e.target.closest(".tools-pop") && !e.target.closest("#toolsChip")) { S.toolsOpen = false; renderComposer(); }
+  });
+  try {
+    const st = await api.get("/api/state");
+    S.settings = st.settings; S.apps = st.apps;
+    S.providers.copilot = st.providers.copilot;
+    S.providers.claude = { installed: st.providers.claude.installed };
+    S.tools = (await api.get("/api/tools")).tools;
+  } catch (e) {
+    $("#main").innerHTML = `<div class="empty"><h2>The Studio server is not reachable</h2><p>Start it with <code>py -m uiagent studio</code>.</p></div>`;
+    return;
+  }
+  S.models.claude = [{ id: "sonnet", name: "Sonnet (latest)" }, { id: "opus", name: "Opus (latest)" }, { id: "haiku", name: "Haiku (latest)" }];
+  applyLayout();
+  if (!curApp()) S.appId = S.apps[0]?.id || null;
+  await selectApp(S.appId);
+  await route();
+  refreshClaude();
+  if (S.providers.copilot.signed_in && !S.models.copilot.length) loadModels("copilot");
+}
+
+function applyLayout() {
+  const app = $("#app");
+  app.classList.toggle("sb-left", S.settings.sidebar === "left");
+  app.classList.toggle("sb-right", S.settings.sidebar !== "left");
+  app.classList.toggle("sb-collapsed", !!store.get("sbCollapsed", false));
+}
+
+// Deep links: #model, #settings, #add-app, #explore, #flow=<path>, #chat=<id>
+async function route() {
+  const h = decodeURIComponent(location.hash.slice(1));
+  if (!h) return;
+  const [k, v] = h.split("=");
+  if (k === "model") showModel();
+  if (k === "settings") openSettings();
+  if (k === "add-app") openAppModal();
+  if (k === "explore") { showModel(); openExplore(); }
+  if (k === "flow" && v) await openFlow(v);
+  if (k === "chat" && v) openChat(v);
+}
+
+async function refreshClaude() {
+  try { S.providers.claude = await api.get("/api/providers/claude/status"); } catch (e) { S.providers.claude = { error: e.message }; }
+  renderSidebar(); if (S.view === "chat") { renderHead(); renderComposer(); }
+  if ($(".modal [data-card]")) openSettings();
+}
+async function loadModels(p) {
+  try {
+    const r = await api.get(`/api/providers/${p}/models`);
+    S.models[p] = r.models; if (p === "copilot") store.set("models.copilot", r.models);
+    if (S.view === "chat") renderHead();
+  } catch { /* not signed in yet */ }
+}
+async function saveSettings(patch) {
+  try { S.settings = await api.post("/api/settings", patch); } catch (e) { toast(e.message, "bad"); }
+}
+
+async function selectApp(id) {
+  if (S.busy) stopChat();
+  S.appId = id; store.set("appId", id);
+  S.summary = {}; S.flows = []; S.openFlow = null; S.kbPage = null;
+  S.chats = id ? store.get(chatsKey(), []) : [];
+  S.chatId = null; S.pending = newPending(); S.msgs = []; S.view = "chat";
+  render();
+  if (!id) return;
+  await Promise.all([loadSummary(), loadFlows()]);
+  render();
+}
+async function loadSummary() { try { S.summary = await api.get(`/api/apps/${S.appId}/model`); } catch (e) { S.summary = { error: e.message }; } }
+async function loadFlows() { try { S.flows = (await api.get(`/api/apps/${S.appId}/flows`)).flows; } catch { S.flows = []; } }
+
+// ------------------------------------------------------------------ render: frame
+function render() { renderSidebar(); renderMain(); }
+
+function coverageBar(sum, cls = "coverage") {
+  const c = sum?.state_status || {}, total = sum?.states || 0;
+  if (!total) return `<div class="${cls}"></div>`;
+  return `<div class="${cls}">${STATUS_ORDER.map(s => c[s] ? `<i style="width:${100 * c[s] / total}%;background:var(--st-${s})" title="${s}: ${c[s]}"></i>` : "").join("")}</div>`;
+}
+
+function renderSidebar() {
+  const sb = $("#sidebar"), a = curApp();
+  const pst = p => { const st = S.providers[p] || {}; return `<span title="${esc(PROVIDERS[p].name)}${st.account ? ": " + esc(st.account) : ""}"><span class="dot ${st.signed_in ? "ok" : st.signed_in === false || st.installed === false ? "bad" : ""}"></span>${PROVIDERS[p].short}</span>`; };
+  const groups = {};
+  const f = S.filter.toLowerCase();
+  for (const fl of S.flows) {
+    if (f && !(fl.title + " " + fl.group).toLowerCase().includes(f)) continue;
+    (groups[fl.group] ||= []).push(fl);
+  }
+  const flowsHtml = Object.keys(groups).length ? Object.entries(groups).sort().map(([g, items]) => `
+      <div class="group ${S.closedGroups.has(S.appId + "/" + g) ? "closed" : ""}" data-group="${esc(g)}">
+        <div class="group-head">${icon("chevron")}<span>${esc(g)}</span><span class="count">${items.length}</span></div>
+        ${items.map(fl => `<div class="item ${S.view === "flow" && S.openFlow?.path === fl.path ? "on" : ""}" data-flow="${esc(fl.path)}" title="${esc(fl.path)} · ${esc(fl.status)}">
+          <span class="dot s-${esc(fl.status)}"></span><span class="t">${esc(fl.title)}</span></div>`).join("")}
+      </div>`).join("")
+    : `<div class="side-empty">${S.flows.length ? "No Flow matches." : "No Flows yet. Ask in a chat, then save the Flow the agent writes."}</div>`;
+  const chats = [...S.chats].sort((x, y) => y.updated - x.updated);
+  const chatsHtml = chats.length ? chats.map(c => `<div class="item ${S.view === "chat" && S.chatId === c.id ? "on" : ""}" data-chat="${esc(c.id)}" title="${esc(c.title)}">
+      <span class="t">${esc(c.title)}</span><span class="when">${ago(c.updated)}</span>
+      <button class="icon-btn del" data-delchat="${esc(c.id)}" title="Delete chat">${icon("trash")}</button></div>`).join("")
+    : `<div class="side-empty">No chats yet.</div>`;
+  sb.innerHTML = `
+    <div class="sb-top"><div class="brand"><img src="/icon.svg" alt=""><span>uiagent <b>Studio</b></span></div>
+      <button class="icon-btn" id="sbHide" title="Hide sidebar">${icon(S.settings.sidebar === "left" ? "panelL" : "panel")}</button></div>
+    <button class="app-switch" id="appSwitch" title="Switch app">
+      ${a ? `<div class="app-avatar" style="background:${avatarColor(a.id)}">${esc(initials(a.name))}</div>
+      <div class="meta"><div class="name">${esc(a.name)}</div><div class="sub">App Model · ${S.summary.states ?? 0} States · ${(S.summary.capabilities || []).filter(c => c.status === "verified").length} verified Capabilities</div>${coverageBar(S.summary)}</div>`
+      : `<div class="app-avatar" style="background:var(--panel-3);color:var(--muted)">${icon("plus")}</div><div class="meta"><div class="name">Add an app</div><div class="sub">Nothing to automate yet</div></div>`}
+      ${icon("updown")}</button>
+    ${a ? `<button class="sb-row" id="newChat">${icon("edit")}New chat<span class="kbd">Ctrl+Shift+O</span></button>
+    <button class="sb-row ${S.view === "model" ? "on" : ""}" id="openModel">${icon("book")}App Model</button>
+    <div class="sb-scroll">
+      <div class="sb-section">
+        <div class="sb-head">Flows<button class="icon-btn" id="newFlow" title="New Flow">${icon("plus")}</button></div>
+        ${S.flows.length > 6 ? `<div class="search">${icon("search")}<input class="input" id="flowFilter" placeholder="Filter Flows" value="${esc(S.filter)}"></div>` : ""}
+        ${flowsHtml}
+      </div>
+      <div class="sb-section">
+        <div class="sb-head">Chats</div>
+        ${chatsHtml}
+      </div>
+    </div>` : `<div class="sb-scroll"></div>`}
+    <div class="sb-bottom"><div class="prov-status" id="provStatus" title="Sign-in">${pst("copilot")}${pst("claude")}</div>
+      <button class="icon-btn" id="settingsBtn" title="Settings">${icon("gear")}</button></div>`;
+  $("#sbHide", sb).onclick = () => { store.set("sbCollapsed", true); applyLayout(); renderMain(); };
+  $("#appSwitch", sb).onclick = e => a ? openAppMenu(e.currentTarget) : openAppModal();
+  $("#settingsBtn", sb).onclick = () => openSettings();
+  $("#provStatus", sb).onclick = () => openSettings();
+  if (!a) return;
+  $("#newChat", sb).onclick = newChat;
+  $("#openModel", sb).onclick = showModel;
+  $("#newFlow", sb).onclick = () => openFlow(null);
+  const ff = $("#flowFilter", sb);
+  if (ff) ff.oninput = () => { S.filter = ff.value; const pos = ff.selectionStart; renderSidebar(); const n = $("#flowFilter"); n.focus(); n.setSelectionRange(pos, pos); };
+  $$(".group-head", sb).forEach(el => el.onclick = () => {
+    const key = S.appId + "/" + el.parentElement.dataset.group;
+    S.closedGroups.has(key) ? S.closedGroups.delete(key) : S.closedGroups.add(key);
+    store.set("closedGroups", [...S.closedGroups]); el.parentElement.classList.toggle("closed");
+  });
+  $$("[data-flow]", sb).forEach(el => el.onclick = () => openFlow(el.dataset.flow));
+  $$("[data-chat]", sb).forEach(el => el.onclick = e => {
+    if (e.target.closest("[data-delchat]")) return deleteChat(el.dataset.chat);
+    openChat(el.dataset.chat);
+  });
+}
+
+// ---- floating menus
+function openMenu(anchor, inner, align = "left") {
+  closeMenu();
+  const m = html(`<div class="menu">${inner}</div>`);
+  document.body.append(m);
+  const r = anchor.getBoundingClientRect(), w = m.offsetWidth;
+  m.style.top = Math.min(r.bottom + 6, innerHeight - m.offsetHeight - 8) + "px";
+  m.style.left = Math.max(8, Math.min(align === "right" ? r.right - w : r.left, innerWidth - w - 8)) + "px";
+  return m;
+}
+function closeMenu() { $$(".menu").forEach(m => m.remove()); }
+
+function openAppMenu(anchor) {
+  const m = openMenu(anchor, `<div class="label">Apps</div>
+    ${S.apps.map(a => `<div class="mi" data-app="${esc(a.id)}"><div class="app-avatar" style="background:${avatarColor(a.id)};width:24px;height:24px;font-size:10px">${esc(initials(a.name))}</div>
+      <div class="meta"><div>${esc(a.name)}</div><div class="sub">${esc(a.process || a.exe || "")}</div></div>${a.id === S.appId ? `<span class="check">${icon("check")}</span>` : ""}</div>`).join("")}
+    <div class="sep"></div>
+    <div class="mi" data-act="edit">${icon("gear")}App settings…</div>
+    <div class="mi" data-act="add">${icon("plus")}Add an app…</div>
+    ${S.apps.some(a => a.id === "eclipse-sample") ? "" : `<div class="mi" data-act="sample">${icon("layers")}Load the Eclipse sample</div>`}`);
+  $$("[data-app]", m).forEach(el => el.onclick = () => { closeMenu(); if (el.dataset.app !== S.appId) selectApp(el.dataset.app); });
+  $$("[data-act]", m).forEach(el => el.onclick = () => {
+    closeMenu();
+    ({ edit: () => openAppModal(curApp()), add: () => openAppModal(), sample: addSample })[el.dataset.act]();
+  });
+}
+
+function renderMain() {
+  const m = $("#main");
+  if (!S.appId) { m.innerHTML = `${headBar("")}${onboardingHtml()}`; bindHead(); bindOnboarding(m); return; }
+  if (S.view === "flow") return renderFlowView();
+  if (S.view === "model") return renderModel();
+  m.innerHTML = `<div class="main-head" id="head"></div><div class="view" id="view"></div>`;
+  renderHead(); renderChatView();
+}
+const showSidebarBtn = () => $("#app").classList.contains("sb-collapsed") ? `<button class="icon-btn" id="sbShow" title="Show sidebar">${icon(S.settings.sidebar === "left" ? "panelL" : "panel")}</button>` : "";
+function headBar(inner, cls = "") {
+  return `<div class="main-head ${cls}">${S.settings.sidebar === "left" ? showSidebarBtn() : ""}${inner}<div class="right" id="headRight">${S.settings.sidebar !== "left" ? showSidebarBtn() : ""}</div></div>`;
+}
+function bindHead() { const b = $("#sbShow"); if (b) b.onclick = () => { store.set("sbCollapsed", false); applyLayout(); renderMain(); renderSidebar(); }; }
+
+function onboardingHtml() {
+  return `<div class="empty">
+    ${icon("app", "big")}
+    <h2>Automate a Windows app, one verified step at a time</h2>
+    <p>Add the app you want to automate. Studio keeps its App Model, lets you chat with GitHub Copilot or Claude
+       about it through the uiagent MCP server, and turns the answers into Flows: Python scripts that run with no LLM.</p>
+    <div class="btn-row" style="justify-content:center">
+      <button class="btn primary" id="obAdd">${icon("plus")}Add an app</button>
+      <button class="btn" id="obSample">${icon("layers")}Load the Eclipse sample</button>
+    </div>
+    ${pipelineHtml()}
+  </div>`;
+}
+function bindOnboarding(m) { $("#obAdd", m).onclick = () => openAppModal(); $("#obSample", m).onclick = addSample; }
+function pipelineHtml() {
+  return `<div class="pipeline">
+    <div><b>Seed</b>Your docs become the app index.<br><em>unverified</em></div>
+    <div><b>Survey</b>Menus and safe dialogs, read-only. No LLM.<br><em>seen</em></div>
+    <div><b>Triage · Describe</b>One call per Episode writes Screen cards.<br><em>described</em></div>
+    <div><b>Practice</b>Capabilities run in a Sandbox.<br><em>verified</em></div>
+    <div><b>Flow</b>You chat; the agent composes Capabilities into a Flow.</div>
+  </div>`;
+}
+async function addSample() {
+  try { const a = await api.post("/api/apps/sample"); S.apps = (await api.get("/api/state")).apps; await selectApp(a.id); toast("Eclipse sample added"); }
+  catch (e) { toast(e.message, "bad"); }
+}
+
+// ------------------------------------------------------------------ chats
+function openChat(id) {
+  if (S.busy) stopChat();
+  const c = S.chats.find(x => x.id === id); if (!c) return;
+  S.chatId = id; S.pending = null; S.msgs = store.get(msgsKey(id), []); S.view = "chat"; S.toolsOpen = false;
+  renderSidebar(); renderMain();
+}
+function newChat() {
+  if (!S.appId) return;
+  if (S.busy) stopChat();
+  S.chatId = null; S.pending = newPending(); S.msgs = []; S.view = "chat"; S.toolsOpen = false;
+  renderSidebar(); renderMain();
+  setTimeout(() => $("#prompt")?.focus(), 0);
+}
+async function deleteChat(id) {
+  const c = S.chats.find(x => x.id === id);
+  if (!c || !confirm(`Delete the chat "${c.title}"?`)) return;
+  S.chats = S.chats.filter(x => x.id !== id); store.set(chatsKey(), S.chats); store.del(msgsKey(id));
+  api.post(`/api/apps/${S.appId}/chat/reset`, { chat_id: id }).catch(() => {});
+  if (S.chatId === id) newChat(); else renderSidebar();
+}
+function saveChatMeta() { store.set(chatsKey(), S.chats); }
+function updateChatCfg(patch) {
+  const c = curChat(); Object.assign(c, patch);
+  if (c.id) saveChatMeta();
+}
+
+// ------------------------------------------------------------------ chat view
+function renderHead() {
+  const h = $("#head"); if (!h) return;
+  const c = curChat(), info = PROVIDERS[c.provider];
+  h.outerHTML = headBar(`<button class="model-btn" id="modelBtn" title="Provider and model">${info.short}<span class="sub">${esc(c.model ? modelName(c.provider, c.model) : "default model")}</span>${icon("chevron", "chev")}</button>`).replace('class="main-head ', 'id="head" class="main-head ');
+  bindHead();
+  $("#modelBtn").onclick = e => openModelMenu(e.currentTarget);
+}
+
+function openModelMenu(anchor) {
+  const c = curChat();
+  const section = p => {
+    const st = S.providers[p] || {}, models = S.models[p] || [];
+    return `<div class="label">${PROVIDERS[p].name} ${st.signed_in ? "" : st.signed_in === false ? "· not signed in" : ""}</div>
+      <div class="mi" data-p="${p}" data-m=""><div class="meta"><div>Default model</div></div>${c.provider === p && !c.model ? `<span class="check">${icon("check")}</span>` : ""}</div>
+      ${models.map(m => `<div class="mi" data-p="${p}" data-m="${esc(m.id)}"><div class="meta"><div>${esc(m.name)}</div>${m.note ? `<div class="sub">${esc(m.note)}</div>` : ""}</div>${c.provider === p && c.model === m.id ? `<span class="check">${icon("check")}</span>` : ""}</div>`).join("")}
+      ${p === "copilot" && !models.length && st.signed_in ? `<div class="mi" data-load="1">${icon("refresh")}Load the models your plan allows</div>` : ""}`;
+  };
+  const m = openMenu(anchor, `${section("copilot")}<div class="sep"></div>${section("claude")}<div class="sep"></div><div class="mi" data-sign="1">${icon("key")}Sign-in and providers…</div>`);
+  $$("[data-p]", m).forEach(el => el.onclick = async () => {
+    closeMenu();
+    const p = el.dataset.p, model = el.dataset.m || null;
+    updateChatCfg({ provider: p, model });
+    await saveSettings({ provider: p, models: { [p]: model } });
+    if (p === "copilot" && S.providers.copilot.signed_in && !S.models.copilot.length) loadModels("copilot");
+    renderHead(); renderComposer();
+  });
+  const ld = $("[data-load]", m); if (ld) ld.onclick = () => { closeMenu(); loadModels("copilot").then(() => toast("Copilot models loaded")); };
+  $("[data-sign]", m).onclick = () => { closeMenu(); openSettings(); };
+}
+
+function renderChatView() {
+  const v = $("#view");
+  if (!S.msgs.length) {
+    const a = curApp(), sum = S.summary || {};
+    const verified = (sum.capabilities || []).filter(c => c.status === "verified");
+    const sugg = [
+      ["book", "Summarise the App Model", "Read the App Model's app index and give me a short overview: its areas, its terms and the Goals recorded so far."],
+      ["layers", "Which Capabilities are verified?", "Which Capabilities are verified? For each: what it does, its parameters and the app version it was verified on. Then list the gaps you see."],
+      ["code", verified[0] ? `Flow: ${verified[0].title}` : "Write a Flow", verified[0] ? `Write a Flow that does "${verified[0].title}", composed from the verified Capability, with its parameters exposed.` : "Write a Flow that "],
+      ["eye", "What is open in the app?", `Attach to ${a.name} with uiagent and tell me which windows and dialogs are open right now, and which State of the App Model each one matches.`],
+    ];
+    v.innerHTML = `<div class="chat"><div class="welcome">
+        <h1>What should we automate in ${esc(a.name)}?</h1>
+        <p class="lead">Describe a workflow or ask about the app. The agent reads the App Model, checks the live app with the tools you allow, and writes a Flow you can save and run.</p>
+        <div class="kb-strip">
+          <span class="badge">${sum.states ?? 0} States</span>
+          <span class="badge s-verified">${verified.length} verified Capabilities</span>
+          <span class="badge">${S.flows.length} ${S.flows.length === 1 ? "Flow" : "Flows"}</span>
+          ${a.docs_dir ? `<span class="badge">docs attached</span>` : `<span class="badge s-unverified">no docs: the agent explores on its own</span>`}
+        </div>
+        <div class="composer-wrap" id="composerWrap"></div>
+        <div class="suggestions">${sugg.map(([ic, t, prompt]) => `<button class="suggestion" data-prompt="${esc(prompt)}">${icon(ic)}${esc(t)}</button>`).join("")}</div>
+      </div></div>`;
+    $$(".suggestion", v).forEach(b => b.onclick = () => { const t = $("#prompt"); t.value = b.dataset.prompt; t.focus(); autoGrow(t); });
+  } else {
+    v.innerHTML = `<div class="chat"><div class="messages" id="messages"></div><div class="composer-wrap" id="composerWrap"></div></div>`;
+    renderMessages();
+  }
+  renderComposer();
+}
+
+function renderMessages() {
+  const box = $("#messages"); if (!box) return;
+  CODE.length = 0;
+  box.innerHTML = S.msgs.map((m, i) => msgHtml(m, i)).join("");
+  bindMessageActions(box);
+  box.scrollTop = box.scrollHeight;
+}
+
+let rafPending = false;
+function renderLastMessage() {
+  if (rafPending) return; rafPending = true;
+  requestAnimationFrame(() => {
+    rafPending = false;
+    if (!$("#messages")) { renderChatView(); return; }
+    const box = $("#messages");
+    const i = S.msgs.length - 1;
+    const nearBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 140;
+    const old = box.querySelector(`[data-msg="${i}"]`);
+    const el = html(msgHtml(S.msgs[i], i));
+    old ? old.replaceWith(el) : box.append(el);
+    bindMessageActions(el);
+    if (nearBottom) box.scrollTop = box.scrollHeight;
+  });
+}
+
+const CODE = []; // code blocks of the rendered chat, by data-cid
+function msgHtml(m, i) {
+  if (m.role === "user") return `<div class="msg user" data-msg="${i}"><div class="bubble">${esc(m.text)}</div></div>`;
+  const info = PROVIDERS[m.provider] || PROVIDERS.copilot;
+  const parts = (m.parts || []).map(p => {
+    if (p.t === "text") return `<div class="prose">${window.renderMarkdown(p.text, { code: codeBlockHtml })}</div>`;
+    if (p.t === "thought") return `<details class="thought"><summary>${icon("spark")}Thinking</summary><div>${esc(p.text)}</div></details>`;
+    if (p.t === "tool") return toolHtml(p);
+    if (p.t === "error") return `<div class="err">${esc(p.text)}</div>`;
+    return "";
+  }).join("");
+  const live = !m.done, st = m.stats || {};
+  const nTools = (m.parts || []).filter(p => p.t === "tool").length;
+  const stats = m.done ? [st.seconds && `${st.seconds} s`, st.turns && `${st.turns} turns`, st.cost_usd && `$${(+st.cost_usd).toFixed(3)}`, nTools && `${nTools} tool calls`].filter(Boolean).join(" · ") : "";
+  return `<div class="msg assistant" data-msg="${i}">
+    <div class="who"><span class="dot ${live ? "busy" : "ok"}"></span><b>${info.short}</b>${m.model ? `<span>${esc(modelName(m.provider, m.model))}</span>` : ""}${m.status && live ? `<span>· ${esc(m.status)}</span>` : ""}</div>
+    ${parts}${live && !(m.parts || []).length ? `<div class="prose"><p class="cursor"></p></div>` : ""}
+    ${stats ? `<div class="stats">${esc(stats)}</div>` : ""}
+  </div>`;
+}
+
+function toolHtml(p) {
+  const name = String(p.name || "tool").replace(/^mcp__\w+__/, "").replace(/^uiagent[-/]/, "");
+  let arg = "";
+  try { const o = JSON.parse(p.input || "{}"); arg = Object.entries(o).slice(0, 3).map(([k, v]) => `${k}=${JSON.stringify(v)}`).join(" "); }
+  catch { arg = String(p.input || "").slice(0, 120); }
+  const blocked = p.status === "failed" && /permission|denied|rejected|not run because|haven't granted/i.test(p.output || "");
+  const state = p.status === "running" ? `<span class="dot busy"></span>running` : blocked ? `${icon("hand")}not allowed in this chat` : p.status === "failed" ? `<span class="dot bad"></span>failed` : `<span class="dot ok"></span>done`;
+  return `<details class="tool ${p.status}"><summary>${icon(isRead(name) ? "eye" : name.startsWith("ui_") ? "pointer" : "tool")}<b>${esc(name)}</b><span class="arg">${esc(arg)}</span><span class="state">${state}</span></summary>
+    <div class="io">${p.input ? `<label>Input</label><pre>${esc(p.input)}</pre>` : ""}${p.output ? `<label>Output</label><pre>${esc(p.output)}</pre>` : ""}</div></details>`;
+}
+
+function parseFlowHeader(code) {
+  const m = String(code).match(/^\s*#\s*uiagent-flow:\s*(\{.*\})\s*$/m);
+  if (!m) return null;
+  try { return JSON.parse(m[1]); } catch { return null; }
+}
+const flowSteps = code => [...String(code).matchAll(/with\s+step\(\s*(["'])(.*?)\1/g)].map(x => x[2]);
+
+function codeBlockHtml(code, lang, idx, open) {
+  const cid = CODE.push({ code, lang }) - 1;
+  const py = lang === "python" || lang === "py";
+  const meta = py ? parseFlowHeader(code) : null;
+  const acts = `<button class="btn ghost sm" data-copy="${cid}">${icon("copy")}Copy</button>` +
+    (meta && !open ? `<button class="btn sm primary" data-saveflow="${cid}">${icon("save")}Save as Flow</button>` : "");
+  return `<div class="codeblock"><div class="bar"><span class="lang">${meta ? "Flow" : esc(lang || "text")}</span>${meta ? `<span class="flowtitle">${esc(meta.title || "")}</span>` : ""}<div class="acts">${acts}</div></div>
+    <pre><code>${py ? hlPy(code) : esc(code)}</code></pre></div>`;
+}
+
+function hlPy(code) {
+  const KW = /^(False|None|True|and|as|assert|async|await|break|class|continue|def|del|elif|else|except|finally|for|from|global|if|import|in|is|lambda|nonlocal|not|or|pass|raise|return|try|while|with|yield)$/;
+  const re = /(#[^\n]*)|("""[\s\S]*?"""|'''[\s\S]*?'''|"(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*')|(\b\d+(?:\.\d+)?\b)|([A-Za-z_]\w*)(?=\s*\()|([A-Za-z_]\w*)/g;
+  let out = "", last = 0, m;
+  while ((m = re.exec(code))) {
+    out += esc(code.slice(last, m.index)); last = re.lastIndex;
+    if (m[1]) out += `<span class="tok-c">${esc(m[1])}</span>`;
+    else if (m[2]) out += `<span class="tok-s">${esc(m[2])}</span>`;
+    else if (m[3]) out += `<span class="tok-n">${m[3]}</span>`;
+    else if (m[4]) out += KW.test(m[4]) ? `<span class="tok-k">${m[4]}</span>` : `<span class="tok-f">${m[4]}</span>`;
+    else out += KW.test(m[5]) ? `<span class="tok-k">${m[5]}</span>` : m[5];
+  }
+  return out + esc(code.slice(last));
+}
+
+function bindMessageActions(root) {
+  $$("[data-copy]", root).forEach(b => b.onclick = () => { navigator.clipboard.writeText(CODE[b.dataset.copy].code); toast("Copied"); });
+  $$("[data-saveflow]", root).forEach(b => b.onclick = () => openSaveFlow(CODE[b.dataset.saveflow].code));
+  $$("a.doc-link", root).forEach(a => a.onclick = () => { S.kbPage = a.dataset.path.replace(/^\.?\//, ""); showModel(); });
+}
+
+// ---- composer with the tool picker
+function renderComposer() {
+  const w = $("#composerWrap"); if (!w) return;
+  const c = curChat(), st = S.providers[c.provider] || {};
+  const prev = $("#prompt")?.value || "";
+  const nAct = c.tools.filter(t => !isRead(t)).length;
+  let banner = "";
+  if (st.installed === false) banner = `<div class="banner">${icon("x")}<span>${PROVIDERS[c.provider].name} is not installed on this PC. ${esc(st.detail || "")}</span></div>`;
+  else if (st.signed_in === false) banner = `<div class="banner">${icon("key")}<span>${PROVIDERS[c.provider].name} is not signed in.</span><button class="btn sm primary" id="bannerSignin">Sign in</button></div>`;
+  w.innerHTML = `${banner}<div class="composer">
+      ${S.toolsOpen ? toolsPopHtml(c) : ""}
+      <textarea id="prompt" rows="1" placeholder="Describe a workflow to automate in ${esc(curApp()?.name || "the app")}…">${esc(prev)}</textarea>
+      <div class="row">
+        <button class="chip ${S.toolsOpen ? "on" : ""} ${nAct ? "warn" : ""}" id="toolsChip" title="uiagent tools the agent may use in this chat">${icon("tool")}Tools<span class="n">${c.tools.length}/${S.tools.length}${nAct ? ` · ${nAct} act` : " · read-only"}</span></button>
+        <button class="send ${S.busy ? "stop" : ""}" id="sendBtn" title="${S.busy ? "Stop" : "Send (Enter)"}">${icon(S.busy ? "stop" : "send")}</button>
+      </div>
+    </div>
+    <div class="hint-line">${nAct ? "This chat may act on the live app (headless by default). Flows still run only when you press Run." : "Read-only: the agent can look at the app but not click or type."}</div>`;
+  const t = $("#prompt");
+  t.oninput = () => autoGrow(t); autoGrow(t);
+  t.onkeydown = e => { if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); sendChat(); } };
+  $("#sendBtn").onclick = () => S.busy ? stopChat() : sendChat();
+  $("#toolsChip").onclick = () => { S.toolsOpen = !S.toolsOpen; renderComposer(); };
+  const bs = $("#bannerSignin"); if (bs) bs.onclick = () => openSettings();
+  if (S.toolsOpen) bindToolsPop(c);
+}
+const autoGrow = t => { t.style.height = "auto"; t.style.height = Math.min(t.scrollHeight, 260) + "px"; };
+
+function toolsPopHtml(c) {
+  const sel = new Set(c.tools);
+  const opt = t => `<label class="tool-opt"><input type="checkbox" data-tool="${esc(t.name)}" ${sel.has(t.name) ? "checked" : ""}><b>${esc(t.name)}</b><span>${esc((t.description || "").split(/(?<=\.)\s/)[0])}</span></label>`;
+  const read = S.tools.filter(t => t.kind === "read"), act = S.tools.filter(t => t.kind !== "read");
+  const preset = sel.size === 0 ? "none" : sel.size === S.tools.length ? "all" : read.every(t => sel.has(t.name)) && sel.size === read.length ? "read" : "custom";
+  return `<div class="tools-pop">
+    <div class="top"><b>Tools for this chat</b>
+      <div class="seg">${[["none", "None"], ["read", "Read only"], ["all", "Read and act"]].map(([k, l]) => `<button data-preset="${k}" class="${preset === k ? "on" : ""}">${l}</button>`).join("")}</div></div>
+    <div class="grp">${icon("eye")}Read the live app and the App Model</div>${read.map(opt).join("")}
+    <div class="grp">${icon("pointer")}Act on the live app <span class="badge act">changes the app</span></div>${act.map(opt).join("")}
+    <div class="foot">The App Model files are always readable. No shell, no file writes.
+      <button class="btn sm" id="toolsDefault">Use for new chats</button></div>
+  </div>`;
+}
+function bindToolsPop(c) {
+  const apply = tools => { updateChatCfg({ tools }); renderComposer(); };
+  $$("[data-tool]").forEach(cb => cb.onchange = () => apply($$("[data-tool]").filter(x => x.checked).map(x => x.dataset.tool)));
+  $$("[data-preset]").forEach(b => b.onclick = () => apply(
+    b.dataset.preset === "none" ? [] : b.dataset.preset === "all" ? S.tools.map(t => t.name) : S.tools.filter(t => t.kind === "read").map(t => t.name)));
+  $("#toolsDefault").onclick = async () => { await saveSettings({ tools: curChat().tools }); toast("New chats start with these tools"); };
+}
+
+function contextOf(msgs) {
+  const lines = [];
+  for (const m of msgs.slice(-12)) {
+    const text = m.role === "user" ? m.text : (m.parts || []).filter(p => p.t === "text").map(p => p.text).join("");
+    if (text) lines.push(`${m.role === "user" ? "User" : "Assistant"}: ${text.slice(0, 1500)}`);
+  }
+  return lines.join("\n\n").slice(-8000);
+}
+
+async function sendChat() {
+  const t = $("#prompt"), text = t.value.trim();
+  if (!text || S.busy) return;
+  const c = curChat();
+  if (!c.id) {  // first message creates the chat
+    c.id = Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+    c.title = text.replace(/\s+/g, " ").slice(0, 48);
+    S.chats.push({ ...c }); S.chatId = c.id; S.pending = null;
+  }
+  const chat = S.chats.find(x => x.id === S.chatId);
+  chat.updated = Date.now(); saveChatMeta();
+  const context = contextOf(S.msgs);
+  S.msgs.push({ role: "user", text });
+  const m = { role: "assistant", provider: chat.provider, model: chat.model, parts: [], done: false, status: "" };
+  S.msgs.push(m);
+  t.value = "";
+  S.busy = true; S.ctrl = new AbortController(); S.toolsOpen = false;
+  renderSidebar(); renderChatView();
+  const tools = {};
+  const add = (type, s) => { const last = m.parts[m.parts.length - 1]; if (last && last.t === type) last.text += s; else m.parts.push({ t: type, text: s }); };
+  try {
+    await api.stream(`/api/apps/${S.appId}/chat`, { chat_id: chat.id, provider: chat.provider, model: chat.model, tools: chat.tools, message: text, context }, ev => {
+      if (ev.type === "text") { add("text", ev.text); m.status = ""; }
+      else if (ev.type === "thought") { add("thought", ev.text); m.status = "thinking"; }
+      else if (ev.type === "tool") {
+        let part = tools[ev.id];
+        if (!part) { part = tools[ev.id] = { t: "tool", id: ev.id, name: ev.name, input: ev.input, status: ev.status }; m.parts.push(part); }
+        for (const [k, v] of Object.entries(ev)) if (v != null && k !== "type") part[k] = v;
+        part.t = "tool";
+        m.status = ev.status === "running" ? `calling ${String(ev.name).replace(/^mcp__\w+__/, "")}` : "";
+      }
+      else if (ev.type === "status") m.status = ev.text;
+      else if (ev.type === "session") { if (ev.models?.length) { S.models[chat.provider] = ev.models; if (chat.provider === "copilot") store.set("models.copilot", ev.models); } }
+      else if (ev.type === "mcp") { const bad = (ev.servers || []).filter(s => s.status !== "connected"); if (bad.length) m.parts.push({ t: "error", text: `uiagent MCP server: ${bad.map(s => s.status).join(", ")}` }); if (ev.model) m.model = ev.model; }
+      else if (ev.type === "error") m.parts.push({ t: "error", text: ev.text });
+      else if (ev.type === "done") m.stats = ev.stats || {};
+      renderLastMessage();
+    }, S.ctrl.signal);
+  } catch (e) { if (e.name !== "AbortError") m.parts.push({ t: "error", text: e.message }); }
+  m.done = true; S.busy = false;
+  for (const part of Object.values(tools)) if (part.status === "running") part.status = "done";
+  store.set(msgsKey(chat.id), S.msgs.slice(-80));
+  if (S.chatId === chat.id) { renderLastMessage(); renderComposer(); }
+  if (/not signed in|login|authenticat|unauthori/i.test(JSON.stringify(m.parts.filter(x => x.t === "error")))) {
+    S.providers[chat.provider] = { ...S.providers[chat.provider], signed_in: false }; renderSidebar(); renderComposer();
+  }
+}
+function stopChat() {
+  if (S.chatId) api.post(`/api/apps/${S.appId}/chat/cancel`, { chat_id: S.chatId }).catch(() => {});
+  const ctrl = S.ctrl; setTimeout(() => ctrl?.abort(), 1500);
+}
+
+// ---- save a Flow written in the chat
+function openSaveFlow(code) {
+  const meta = parseFlowHeader(code) || {};
+  const params = meta.params || {}, steps = flowSteps(code);
+  const groups = [...new Set(S.flows.map(f => f.group))];
+  const m = modal(`${modalHead("Save as Flow", "save")}
+    <div class="modal-body">
+      <label class="field"><span>Title</span><input class="input" id="sfTitle" value="${esc(meta.title || "")}"></label>
+      <label class="field"><span>Group (App Model area)</span><input class="input" id="sfGroup" value="${esc(meta.group || "")}" list="sfGroups">
+        <datalist id="sfGroups">${groups.map(g => `<option value="${esc(g)}">`).join("")}</datalist></label>
+      ${Object.keys(params).length ? `<div class="field"><span>Parameter file (values the Flow runs with)</span><div class="params-grid">${Object.entries(params).map(([k, v]) => `<label>${esc(k)}</label><input class="input" data-pv="${esc(k)}" value="${esc(v)}">`).join("")}</div></div>` : ""}
+      <div class="field"><span>Steps</span><div class="steps-mini">${steps.map((s, i) => `<div><b>${i + 1}</b>${esc(s)}</div>`).join("") || "<div>No <code>with step(...)</code> blocks found.</div>"}</div></div>
+      <div class="hint">Saved as <b>draft</b> in the App Model under <code>flows\\</code>. Set it to verified once it passed.</div>
+    </div>
+    <div class="modal-foot"><button class="btn" data-close-modal>Cancel</button><button class="btn primary" id="sfSave">${icon("save")}Save Flow</button></div>`);
+  $("#sfSave", m).onclick = async () => {
+    const pv = {}; $$("[data-pv]", m).forEach(i => pv[i.dataset.pv] = i.value);
+    try {
+      const f = await api.post(`/api/apps/${S.appId}/flow`, { code, meta: { ...meta, title: $("#sfTitle").value.trim(), group: $("#sfGroup").value.trim(), status: meta.status || "draft" },
+        param_values: Object.keys(pv).length ? pv : null });
+      closeModal(); await loadFlows(); toast(`Saved Flow "${f.meta.title}"`); openFlow(f.path);
+    } catch (e) { toast(e.message, "bad"); }
+  };
+}
+
+// ------------------------------------------------------------------ Flow view
+async function openFlow(path) {
+  if (path) {
+    try { const r = await api.get(`/api/apps/${S.appId}/flow?path=${encodeURIComponent(path)}`);
+      S.openFlow = { path, code: r.code, meta: r.meta, values: { ...r.param_values }, paramFile: r.param_file, dirty: false }; }
+    catch (e) { return toast(e.message, "bad"); }
+  } else {
+    const code = TEMPLATE(curApp());
+    S.openFlow = { path: null, code, meta: parseFlowHeader(code), values: { name: "Demo" }, dirty: true };
+  }
+  S.view = "flow"; renderMain(); renderSidebar();
+}
+const TEMPLATE = a => `# uiagent-flow: {"title": "Untitled Flow", "group": "Ungrouped", "params": {"name": "Demo"}, "status": "draft"}
+from uiagent.flow import params, step
+from uiagent.session import Session
+
+P = params({"name": "Demo"})
+s = Session()  # headless: no mouse, keyboard or focus
+with step("attach"):
+    s.attach(window=${JSON.stringify(a?.window || ".*")}, process=${JSON.stringify(a?.process || "")} or None, timeout=10)
+with step("do something"):
+    pass
+`;
+
+function renderFlowView() {
+  const f = S.openFlow; if (!f) { S.view = "chat"; return renderMain(); }
+  const m = $("#main");
+  const params = f.meta.params || {};
+  const lines = f.code.split("\n").length;
+  m.innerHTML = `${headBar(`${icon("code")}
+      <input class="title-in" id="fTitle" value="${esc(f.meta.title || "")}" placeholder="Flow title">
+      <input class="input group-in" id="fGroup" value="${esc(f.meta.group || "")}" placeholder="Group" list="fGroups" title="Group (App Model area)">
+      <datalist id="fGroups">${[...new Set(S.flows.map(x => x.group))].map(g => `<option value="${esc(g)}">`).join("")}</datalist>
+      <select class="select" id="fStatus" title="Status">${["draft", "verified", "failing"].map(s => `<option ${s === (f.meta.status || "draft") ? "selected" : ""}>${s}</option>`).join("")}</select>
+      <button class="btn primary" id="fSave">${icon("save")}Save${f.dirty ? " •" : ""}</button>
+      ${f.path ? `<button class="icon-btn" id="fDelete" title="Delete this Flow">${icon("trash")}</button>` : ""}`, "bordered")}
+    <div class="view"><div class="flow">
+      <div class="flow-main"><div class="editor"><div class="gutter" id="gutter">${Array.from({ length: lines }, (_, i) => i + 1).join("\n")}</div>
+        <div class="code-area"><pre id="codeHl" aria-hidden="true">${hlPy(f.code)}\n</pre><textarea id="code" spellcheck="false" wrap="off">${esc(f.code)}</textarea></div></div></div>
+      <aside class="flow-side">
+        <section><h4>Parameter file<span class="sub">${esc(f.paramFile || "not saved")}</span></h4>
+          ${Object.keys(params).length ? `<div class="params-grid">${Object.keys(params).map(k => `<label title="default: ${esc(params[k])}">${esc(k)}</label><input class="input" data-pv="${esc(k)}" value="${esc(f.values[k] ?? params[k])}">`).join("")}</div>
+            <div class="btn-row"><button class="btn sm" id="fSaveParams" ${f.path ? "" : "disabled"}>${icon("save")}Save Parameter file</button><button class="btn sm ghost" id="fResetParams">Defaults</button></div>`
+          : `<div class="side-empty" style="padding:0">This Flow declares no params in its header.</div>`}
+        </section>
+        <section>
+          <div class="btn-row"><button class="btn primary" id="fRun" ${f.running ? "disabled" : ""}>${icon(f.running ? "refresh" : "play", f.running ? "spin" : "")}${f.running ? "Running…" : "Run Flow"}</button>
+            <button class="btn ghost" id="fCmd" title="Copy the command line">${icon("copy")}Command</button></div>
+          <div class="hint">Runs here with no LLM and acts on the real app (headless by default).</div>
+        </section>
+        <section id="runLog">${runLogHtml(f)}</section>
+      </aside>
+    </div></div>`;
+  bindHead();
+  const ta = $("#code"), gut = $("#gutter"), hl = $("#codeHl");
+  ta.onscroll = () => { gut.scrollTop = ta.scrollTop; hl.scrollTop = ta.scrollTop; hl.scrollLeft = ta.scrollLeft; };
+  ta.oninput = () => {
+    f.code = ta.value; markDirty();
+    hl.innerHTML = hlPy(ta.value) + "\n"; hl.scrollTop = ta.scrollTop; hl.scrollLeft = ta.scrollLeft;
+    const n = ta.value.split("\n").length; if (gut.textContent.split("\n").length !== n) gut.textContent = Array.from({ length: n }, (_, i) => i + 1).join("\n");
+  };
+  ta.onkeydown = e => { if (e.key === "Tab") { e.preventDefault(); document.execCommand("insertText", false, "    "); } };
+  $("#fTitle").oninput = e => { f.meta.title = e.target.value; markDirty(); };
+  $("#fGroup").oninput = e => { f.meta.group = e.target.value; markDirty(); };
+  $("#fStatus").onchange = e => { f.meta.status = e.target.value; markDirty(); };
+  $("#fSave").onclick = saveFlow;
+  const del = $("#fDelete"); if (del) del.onclick = deleteFlow;
+  $$("[data-pv]").forEach(i => i.oninput = () => f.values[i.dataset.pv] = i.value);
+  const sp = $("#fSaveParams"); if (sp) sp.onclick = saveParamFile;
+  const rp = $("#fResetParams"); if (rp) rp.onclick = () => { f.values = { ...params }; renderFlowView(); };
+  $("#fRun").onclick = runFlow;
+  $("#fCmd").onclick = () => {
+    const ps = Object.entries(f.values || {}).map(([k, v]) => ` --param ${k}=${/\s/.test(v) ? JSON.stringify(String(v)) : v}`).join("");
+    navigator.clipboard.writeText(`py "${(S.summary.model_dir || "") + "\\flows\\" + (f.path || "<save first>").replace(/\//g, "\\")}"${ps}`); toast("Command copied");
+  };
+}
+function markDirty() { const f = S.openFlow; if (!f.dirty) { f.dirty = true; const b = $("#fSave"); if (b) b.innerHTML = `${icon("save")}Save •`; } }
+function runLogHtml(f) {
+  const r = f.run;
+  if (!r) return `<h4>Last run</h4><div class="side-empty" style="padding:0">Not run in this session.</div>`;
+  return `<h4>Last run ${r.exit == null ? `<span class="dot busy"></span>` : ""}</h4>
+    ${r.exit != null ? `<div class="result ${r.exit === 0 ? "ok" : "fail"}">${icon(r.exit === 0 ? "check" : "x")}${r.exit === 0 ? "Passed" : "Failed (exit " + r.exit + ")"} · ${r.seconds} s</div>` : ""}
+    <div class="run-steps">${r.steps.map(s => `<div class="run-step ${s.ok ? "" : "fail"}"><span class="dot ${s.ok ? "ok" : "bad"}"></span>${esc(s.name)}<span class="t">${s.seconds.toFixed(2)} s</span></div>`).join("")}</div>
+    <pre class="console">${esc(r.lines.join("\n"))}</pre>`;
+}
+async function saveFlow() {
+  const f = S.openFlow; if (!f) return;
+  try {
+    const r = await api.post(`/api/apps/${S.appId}/flow`, { code: f.code, meta: f.meta, path: f.path });
+    Object.assign(f, { path: r.path, code: r.code, meta: r.meta, dirty: false, paramFile: r.param_file });
+    await loadFlows(); renderFlowView(); renderSidebar(); toast("Flow saved");
+  } catch (e) { toast(e.message, "bad"); }
+}
+async function saveParamFile() {
+  const f = S.openFlow;
+  try { const r = await api.post(`/api/apps/${S.appId}/flow/params`, { path: f.path, values: f.values }); f.paramFile = r.param_file; renderFlowView(); toast("Parameter file saved"); }
+  catch (e) { toast(e.message, "bad"); }
+}
+async function deleteFlow() {
+  const f = S.openFlow; if (!f?.path || !confirm(`Delete the Flow "${f.meta.title}"? The file and its Parameter file are removed from the App Model folder.`)) return;
+  try { await api.del(`/api/apps/${S.appId}/flow?path=${encodeURIComponent(f.path)}`); } catch (e) { return toast(e.message, "bad"); }
+  S.openFlow = null; S.view = "chat"; await loadFlows(); render(); toast("Flow deleted");
+}
+async function runFlow() {
+  const f = S.openFlow; if (!f) return;
+  if (f.dirty) await saveFlow();
+  if (!f.path) return;
+  f.running = true; f.run = { steps: [], lines: [], exit: null };
+  renderFlowView();
+  const upd = () => { const el = $("#runLog"); if (el && S.openFlow === f) { el.innerHTML = runLogHtml(f); const c = $(".console", el); if (c) c.scrollTop = c.scrollHeight; } };
+  try {
+    await api.stream(`/api/apps/${S.appId}/flow/run`, { path: f.path, params: f.values }, ev => {
+      if (ev.type === "line") f.run.lines.push(ev.text);
+      else if (ev.type === "step") f.run.steps.push(ev);
+      else if (ev.type === "exit") { f.run.exit = ev.code; f.run.seconds = ev.seconds; }
+      upd();
+    });
+  } catch (e) { f.run.lines.push(String(e.message)); f.run.exit = -1; f.run.seconds = 0; }
+  f.running = false;
+  if (S.openFlow === f && S.view === "flow") renderFlowView();
+}
+
+// ------------------------------------------------------------------ App Model view
+function showModel() { S.view = "model"; renderMain(); renderSidebar(); }
+function renderModel() {
+  const m = $("#main"), sum = S.summary || {}, a = curApp();
+  m.innerHTML = `${headBar(`${icon("book")}<h2>App Model</h2><span class="path" title="${esc(sum.model_dir)}">${esc(sum.model_dir || "")}</span>`)}<div class="view" id="view"></div>`;
+  bindHead();
+  $("#headRight").insertAdjacentHTML("afterbegin", `<button class="btn ghost" id="kbReveal">${icon("folder")}Open folder</button>
+    <button class="btn ghost" id="kbRefresh">${icon("refresh")}Refresh</button><button class="btn primary" id="kbExplore">${icon("compass")}Explore…</button>`);
+  $("#kbRefresh").onclick = async () => { await loadSummary(); renderModel(); renderSidebar(); };
+  $("#kbExplore").onclick = openExplore;
+  $("#kbReveal").onclick = () => api.post(`/api/apps/${S.appId}/reveal`).catch(e => toast(e.message, "bad"));
+  const v = $("#view");
+  if (sum.error) { v.innerHTML = `<div class="empty"><h2>Could not read the App Model</h2><p>${esc(sum.error)}</p></div>`; return; }
+  const ss = sum.state_status || {}, fs = sum.frontier_status || {};
+  const caps = sum.capabilities || [], pages = sum.pages || [];
+  const top = `<div class="kb-top">
+      <div class="tiles">
+        <div class="tile"><div class="v">${sum.states || 0}</div><div class="k">${icon("layers")}States</div></div>
+        <div class="tile"><div class="v">${(ss.described || 0) + (ss.verified || 0)}</div><div class="k"><span class="dot s-described"></span>States described</div></div>
+        <div class="tile"><div class="v">${caps.filter(c => c.status === "verified").length}<span style="font-size:14px;color:var(--faint)"> / ${caps.length}</span></div><div class="k"><span class="dot s-verified"></span>Capabilities verified</div></div>
+        <div class="tile"><div class="v">${fs.unknown || 0}</div><div class="k"><span class="dot s-unknown"></span>Frontier left</div></div>
+        <div class="tile"><div class="v">${fs.pruned || 0}</div><div class="k"><span class="dot s-pruned"></span>Pruned by Triage</div></div>
+      </div>
+      <div class="legend"><b>Knowledge status</b>${coverageBar(sum, "bigbar")}${STATUS_ORDER.map(s => `<span><span class="dot s-${s}"></span>${s}</span>`).join("")}</div>
+    </div>`;
+  if (!sum.states && !pages.length && !caps.length) {
+    v.innerHTML = `<div class="kb">${top}<div class="empty">${icon("compass", "big")}<h2>The App Model of ${esc(a.name)} is empty</h2>
+      <p>Exploration fills it: a Survey reads ${a.docs_dir ? "your docs and " : ""}the app's menus and safe dialogs, Describe writes a Screen card per State, and Practice proves Capabilities in a Sandbox.
+      Meanwhile the agent can still look at the live app with the tools you allow in a chat.</p>
+      <button class="btn primary" id="kbExplore2">${icon("compass")}Explore ${esc(a.name)}…</button>${pipelineHtml()}</div></div>`;
+    $("#kbExplore2").onclick = openExplore; return;
+  }
+  const sec = (title, items) => items.length ? `<div class="group-head"><span>${title}</span><span class="count">${items.length}</span></div>${items.join("")}` : "";
+  const node = (path, label, status, ic) => `<div class="kb-node ${S.kbPage === path ? "on" : ""}" data-page="${esc(path)}">${status ? `<span class="dot s-${esc(status)}" title="${esc(status)}"></span>` : icon(ic)}<span>${esc(label)}</span></div>`;
+  const tree = [
+    sec("App index", pages.filter(p => p.kind === "index").map(p => node(p.path, "index.md", null, "book"))),
+    sec("Area guides", pages.filter(p => p.kind === "area").map(p => node(p.path, p.title, p.status, "folder"))),
+    sec("Capabilities", caps.map(c => node(c.path, c.title, c.status))),
+    sec("Screen cards", pages.filter(p => p.kind === "screen").map(p => node(p.path, p.title, p.status || "described"))),
+  ].join("");
+  if (!S.kbPage) S.kbPage = pages.find(p => p.kind === "index")?.path || caps[0]?.path || pages[0]?.path;
+  v.innerHTML = `<div class="kb">${top}<div class="kb-body"><div class="kb-tree">${tree}</div><div class="kb-reader" id="reader"></div></div></div>`;
+  $$(".kb-node", v).forEach(n => n.onclick = () => { S.kbPage = n.dataset.page; $$(".kb-node", v).forEach(x => x.classList.toggle("on", x === n)); loadPage(); });
+  loadPage();
+}
+async function loadPage() {
+  const r = $("#reader"); if (!r || !S.kbPage) return;
+  try {
+    const pg = await api.get(`/api/apps/${S.appId}/page?path=${encodeURIComponent(S.kbPage)}`);
+    r.innerHTML = `<div class="crumbs">${esc(pg.path)}</div>` + (pg.path.endsWith(".json") ? capabilityHtml(pg.text) : `<div class="prose">${window.renderMarkdown(pg.text)}</div>`);
+    $$("a.doc-link", r).forEach(a => a.onclick = () => {
+      const base = S.kbPage.includes("/") ? S.kbPage.slice(0, S.kbPage.lastIndexOf("/") + 1) : "";
+      const out = [];
+      for (const p of (base + a.dataset.path.split("#")[0]).split("/")) p === ".." ? out.pop() : p && p !== "." && out.push(p);
+      S.kbPage = out.join("/"); renderModel();
+    });
+    const ask = $("#capAsk", r);
+    if (ask) ask.onclick = () => {
+      const title = $("h1", r)?.textContent || "this Capability", page = S.kbPage;
+      newChat();
+      const t = $("#prompt"); t.value = `Write a Flow from the Capability "${title}" (${page}), with its parameters exposed.`; autoGrow(t); t.focus();
+    };
+  } catch (e) { r.innerHTML = `<div class="err">${esc(e.message)}</div>`; }
+}
+function capabilityHtml(text) {
+  let c; try { c = JSON.parse(text); } catch { return `<pre class="console">${esc(text)}</pre>`; }
+  const params = c.params || {};
+  const step = s => `<li><span class="do">${esc(s.do || s.action || "")}</span><span class="tg">${esc(s.target || s.value || "")}${s.target && s.value ? ` = ${esc(s.value)}` : ""}</span></li>`;
+  return `<div class="prose"><h1>${esc(c.title || c.name || "Capability")}</h1>
+    <p><span class="badge s-${esc(c.status || "seen")}">${esc(c.status || "seen")}</span>
+    ${c.verified_on ? ` <span class="badge">verified on ${esc(c.verified_on.app_version || "")} · ${esc(c.verified_on.date || "")}${c.verified_on.sandbox ? " · Sandbox: " + esc(c.verified_on.sandbox) : ""}</span>` : ""}</p>
+    ${c.description ? `<p>${esc(c.description)}</p>` : ""}
+    ${Object.keys(params).length ? `<h3>Params</h3><div class="table-wrap"><table><thead><tr><th>Name</th><th>Default</th></tr></thead><tbody>${Object.entries(params).map(([k, v]) => `<tr><td><code>${esc(k)}</code></td><td>${esc(typeof v === "object" ? JSON.stringify(v) : v)}</td></tr>`).join("")}</tbody></table></div>` : ""}
+    ${(c.preconditions || []).length ? `<h3>Preconditions</h3><ul>${c.preconditions.map(p => `<li>${esc(typeof p === "string" ? p : JSON.stringify(p))}</li>`).join("")}</ul>` : ""}
+    <h3>Steps</h3></div><ol class="cap-steps">${(c.steps || []).map(step).join("")}</ol>
+    ${c.postcondition ? `<div class="prose"><h3>Postcondition</h3><pre class="console">${esc(JSON.stringify(c.postcondition, null, 1))}</pre></div>` : ""}
+    <div class="btn-row" style="margin-top:14px"><button class="btn" id="capAsk">${icon("chat")}New chat: write a Flow from this Capability</button></div>`;
+}
+
+// ------------------------------------------------------------------ modals
+function modal(inner, cls = "") {
+  closeModal();
+  const back = html(`<div class="modal-back"><div class="modal ${cls}">${inner}</div></div>`);
+  back.onmousedown = e => { if (e.target === back) closeModal(); };
+  $("#modalRoot").append(back);
+  $$("[data-close-modal]", back).forEach(b => b.onclick = closeModal);
+  return back;
+}
+function closeModal() { $("#modalRoot").innerHTML = ""; }
+const modalHead = (title, ic) => `<div class="modal-head">${icon(ic)}<h2>${esc(title)}</h2><button class="icon-btn" data-close-modal>${icon("x")}</button></div>`;
+
+async function pick(kind, input) {
+  try { const r = await api.post("/api/pick", { kind, start: input.value }); if (r.path) { input.value = r.path; input.dispatchEvent(new Event("input")); } }
+  catch (e) { toast(e.message, "bad"); }
+}
+
+function openAppModal(a) {
+  const isNew = !a; a = a || {};
+  const m = modal(`${modalHead(isNew ? "Add an app" : `App settings · ${a.name}`, "app")}
+    <div class="modal-body">
+      <label class="field"><span>Executable</span><div class="input-row"><input class="input" id="aExe" placeholder="C:\\Program Files\\Vendor\\App\\app.exe" value="${esc(a.exe || "")}">
+        <button class="btn" data-pick="file" data-for="aExe">${icon("folder")}Browse</button></div>
+        <small>uiagent attaches by process and main window title.</small></label>
+      <div class="two">
+        <label class="field"><span>Name</span><input class="input" id="aName" placeholder="Eclipse" value="${esc(a.name || "")}"></label>
+        <label class="field"><span>Process</span><input class="input" id="aProc" placeholder="eclipse.exe" value="${esc(a.process || "")}"></label>
+      </div>
+      <label class="field"><span>Main window title (regex)</span><input class="input" id="aWin" placeholder="Eclipse" value="${esc(a.window || "")}"></label>
+      <label class="field"><span>Documentation folder <span style="color:var(--faint);font-weight:400">· optional</span></span><div class="input-row"><input class="input" id="aDocs" placeholder="Vendor manuals, your notes, help export…" value="${esc(a.docs_dir || "")}">
+        <button class="btn" data-pick="folder" data-for="aDocs">${icon("folder")}Browse</button></div>
+        <small>Seeds the app index; facts from docs stay <i>unverified</i> until observed. Without docs the agent explores on its own.</small></label>
+      <label class="field"><span>App Model folder</span><div class="input-row"><input class="input" id="aModel" placeholder="default: %LOCALAPPDATA%\\uiagent\\models\\&lt;app&gt;" value="${esc(a.model_dir || "")}">
+        <button class="btn" data-pick="folder" data-for="aModel">${icon("folder")}Browse</button></div>
+        <small>Exploration writes here and Flows are saved under <code>flows\\</code>. It is the agent's working folder.</small></label>
+    </div>
+    <div class="modal-foot">${isNew ? "" : `<button class="btn ghost danger left" id="aDelete">${icon("trash")}Remove from Studio</button>`}
+      <button class="btn" data-close-modal>Cancel</button><button class="btn primary" id="aSave">${isNew ? "Add app" : "Save"}</button></div>`);
+  $$("[data-pick]", m).forEach(b => b.onclick = () => pick(b.dataset.pick, $("#" + b.dataset.for)));
+  $("#aExe").oninput = () => {
+    const exe = $("#aExe").value.trim().replace(/^"|"$/g, ""), base = exe.split(/[\\/]/).pop();
+    if (!base) return;
+    const nice = base.replace(/\.(exe|lnk|bat|cmd)$/i, "").replace(/[-_]/g, " ").replace(/\b\w/g, c => c.toUpperCase());
+    for (const [id, val] of [["aProc", base], ["aName", nice], ["aWin", nice]]) {
+      const el = $("#" + id); if (!el.value || el.dataset.auto) { el.value = val; el.dataset.auto = 1; }
+    }
+  };
+  ["aProc", "aName", "aWin"].forEach(id => $("#" + id).addEventListener("keydown", e => delete e.target.dataset.auto));
+  $("#aSave").onclick = async () => {
+    try {
+      const rec = await api.post("/api/apps", { id: a.id, created: a.created, name: $("#aName").value, exe: $("#aExe").value, process: $("#aProc").value,
+        window: $("#aWin").value, docs_dir: $("#aDocs").value, model_dir: $("#aModel").value });
+      S.apps = (await api.get("/api/state")).apps; closeModal();
+      await selectApp(rec.id); toast(isNew ? `${rec.name} added` : "Saved");
+    } catch (e) { toast(e.message, "bad"); }
+  };
+  const del = $("#aDelete");
+  if (del) del.onclick = async () => {
+    if (!confirm(`Remove ${a.name} from Studio? Its App Model and Flows stay on disk in ${a.model_dir}.`)) return;
+    await api.del(`/api/apps/${a.id}`); S.apps = (await api.get("/api/state")).apps; closeModal();
+    selectApp(S.apps[0]?.id || null);
+  };
+  setTimeout(() => (isNew ? $("#aExe") : $("#aName")).focus(), 30);
+}
+
+function openSettings() {
+  const host = S.settings.copilot_host || "";
+  const card = p => {
+    const st = S.providers[p] || {}, info = PROVIDERS[p];
+    const badge = st.installed === false ? `<span class="badge s-failing">not installed</span>` : st.signed_in ? `<span class="badge s-verified">${icon("check")}signed in</span>` : st.signed_in === false ? `<span class="badge s-pruned">signed out</span>` : `<span class="badge">checking…</span>`;
+    const rows = [];
+    if (st.account) rows.push(["Account", st.account]);
+    if (p === "copilot") rows.push(["Host", st.host || "https://github.com"]);
+    if (st.plan) rows.push(["Plan", st.plan]);
+    if (st.verified) rows.push(["Checked", `session opened · ${st.models} models available`]);
+    if (st.detail) rows.push(["Detail", st.detail]);
+    return `<div class="prov-card" data-card="${p}">
+      <div class="prov-top"><div class="prov-logo" style="background:${info.color}">${info.mark}</div>
+        <div><h3>${info.name}</h3><div class="sub">${p === "copilot" ? "Copilot CLI · github.com, Enterprise Cloud, ghe.com" : "Claude Code CLI · Claude plan or API key"}</div></div>${badge}</div>
+      ${rows.length ? `<dl class="kv">${rows.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join("")}</dl>` : ""}
+      ${p === "copilot" ? `
+        <label class="field"><span>GitHub host</span><input class="input" id="cHost" placeholder="https://github.com" value="${esc(host)}">
+          <small>Empty for github.com, including Copilot Business and Enterprise seats. GitHub Enterprise Cloud with data residency: <code>https://YOUR-ORG.ghe.com</code>.</small></label>
+        <div class="btn-row"><button class="btn primary" data-login="copilot">${icon("external")}Sign in with browser</button>
+          <button class="btn" id="cTokenToggle">${icon("key")}Use a token</button>
+          <button class="btn ghost" data-verify="copilot">${icon("refresh")}Test connection</button></div>
+        <div id="cTokenBox" hidden class="field"><span>Fine-grained personal access token</span><div class="input-row"><input class="input" id="cToken" type="password" placeholder="github_pat_…">
+          <button class="btn" id="cTokenSave">Save to credential store</button></div>
+          <small>Needs the "Copilot Requests" permission; classic <code>ghp_</code> tokens are not supported. Copilot CLI stores it in the Windows credential store, never Studio.</small></div>`
+      : `<div class="btn-row"><button class="btn primary" data-login="claude">${icon("external")}Sign in</button>
+          <button class="btn ghost" data-verify="claude">${icon("refresh")}Refresh</button>
+          ${st.signed_in ? `<button class="btn ghost danger" id="claudeLogout">Sign out</button>` : ""}</div>`}
+    </div>`;
+  };
+  const m = modal(`${modalHead("Settings", "gear")}
+    <div class="modal-body">
+      <div class="hint">Studio never sees your password or API key: each CLI signs in by itself and keeps its token in the Windows credential store.
+        Sign-in opens a console window; finish there, then press <b>Test connection</b> or <b>Refresh</b>.</div>
+      <div class="two" style="align-items:start">${card("copilot")}${card("claude")}</div>
+      <div class="field"><span>Sidebar</span><div class="seg" style="justify-self:start" id="sbSide">
+        <button data-side="left" class="${S.settings.sidebar === "left" ? "on" : ""}">Left</button><button data-side="right" class="${S.settings.sidebar !== "left" ? "on" : ""}">Right</button></div></div>
+      <div class="field"><span>Tools for new chats</span><small>${(S.settings.tools || []).length} of ${S.tools.length} uiagent tools: ${esc((S.settings.tools || []).join(", ") || "none")}. Change them from a chat's Tools menu with "Use for new chats".</small></div>
+    </div>
+    <div class="modal-foot"><span class="left" style="color:var(--faint);font-size:12px">uiagent Studio · local server on ${esc(location.host)}</span><button class="btn" data-close-modal>Done</button></div>`, "wide");
+  const rerender = () => { if ($(".modal")) openSettings(); };
+  $$("[data-login]", m).forEach(b => b.onclick = async () => {
+    const p = b.dataset.login;
+    try {
+      const body = p === "copilot" ? { host: $("#cHost").value.trim() } : {};
+      await api.post(`/api/providers/${p}/login`, body);
+      if (p === "copilot") S.settings.copilot_host = body.host;
+      toast("Finish signing in in the console window, then test the connection.");
+    } catch (e) { toast(e.message, "bad"); }
+  });
+  $$("[data-verify]", m).forEach(b => b.onclick = async () => {
+    const p = b.dataset.verify; b.disabled = true; b.innerHTML = `${icon("refresh", "spin")}Checking…`;
+    try {
+      if (p === "copilot" && $("#cHost").value.trim() !== (S.settings.copilot_host || "")) await saveSettings({ copilot_host: $("#cHost").value.trim() });
+      S.providers[p] = await api.get(`/api/providers/${p}/status${p === "copilot" ? "?deep=1" : ""}`);
+      if (p === "copilot" && S.providers.copilot.signed_in) { S.models.copilot = []; loadModels("copilot"); }
+    } catch (e) { S.providers[p] = { ...S.providers[p], signed_in: false, detail: e.message }; }
+    renderSidebar(); if (S.view === "chat") renderComposer(); rerender();
+  });
+  const tt = $("#cTokenToggle", m); if (tt) tt.onclick = () => { $("#cTokenBox").hidden = !$("#cTokenBox").hidden; $("#cToken").focus(); };
+  const ts = $("#cTokenSave", m);
+  if (ts) ts.onclick = async () => {
+    try { await api.post("/api/providers/copilot/token", { token: $("#cToken").value, host: $("#cHost").value.trim() }); toast("Token stored. Testing…"); $("[data-verify=copilot]").click(); }
+    catch (e) { toast(e.message, "bad"); }
+  };
+  const lo = $("#claudeLogout", m);
+  if (lo) lo.onclick = async () => { await api.post("/api/providers/claude/logout").catch(e => toast(e.message, "bad")); await refreshClaude(); };
+  $$("[data-side]", m).forEach(b => b.onclick = async () => { await saveSettings({ sidebar: b.dataset.side }); applyLayout(); render(); rerender(); });
+}
+
+function openExplore() {
+  const a = curApp();
+  let mode = "goal";
+  const m = modal(`${modalHead(`Explore ${a.name}`, "compass")}
+    <div class="modal-body">
+      <div class="mode-cards">
+        <div class="mode-card" data-mode="survey"><b>Survey</b>Menus and safe dialogs, read-only. No LLM, no tokens.</div>
+        <div class="mode-card on" data-mode="goal"><b>Goal</b>Survey plus Triage and Describe, steered by a Goal.</div>
+        <div class="mode-card" data-mode="practice"><b>Practice</b>Proves Capabilities with OK/Finish, only in a Sandbox.</div>
+      </div>
+      <label class="field"><span>Goal</span><textarea class="input" id="eGoal" rows="3" placeholder="e.g. project management: create and remove projects, add classes and interfaces"></textarea>
+        <small>Plain words in the app's vocabulary. Triage prunes Frontier items unrelated to the Goal before they are clicked; pruned items are recorded so a later Goal can revisit them.</small></label>
+      <div class="two" style="grid-template-columns:repeat(4,1fr)">
+        <label class="field"><span>Actions</span><input class="input" id="eActions" type="number" value="60" min="5"></label>
+        <label class="field"><span>Depth</span><input class="input" id="eDepth" type="number" value="3" min="1"></label>
+        <label class="field"><span>Episode actions</span><input class="input" id="eEp" type="number" value="12" min="1"></label>
+        <label class="field"><span>Time (min)</span><input class="input" id="eMin" type="number" value="10" min="1"></label>
+      </div>
+      <div class="hint" id="eHint">Survey never presses OK, Finish or Apply, never fires delete, remove, exit, install or update, skips system dialogs and stops if a dialog won't close.</div>
+      <div id="eResult"></div>
+    </div>
+    <div class="modal-foot"><button class="btn" data-close-modal>Cancel</button><button class="btn primary" id="eRun">${icon("play")}Start exploration</button></div>`);
+  $$(".mode-card", m).forEach(c => c.onclick = () => {
+    mode = c.dataset.mode; $$(".mode-card", m).forEach(x => x.classList.toggle("on", x === c));
+    $("#eGoal").disabled = mode === "survey";
+    $("#eHint").innerHTML = mode === "practice" ? "Practice presses OK and Finish. It runs only when the app's profile declares a resettable <b>Sandbox</b> (Eclipse: a scratch workspace)." :
+      "Survey never presses OK, Finish or Apply, never fires delete, remove, exit, install or update, skips system dialogs and stops if a dialog won't close.";
+  });
+  $("#eRun").onclick = async () => {
+    const body = { mode, goal: $("#eGoal").value.trim() || null,
+      budget: { actions: +$("#eActions").value, depth: +$("#eDepth").value, episode_actions: +$("#eEp").value, seconds: 60 * $("#eMin").value } };
+    try { await api.post(`/api/apps/${S.appId}/explore`, body); toast("Exploration started"); closeModal(); }
+    catch (e) {
+      $("#eResult").innerHTML = e.status === 501
+        ? `<div class="banner" style="margin:0">${icon("tool")}<span><b>Not connected yet.</b> Studio doesn't call <code>uiagent.explore</code> yet. This is the request it will send:</span></div><pre class="console" style="margin-top:8px">${esc(JSON.stringify(e.data.planned, null, 1))}</pre>`
+        : `<div class="err">${esc(e.message)}</div>`;
+    }
+  };
+}
+
+boot();

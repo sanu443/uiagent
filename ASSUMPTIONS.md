@@ -58,6 +58,7 @@ What this project is betting on. Updated whenever evidence changes.
 - Evidence: after the reboot of 2026-12-11 05:25 (updates KB5137299, KB5135566, KB5135565 installed 2026-12-09), `IUIAutomation.GetRootElement().FindAll(children)` returns 0 elements, in STA and MTA, from the agent shell and from an Explorer-launched process. `ElementFromHandle` works but sees only the window itself (Notepad: 1 descendant). Win32 `EnumWindows` sees 219 windows. The managed client (`System.Windows.Automation` from PowerShell) still sees 6 top-level windows and 13 Notepad descendants. Integration tests passed on 2026-12-09, before the reboot.
 - Implication if broken: every snapshot is empty, so nothing in uiagent works on this PC, and the exploration prototype can't run.
 - Workaround in Exploration (2026-12-11): `uiagent.explore.bridge.BridgeBackend` reads the tree through the managed client (`uiagent/explore/uia_bridge/bridge.cs`, built by the .NET Framework's csc.exe on first use; no Python package). Select it with `UIAGENT_BACKEND=bridge`. The Survey of Eclipse ran end to end through it (A14).
+- Update 2026-12-11 ~09:25: not reproducing. `py -m uiagent snapshot --process eclipse.exe` returned Eclipse's full tree, `find` matched controls, and a Flow attached and fired `File > New > Java Project` through the pywinauto backend. Cause of the earlier failure unknown; keep the .NET bridge plan until it holds across a reboot.
 - Last checked: 2026-12-11
 
 ## A10: One Describe call per Episode is enough to write good Screen cards
@@ -80,6 +81,14 @@ What this project is betting on. Updated whenever evidence changes.
 - Evidence (2026-12-11): `WorkspaceSandbox` (profiles/eclipse.json) restarted Eclipse on a fresh copy of a template workspace; Practice verified `create-java-project` on its first attempt, the postcondition being the project's `treeitem` in Package Explorer. A reset costs about 40 s (stop, copy, start, settle).
 - What didn't hold as first assumed: (1) a fresh empty workspace is not enough: it opens on Welcome without Package Explorer, so there is nothing to check; the reset copies a template saved with Package Explorer open. (2) Killing `eclipse.exe` alone leaves its WebView2 helpers holding workspace files; the reset stops the process tree and retries the delete.
 - Implication if broken: Practice can't verify Capabilities on Eclipse without touching real work.
+- Last checked: 2026-12-11
+
+## A13: The vendors' CLIs are a stable enough seam for Studio's chat (sign-in, enterprise, MCP)
+- Status: holding
+- Choice: Studio drives `copilot --acp` and `claude -p` stream-json instead of calling LLM HTTP APIs (ADR 0002).
+- Evidence (2026-12-11, Copilot CLI 1.0.125, Claude Code 2.1.345): both attached the uiagent MCP server per session (Claude reported it `connected`), answered read-only questions from the sample App Model, ran `ui_windows`, and refused `ui_policy` when only the read tools were allowed (Claude via `--allowedTools`, Copilot via `--deny-tool uiagent(...)`). Copilot's `session/new` returned the 17 models the account allows. Claude Haiku wrote a correct Flow from the `delete_project` Capability in 13 s.
+- Not yet tested: a GHE.com (data residency) account; a github.com account whose org disables MCP in Copilot ("MCP servers in Copilot" policy), where uiagent tools would be missing.
+- Implication if broken: a CLI update changes its event format or flags; fix in `studio/providers.py` (tests feed recorded lines).
 - Last checked: 2026-12-11
 
 ## A14: A Survey of a real app is cheap enough to run unattended

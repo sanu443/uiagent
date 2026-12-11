@@ -19,7 +19,9 @@ It is built on pywinauto.
 | Selector grammar, tool list, recipe format, input policy | [README.md](README.md) |
 | Exploration and the App Model: what a run does, entry point, layout on disk, test map; routes to the focused guides (Survey and safety, Describe, Practice and Sandboxes, authoring tools, the real agent, real apps and Backends) | [docs/app-model.md](docs/app-model.md) |
 | Working on Exploration or the App Model: the terms (State, Episode, Frontier, Capability …) | [GLOSSARY.md](GLOSSARY.md) |
-| Why the App Model is built the way it is (layout, Agent and Backend seams, safety modes) | [docs/adr/](docs/adr/) |
+| Why the App Model is built the way it is (layout, Agent and Backend seams, safety modes), and why a Script is a step list | [docs/adr/](docs/adr/) |
+| The agreed design for Script authoring and running (Author/Operator, Projects, Script chats, typed Parameters, import/export) | [.scratch/script-authoring/spec.md](.scratch/script-authoring/spec.md) |
+| The Studio GUI: chat with Copilot/Claude and per-chat tools, sign-in (enterprise), Flows and Parameter files, the App Model view, its HTTP API | [docs/studio.md](docs/studio.md) |
 
 ## File map
 
@@ -51,15 +53,22 @@ It is built on pywinauto.
 | `uiagent/explore/probe.py` | `Probe`: Required-field probe; measures required/accepted/rejected per form field, never presses a gate |
 | `uiagent/explore/seed.py` | `seed()`: docs → app index (purpose, areas, terms, Goals), all `unverified`; merges without touching observed items |
 | `uiagent/explore/crawler.py` | `Crawler` (Survey): Frontier order, Goal + Triage pruning, reach/act/observe/settle, safety rails, Episodes and Describe. `Budget` |
+| `uiagent/flow.py` | Flow helpers for generated scripts: `header`/`with_header` (the `# uiagent-flow:` line), `params` (defaults < Parameter file < env < `--param`), `step` (`::step` lines) |
+| `uiagent/studio/server.py` | Studio: stdlib HTTP server + SSE, API routes (docstring), warm CLI conversation per chat, `open_window` |
+| `uiagent/studio/providers.py` | Studio: `CopilotConversation` (`copilot --acp`), `ClaudeConversation` (`claude -p` stream-json), the uiagent tool list and the CLI flags enforcing a chat's tools, sign-in status/login |
+| `uiagent/studio/store.py` | Studio: apps/settings JSON, App Model summary and pages, Flow files and Parameter files, native pickers, the agent's `system_prompt` |
+| `uiagent/studio/static/` | Studio UI (PWA, vanilla JS): `app.js`, `md.js` (escaping Markdown), `app.css`, `sw.js`, manifest |
+| `uiagent/studio/sample/eclipse/` | Sample App Model for the "Load sample" button (from the verified Eclipse recipes) |
 | `recipes/*.json` | Example recipes (WinForms demo app, Eclipse) |
 | `profiles/*.json` | Exploration profiles per app (deny/allow, extra menu entries, inputs, Sandbox): `eclipse.json` |
-| `tests/unit/` | Pure logic and the MCP protocol on fake trees (`fakes.py`). No GUI. `fakeapp.py`: scripted fake app behind the Exploration Backend; `stubagent.py`: canned Agent answers; `test_explore_*.py` test at the `explore()` seam |
+| `tests/unit/` | Pure logic and the MCP protocol on fake trees (`fakes.py`). No GUI. `fakeapp.py`: scripted fake app behind the Exploration Backend; `stubagent.py`: canned Agent answers; `test_explore_*.py` test at the `explore()` seam; `test_studio.py`: Studio store, HTTP API and provider event mapping |
 | `tests/integration/` | Real apps: `test_demo_app.py` (WinForms fixture in `tests/fixtures/demo_app.ps1`), `test_eclipse.py` (`UIAGENT_ECLIPSE`), `test_explore_eclipse.py` (Exploration through the bridge, `UIAGENT_EXPLORE=1`) |
 
 ## Run and test
 
 ```powershell
 py -m uiagent mcp                                   # MCP server on stdio
+py -m uiagent studio                                # desktop GUI on 127.0.0.1:8770 (docs/studio.md)
 py -m pytest tests/unit                             # no GUI needed (the handshake test lists real windows)
 py -m pytest tests/integration/test_demo_app.py     # needs an interactive desktop
 ```

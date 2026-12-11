@@ -53,6 +53,20 @@ git clone <this repo> C:\tools\uiagent
 
 No admin rights are needed. Python 3.10+ is required; it was tested on 3.15.
 
+## Studio: the desktop app
+
+```powershell
+py -m uiagent studio
+```
+
+Opens uiagent Studio in an app window (Edge or Chrome; installable as a PWA). Register the app you want to
+automate, chat with **GitHub Copilot** (github.com, Enterprise Cloud and ghe.com hosts) or **Claude Code**
+about it in a ChatGPT-like window, and save the deterministic Python **Flows** the agent writes. The sidebar
+lists the app's Flows (grouped by area; open one to edit its Parameter file and run it) and its chats. The
+agent works in the app's App Model folder with the uiagent MCP server attached; each chat's **Tools** menu
+picks which uiagent tools it may use (read the UI only by default, or also act). Sign-in is done by each CLI
+(`copilot login`, `claude auth login`); Studio never stores a token. Details: [docs/studio.md](docs/studio.md).
+
 ## Use from GitHub Copilot (VS Code)
 
 `.vscode/mcp.json` in your workspace (a copy is in this repo):
