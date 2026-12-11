@@ -17,7 +17,7 @@ It is built on pywinauto.
 | Blocking points, limits, open risks; what to check before relying on uiagent | [docs/limitations.md](docs/limitations.md) |
 | What the design bets on, with the evidence | [ASSUMPTIONS.md](ASSUMPTIONS.md) |
 | Selector grammar, tool list, recipe format, input policy | [README.md](README.md) |
-| Exploration and the App Model: entry point, layout on disk, Survey, Backends, test seam | [docs/app-model.md](docs/app-model.md) |
+| Exploration and the App Model: what a run does, entry point, layout on disk, test map; routes to the focused guides (Survey and safety, Describe, Practice and Sandboxes, authoring tools, the real agent, real apps and Backends) | [docs/app-model.md](docs/app-model.md) |
 | Working on Exploration or the App Model: the terms (State, Episode, Frontier, Capability …) | [GLOSSARY.md](GLOSSARY.md) |
 | Why the App Model is built the way it is (layout, Agent and Backend seams, safety modes) | [docs/adr/](docs/adr/) |
 

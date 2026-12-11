@@ -79,4 +79,4 @@ one screen matches (`find_screen`).
   replays it; `explore` maps menus and dialogs without side effects; `batch`; `park`.
 
 Known weak spots of the map (dynamic titles, wizard pages, preconditions, parked windows) are in
-[limitations.md](limitations.md#gui-map).
+[limitations.md](limitations.md#gui-map-button-tree).

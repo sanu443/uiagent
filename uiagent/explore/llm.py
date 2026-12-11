@@ -12,7 +12,7 @@ Transports (`complete(system, prompt) -> (text, tokens)`):
 
 `agent_from_env(kind)` picks one: `http`, `cli`, or `auto` (HTTP when a key is set, else the CLI).
 Model: `UIAGENT_MODEL` (default `claude-opus-5-5`); effort: `UIAGENT_EFFORT` (unset = model default).
-See docs/app-model.md#real-agent and docs/adr/0001-semantic-app-model.md.
+See docs/app-model/agent.md and docs/adr/0001-semantic-app-model.md.
 """
 from __future__ import annotations
 

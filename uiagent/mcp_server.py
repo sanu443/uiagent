@@ -204,7 +204,7 @@ class Server:
             from .explore.config import make_agent, make_backend
             agent = make_agent()
             if agent is None:
-                raise RuntimeError("no agent configured: set UIAGENT_AGENT (see docs/app-model.md#real-agent)")
+                raise RuntimeError("no agent configured: set UIAGENT_AGENT (see docs/app-model/agent.md)")
             return fill_gap(s.app_name(), a["goal"], make_backend(s.pid), agent,
                             budget=Budget(actions=a.get("actions", 30)))
         if name == "ui_policy":

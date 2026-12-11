@@ -74,7 +74,7 @@ GOAL = "create a Java project"
 def test_goal_create_java_project_becomes_a_verified_capability(tmp_path):
     """Ticket 13: Survey + Goal with the real agent, then Practice in the scratch-workspace Sandbox.
 
-    Needs UIAGENT_AGENT (docs/app-model.md#real-agent) besides UIAGENT_EXPLORE=1. Restarts Eclipse on
+    Needs UIAGENT_AGENT (docs/app-model/agent.md) besides UIAGENT_EXPLORE=1. Restarts Eclipse on
     %LOCALAPPDATA%\\uiagent\\sandbox\\eclipse-ws (a copy of the template) and stops it at the end.
     """
     import re

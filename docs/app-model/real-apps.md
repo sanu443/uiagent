@@ -1,0 +1,59 @@
+# Running on real apps: Backends, profiles, lessons
+
+Part of the [App Model guide](../app-model.md). Read it to run Exploration on a real app, add a Backend, write a profile, or see what Eclipse taught the crawler.
+
+- **Code:** `uiagent/explore/backend.py` (`Backend`, `PywinautoBackend`, `flatten`, `fingerprint`), `uiagent/explore/bridge.py` + `uia_bridge/` (`BridgeBackend`), `profiles/*.json`, `load_profile` in `__init__.py`.
+- **Called by:** `explore()`, `practice()`, `config.make_backend`.
+- **Checks:** `tests/integration/test_explore_eclipse.py` (`UIAGENT_EXPLORE=1`); ASSUMPTIONS A9, A12, A14.
+
+## Backends
+
+`explore/backend.py` defines the `Backend` protocol: `snapshot()` (synthetic root whose children are
+the top-level windows), `menu_items(window)`, `invoke_menu(window, path)`, `act(node, action, value)`
+(`invoke`, `select`, `toggle`, `expand`, `set_value`, `close`), `app_version()`, `now()`, `sleep()`.
+
+| Backend | Use |
+|---|---|
+| `PywinautoBackend(pid)` | native UIA client; broken on PCs hit by A9 |
+| `BridgeBackend(pid)` (`explore/bridge.py`) | managed UIA client in a small .NET process (`explore/uia_bridge/bridge.cs`, one JSON line per command). Built with the .NET Framework's own `csc.exe` on first use (`uia_bridge/build.ps1`; no install, no Python package). Menus still use the Win32 HMENU. The A9 workaround |
+
+`explore/config.py` picks one for the MCP tools: `UIAGENT_BACKEND=pywinauto` (default) or `bridge`. Real
+backends pass their tree through `backend.flatten`: owned dialogs become top-level windows (once each,
+by handle) and decoration windows (untitled, nothing to act on: tooltips; or a `*WindowShadow*` class, whatever UIA nests in it) are dropped.
+
+## Profile
+
+| Key | Effect |
+|---|---|
+| `deny` | extra regex added to the deny list |
+| `allow` | regex that overrides the deny list (e.g. `File > Import\.\.\.`) |
+| `extra_menu` | menu paths to explore even without `...` |
+| `inputs` | `[{"window": regex, "values": {field: value}}]` used when the Survey fills inputs |
+| `system_windows` | extra regex of window titles to treat as system dialogs |
+| `max_tree_pages` | tree pages per dialog (default 12) |
+| `sandbox` | how to reset the app to a throwaway state; required by Practice ([practice.md](practice.md#sandbox-in-the-profile)) |
+| `probe_values` | values the Required-field probe tries per field (default `bad/name?`, `has space`) |
+
+## What real apps taught the crawler (Eclipse, 2026-12-11)
+
+- **State key includes the title's stable part** (`backend.title_key`: text after ` for `, ` - `, `:`
+  and digits dropped), so look-alike wizards (Import, Export, New) are different States while
+  "Properties for A" and "Properties for B" stay one.
+- **System dialogs** are recognised by title or by a `#32770` window hosting the shell file view;
+  Eclipse's own dialogs are `#32770` too.
+- **Data trees are not pages**: after two selects in a row change nothing in one dialog's tree (or tab
+  strip), its other items are pruned (`reason: a data list, not pages…`). The item already selected
+  when the dialog opened is recorded `seen` without a click.
+- Tabs, pages and inputs get `READ_WAIT` (1.5 s) to show a change; menus, buttons and Next get `wait` (3 s).
+- A filter box can refuse a typed value (no ValuePattern): the probe of that form ends and is listed in
+  `skipped`; the run goes on. A snapshot can miss the main window for a moment: `Crawler.main_now`
+  retries, then stops the run.
+- A wizard's "Browse..." opens the OS folder picker under an Eclipse title ("Folder Selection"); the
+  profile denies `Browse...` and lists that title as a system window.
+- An agent-written postcondition that only sees the dialog close also passes on Cancel: `check_capability`
+  requires one `exists` target (the result itself).
+- Measured cost and results: ASSUMPTIONS A14. The Eclipse profile is `profiles/eclipse.json`.
+- End to end (ticket 13, real agent through the CLI): Survey + Goal "create a Java project" (25 actions,
+  13 States, 12 Triage calls pruning 82 items, 11 Describe calls, 233k tokens, 538 s), then Practice in
+  the Sandbox verified `create-java-project` on the first attempt (21k tokens). Report and Capability:
+  `.scratch/semantic-exploration/runs/2026-12-11-*`.

@@ -53,7 +53,7 @@ known cost or gap; **risk** = may misbehave, not proven either way. Evidence for
 | M5 | limit | Edges whose source is unknown (`keys` with no target) are stored with `from: null`. BFS starts from the open screens, so it never uses them |
 | M6 | limit | Data rows (tree/list items, cells, text) are left out on purpose. Data-driven tasks ("open project X") still need a snapshot or `ui_find` |
 | M7 | limit | No staleness handling: no app-version tag, no expiry. A wrong selector is only caught when it's used |
-| M8 | risk | `ui_explore dialogs=true` and the App Model Survey (`uiagent/explore`, [app-model.md](app-model.md#safety-survey-mode)) decide what is safe by **English names**: the `...` suffix, the `DENY` regex, Cancel/Close/No for dismissal. In a localized UI, or for an item that acts without saying so, something can fire. If dismissal fails, exploration stops, but whatever the item did is already done |
+| M8 | risk | `ui_explore dialogs=true` and the App Model Survey (`uiagent/explore`, [app-model/survey.md](app-model/survey.md#safety-survey-mode)) decide what is safe by **English names**: the `...` suffix, the `DENY` regex, Cancel/Close/No for dismissal. In a localized UI, or for an item that acts without saying so, something can fire. If dismissal fails, exploration stops, but whatever the item did is already done |
 | M9 | risk | **Parked windows may look empty.** UIA probably reports a window moved off every monitor as offscreen. `_learn_screens` skips offscreen windows, `controls_of` skips offscreen controls, and `render` hides offscreen subtrees, so the map and `opened` could get no controls in parked mode. Minimized windows are handled (`snapshot.app_root` clears the flag); parked ones are not. `test_park_…` only checks that actions still work. Untested |
 | M10 | risk | The map is rewritten on every `ui_snapshot`. Two servers on the same app don't corrupt it (writes are atomic) but can lose each other's updates |
 | M11 | risk | A shared map can leak data: window titles can hold file or project names |
@@ -73,7 +73,7 @@ known cost or gap; **risk** = may misbehave, not proven either way. Evidence for
   environment issue, not a protocol bug.
 - Integration tests (demo app, Eclipse) need an interactive desktop. They were not re-run for this review.
 - Native UIA client returning empty trees (ASSUMPTIONS A9): Exploration works around it with the
-  .NET bridge backend (`UIAGENT_BACKEND=bridge`, [app-model.md](app-model.md#backends)); the Session-based
+  .NET bridge backend (`UIAGENT_BACKEND=bridge`, [app-model/real-apps.md](app-model/real-apps.md#backends)); the Session-based
   MCP tools (`ui_snapshot`, `ui_act` …) still use the native client.
 - The GUI-map and speed features (`guimap.py`, `ui_map/explore/goto/batch/park`) are **uncommitted**
   in the working tree.

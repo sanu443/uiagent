@@ -1,0 +1,67 @@
+# Practice: verified Capabilities and Sandboxes
+
+Part of the [App Model guide](../app-model.md). Read it to change how a Goal becomes a verified Capability: the Capability format, the Runner, the fix loop, Sandboxes.
+
+- **Code:** `uiagent/explore/practice.py` (`practice`, `Runner`, `CommandSandbox`, `WorkspaceSandbox`, `make_sandbox`, `PracticeRefused`), `check_capability` in `agent.py`.
+- **Called by:** `fill_gap` in `lookup.py` (and so `ui_learn`); `practice()` directly.
+- **Checks:** `tests/unit/test_explore_practice.py`; on Eclipse `tests/integration/test_explore_eclipse.py::test_goal_create_java_project_becomes_a_verified_capability`.
+
+## Practice: verified Capabilities
+
+```python
+from uiagent.explore import practice
+report = practice("eclipse", backend, agent, "create a Java project", sandbox=None, retries=2)
+```
+
+`explore/practice.py`. **Refuses to run** (`PracticeRefused`) without a Sandbox: pass any object with
+`reset()`, or declare one in the profile (`CommandSandbox`).
+
+1. `agent.propose_capability(goal, context)`: `context` = every State (title, purpose, controls,
+   measured fields, how to reach it by Transition name) and the verified Capabilities.
+2. Each attempt: `sandbox.reset()`, then the `Runner` executes the steps (params substituted from each
+   param's `example`) and checks the postcondition by polling the tree. Practice is the only mode that
+   may press OK/Finish/Apply; every other deny-listed menu path or button (the Survey's `DENY` plus the
+   profile's `deny`) is refused as a failed step, so it goes to the fix loop and never runs.
+3. Pass → `status: verified`, `verified_on: {app_version, date}`. Fail → the failure (`step`,
+   `error`, `change`: windows opened/closed and what changed in the rest, plus the windows open now)
+   goes to `agent.fix_capability`, up to `retries` times. Out of retries, or a malformed fix
+   (`agent_error` in the report) → saved with `status: described` and `last_failure`.
+4. The Capability records the States it went through (`screens`); its area is the agent's, else the
+   first touched card's. The area guide and those Screen cards link it by name. A verified Goal gets
+   `status: verified` and the Capability's name in the index.
+
+Report: `capabilities_verified`, `attempts`, `tokens`, `capability`, `status`, `last_failure`.
+
+### Capability format (`capabilities/<name>.json`)
+
+`name`, `goal`, `area`, `params` (`{name: {example, description}}`), `preconditions` (text),
+`steps` (recipe step format: `menu` with `value`, `click`, `set_value`, `select`, `toggle`, `check`,
+`uncheck`, `expand`, `close`, `wait` with `state` exists/gone and `timeout`; targets are uiagent
+selectors), `postcondition` (`[{target, state}]`), `status`, `verified_on`, `screens`, `attempts`,
+`last_failure`. `agent.check_capability` validates the shape before anything runs.
+
+### Sandbox in the profile
+
+```json
+{"sandbox": {"reset": ["powershell", "-File", "reset-workspace.ps1"], "start": ["eclipse.exe", "-data", "C:\\scratch\\ws"], "wait": 20}}
+```
+
+`reset` runs to completion, `start` is launched, then `wait` seconds pass (`CommandSandbox`).
+
+For apps that keep their state in a workspace folder, name it instead (`WorkspaceSandbox`):
+
+```json
+{"sandbox": {"workspace": "%LOCALAPPDATA%\\uiagent\\sandbox\\eclipse-ws",
+             "template": "%LOCALAPPDATA%\\uiagent\\sandbox\\eclipse-template",
+             "restart": ["${app_exe}", "-data", "${workspace}", "-nosplash"], "wait": 120, "settle": 15}}
+```
+
+Each reset stops the process the backend is attached to, replaces `workspace` with a copy of
+`template` (or an empty folder), runs `restart` (`${app_exe}` = the stopped app's exe, `%VARS%`
+expanded), calls `backend.attach(new_pid)`, and waits for a window with a menu bar plus `settle`
+seconds. A workspace less than three folders deep, or the home folder, is refused (`PracticeRefused`).
+The attached app is stopped only if its command line names the sandbox workspace: an instance the user
+started on their own workspace is refused (`PracticeRefused`), never killed. So `ui_learn` needs the
+app started on the sandbox workspace, or no app attached.
+`make_sandbox(spec, backend)` picks the class. The Eclipse template is a workspace with Welcome closed and
+Package Explorer open, saved by File > Exit, so a new project shows up as a `treeitem` to check.
