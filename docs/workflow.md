@@ -1,0 +1,93 @@
+# Workflow: how a request flows through uiagent
+
+Read this to understand the loop the model runs, and what each layer adds. For the GUI map
+details see [gui-map.md](gui-map.md); for what breaks see [limitations.md](limitations.md).
+
+## The layers
+
+```
+LLM agent (Copilot Agent mode, Claude Code, Cursor …)
+   │  tool calls (JSON-RPC over stdio, one at a time)
+   ▼
+mcp_server.Server         tool name → Session method; errors go back to the model as text
+   ▼
+session.Session           one attached app (a process: all its windows and dialogs)
+   │   ├─ snapshot.app_root   ── UIA CacheRequest, one round trip per top-level window
+   │   ├─ RefRegistry         ── e42-style refs that stay stable across snapshots
+   │   ├─ selector / model    ── resolve a ref or selector to one Node, render text
+   │   ├─ actions             ── UIA pattern → (policy allowing) keyboard → mouse
+   │   ├─ nativemenu          ── Win32 menu bar: read the HMENU, post WM_COMMAND
+   │   ├─ guimap.GuiMap       ── learned screens and transitions (JSON on disk)
+   │   └─ recipe              ── replay a step list (recipes and ui_batch)
+   ▼
+Target application (Eclipse, a WinForms app …). Nothing is drawn or focused in headless mode
+```
+
+What enters the model's context is always **text**: compact snapshot lines, change reports,
+error messages with candidate selectors. `ui_screenshot` is the only image, and a last resort.
+
+## One `ui_act`, step by step (`Session.act`)
+
+1. **Resolve** the target (ref or selector): take a full snapshot and match it. Retry every 0.25 s
+   until the timeout (default 5 s) runs out. With zero or several matches, the error lists the
+   closest candidates with their selectors, so the model can fix the call itself.
+2. **Guard**: a disabled element is refused, except for `focus`/`close`.
+3. **Perform**: `menu` goes through `nativemenu.invoke` (posted `WM_COMMAND`). A click on a menu-bar
+   item, when the policy is headless, lists the item's children instead of opening the menu. Every
+   other action goes through `actions.*`: pattern first, then keyboard/mouse only if the policy allows.
+4. **Settle** (0.3 s), then snapshot again.
+5. **Report**: `diff(before, after)` gives `+` appeared, `-` gone, `~` changed. Rebuilt but identical
+   controls are ignored, and so are keybinding suffix flips (`Save` ↔ `Save (Ctrl+S)`).
+6. **Opened windows** (`_after_action`): any new top-level window comes back in `opened` with its
+   interactive controls rendered (up to 80 nodes). The window is recorded in the GUI map as a screen,
+   plus a transition: "this action, from that screen, opened this window". In parked mode it is
+   moved off-screen.
+7. **Verify**: an optional `expect` list is polled by reading the tree.
+8. **Record**: if a recipe recording is running, the successful step is appended with its stable selector.
+
+The reply names the `method` used (`invoke`, `value`, `native_menu:wm_command`, `input:keyboard` …).
+When physical input was used, it adds a `note`.
+
+## The two loops the model is told to use (`INSTRUCTIONS` in `mcp_server.py`)
+
+**Fast path**: few model turns. Works once the app has been seen before.
+
+```
+ui_attach ─► ui_map ──────────► known screens and how to open each one
+              │ ui_map(screen) ► controls of a screen with selectors (no snapshot needed)
+              ▼
+            ui_goto(screen) ──► replays the shortest known path, returns the screen's controls
+              ▼
+            ui_batch([...]) ──► fill the form, click OK, expect …: one call, one change report
+```
+
+**Slow path**: one step per turn, for a new app or a screen the map doesn't know yet.
+
+```
+ui_attach ─► ui_snapshot ─► ui_act ─► (read changes / opened) ─► ui_act … ─► ui_verify
+```
+
+Both paths feed the map: every window an action opens is learned, so the next run can use the
+fast path. `ui_explore` fills the map up front (see [gui-map.md](gui-map.md)).
+
+## Three kinds of memory, from shortest-lived to longest
+
+| What | Lifetime | Holds | Used for |
+|---|---|---|---|
+| Refs (`e42`) | one MCP session (in memory) | element identity | short targets between snapshots |
+| GUI map (`%LOCALAPPDATA%\uiagent\maps\<process>.json`) | across sessions, per app | screens, controls, transitions, menu tree | orientation and `ui_goto` without exploring |
+| Recipes (`recipes/*.json`) | permanent, written on purpose | an exact, verified step list with params | deterministic replay without the model (`py -m uiagent run`) |
+
+The progression: explore with the model (slow path) → the map remembers where things are →
+a recipe captures a whole task, which then runs without any model calls.
+
+## Where to change things
+
+| Change | File / symbol |
+|---|---|
+| What the model is told, tool descriptions, schemas | `mcp_server.py`: `INSTRUCTIONS`, `TOOLS` |
+| New tool | `TOOLS` + `Server.call` + a `Session` method + README tool table |
+| New action or fallback | `actions.py`, dispatch in `Session.act`, `ACTIONS` set |
+| Change report noise | `session.diff`, `_sig`, `_nm` |
+| What a snapshot shows | `model.render`, `Node.is_interactive` / `is_interesting` |
+| Ref stability | `session.RefRegistry`, `_structural_key` |

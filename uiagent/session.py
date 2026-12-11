@@ -7,7 +7,9 @@ and records successful steps as a replayable recipe.
 """
 from __future__ import annotations
 
+import ctypes
 import difflib
+import os
 import re
 import subprocess
 import time
@@ -16,6 +18,7 @@ from typing import Optional
 from . import actions as A
 from . import nativemenu
 from . import snapshot as S
+from .guimap import GuiMap, screen_name, toplevels, window_of
 from .model import Node, render, stable_selector
 from .selector import SelectorError, parse, select
 
@@ -23,6 +26,12 @@ REF_RE = re.compile(r"^e\d+$")
 ACTIONS = {"click", "double_click", "right_click", "set_value", "toggle", "check", "uncheck",
            "expand", "collapse", "select", "focus", "scroll_into_view", "set_range", "keys",
            "type", "close", "menu"}
+
+
+import ctypes.wintypes  # noqa: E402
+
+_u32 = ctypes.windll.user32
+_SWP = 0x0001 | 0x0004 | 0x0010  # SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE
 
 
 class TargetError(LookupError):
@@ -83,8 +92,13 @@ class RefRegistry:
 
 
 class Session:
-    def __init__(self, settle: float = 0.3, policy: str = "headless"):
+    def __init__(self, settle: float = 0.3, policy: str = "headless", learn: Optional[bool] = None):
         self.policy = policy
+        # learn: keep a GUI map per app (screens, controls, which action opens what).
+        self.learn = (os.environ.get("UIAGENT_LEARN", "1") != "0") if learn is None else learn
+        self.map: Optional[GuiMap] = None
+        self.parked = False
+        self._park_home: dict = {}
         self.pid: Optional[int] = None
         self.window_pattern: Optional[str] = None
         self.settle = settle
@@ -120,6 +134,7 @@ class Session:
                 self.pid = w.pid
                 self.window_pattern = window
                 self.refs.clear()
+                self.map = GuiMap.load(pname) if self.learn and pname else None
                 return {"pid": w.pid, "process": pname, "window": _title(w) or w.name}
             if time.time() >= deadline:
                 raise TargetError(f"no window matches window={window!r} pid={pid} process={process!r}. "
@@ -151,6 +166,7 @@ class Session:
 
     def snapshot(self, root: Optional[str] = None, **kw) -> str:
         tree = self.snap()
+        self._learn_screens(tree)
         node = self._find_one(tree, root) if root else tree
         text = render(node, **kw)
         if node is tree:
@@ -288,6 +304,8 @@ class Session:
         policy = policy or self.policy
         if policy not in A.POLICIES:
             raise ValueError(f"policy must be one of {A.POLICIES}")
+        t_start = time.time()
+        menu_hwnd = None
         node = None
         if target:
             node = self.resolve(target, timeout=timeout)
@@ -302,7 +320,7 @@ class Session:
         extra = {}
 
         if action == "menu":
-            hwnd = self._menu_window(node, window)
+            hwnd = menu_hwnd = self._menu_window(node, window)
             item = nativemenu.invoke(hwnd, value)
             method = "native_menu:wm_command"
             line = line or f"menu {value!r}"
@@ -355,6 +373,10 @@ class Session:
         after = self._safe_snap()
         result = {"ok": True, "action": action, "method": method, "target": line, "selector": sel, **extra,
                   "changes": diff(before, after) if after is not None else ["application closed"]}
+        if after is not None:
+            opened = self._after_action(before, after, node, menu_hwnd, action, sel, value, time.time() - t_start)
+            if opened:
+                result["opened"] = opened
         if method.startswith("input:"):
             result["note"] = "used physical input (took focus); no headless path was available"
         if expect:
@@ -370,6 +392,233 @@ class Session:
                 step["expect"] = expect
             self.recording["steps"].append(step)
         return result
+
+    # ------------------------------------------------------------- GUI map
+    def _learn_screens(self, tree: Node) -> None:
+        if self.map is None:
+            return
+        try:
+            wins = toplevels(tree)
+            for w in wins:
+                if not w.offscreen or w.minimized:
+                    self.map.record_screen(w, tree, main=nativemenu.has_menu(w.hwnd) or len(wins) == 1)
+            self.map.save()
+        except OSError:
+            pass  # the map is an optimisation: never fail an action because of it
+
+    def _after_action(self, before: Node, after: Node, node: Optional[Node], menu_hwnd: Optional[int],
+                      action: str, sel: Optional[str], value, secs: float) -> dict:
+        """Windows the action opened: show their controls now (saves the agent a snapshot
+        call), record them in the GUI map, and park them off-screen in parked mode."""
+        old = {w.hwnd for w in toplevels(before)}
+        new = [w for w in toplevels(after) if w.hwnd not in old]
+        if not new:
+            return {}
+        if self.parked:
+            for w in new:
+                self._park_one(w.hwnd)
+        src = None
+        if node is not None:
+            win = window_of(node)
+            src = screen_name(win) if win is not None else None
+        elif menu_hwnd:
+            src = next((screen_name(w) for w in toplevels(before) if w.hwnd == menu_hwnd), None)
+        opened = {}
+        for w in new:
+            name = screen_name(w)
+            opened[name] = render(w, interactive_only=True, max_nodes=80)
+            if self.map is not None and action in ("click", "menu", "double_click", "select", "expand",
+                                                   "keys", "check", "uncheck", "toggle"):
+                step = {"do": action, "target": sel, "value": value if action in ("menu", "keys", "select") else None}
+                self.map.record_screen(w, after)
+                self.map.record_transition(src, name, step, secs)
+        if self.map is not None:
+            try:
+                self.map.save()
+            except OSError:
+                pass
+        return opened
+
+    def gui_map(self, screen: Optional[str] = None) -> str:
+        self._require()
+        if self.map is None:
+            raise TargetError("learning is off (UIAGENT_LEARN=0): no GUI map")
+        return self.map.screen_text(screen) if screen else self.map.overview()
+
+    def goto(self, screen: str, timeout: float = 15.0) -> dict:
+        """Open a screen by replaying the shortest known path from what is open now."""
+        self._require()
+        if self.map is None:
+            raise TargetError("learning is off (UIAGENT_LEARN=0): no GUI map")
+        tree = self.snap()
+        open_now = [screen_name(w) for w in toplevels(tree)]
+        path = self.map.path_to(screen, open_now)
+        if path is None:
+            raise TargetError(f"no known way to open {screen!r}.\n" + self.map.overview())
+        done = []
+        for tr in path:
+            st = tr["step"]
+            self.act(st["do"], st.get("target"), st.get("value"), timeout=timeout)
+            self.wait_for(f'window "{tr["to"]}"', "exists", timeout)
+            done.append(f'{st["do"]} {st.get("value") or st.get("target")} -> "{tr["to"]}"')
+        key = self.map.find_screen(screen) or screen
+        win = self._find_one(self.snap(), f'window "{key}"')
+        return {"screen": key, "steps": done or ["already open"],
+                "snapshot": render(win, interactive_only=True, max_nodes=120)}
+
+    DENY = re.compile(r"delete|remove|exit|quit|restart|close|switch|install|update|upgrade|clean|build|"
+                      r"\brun\b|debug|launch|profile|refactor|rename|move|format|commit|push|send|submit|"
+                      r"print|save|revert|reset|log ?out|sign ?out|shut ?down|discard|terminate|kill|perform|setup|marketplace|"
+                      r"check for|software|license|register", re.I)
+
+    def explore(self, dialogs: bool = False, limit: int = 25, include: Optional[str] = None,
+                depth: int = 4, wait: float = 4.0) -> dict:
+        """Fill the GUI map up front.
+
+        Always: the current windows and the whole native menu tree (read without opening
+        anything). With dialogs=True: also open up to `limit` menu items that end in '...'
+        (the Windows convention for "opens a dialog"), record each dialog and cancel it.
+        Items whose name matches DENY (delete, exit, run, save, ...) are never fired.
+        """
+        self._require()
+        if self.map is None:
+            raise TargetError("learning is off (UIAGENT_LEARN=0): no GUI map")
+        t0 = time.time()
+        tree = self.snap()
+        self._learn_screens(tree)
+        report = {"screens_before": len(self.map.data["screens"]), "dialogs": [], "skipped": []}
+        menus = [w for w in tree.children if nativemenu.has_menu(w.hwnd)]
+        leaves = []
+        if menus:
+            items = nativemenu.tree(menus[0].hwnd, depth=depth)
+            self.map.set_menus(nativemenu.render(items))
+
+            def walk(its, prefix):
+                for it in its:
+                    path = f"{prefix} > {it.text}" if prefix else it.text
+                    if it.children:
+                        walk(it.children, path)
+                    elif not it.has_submenu:
+                        leaves.append((path, it))
+            walk(items, "")
+            report["menu_items"] = len(leaves)
+        if dialogs:
+            known = {t["step"].get("value") for t in self.map.data["transitions"] if t["step"].get("do") == "menu"}
+            known |= set(self.map.data.get("no_dialog", []))
+            for path, it in leaves:
+                if len(report["dialogs"]) >= limit:
+                    break
+                if not it.text.rstrip().endswith(("...", "…")) or not it.enabled:
+                    continue
+                if include and not re.search(include, path, re.I):
+                    continue
+                if self.DENY.search(path):
+                    report["skipped"].append(path)
+                    continue
+                if path in known:
+                    continue   # mapped on an earlier run: exploration is incremental
+                before = {w.hwnd for w in toplevels(self.snap())}
+                try:
+                    self.act("menu", None, path)
+                except Exception as e:  # noqa: BLE001 - an item that fails is just not mapped
+                    report["dialogs"].append(f"{path}: failed ({e})")
+                    continue
+                deadline = time.time() + wait
+                new = []
+                while time.time() < deadline and not new:
+                    new = [w for w in toplevels(self.snap()) if w.hwnd not in before]
+                    if not new:
+                        time.sleep(0.25)
+                if not new:
+                    report["dialogs"].append(f"{path}: no window opened")
+                    self.map.data.setdefault("no_dialog", []).append(path)
+                    continue
+                for w in new:   # act() saw nothing if the dialog came late: record it here
+                    name = screen_name(w)
+                    self.map.record_screen(w, self.last)
+                    self.map.record_transition(screen_name(menus[0]), name, {"do": "menu", "value": path})
+                    report["dialogs"].append(f'{path} -> "{name}"')
+                    if not self._dismiss(w):
+                        report["stopped"] = f'could not close "{name}"; exploration stopped so nothing is changed by accident'
+                        self.map.save()
+                        report["secs"] = round(time.time() - t0, 1)
+                        return report
+        self.map.save()
+        report["screens"] = len(self.map.data["screens"])
+        report["secs"] = round(time.time() - t0, 1)
+        report["map"] = str(self.map.path)
+        return report
+
+    def _dismiss(self, w: Node) -> bool:
+        """Close a dialog without applying anything: Cancel, Close or No; OK only when it is
+        the sole button (an information box); otherwise the window's own Close."""
+        buttons = [b for b in w.descendants() if b.role == "button" and b.enabled
+                   and not any(a.role == "titlebar" for a in b.ancestors())]
+        by = {b.name.replace("&", "").strip().lower(): b for b in buttons}
+        pick = next((by[k] for k in ("cancel", "close", "no") if k in by), None)
+        if pick is None and len(buttons) == 1 and by.get("ok") is not None:
+            pick = by["ok"]
+        try:
+            if pick is not None:
+                self.act("click", pick.ref, timeout=1)
+            else:
+                self.act("close", w.ref, timeout=1)
+        except Exception:  # noqa: BLE001 - the check below decides
+            pass
+        deadline = time.time() + 5
+        while time.time() < deadline:
+            if all(x.hwnd != w.hwnd for x in toplevels(self.snap())):
+                return True
+            time.sleep(0.25)
+        return False
+
+    def batch(self, steps: list, stop_on_error: bool = True) -> dict:
+        """Several steps in one call (same step format as recipes). One model turn
+        instead of one per click; returns one combined change report."""
+        from . import recipe as R
+        before = self.snap()
+        rep = R.run({"name": "batch", "steps": steps}, self, stop_on_error=stop_on_error)
+        after = self._safe_snap()
+        out = {"ok": rep["ok"], "report": R.format_report(rep),
+               "changes": diff(before, after) if after is not None else ["application closed"]}
+        if after is not None:
+            old = {w.hwnd for w in toplevels(before)}
+            new = [w for w in toplevels(after) if w.hwnd not in old]
+            if new:
+                out["opened"] = {screen_name(w): render(w, interactive_only=True, max_nodes=80) for w in new}
+        return out
+
+    # ------------------------------------------------------- off-screen mode
+    def park(self, on: bool = True) -> dict:
+        """Move the app's windows off every monitor (they keep working through UIA) so the
+        agent never draws over the user's work. on=False brings them back."""
+        self._require()
+        self.parked = on
+        moved = []
+        for w in S.top_windows(self.pid):
+            if not w.hwnd:
+                continue
+            if on:
+                if self._park_one(w.hwnd):
+                    moved.append(_title(w))
+            else:
+                home = self._park_home.pop(w.hwnd, None)
+                x, y = (home[0], home[1]) if home else (60, 60)
+                _u32.SetWindowPos(w.hwnd, 0, x, y, 0, 0, _SWP)
+                moved.append(_title(w))
+        return {"parked": on, "windows": moved}
+
+    def _park_one(self, hwnd: int) -> bool:
+        if not _u32.IsWindowVisible(hwnd) or _u32.IsIconic(hwnd):
+            return False
+        r = ctypes.wintypes.RECT()
+        _u32.GetWindowRect(hwnd, ctypes.byref(r))
+        right = _u32.GetSystemMetrics(76) + _u32.GetSystemMetrics(78)  # virtual screen x + width
+        if r.left >= right:
+            return False
+        self._park_home.setdefault(hwnd, (r.left, r.top))
+        _u32.SetWindowPos(hwnd, 0, right + 100, r.top, 0, 0, _SWP)
+        return True
 
     def _select_option(self, node: Node, option: str, policy: str) -> str:
         return A.select_option(node, option, policy) + f" option={option!r}"
@@ -478,8 +727,17 @@ def _title(w: Node) -> str:
 
 
 # ---------------------------------------------------------------------- diff
+_SHORTCUT = re.compile(r"\s*\((?:Ctrl|Alt|Shift|Win|F\d)[^()]*\)$")
+
+
+def _nm(name: str) -> str:
+    """Name without a keybinding suffix: Eclipse flips toolbar names between
+    "Save" and "Save (Ctrl+S)" as focus moves, which is not a real change."""
+    return _SHORTCUT.sub("", name or "")
+
+
 def _sig(n: Node) -> tuple:
-    return (n.name, n.value, tuple(n.states()))
+    return (_nm(n.name), n.value, tuple(n.states()))
 
 
 def diff(before: Node, after: Node, limit: int = 25) -> list:
@@ -492,22 +750,22 @@ def diff(before: Node, after: Node, limit: int = 25) -> list:
     # Toolkits often rebuild identical controls (new runtime ids, same look): not a change.
     removed_sigs = {}
     for n in removed:
-        k = (n.role, n.name, n.stable_aid, tuple(n.states()))
+        k = (n.role, _nm(n.name), n.stable_aid, tuple(n.states()))
         removed_sigs[k] = removed_sigs.get(k, 0) + 1
     rebuilt = []
     for n in added:
-        k = (n.role, n.name, n.stable_aid, tuple(n.states()))
+        k = (n.role, _nm(n.name), n.stable_aid, tuple(n.states()))
         if removed_sigs.get(k):
             removed_sigs[k] -= 1
             rebuilt.append(n)
     rebuilt_keys = {}
     for n in rebuilt:
-        k = (n.role, n.name, n.stable_aid, tuple(n.states()))
+        k = (n.role, _nm(n.name), n.stable_aid, tuple(n.states()))
         rebuilt_keys[k] = rebuilt_keys.get(k, 0) + 1
     added = [n for n in added if n not in rebuilt]
     keep_removed = []
     for n in removed:
-        k = (n.role, n.name, n.stable_aid, tuple(n.states()))
+        k = (n.role, _nm(n.name), n.stable_aid, tuple(n.states()))
         if rebuilt_keys.get(k):
             rebuilt_keys[k] -= 1
         else:

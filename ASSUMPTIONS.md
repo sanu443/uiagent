@@ -38,3 +38,23 @@ What this project is betting on. Updated whenever evidence changes.
 - Status: untested
 - Why we believe it: pattern calls and posted window messages do not depend on the input desktop. FanaticalTest reported that reads work while locked.
 - Last checked: 2026-12-09
+
+## A7: A window's title identifies a screen across runs (GUI map key)
+- Status: shaky
+- Why we believe it: Eclipse's main window has a stable UIA name ("Eclipse SDK"), and most dialogs have fixed captions.
+- Evidence: holds for the demo app and the Eclipse dialogs tested. Dialogs whose title holds data ("Properties for X", file names) break it: every title becomes its own screen (docs/limitations.md M1).
+- Implication if broken: `ui_goto` can't find those screens and the map grows. The fix would be to key screens by window class plus control layout instead of the title.
+- Last checked: 2026-12-11
+
+## A8: Menu items ending in "..." only open a dialog, and Cancel undoes it (safe auto-exploration)
+- Status: untested beyond the demo app
+- Why we believe it: Windows UX convention; destructive words are filtered by `Session.DENY`.
+- Evidence: test_explore_maps_menus_and_dialogs_without_side_effects (demo app). Not run on Eclipse with `dialogs=true`; the filter is English-only.
+- Implication if broken: `ui_explore dialogs=true` could change app state. Keep `include=` narrow on real apps.
+- Last checked: 2026-12-11
+
+## A9: The native UIA COM client (IUIAutomation via comtypes/pywinauto) works on this PC
+- Status: broken (found 2026-12-11)
+- Evidence: after the reboot of 2026-12-11 05:25 (updates KB5137299, KB5135566, KB5135565 installed 2026-12-09), `IUIAutomation.GetRootElement().FindAll(children)` returns 0 elements, in STA and MTA, from the agent shell and from an Explorer-launched process. `ElementFromHandle` works but sees only the window itself (Notepad: 1 descendant). Win32 `EnumWindows` sees 219 windows. The managed client (`System.Windows.Automation` from PowerShell) still sees 6 top-level windows and 13 Notepad descendants. Integration tests passed on 2026-12-09, before the reboot.
+- Implication if broken: every snapshot is empty, so nothing in uiagent works on this PC, and the exploration prototype can't run.
+- Last checked: 2026-12-11

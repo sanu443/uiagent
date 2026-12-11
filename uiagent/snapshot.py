@@ -162,6 +162,12 @@ def app_root(pid: int, max_depth: int = 200, raw: bool = False) -> Node:
         cap = window_text(w.hwnd)
         if cap and cap != w.name:
             w.title = cap
+        if w.hwnd and _user32.IsIconic(w.hwnd):
+            # UIA reports everything inside a minimized window as offscreen, yet the
+            # controls still answer patterns. Show them instead of an empty window.
+            w.minimized = True
+            for d in w.walk():
+                d.offscreen = False
     # Popup menus of the app are often hosted in top-level windows of class #32768
     # that report the right pid; they are already covered by the condition above.
     infer_labels(root)

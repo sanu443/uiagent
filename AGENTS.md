@@ -1,0 +1,60 @@
+# AGENTS.md — uiagent
+
+Instructions for AI coding agents working on uiagent. `CLAUDE.md` imports this file.
+[README.md](README.md) is the user-facing manual (install, tools, selectors, recipes).
+
+uiagent is a Python MCP server that lets an LLM agent drive Windows desktop apps through the
+**UI Automation (UIA) tree**. It finds controls by role, name, AutomationId or label. It does not
+use screenshots or screen coordinates, and by default it never touches the mouse, keyboard or focus.
+It is built on pywinauto.
+
+## Read only the guide your task needs
+
+| Task | Read |
+|---|---|
+| Understand how a request flows: agent → MCP → Session → UIA → app, and back | [docs/workflow.md](docs/workflow.md) |
+| The GUI map ("button tree"): learned screens, `ui_map` / `ui_explore` / `ui_goto` / `ui_park` | [docs/gui-map.md](docs/gui-map.md) |
+| Blocking points, limits, open risks; what to check before relying on uiagent | [docs/limitations.md](docs/limitations.md) |
+| What the design bets on, with the evidence | [ASSUMPTIONS.md](ASSUMPTIONS.md) |
+| Selector grammar, tool list, recipe format, input policy | [README.md](README.md) |
+
+## File map
+
+| File | Owns |
+|---|---|
+| `uiagent/mcp_server.py` | MCP stdio JSON-RPC server, no SDK. `INSTRUCTIONS` (the guidance the model gets), `TOOLS` (schemas), `Server.call` (tool → Session method) |
+| `uiagent/session.py` | `Session`, the agent-facing API: attach, snapshot, resolve, `act`, change `diff`, verify, record. Also the GUI-map hooks (`_learn_screens`, `_after_action`), `goto`, `explore`, `batch`, `park`. `RefRegistry`: refs that survive across snapshots |
+| `uiagent/snapshot.py` | Captures the UIA tree in one cross-process CacheRequest per window and returns `Node`s |
+| `uiagent/_uia.py` | CacheRequest setup and UIA constant tables, on top of pywinauto's COM bootstrap |
+| `uiagent/model.py` | Pure-Python `Node`, compact `render`, label inference, `stable_selector`. No COM, so unit-testable |
+| `uiagent/selector.py` | Selector parser and matcher (`window "X" >> button "OK"`, `edit[label="…"]`, pseudos) |
+| `uiagent/actions.py` | Per-control actions: tries the UIA pattern first, falls back by input policy (`headless` < `keyboard` < `mouse`) |
+| `uiagent/nativemenu.py` | Headless Win32 menu bars: reads the HMENU, fires items by posting `WM_COMMAND` |
+| `uiagent/guimap.py` | `GuiMap`: per-app JSON of screens, controls, transitions and the menu tree. BFS `path_to` |
+| `uiagent/recipe.py` | Recipe JSON: load, validate, `${param}` substitution, `run` (also used by `Session.batch`) |
+| `uiagent/inputs.py` | Physical keyboard/mouse through pywinauto (only under `keyboard`/`mouse` policy) |
+| `uiagent/capture.py` | Last-resort screenshot through PrintWindow, PNG via zlib |
+| `uiagent/__main__.py` | CLI: `mcp`, `windows`, `snapshot`, `find`, `menu`, `run` |
+| `recipes/*.json` | Example recipes (WinForms demo app, Eclipse) |
+| `tests/unit/` | Pure logic and the MCP protocol on fake trees (`fakes.py`). No GUI |
+| `tests/integration/` | Real apps: `test_demo_app.py` (WinForms fixture in `tests/fixtures/demo_app.ps1`), `test_eclipse.py` (`UIAGENT_ECLIPSE`) |
+
+## Run and test
+
+```powershell
+py -m uiagent mcp                                   # MCP server on stdio
+py -m pytest tests/unit                             # no GUI needed (the handshake test lists real windows)
+py -m pytest tests/integration/test_demo_app.py     # needs an interactive desktop
+```
+
+## Rules
+
+- Headless by default. A new action tries a UIA pattern or window message first. Physical input
+  only runs when the policy allows it, and the result must name the method used.
+- The only dependency is pywinauto. Don't add packages (corporate PCs block installs). That is
+  also why the MCP server has no SDK.
+- The GUI map is an optimisation. It must never make an action fail (catch `OSError` and continue).
+- Tool descriptions and `INSTRUCTIONS` in `mcp_server.py` are what the model reads. When behaviour
+  changes, update them and README's tool table in the same change.
+- When you add, rename or remove a file, update the file map above. When behaviour changes, update
+  the guide that owns it ([docs/](docs)) and the matching entry in ASSUMPTIONS.md.

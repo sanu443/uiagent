@@ -1,0 +1,11 @@
+{
+ "_note": "PROTOTYPE. Written by the reviewing agent after deterministic pass 1. Each entry says what it fixes.",
+ "extra_menu": ["File > New > Java Project", "File > New > Class", "File > New > Package", "Window > Preferences",
+                "Help > About Eclipse SDK", "File > Properties"],
+ "allow": "File > Import\\.\\.\\.|File > Export\\.\\.\\.|Find/Replace|All References|Instance Count",
+ "skip_states": ["^Open File$", "^Browse for Folder$", "^Select an archive", "^Destination Selection$", "^Save As$"],
+ "inputs": [
+  {"window": "^New Java Project$", "values": {"Project name": "ProtoDemo"}}
+ ],
+ "max_tree_pages": 12
+}

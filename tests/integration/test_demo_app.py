@@ -165,3 +165,74 @@ def test_mcp_server_end_to_end(demo):
     assert json.loads(text(3))["verify"]["ok"]
     assert json.loads(text(5))["ok"]
     assert "Clear list" in json.loads(text(6))["items"]
+
+
+# --------------------------------------------------------------- speed features
+@pytest.fixture
+def mapped(demo, tmp_path, monkeypatch):
+    """The demo session with a fresh GUI map in a temp folder."""
+    monkeypatch.setenv("UIAGENT_MAP_DIR", str(tmp_path))
+    demo.attach(window="^" + demo.title + "$")
+    return demo
+
+
+def test_opened_dialog_comes_back_with_the_action_and_is_learned(mapped):
+    r = mapped.act("menu", None, "Help > About...")
+    assert 'button "OK"' in r["opened"]["About demo"]          # no extra snapshot needed
+    mapped.act("click", 'window "About demo" >> button "OK"')
+    ov = mapped.gui_map()
+    assert 'screen "About demo"' in ov and "menu 'Help > About...'" in ov
+    assert 'button "OK"' in mapped.gui_map("About demo")
+    g = mapped.goto("About demo")                                 # replays the learned path
+    assert 'button "OK"' in g["snapshot"] and "Help > About..." in g["steps"][0]
+    mapped.act("click", 'window "About demo" >> button "OK"')
+    assert mapped.map.path.exists()
+
+
+def test_explore_maps_menus_and_dialogs_without_side_effects(mapped):
+    mouse = cursor()
+    mapped.act("set_value", "edit#projectName", "Keep me")
+    mapped.act("click", "button#add")
+    rep = mapped.explore(dialogs=True)
+    assert any('Help > About... -> "About demo"' in d for d in rep["dialogs"]), rep
+    assert "stopped" not in rep
+    menus = mapped.gui_map("menus")
+    assert "Clear list" in menus and "Exit" in menus
+    assert mapped.expect([{"target": 'window "About demo"', "state": "gone"},
+                          {"target": "list#projects >> listitem", "count": 1}])["ok"]   # nothing else fired
+    assert cursor() == mouse
+
+
+def test_batch_does_a_whole_form_in_one_call(mapped):
+    r = mapped.batch([
+        {"do": "set_value", "target": 'edit[label="Project name"]', "value": "Beta"},
+        {"do": "select", "target": "combobox#kind", "value": "Plugin"},
+        {"do": "check", "target": "checkbox#createTests"},
+        {"do": "click", "target": "button#add"},
+        {"do": "expect", "checks": [{"target": "text#status", "name": "Added Beta"}]},
+    ])
+    assert r["ok"], r["report"]
+    assert any("Beta (Plugin, tests)" in c for c in r["changes"])
+
+
+def test_park_moves_windows_off_screen_and_they_keep_working(mapped):
+    import ctypes
+    from ctypes import wintypes
+    u = ctypes.windll.user32
+    hwnd = mapped.snap().children[0].hwnd
+    right = u.GetSystemMetrics(76) + u.GetSystemMetrics(78)
+    rect = wintypes.RECT()
+    try:
+        mapped.park(True)
+        u.GetWindowRect(hwnd, ctypes.byref(rect))
+        assert rect.left >= right
+        r = mapped.act("menu", None, "Help > About...")               # new dialogs are parked too
+        d = mapped._find_one(mapped.snap(), 'window "About demo"')
+        u.GetWindowRect(d.hwnd, ctypes.byref(rect))
+        assert rect.left >= right, r
+        mapped.act("click", 'window "About demo" >> button "OK"')
+        assert mapped.act("set_value", "edit#projectName", "Parked")["ok"]
+    finally:
+        mapped.park(False)
+    u.GetWindowRect(hwnd, ctypes.byref(rect))
+    assert rect.left < right

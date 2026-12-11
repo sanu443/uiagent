@@ -23,7 +23,17 @@ INSTRUCTIONS = """\
 uiagent drives Windows desktop apps through the UI Automation tree: no screenshots, no
 screen coordinates, and by default no mouse, keyboard or focus changes (policy "headless").
 
-Loop: ui_attach -> ui_snapshot -> ui_act (it returns what changed) -> ui_verify.
+Fast path (fewest model turns):
+1. ui_attach, then ui_map: every screen of this app seen before, with how to open it.
+   ui_map(screen="New Project") lists that screen's controls with selectors, so you can
+   act without a snapshot. First time on an app: ui_explore fills the map.
+2. ui_goto(screen) opens a known screen and returns its controls in the same reply.
+3. ui_batch runs several steps in one call (fill a form, click OK, check the result).
+4. Every ui_act / ui_batch reply already says what changed, and lists the controls of
+   any window it opened ("opened"). Do not take a new snapshot just to see the result.
+The map learns by itself: each window an action opens is recorded for the next run.
+
+Slow path: ui_snapshot -> ui_act -> ui_verify, one step at a time.
 - Targets are refs from the last snapshot (e.g. "e42", stable across snapshots) or
   selectors. Every snapshot line minus its [ref] is a valid selector:
   button "Finish" | edit[label="Project name"] | window "New" >> button "OK" |
@@ -88,6 +98,23 @@ TOOLS = [
     ("ui_recipe_save", "Stop recording and save the recipe JSON (returns it).", _schema({"path": S}, ["path"])),
     ("ui_recipe_run", "Replay a recipe (file path or JSON text) step by step with verification.",
      _schema({"recipe": S, "params": {"type": "object"}, "stop_on_error": B}, ["recipe"])),
+    ("ui_map", "What this app's GUI looks like, from earlier runs and ui_explore: known screens and "
+               "how to open each one. screen=<name> lists its controls with selectors; screen='menus' "
+               "gives the whole menu tree. Call it right after ui_attach.", _schema({"screen": S})),
+    ("ui_explore", "Fill the GUI map up front: current windows plus the whole menu tree (nothing is "
+                   "opened). dialogs=true also opens menu items ending in '...' one by one, records "
+                   "each dialog and cancels it; destructive names (delete, exit, run, save, ...) are "
+                   "never fired. include = regex to limit which menu paths are opened.",
+     _schema({"dialogs": B, "limit": {"type": "integer"}, "include": S})),
+    ("ui_goto", "Open a screen by replaying the shortest known path (from ui_map) and return its "
+                "controls. Errors list the known screens.", _schema({"screen": S, "timeout": N}, ["screen"])),
+    ("ui_batch", "Run several steps in one call and get one change report. Step format: "
+                 "{\"do\": action|wait|expect|sleep, \"target\": selector, \"value\": ..., "
+                 "\"expect\": [checks], \"optional\": bool}. Stops at the first failure unless "
+                 "stop_on_error=false.",
+     _schema({"steps": {"type": "array", "items": {"type": "object"}}, "stop_on_error": B}, ["steps"])),
+    ("ui_park", "on=true moves the app's windows (and every dialog it opens later) off all "
+                "monitors; they keep working. on=false brings them back.", _schema({"on": B}, ["on"])),
     ("ui_policy", "Set the input policy: headless (default, never touches mouse/keyboard/focus), "
                   "keyboard (may focus the window and send keys), mouse (may also click on an "
                   "element's tree-derived centre).",
@@ -139,6 +166,17 @@ class Server:
         if name == "ui_recipe_run":
             rep = R.run(a["recipe"], s, a.get("params"), a.get("stop_on_error", True))
             return R.format_report(rep)
+        if name == "ui_map":
+            return s.gui_map(a.get("screen"))
+        if name == "ui_explore":
+            return s.explore(dialogs=a.get("dialogs", False), limit=a.get("limit", 25), include=a.get("include"))
+        if name == "ui_goto":
+            r = s.goto(a["screen"], a.get("timeout", 15))
+            return "\n".join([f"screen {r['screen']!r} via: " + "; ".join(r["steps"]), r["snapshot"]])
+        if name == "ui_batch":
+            return s.batch(a["steps"], a.get("stop_on_error", True))
+        if name == "ui_park":
+            return s.park(a["on"])
         if name == "ui_policy":
             s.policy = a["policy"]
             return f"policy = {s.policy}"

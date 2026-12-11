@@ -33,6 +33,7 @@ class Node:
     focused: bool = False
     focusable: bool = False
     offscreen: bool = False
+    minimized: bool = False   # top-level window is iconic (its contents still work)
     readonly: Optional[bool] = None
     toggle: Optional[str] = None        # "on" | "off" | "mixed"
     expand: Optional[str] = None        # "collapsed" | "expanded" | "partial" | None(leaf)
@@ -145,6 +146,8 @@ class Node:
             s.append("readonly")
         if self.offscreen:
             s.append("offscreen")
+        if self.minimized:
+            s.append("minimized")
         if self.password:
             s.append("password")
         return s

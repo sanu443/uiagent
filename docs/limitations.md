@@ -1,0 +1,76 @@
+# Blocking points and limitations
+
+Read this before relying on uiagent for a new app or an unattended run, or before changing the
+parts listed. Status words: **blocking** = the workflow can't do it today; **limit** = works, with a
+known cost or gap; **risk** = may misbehave, not proven either way. Evidence for the design bets is in
+[ASSUMPTIONS.md](../ASSUMPTIONS.md). Reviewed against the code on 2026-12-11.
+
+## Blocking points
+
+| # | Point | Why | Way out |
+|---|---|---|---|
+| B1 | Apps that expose nothing to UIA: custom-drawn canvases, many games, some Qt/OpenGL apps, Java **Swing** (it speaks Java Access Bridge, not UIA) | The whole design reads the UIA tree. An empty tree means nothing to find | `keyboard`/`mouse` policy by keys and tree-derived positions, `ui_screenshot` (the model has to read pixels), or a different backend (JAB for Swing) |
+| B2 | Elevated (administrator) target apps | Windows UIPI: a non-elevated process can't automate an elevated one | Run the MCP server elevated (the project's goal is "no admin") |
+| B3 | Drag and drop, gestures, drawing | There is no UIA pattern for them. The `mouse` policy only clicks | Not implemented |
+| B4 | Several apps in one task | A `Session` holds one attached process. Attaching another replaces it (refs cleared, map switched) | Re-attach between apps, or add multi-session support to the server |
+| B5 | Long operations inside one tool call (`ui_explore dialogs=true` takes up to ~25 × (4 s wait + 5 s dismiss)) | The stdio server is synchronous: no progress, no cancel. The client's tool timeout may fire first | Keep `limit` small, use `include=` |
+
+## Limits of the workflow
+
+**Speed and turns**
+- Every `act` takes at least two full snapshots (resolve + after). Resolving a missing target polls a
+  full snapshot every 0.25 s. About 0.4–0.7 s per snapshot on Eclipse (ASSUMPTIONS A4). Apps with
+  thousands of nodes (Visual Studio, Office) are untested and will be slower.
+- Model turns still dominate wall time. The fast path (`ui_map` → `ui_goto` → `ui_batch`) only helps on
+  screens the map already knows.
+- Virtualized lists and grids show only the rows currently realized. ItemContainer/ScrollItem
+  lookup isn't implemented, so off-screen rows can't be found by name.
+
+**What the tree can and can't tell**
+- Verification only reads the tree. Effects outside the app (a file written, a build result) are
+  visible only if the app shows them.
+- `render` and `opened` truncate (`max_nodes`; 80 for opened windows). Truncation is announced,
+  but the model has to ask for more.
+- Headless menus need a native Win32 menu bar (Win32, MFC, WinForms `MainMenu`, SWT). Ribbon,
+  owner-drawn, Electron and WPF menus go through their UIA elements, and may need `keyboard` policy.
+- Physical input (`keyboard`/`mouse`) needs an unlocked, interactive session and takes focus from the
+  user. Headless runs with the session locked are untested (A6).
+
+**Memory**
+- Refs live only for one MCP session. The map and recipes are what persist.
+- Recipes and map selectors break when the app's UI text changes: new version, other UI language,
+  renamed controls. The error lists candidates, but nobody updates the file automatically.
+
+<a id="gui-map"></a>
+## GUI map (button tree)
+
+| # | Kind | Issue |
+|---|---|---|
+| M1 | limit | **Screens are keyed by window title.** Dialogs with dynamic titles ("Properties for Foo", "Untitled - Notepad", a file name in the caption) become a new screen for every title. `find_screen` then finds several matches and returns nothing, so `ui_goto` fails |
+| M2 | limit | **Only window-opening actions are edges.** Wizard pages (Next/Back in the same window), tabs, panes and views are not screens. A screen's `controls` are just whatever page was seen last |
+| M3 | limit | **Transitions have no preconditions.** An edge recorded while a tree item was selected, or a menu item was enabled, is replayed blindly by `goto`. It fails when the state differs (disabled item, nothing selected) |
+| M4 | limit | `goto` replays with the session's **current** policy. An edge learned through `keys` under `keyboard` policy fails under `headless` |
+| M5 | limit | Edges whose source is unknown (`keys` with no target) are stored with `from: null`. BFS starts from the open screens, so it never uses them |
+| M6 | limit | Data rows (tree/list items, cells, text) are left out on purpose. Data-driven tasks ("open project X") still need a snapshot or `ui_find` |
+| M7 | limit | No staleness handling: no app-version tag, no expiry. A wrong selector is only caught when it's used |
+| M8 | risk | `ui_explore dialogs=true` decides what is safe by **English names**: the `...` suffix, the `DENY` regex, Cancel/Close/No for dismissal. In a localized UI, or for an item that acts without saying so, something can fire. If dismissal fails, exploration stops, but whatever the item did is already done |
+| M9 | risk | **Parked windows may look empty.** UIA probably reports a window moved off every monitor as offscreen. `_learn_screens` skips offscreen windows, `controls_of` skips offscreen controls, and `render` hides offscreen subtrees, so the map and `opened` could get no controls in parked mode. Minimized windows are handled (`snapshot.app_root` clears the flag); parked ones are not. `test_park_…` only checks that actions still work. Untested |
+| M10 | risk | The map is rewritten on every `ui_snapshot`. Two servers on the same app don't corrupt it (writes are atomic) but can lose each other's updates |
+| M11 | risk | A shared map can leak data: window titles can hold file or project names |
+
+## Safety
+
+- Only `explore` filters destructive commands. `ui_act`, `ui_batch` and `ui_goto` do whatever the
+  model asks inside the attached app. There's no confirmation step.
+- UI text goes straight into the model's context: document contents, web pages in embedded browsers,
+  and file names are all read by the model. Text written to look like instructions (prompt
+  injection) can reach it this way.
+
+## Test status (2026-12-11)
+
+- `pytest tests/unit`: 72 pass. `test_stdio_server_process_handshake` fails when the shell can't see
+  any desktop windows (`ui_windows` returns `[]`), as in a non-interactive agent shell. It is an
+  environment issue, not a protocol bug.
+- Integration tests (demo app, Eclipse) need an interactive desktop. They were not re-run for this review.
+- The GUI-map and speed features (`guimap.py`, `ui_map/explore/goto/batch/park`) are **uncommitted**
+  in the working tree.

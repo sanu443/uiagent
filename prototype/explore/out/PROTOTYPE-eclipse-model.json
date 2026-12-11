@@ -1,0 +1,5439 @@
+{
+ "states": {
+  "SWT_Window0:7a114bc9": {
+   "titles": [
+    "Eclipse SDK"
+   ],
+   "cls": "SWT_Window0",
+   "controls": [
+    {
+     "role": "button",
+     "name": "Minimize",
+     "aid": "Item 1",
+     "patterns": [
+      "invoke"
+     ],
+     "enabled": true
+    },
+    {
+     "role": "button",
+     "name": "Restore",
+     "aid": "",
+     "patterns": [
+      "invoke"
+     ],
+     "enabled": true
+    },
+    {
+     "role": "tabitem",
+     "name": "Problems",
+     "aid": "",
+     "patterns": [
+      "invoke"
+     ],
+     "enabled": true
+    },
+    {
+     "role": "tabitem",
+     "name": "Javadoc",
+     "aid": "",
+     "patterns": [
+      "invoke"
+     ],
+     "enabled": true
+    },
+    {
+     "role": "tabitem",
+     "name": "Declaration",
+     "aid": "",
+     "patterns": [
+      "invoke"
+     ],
+     "enabled": true
+    },
+    {
+     "role": "tabitem",
+     "name": "Sponsor the Eclipse IDE",
+     "aid": "",
+     "patterns": [
+      "invoke"
+     ],
+     "enabled": true
+    },
+    {
+     "role": "button",
+     "name": "Tip of the Day",
+     "aid": "",
+     "patterns": [
+      "invoke"
+     ],
+     "enabled": true
+    },
+    {
+     "role": "splitbutton",
+     "name": "New",
+     "aid": "",
+     "patterns": [
+      "invoke"
+     ],
+     "enabled": true
+    },
+    {
+     "role": "button",
+     "name": "Save",
+     "aid": "Item 1",
+     "patterns": [
+      "invoke"
+     ],
+     "enabled": false
+    },
+    {
+     "role": "button",
+     "name": "Save All",
+     "aid": "Item 2",
+     "patterns": [
+      "invoke"
+     ],
+     "enabled": false
+    },
+    {
+     "role": "button",
+     "name": "Undo",
+     "aid": "",
+     "patterns": [
+      "invoke"
+     ],
+     "enabled": false
+    },
+    {
+     "role": "button",
+     "name": "Redo",
+     "aid": "Item 1",
+     "patterns": [
+      "invoke"
+     ],
+     "enabled": false
+    },
+    {
+     "role": "splitbutton",
+     "name": "Debug",
+     "aid": "Item 1",
+     "patterns": [
+      "invoke"
+     ],
+     "enabled": true
+    },
+    {
+     "role": "splitbutton",
+     "name": "Run",
+     "aid": "",
+     "patterns": [
+      "invoke"
+     ],
+     "enabled": true
+    },
+    {
+     "role": "splitbutton",
+     "name": "Coverage",
+     "aid": "Item 2",
+     "patterns": [
+      "invoke"
+     ],
+     "enabled": true
+    },
+    {
+     "role": "splitbutton",
+     "name": "External Tools",
+     "aid": "Item 3",
+     "patterns": [
+      "invoke"
+     ],
+     "enabled": true
+    },
+    {
+     "role": "button",
+     "name": "New Java Package",
+     "aid": "Item 1",
+     "patterns": [
+      "invoke"
+     ],
+     "enabled": true
+    },
+    {
+     "role": "splitbutton",
+     "name": "New Java Class",
+     "aid": "",
+     "patterns": [
+      "invoke"
+     ],
+     "enabled": true
+    },
+    {
+     "role": "button",
+     "name": "Open Type",
+     "aid": "Item 1",
+     "patterns": [
+      "invoke"
+     ],
+     "enabled": true
+    },
+    {
+     "role": "button",
+     "name": "Open Task",
+     "aid": "Item 2",
+     "patterns": [
+      "invoke"
+     ],
+     "enabled": true
+    },
+    {
+     "role": "splitbutton",
+     "name": "Search",
+     "aid": "",
+     "patterns": [
+      "invoke"
+     ],
+     "enabled": true
+    },
+    {
+     "role": "button",
+     "name": "Open a Terminal",
+     "aid": "",
+     "patterns": [
+      "invoke"
+     ],
+     "enabled": true
+    },
+    {
+     "role": "button",
+     "name": "Skip All Breakpoints",
+     "aid": "",
+     "patterns": [
+      "toggle"
+     ],
+     "enabled": true
+    },
+    {
+     "role": "splitbutton",
+     "name": "Next Annotation",
+     "aid": "Item 7",
+     "patterns": [
+      "invoke"
+     ],
+     "enabled": false
+    },
+    {
+     "role": "splitbutton",
+     "name": "Previous Annotation",
+     "aid": "Item 6",
+     "patterns": [
+      "invoke"
+     ],
+     "enabled": false
+    },
+    {
+     "role": "button",
+     "name": "Previous Edit Location",
+     "aid": "Item 5",
+     "patterns": [
+      "invoke"
+     ],
+     "enabled": false
+    },
+    {
+     "role": "button",
+     "name": "Next Edit Location",
+     "aid": "Item 4",
+     "patterns": [
+      "invoke"
+     ],
+     "enabled": false
+    },
+    {
+     "role": "splitbutton",
+     "name": "Back",
+     "aid": "",
+     "patterns": [
+      "invoke"
+     ],
+     "enabled": false
+    },
+    {
+     "role": "splitbutton",
+     "name": "Forward",
+     "aid": "Item 1",
+     "patterns": [
+      "invoke"
+     ],
+     "enabled": false
+    },
+    {
+     "role": "button",
+     "name": "Pin Editor",
+     "aid": "Item 3",
+     "patterns": [
+      "toggle"
+     ],
+     "enabled": false
+    },
+    {
+     "role": "button",
+     "name": "Open Perspective",
+     "aid": "",
+     "patterns": [
+      "invoke"
+     ],
+     "enabled": true
+    },
+    {
+     "role": "button",
+     "name": "Java",
+     "aid": "Item 2",
+     "patterns": [
+      "toggle"
+     ],
+     "enabled": true
+    },
+    {
+     "role": "button",
+     "name": "",
+     "aid": "Item 1",
+     "patterns": [
+      "toggle"
+     ],
+     "enabled": true
+    },
+    {
+     "role": "button",
+     "name": "",
+     "aid": "Item 1",
+     "patterns": [
+      "toggle"
+     ],
+     "enabled": true
+    },
+    {
+     "role": "button",
+     "name": "",
+     "aid": "Item 2",
+     "patterns": [
+      "toggle"
+     ],
+     "enabled": true
+    },
+    {
+     "role": "button",
+     "name": "",
+     "aid": "Item 1",
+     "patterns": [
+      "toggle"
+     ],
+     "enabled": true
+    },
+    {
+     "role": "menuitem",
+     "name": "File",
+     "aid": "Item 1",
+     "patterns": [
+      "expand"
+     ],
+     "enabled": true
+    },
+    {
+     "role": "menuitem",
+     "name": "Edit",
+     "aid": "Item 2",
+     "patterns": [
+      "expand"
+     ],
+     "enabled": true
+    },
+    {
+     "role": "menuitem",
+     "name": "Navigate",
+     "aid": "Item 3",
+     "patterns": [
+      "expand"
+     ],
+     "enabled": true
+    },
+    {
+     "role": "menuitem",
+     "name": "Search",
+     "aid": "Item 4",
+     "patterns": [
+      "expand"
+     ],
+     "enabled": true
+    },
+    {
+     "role": "menuitem",
+     "name": "Project",
+     "aid": "Item 5",
+     "patterns": [
+      "expand"
+     ],
+     "enabled": true
+    },
+    {
+     "role": "menuitem",
+     "name": "Run",
+     "aid": "Item 6",
+     "patterns": [
+      "expand"
+     ],
+     "enabled": true
+    },
+    {
+     "role": "menuitem",
+     "name": "Window",
+     "aid": "Item 7",
+     "patterns": [
+      "expand"
+     ],
+     "enabled": true
+    },
+    {
+     "role": "menuitem",
+     "name": "Help",
+     "aid": "Item 8",
+     "patterns": [
+      "expand"
+     ],
+     "enabled": true
+    }
+   ],
+   "seen": 1
+  },
+  "#32770:0d3c9c4d": {
+   "titles": [
+    "New Java Project"
+   ],
+   "cls": "#32770",
+   "controls": [
+    {
+     "role": "edit",
+     "name": "Project name:",
+     "aid": "",
+     "patterns": [
+      "value"
+     ],
+     "enabled": true
+    },
+    {
+     "role": "checkbox",
+     "name": "Use default location",
+     "aid": "",
+     "patterns": [
+      "toggle"
+     ],
+     "enabled": true
+    },
+    {
+     "role": "edit",
+     "name": "Location:",
+     "aid": "",
+     "patterns": [
+      "value"
+     ],
+     "enabled": false
+    },
+    {
+     "role": "button",
+     "name": "Browse...",
+     "aid": "",
+     "patterns": [
+      "invoke"
+     ],
+     "enabled": false
+    },
+    {
+     "role": "radiobutton",
+     "name": "Use an execution environment JRE:",
+     "aid": "",
+     "patterns": [
+      "select"
+     ],
+     "enabled": true
+    },
+    {
+     "role": "combobox",
+     "name": "JavaSE-25",
+     "aid": "",
+     "patterns": [
+      "expand"
+     ],
+     "enabled": true
+    },
+    {
+     "role": "button",
+     "name": "Drop Down Button",
+     "aid": "DropDown",
+     "patterns": [
+      "invoke"
+     ],
+     "enabled": true
+    },
+    {
+     "role": "radiobutton",
+     "name": "Use a project specific JRE:",
+     "aid": "",
+     "patterns": [
+      "select"
+     ],
+     "enabled": true
+    },
+    {
+     "role": "combobox",
+     "name": "jre",
+     "aid": "",
+     "patterns": [
+      "expand"
+     ],
+     "enabled": false
+    },
+    {
+     "role": "button",
+     "name": "Drop Down Button",
+     "aid": "DropDown",
+     "patterns": [
+      "invoke"
+     ],
+     "enabled": false
+    },
+    {
+     "role": "radiobutton",
+     "name": "Use default JRE 'jre' and workspace compiler preferences",
+     "aid": "",
+     "patterns": [
+      "select"
+     ],
+     "enabled": true
+    },
+    {
+     "role": "radiobutton",
+     "name": "Use project folder as root for sources and class files",
+     "aid": "",
+     "patterns": [
+      "select"
+     ],
+     "enabled": true
+    },
+    {
+     "role": "radiobutton",
+     "name": "Create separate folders for sources and class files",
+     "aid": "",
+     "patterns": [
+      "select"
+     ],
+     "enabled": true
+    },
+    {
+     "role": "checkbox",
+     "name": "Add project to working sets",
+     "aid": "",
+     "patterns": [
+      "toggle"
+     ],
+     "enabled": true
+    },
+    {
+     "role": "button",
+     "name": "New...",
+     "aid": "",
+     "patterns": [
+      "invoke"
+     ],
+     "enabled": true
+    },
+    {
+     "role": "combobox",
+     "name": "Working sets:",
+     "aid": "",
+     "patterns": [
+      "expand"
+     ],
+     "enabled": false
+    },
+    {
+     "role": "button",
+     "name": "Drop Down Button",
+     "aid": "DropDown",
+     "patterns": [
+      "invoke"
+     ],
+     "enabled": false
+    },
+    {
+     "role": "button",
+     "name": "Select...",
+     "aid": "",
+     "patterns": [
+      "invoke"
+     ],
+     "enabled": false
+    },
+    {
+     "role": "checkbox",
+     "name": "Create module-info.java file",
+     "aid": "",
+     "patterns": [
+      "toggle"
+     ],
+     "enabled": true
+    },
+    {
+     "role": "edit",
+     "name": "Module name:",
+     "aid": "",
+     "patterns": [
+      "value"
+     ],
+     "enabled": true
+    },
+    {
+     "role": "checkbox",
+     "name": "Generate comments",
+     "aid": "",
+     "patterns": [
+      "toggle"
+     ],
+     "enabled": true
+    },
+    {
+     "role": "button",
+     "name": "< Back",
+     "aid": "",
+     "patterns": [
+      "invoke"
+     ],
+     "enabled": false
+    },
+    {
+     "role": "button",
+     "name": "Next >",
+     "aid": "",
+     "patterns": [
+      "invoke"
+     ],
+     "enabled": false
+    },
+    {
+     "role": "button",
+     "name": "Finish",
+     "aid": "",
+     "patterns": [
+      "invoke"
+     ],
+     "enabled": false
+    },
+    {
+     "role": "button",
+     "name": "Cancel",
+     "aid": "",
+     "patterns": [
+      "invoke"
+     ],
+     "enabled": true
+    }
+   ],
+   "seen": 2
+  },
+  "#32770:e5a81c65": {
+   "titles": [
+    "New Working Set"
+   ],
+   "cls": "#32770",
+   "controls": [
+    {
+     "role": "button",
+     "name": "< Back",
+     "aid": "",
+     "patterns": [
+      "invoke"
+     ],
+     "enabled": false
+    },
+    {
+     "role": "button",
+     "name": "Next >",
+     "aid": "",
+     "patterns": [
+      "invoke"
+     ],
+     "enabled": false
+    },
+    {
+     "role": "button",
+     "name": "Finish",
+     "aid": "",
+     "patterns": [
+      "invoke"
+     ],
+     "enabled": false
+    },
+    {
+     "role": "button",
+     "name": "Cancel",
+     "aid": "",
+     "patterns": [
+      "invoke"
+     ],
+     "enabled": true
+    }
+   ],
+   "seen": 2
+  },
+  "#32770:fc44c718": {
+   "titles": [
+    "New Java Project"
+   ],
+   "cls": "#32770",
+   "controls": [
+    {
+     "role": "button",
+     "name": "",
+     "aid": "Item 1",
+     "patterns": [
+      "invoke"
+     ],
+     "enabled": false
+    },
+    {
+     "role": "button",
+     "name": "",
+     "aid": "Item 3",
+     "patterns": [
+      "invoke"
+     ],
+     "enabled": false
+    },
+    {
+     "role": "button",
+     "name": "",
+     "aid": "Item 4",
+     "patterns": [
+      "invoke"
+     ],
+     "enabled": false
+    },
+    {
+     "role": "splitbutton",
+     "name": "",
+     "aid": "Item 6",
+     "patterns": [
+      "invoke"
+     ],
+     "enabled": false
+    },
+    {
+     "role": "button",
+     "name": "",
+     "aid": "Item 1",
+     "patterns": [
+      "invoke"
+     ],
+     "enabled": true
+    },
+    {
+     "role": "button",
+     "name": "",
+     "aid": "Item 2",
+     "patterns": [
+      "invoke"
+     ],
+     "enabled": true
+    },
+    {
+     "role": "button",
+     "name": "",
+     "aid": "Item 3",
+     "patterns": [
+      "invoke"
+     ],
+     "enabled": true
+    },
+    {
+     "role": "tree",
+     "name": "Expandable",
+     "aid": "",
+     "patterns": [
+      "value"
+     ],
+     "enabled": true
+    },
+    {
+     "role": "checkbox",
+     "name": "Allow output folders for source folders",
+     "aid": "",
+     "patterns": [
+      "toggle"
+     ],
+     "enabled": true
+    },
+    {
+     "role": "edit",
+     "name": "Default output folder:",
+     "aid": "",
+     "patterns": [
+      "value"
+     ],
+     "enabled": true
+    },
+    {
+     "role": "button",
+     "name": "Browse...",
+     "aid": "",
+     "patterns": [
+      "invoke"
+     ],
+     "enabled": true
+    },
+    {
+     "role": "tabitem",
+     "name": "Source",
+     "aid": "",
+     "patterns": [
+      "invoke"
+     ],
+     "enabled": true
+    },
+    {
+     "role": "tabitem",
+     "name": "Projects",
+     "aid": "",
+     "patterns": [
+      "invoke"
+     ],
+     "enabled": true
+    },
+    {
+     "role": "tabitem",
+     "name": "Libraries",
+     "aid": "",
+     "patterns": [
+      "invoke"
+     ],
+     "enabled": true
+    },
+    {
+     "role": "tabitem",
+     "name": "Order and Export",
+     "aid": "",
+     "patterns": [
+      "invoke"
+     ],
+     "enabled": true
+    },
+    {
+     "role": "tabitem",
+     "name": "Module Dependencies",
+     "aid": "",
+     "patterns": [
+      "invoke"
+     ],
+     "enabled": true
+    },
+    {
+     "role": "button",
+     "name": "< Back",
+     "aid": "",
+     "patterns": [
+      "invoke"
+     ],
+     "enabled": true
+    },
+    {
+     "role": "button",
+     "name": "Next >",
+     "aid": "",
+     "patterns": [
+      "invoke"
+     ],
+     "enabled": false
+    },
+    {
+     "role": "button",
+     "name": "Finish",
+     "aid": "",
+     "patterns": [
+      "invoke"
+     ],
+     "enabled": true
+    },
+    {
+     "role": "button",
+     "name": "Cancel",
+     "aid": "",
+     "patterns": [
+      "invoke"
+     ],
+     "enabled": true
+    }
+   ],
+   "seen": 2
+  },
+  "#32770:c3a27381": {
+   "titles": [
+    "Folder Selection"
+   ],
+   "cls": "#32770",
+   "controls": [
+    {
+     "role": "button",
+     "name": "Create New Folder...",
+     "aid": "",
+     "patterns": [
+      "invoke"
+     ],
+     "enabled": true
+    },
+    {
+     "role": "button",
+     "name": "OK",
+     "aid": "",
+     "patterns": [
+      "invoke"
+     ],
+     "enabled": true
+    },
+    {
+     "role": "button",
+     "name": "Cancel",
+     "aid": "",
+     "patterns": [
+      "invoke"
+     ],
+     "enabled": true
+    }
+   ],
+   "seen": 1
+  },
+  "#32770:db0393ea": {
+   "titles": [
+    "New Project",
+    "New",
+    "Import",
+    "Export"
+   ],
+   "cls": "#32770",
+   "controls": [
+    {
+     "role": "edit",
+     "name": "type filter text",
+     "aid": "",
+     "patterns": [
+      "value"
+     ],
+     "enabled": true
+    },
+    {
+     "role": "button",
+     "name": "< Back",
+     "aid": "",
+     "patterns": [
+      "invoke"
+     ],
+     "enabled": false
+    },
+    {
+     "role": "button",
+     "name": "Next >",
+     "aid": "",
+     "patterns": [
+      "invoke"
+     ],
+     "enabled": false
+    },
+    {
+     "role": "button",
+     "name": "Finish",
+     "aid": "",
+     "patterns": [
+      "invoke"
+     ],
+     "enabled": false
+    },
+    {
+     "role": "button",
+     "name": "Cancel",
+     "aid": "",
+     "patterns": [
+      "invoke"
+     ],
+     "enabled": true
+    }
+   ],
+   "seen": 8
+  },
+  "#32770:a2097ff2": {
+   "titles": [
+    "New Java Package"
+   ],
+   "cls": "#32770",
+   "controls": [
+    {
+     "role": "edit",
+     "name": "Source folder:",
+     "aid": "",
+     "patterns": [
+      "value"
+     ],
+     "enabled": true
+    },
+    {
+     "role": "button",
+     "name": "Browse...",
+     "aid": "",
+     "patterns": [
+      "invoke"
+     ],
+     "enabled": true
+    },
+    {
+     "role": "edit",
+     "name": "Name:",
+     "aid": "",
+     "patterns": [
+      "value"
+     ],
+     "enabled": true
+    },
+    {
+     "role": "checkbox",
+     "name": "Create package-info.java",
+     "aid": "",
+     "patterns": [
+      "toggle"
+     ],
+     "enabled": true
+    },
+    {
+     "role": "checkbox",
+     "name": "Generate comments",
+     "aid": "",
+     "patterns": [
+      "toggle"
+     ],
+     "enabled": false
+    },
+    {
+     "role": "button",
+     "name": "Finish",
+     "aid": "",
+     "patterns": [
+      "invoke"
+     ],
+     "enabled": false
+    },
+    {
+     "role": "button",
+     "name": "Cancel",
+     "aid": "",
+     "patterns": [
+      "invoke"
+     ],
+     "enabled": true
+    }
+   ],
+   "seen": 2
+  },
+  "#32770:7ca3018a": {
+   "titles": [
+    "Source Folder Selection"
+   ],
+   "cls": "#32770",
+   "controls": [
+    {
+     "role": "button",
+     "name": "OK",
+     "aid": "",
+     "patterns": [
+      "invoke"
+     ],
+     "enabled": false
+    },
+    {
+     "role": "button",
+     "name": "Cancel",
+     "aid": "",
+     "patterns": [
+      "invoke"
+     ],
+     "enabled": true
+    }
+   ],
+   "seen": 5
+  },
+  "#32770:03795311": {
+   "titles": [
+    "New Java Class"
+   ],
+   "cls": "#32770",
+   "controls": [
+    {
+     "role": "edit",
+     "name": "Source folder:",
+     "aid": "",
+     "patterns": [
+      "value"
+     ],
+     "enabled": true
+    },
+    {
+     "role": "button",
+     "name": "Browse...",
+     "aid": "",
+     "patterns": [
+      "invoke"
+     ],
+     "enabled": true
+    },
+    {
+     "role": "edit",
+     "name": "Package:",
+     "aid": "",
+     "patterns": [
+      "value"
+     ],
+     "enabled": true
+    },
+    {
+     "role": "button",
+     "name": "Browse...",
+     "aid": "",
+     "patterns": [
+      "invoke"
+     ],
+     "enabled": false
+    },
+    {
+     "role": "checkbox",
+     "name": "Enclosing type:",
+     "aid": "",
+     "patterns": [
+      "toggle"
+     ],
+     "enabled": true
+    },
+    {
+     "role": "edit",
+     "name": "Enclosing type name",
+     "aid": "",
+     "patterns": [
+      "value"
+     ],
+     "enabled": false
+    },
+    {
+     "role": "button",
+     "name": "Browse...",
+     "aid": "",
+     "patterns": [
+      "invoke"
+     ],
+     "enabled": false
+    },
+    {
+     "role": "edit",
+     "name": "Name:",
+     "aid": "",
+     "patterns": [
+      "value"
+     ],
+     "enabled": true
+    },
+    {
+     "role": "radiobutton",
+     "name": "public",
+     "aid": "",
+     "patterns": [
+      "select"
+     ],
+     "enabled": true
+    },
+    {
+     "role": "radiobutton",
+     "name": "package",
+     "aid": "",
+     "patterns": [
+      "select"
+     ],
+     "enabled": true
+    },
+    {
+     "role": "radiobutton",
+     "name": "private",
+     "aid": "",
+     "patterns": [
+      "select"
+     ],
+     "enabled": false
+    },
+    {
+     "role": "radiobutton",
+     "name": "protected",
+     "aid": "",
+     "patterns": [
+      "select"
+     ],
+     "enabled": false
+    },
+    {
+     "role": "checkbox",
+     "name": "abstract",
+     "aid": "",
+     "patterns": [
+      "toggle"
+     ],
+     "enabled": true
+    },
+    {
+     "role": "checkbox",
+     "name": "final",
+     "aid": "",
+     "patterns": [
+      "toggle"
+     ],
+     "enabled": true
+    },
+    {
+     "role": "checkbox",
+     "name": "static",
+     "aid": "",
+     "patterns": [
+      "toggle"
+     ],
+     "enabled": false
+    },
+    {
+     "role": "edit",
+     "name": "Superclass:",
+     "aid": "",
+     "patterns": [
+      "value"
+     ],
+     "enabled": true
+    },
+    {
+     "role": "button",
+     "name": "Browse...",
+     "aid": "",
+     "patterns": [
+      "invoke"
+     ],
+     "enabled": false
+    },
+    {
+     "role": "button",
+     "name": "Add...",
+     "aid": "",
+     "patterns": [
+      "invoke"
+     ],
+     "enabled": false
+    },
+    {
+     "role": "button",
+     "name": "Remove",
+     "aid": "",
+     "patterns": [
+      "invoke"
+     ],
+     "enabled": false
+    },
+    {
+     "role": "checkbox",
+     "name": "public static void main(String[] args)",
+     "aid": "",
+     "patterns": [
+      "toggle"
+     ],
+     "enabled": true
+    },
+    {
+     "role": "checkbox",
+     "name": "Constructors from superclass",
+     "aid": "",
+     "patterns": [
+      "toggle"
+     ],
+     "enabled": true
+    },
+    {
+     "role": "checkbox",
+     "name": "Inherited abstract methods",
+     "aid": "",
+     "patterns": [
+      "toggle"
+     ],
+     "enabled": true
+    },
+    {
+     "role": "checkbox",
+     "name": "Generate comments",
+     "aid": "",
+     "patterns": [
+      "toggle"
+     ],
+     "enabled": true
+    },
+    {
+     "role": "button",
+     "name": "Finish",
+     "aid": "",
+     "patterns": [
+      "invoke"
+     ],
+     "enabled": false
+    },
+    {
+     "role": "button",
+     "name": "Cancel",
+     "aid": "",
+     "patterns": [
+      "invoke"
+     ],
+     "enabled": true
+    }
+   ],
+   "seen": 2
+  },
+  "#32770:2ae653a3": {
+   "titles": [
+    "Open File"
+   ],
+   "cls": "#32770",
+   "controls": [
+    {
+     "role": "toolbar",
+     "name": "Command Module",
+     "aid": "FolderBandModuleInner",
+     "patterns": [
+      "value"
+     ],
+     "enabled": true
+    },
+    {
+     "role": "button",
+     "name": "Help",
+     "aid": "HelpButton",
+     "patterns": [
+      "invoke",
+      "value"
+     ],
+     "enabled": true
+    },
+    {
+     "role": "checkbox",
+     "name": "Preview pane",
+     "aid": "PreviewButton",
+     "patterns": [
+      "toggle",
+      "value"
+     ],
+     "enabled": true
+    },
+    {
+     "role": "splitbutton",
+     "name": "Medium icons",
+     "aid": "ViewControl",
+     "patterns": [
+      "invoke",
+      "value"
+     ],
+     "enabled": true
+    },
+    {
+     "role": "button",
+     "name": "View Slider",
+     "aid": "SplitMenuButton",
+     "patterns": [
+      "invoke",
+      "value"
+     ],
+     "enabled": true
+    },
+    {
+     "role": "button",
+     "name": "Organize",
+     "aid": "{7DDC1264-7E4D-4F74-BBC0-D191987C8D0F}",
+     "patterns": [
+      "invoke",
+      "value"
+     ],
+     "enabled": true
+    },
+    {
+     "role": "button",
+     "name": "New folder",
+     "aid": "{E44616AD-6DF1-4B94-85A4-E465AE8A19DB}",
+     "patterns": [
+      "invoke",
+      "value"
+     ],
+     "enabled": true
+    },
+    {
+     "role": "button",
+     "name": "Back by small amount",
+     "aid": "SmallDecrement",
+     "patterns": [
+      "invoke"
+     ],
+     "enabled": true
+    },
+    {
+     "role": "button",
+     "name": "Back by large amount",
+     "aid": "LargeDecrement",
+     "patterns": [
+      "invoke"
+     ],
+     "enabled": true
+    },
+    {
+     "role": "button",
+     "name": "Forward by large amount",
+     "aid": "LargeIncrement",
+     "patterns": [
+      "invoke"
+     ],
+     "enabled": true
+    },
+    {
+     "role": "button",
+     "name": "Forward by small amount",
+     "aid": "SmallIncrement",
+     "patterns": [
+      "invoke"
+     ],
+     "enabled": true
+    },
+    {
+     "role": "list",
+     "name": "Items View",
+     "aid": "",
+     "patterns": [
+      "value"
+     ],
+     "enabled": true
+    },
+    {
+     "role": "button",
+     "name": "Line up",
+     "aid": "",
+     "patterns": [
+      "invoke"
+     ],
+     "enabled": true
+    },
+    {
+     "role": "button",
+     "name": "Page down",
+     "aid": "",
+     "patterns": [
+      "invoke"
+     ],
+     "enabled": true
+    },
+    {
+     "role": "button",
+     "name": "Line down",
+     "aid": "",
+     "patterns": [
+      "invoke"
+     ],
+     "enabled": true
+    },
+    {
+     "role": "edit",
+     "name": "Name",
+     "aid": "System.ItemNameDisplay",
+     "patterns": [
+      "value"
+     ],
+     "enabled": true
+    },
+    {
+     "role": "edit",
+     "name": "Name",
+     "aid": "System.ItemNameDisplay",
+     "patterns": [
+      "value"
+     ],
+     "enabled": true
+    },
+    {
+     "role": "edit",
+     "name": "Name",
+     "aid": "System.ItemNameDisplay",
+     "patterns": [
+      "value"
+     ],
+     "enabled": true
+    },
+    {
+     "role": "edit",
+     "name": "Name",
+     "aid": "System.ItemNameDisplay",
+     "patterns": [
+      "value"
+     ],
+     "enabled": true
+    },
+    {
+     "role": "edit",
+     "name": "Name",
+     "aid": "System.ItemNameDisplay",
+     "patterns": [
+      "value"
+     ],
+     "enabled": true
+    },
+    {
+     "role": "edit",
+     "name": "Name",
+     "aid": "System.ItemNameDisplay",
+     "patterns": [
+      "value"
+     ],
+     "enabled": true
+    },
+    {
+     "role": "edit",
+     "name": "Name",
+     "aid": "System.ItemNameDisplay",
+     "patterns": [
+      "value"
+     ],
+     "enabled": true
+    },
+    {
+     "role": "edit",
+     "name": "Name",
+     "aid": "System.ItemNameDisplay",
+     "patterns": [
+      "value"
+     ],
+     "enabled": true
+    },
+    {
+     "role": "edit",
+     "name": "Name",
+     "aid": "System.ItemNameDisplay",
+     "patterns": [
+      "value"
+     ],
+     "enabled": true
+    },
+    {
+     "role": "edit",
+     "name": "Name",
+     "aid": "System.ItemNameDisplay",
+     "patterns": [
+      "value"
+     ],
+     "enabled": true
+    },
+    {
+     "role": "edit",
+     "name": "Name",
+     "aid": "System.ItemNameDisplay",
+     "patterns": [
+      "value"
+     ],
+     "enabled": true
+    },
+    {
+     "role": "edit",
+     "name": "Name",
+     "aid": "System.ItemNameDisplay",
+     "patterns": [
+      "value"
+     ],
+     "enabled": true
+    },
+    {
+     "role": "edit",
+     "name": "Name",
+     "aid": "System.ItemNameDisplay",
+     "patterns": [
+      "value"
+     ],
+     "enabled": true
+    },
+    {
+     "role": "edit",
+     "name": "Name",
+     "aid": "System.ItemNameDisplay",
+     "patterns": [
+      "value"
+     ],
+     "enabled": true
+    },
+    {
+     "role": "edit",
+     "name": "Name",
+     "aid": "System.ItemNameDisplay",
+     "patterns": [
+      "value"
+     ],
+     "enabled": true
+    },
+    {
+     "role": "edit",
+     "name": "Name",
+     "aid": "System.ItemNameDisplay",
+     "patterns": [
+      "value"
+     ],
+     "enabled": true
+    },
+    {
+     "role": "edit",
+     "name": "Name",
+     "aid": "System.ItemNameDisplay",
+     "patterns": [
+      "value"
+     ],
+     "enabled": true
+    },
+    {
+     "role": "edit",
+     "name": "Name",
+     "aid": "System.ItemNameDisplay",
+     "patterns": [
+      "value"
+     ],
+     "enabled": true
+    },
+    {
+     "role": "edit",
+     "name": "Name",
+     "aid": "System.ItemNameDisplay",
+     "patterns": [
+      "value"
+     ],
+     "enabled": true
+    },
+    {
+     "role": "edit",
+     "name": "Name",
+     "aid": "System.ItemNameDisplay",
+     "patterns": [
+      "value"
+     ],
+     "enabled": true
+    },
+    {
+     "role": "edit",
+     "name": "Name",
+     "aid": "System.ItemNameDisplay",
+     "patterns": [
+      "value"
+     ],
+     "enabled": true
+    },
+    {
+     "role": "edit",
+     "name": "Name",
+     "aid": "System.ItemNameDisplay",
+     "patterns": [
+      "value"
+     ],
+     "enabled": true
+    },
+    {
+     "role": "edit",
+     "name": "Name",
+     "aid": "System.ItemNameDisplay",
+     "patterns": [
+      "value"
+     ],
+     "enabled": true
+    },
+    {
+     "role": "edit",
+     "name": "Name",
+     "aid": "System.ItemNameDisplay",
+     "patterns": [
+      "value"
+     ],
+     "enabled": true
+    },
+    {
+     "role": "edit",
+     "name": "Name",
+     "aid": "System.ItemNameDisplay",
+     "patterns": [
+      "value"
+     ],
+     "enabled": true
+    },
+    {
+     "role": "edit",
+     "name": "Name",
+     "aid": "System.ItemNameDisplay",
+     "patterns": [
+      "value"
+     ],
+     "enabled": true
+    },
+    {
+     "role": "edit",
+     "name": "Name",
+     "aid": "System.ItemNameDisplay",
+     "patterns": [
+      "value"
+     ],
+     "enabled": true
+    },
+    {
+     "role": "edit",
+     "name": "Name",
+     "aid": "System.ItemNameDisplay",
+     "patterns": [
+      "value"
+     ],
+     "enabled": true
+    },
+    {
+     "role": "edit",
+     "name": "Name",
+     "aid": "System.ItemNameDisplay",
+     "patterns": [
+      "value"
+     ],
+     "enabled": true
+    },
+    {
+     "role": "edit",
+     "name": "Name",
+     "aid": "System.ItemNameDisplay",
+     "patterns": [
+      "value"
+     ],
+     "enabled": true
+    },
+    {
+     "role": "edit",
+     "name": "Name",
+     "aid": "System.ItemNameDisplay",
+     "patterns": [
+      "value"
+     ],
+     "enabled": true
+    },
+    {
+     "role": "edit",
+     "name": "Name",
+     "aid": "System.ItemNameDisplay",
+     "patterns": [
+      "value"
+     ],
+     "enabled": true
+    },
+    {
+     "role": "edit",
+     "name": "Name",
+     "aid": "System.ItemNameDisplay",
+     "patterns": [
+      "value"
+     ],
+     "enabled": true
+    },
+    {
+     "role": "edit",
+     "name": "Name",
+     "aid": "System.ItemNameDisplay",
+     "patterns": [
+      "value"
+     ],
+     "enabled": true
+    },
+    {
+     "role": "edit",
+     "name": "Name",
+     "aid": "System.ItemNameDisplay",
+     "patterns": [
+      "value"
+     ],
+     "enabled": true
+    },
+    {
+     "role": "edit",
+     "name": "Name",
+     "aid": "System.ItemNameDisplay",
+     "patterns": [
+      "value"
+     ],
+     "enabled": true
+    },
+    {
+     "role": "edit",
+     "name": "Name",
+     "aid": "System.ItemNameDisplay",
+     "patterns": [
+      "value"
+     ],
+     "enabled": true
+    },
+    {
+     "role": "edit",
+     "name": "Name",
+     "aid": "System.ItemNameDisplay",
+     "patterns": [
+      "value"
+     ],
+     "enabled": true
+    },
+    {
+     "role": "edit",
+     "name": "Name",
+     "aid": "System.ItemNameDisplay",
+     "patterns": [
+      "value"
+     ],
+     "enabled": true
+    },
+    {
+     "role": "edit",
+     "name": "Name",
+     "aid": "System.ItemNameDisplay",
+     "patterns": [
+      "value"
+     ],
+     "enabled": true
+    },
+    {
+     "role": "combobox",
+     "name": "File name:",
+     "aid": "",
+     "patterns": [
+      "value",
+      "expand"
+     ],
+     "enabled": true
+    },
+    {
+     "role": "edit",
+     "name": "File name:",
+     "aid": "",
+     "patterns": [
+      "value"
+     ],
+     "enabled": true
+    },
+    {
+     "role": "button",
+     "name": "Drop Down Button",
+     "aid": "DropDown",
+     "patterns": [
+      "invoke"
+     ],
+     "enabled": true
+    },
+    {
+     "role": "combobox",
+     "name": "Files of type:",
+     "aid": "",
+     "patterns": [
+      "expand"
+     ],
+     "enabled": true
+    },
+    {
+     "role": "button",
+     "name": "Drop Down Button",
+     "aid": "DropDown",
+     "patterns": [
+      "invoke"
+     ],
+     "enabled": true
+    },
+    {
+     "role": "button",
+     "name": "Cancel",
+     "aid": "",
+     "patterns": [
+      "invoke"
+     ],
+     "enabled": true
+    },
+    {
+     "role": "button",
+     "name": "Back",
+     "aid": "Item 256",
+     "patterns": [
+      "invoke"
+     ],
+     "enabled": false
+    },
+    {
+     "role": "button",
+     "name": "Forward",
+     "aid": "Item 257",
+     "patterns": [
+      "invoke"
+     ],
+     "enabled": false
+    },
+    {
+     "role": "button",
+     "name": "Recent locations",
+     "aid": "Item 258",
+     "patterns": [
+      "invoke"
+     ],
+     "enabled": false
+    },
+    {
+     "role": "button",
+     "name": "Up to \"Desktop\"",
+     "aid": "Item 256",
+     "patterns": [
+      "invoke"
+     ],
+     "enabled": true
+    },
+    {
+     "role": "splitbutton",
+     "name": "All locations",
+     "aid": "Item 1280",
+     "patterns": [
+      "invoke"
+     ],
+     "enabled": true
+    },
+    {
+     "role": "splitbutton",
+     "name": "Administrator",
+     "aid": "Item 1281",
+     "patterns": [
+      "invoke"
+     ],
+     "enabled": true
+    },
+    {
+     "role": "button",
+     "name": "Previous Locations",
+     "aid": "Item 202",
+     "patterns": [
+      "invoke"
+     ],
+     "enabled": true
+    },
+    {
+     "role": "button",
+     "name": "Refresh \"Administrator\"",
+     "aid": "Item 102",
+     "patterns": [
+      "invoke"
+     ],
+     "enabled": true
+    },
+    {
+     "role": "edit",
+     "name": "Search Box",
+     "aid": "SearchEditBox",
+     "patterns": [
+      "value"
+     ],
+     "enabled": true
+    },
+    {
+     "role": "button",
+     "name": "Search",
+     "aid": "SearchBoxSearchButton",
+     "patterns": [
+      "invoke",
+      "value"
+     ],
+     "enabled": true
+    }
+   ],
+   "seen": 2
+  },
+  "#32770:c4c67a54": {
+   "titles": [
+    "Import Projects from File System or Archive"
+   ],
+   "cls": "#32770",
+   "controls": [
+    {
+     "role": "combobox",
+     "name": "Import source:",
+     "aid": "",
+     "patterns": [
+      "value",
+      "expand"
+     ],
+     "enabled": true
+    },
+    {
+     "role": "edit",
+     "name": "Import source:",
+     "aid": "",
+     "patterns": [
+      "value"
+     ],
+     "enabled": true
+    },
+    {
+     "role": "button",
+     "name": "Drop Down Button",
+     "aid": "DropDown",
+     "patterns": [
+      "invoke"
+     ],
+     "enabled": true
+    },
+    {
+     "role": "button",
+     "name": "Directory...",
+     "aid": "",
+     "patterns": [
+      "invoke"
+     ],
+     "enabled": true
+    },
+    {
+     "role": "button",
+     "name": "Archive...",
+     "aid": "",
+     "patterns": [
+      "invoke"
+     ],
+     "enabled": true
+    },
+    {
+     "role": "edit",
+     "name": "type filter text",
+     "aid": "",
+     "patterns": [
+      "value"
+     ],
+     "enabled": true
+    },
+    {
+     "role": "button",
+     "name": "Select All",
+     "aid": "",
+     "patterns": [
+      "invoke"
+     ],
+     "enabled": true
+    },
+    {
+     "role": "button",
+     "name": "Deselect All",
+     "aid": "",
+     "patterns": [
+      "invoke"
+     ],
+     "enabled": true
+    },
+    {
+     "role": "checkbox",
+     "name": "Hide already open projects",
+     "aid": "",
+     "patterns": [
+      "toggle"
+     ],
+     "enabled": true
+    },
+    {
+     "role": "checkbox",
+     "name": "Skip folders starting with '.' (e.g., .git)",
+     "aid": "",
+     "patterns": [
+      "toggle"
+     ],
+     "enabled": true
+    },
+    {
+     "role": "checkbox",
+     "name": "Close newly imported projects upon completion",
+     "aid": "",
+     "patterns": [
+      "toggle"
+     ],
+     "enabled": true
+    },
+    {
+     "role": "checkbox",
+     "name": "Search for nested projects",
+     "aid": "",
+     "patterns": [
+      "toggle"
+     ],
+     "enabled": true
+    },
+    {
+     "role": "checkbox",
+     "name": "Detect and configure project natures",
+     "aid": "",
+     "patterns": [
+      "toggle"
+     ],
+     "enabled": true
+    },
+    {
+     "role": "checkbox",
+     "name": "Add project to working sets",
+     "aid": "",
+     "patterns": [
+      "toggle"
+     ],
+     "enabled": true
+    },
+    {
+     "role": "button",
+     "name": "New...",
+     "aid": "",
+     "patterns": [
+      "invoke"
+     ],
+     "enabled": true
+    },
+    {
+     "role": "combobox",
+     "name": "Working sets:",
+     "aid": "",
+     "patterns": [
+      "expand"
+     ],
+     "enabled": false
+    },
+    {
+     "role": "button",
+     "name": "Drop Down Button",
+     "aid": "DropDown",
+     "patterns": [
+      "invoke"
+     ],
+     "enabled": false
+    },
+    {
+     "role": "button",
+     "name": "Select...",
+     "aid": "",
+     "patterns": [
+      "invoke"
+     ],
+     "enabled": false
+    },
+    {
+     "role": "button",
+     "name": "< Back",
+     "aid": "",
+     "patterns": [
+      "invoke"
+     ],
+     "enabled": false
+    },
+    {
+     "role": "button",
+     "name": "Next >",
+     "aid": "",
+     "patterns": [
+      "invoke"
+     ],
+     "enabled": false
+    },
+    {
+     "role": "button",
+     "name": "Finish",
+     "aid": "",
+     "patterns": [
+      "invoke"
+     ],
+     "enabled": false
+    },
+    {
+     "role": "button",
+     "name": "Cancel",
+     "aid": "",
+     "patterns": [
+      "invoke"
+     ],
+     "enabled": true
+    }
+   ],
+   "seen": 2
+  },
+  "#32770:05970fb9": {
+   "titles": [
+    "Browse for Folder"
+   ],
+   "cls": "#32770",
+   "controls": [
+    {
+     "role": "toolbar",
+     "name": "Command Module",
+     "aid": "FolderBandModuleInner",
+     "patterns": [
+      "value"
+     ],
+     "enabled": true
+    },
+    {
+     "role": "button",
+     "name": "Help",
+     "aid": "HelpButton",
+     "patterns": [
+      "invoke",
+      "value"
+     ],
+     "enabled": true
+    },
+    {
+     "role": "splitbutton",
+     "name": "Details",
+     "aid": "ViewControl",
+     "patterns": [
+      "invoke",
+      "value"
+     ],
+     "enabled": true
+    },
+    {
+     "role": "button",
+     "name": "View Slider",
+     "aid": "SplitMenuButton",
+     "patterns": [
+      "invoke",
+      "value"
+     ],
+     "enabled": true
+    },
+    {
+     "role": "button",
+     "name": "Organize",
+     "aid": "{7DDC1264-7E4D-4F74-BBC0-D191987C8D0F}",
+     "patterns": [
+      "invoke",
+      "value"
+     ],
+     "enabled": true
+    },
+    {
+     "role": "button",
+     "name": "New folder",
+     "aid": "{E44616AD-6DF1-4B94-85A4-E465AE8A19DB}",
+     "patterns": [
+      "invoke",
+      "value"
+     ],
+     "enabled": true
+    },
+    {
+     "role": "button",
+     "name": "Back by small amount",
+     "aid": "SmallDecrement",
+     "patterns": [
+      "invoke"
+     ],
+     "enabled": true
+    },
+    {
+     "role": "button",
+     "name": "Back by large amount",
+     "aid": "LargeDecrement",
+     "patterns": [
+      "invoke"
+     ],
+     "enabled": true
+    },
+    {
+     "role": "button",
+     "name": "Forward by large amount",
+     "aid": "LargeIncrement",
+     "patterns": [
+      "invoke"
+     ],
+     "enabled": true
+    },
+    {
+     "role": "button",
+     "name": "Forward by small amount",
+     "aid": "SmallIncrement",
+     "patterns": [
+      "invoke"
+     ],
+     "enabled": true
+    },
+    {
+     "role": "list",
+     "name": "Items View",
+     "aid": "",
+     "patterns": [
+      "value"
+     ],
+     "enabled": true
+    },
+    {
+     "role": "button",
+     "name": "Line up",
+     "aid": "",
+     "patterns": [
+      "invoke"
+     ],
+     "enabled": true
+    },
+    {
+     "role": "button",
+     "name": "Page down",
+     "aid": "",
+     "patterns": [
+      "invoke"
+     ],
+     "enabled": true
+    },
+    {
+     "role": "button",
+     "name": "Line down",
+     "aid": "",
+     "patterns": [
+      "invoke"
+     ],
+     "enabled": true
+    },
+    {
+     "role": "splitbutton",
+     "name": "Name",
+     "aid": "System.ItemNameDisplay",
+     "patterns": [
+      "invoke",
+      "value",
+      "expand"
+     ],
+     "enabled": true
+    },
+    {
+     "role": "button",
+     "name": "Filter dropdown",
+     "aid": "DropDown",
+     "patterns": [
+      "invoke",
+      "value"
+     ],
+     "enabled": true
+    },
+    {
+     "role": "splitbutton",
+     "name": "Date modified",
+     "aid": "System.DateModified",
+     "patterns": [
+      "invoke",
+      "value",
+      "expand"
+     ],
+     "enabled": true
+    },
+    {
+     "role": "button",
+     "name": "Filter dropdown",
+     "aid": "DropDown",
+     "patterns": [
+      "invoke",
+      "value"
+     ],
+     "enabled": true
+    },
+    {
+     "role": "splitbutton",
+     "name": "Type",
+     "aid": "System.ItemTypeText",
+     "patterns": [
+      "invoke",
+      "value",
+      "expand"
+     ],
+     "enabled": true
+    },
+    {
+     "role": "button",
+     "name": "Filter dropdown",
+     "aid": "DropDown",
+     "patterns": [
+      "invoke",
+      "value"
+     ],
+     "enabled": true
+    },
+    {
+     "role": "splitbutton",
+     "name": "Size",
+     "aid": "System.Size",
+     "patterns": [
+      "invoke",
+      "value",
+      "expand"
+     ],
+     "enabled": true
+    },
+    {
+     "role": "button",
+     "name": "Filter dropdown",
+     "aid": "DropDown",
+     "patterns": [
+      "invoke",
+      "value"
+     ],
+     "enabled": true
+    },
+    {
+     "role": "edit",
+     "name": "Name",
+     "aid": "System.ItemNameDisplay",
+     "patterns": [
+      "value"
+     ],
+     "enabled": true
+    },
+    {
+     "role": "edit",
+     "name": "Date modified",
+     "aid": "System.DateModified",
+     "patterns": [
+      "value"
+     ],
+     "enabled": true
+    },
+    {
+     "role": "edit",
+     "name": "Type",
+     "aid": "System.ItemTypeText",
+     "patterns": [
+      "value"
+     ],
+     "enabled": true
+    },
+    {
+     "role": "edit",
+     "name": "Size",
+     "aid": "System.Size",
+     "patterns": [
+      "value"
+     ],
+     "enabled": true
+    },
+    {
+     "role": "edit",
+     "name": "Name",
+     "aid": "System.ItemNameDisplay",
+     "patterns": [
+      "value"
+     ],
+     "enabled": true
+    },
+    {
+     "role": "edit",
+     "name": "Date modified",
+     "aid": "System.DateModified",
+     "patterns": [
+      "value"
+     ],
+     "enabled": true
+    },
+    {
+     "role": "edit",
+     "name": "Type",
+     "aid": "System.ItemTypeText",
+     "patterns": [
+      "value"
+     ],
+     "enabled": true
+    },
+    {
+     "role": "edit",
+     "name": "Size",
+     "aid": "System.Size",
+     "patterns": [
+      "value"
+     ],
+     "enabled": true
+    },
+    {
+     "role": "edit",
+     "name": "Name",
+     "aid": "System.ItemNameDisplay",
+     "patterns": [
+      "value"
+     ],
+     "enabled": true
+    },
+    {
+     "role": "edit",
+     "name": "Date modified",
+     "aid": "System.DateModified",
+     "patterns": [
+      "value"
+     ],
+     "enabled": true
+    },
+    {
+     "role": "edit",
+     "name": "Type",
+     "aid": "System.ItemTypeText",
+     "patterns": [
+      "value"
+     ],
+     "enabled": true
+    },
+    {
+     "role": "edit",
+     "name": "Size",
+     "aid": "System.Size",
+     "patterns": [
+      "value"
+     ],
+     "enabled": true
+    },
+    {
+     "role": "edit",
+     "name": "Name",
+     "aid": "System.ItemNameDisplay",
+     "patterns": [
+      "value"
+     ],
+     "enabled": true
+    },
+    {
+     "role": "edit",
+     "name": "Date modified",
+     "aid": "System.DateModified",
+     "patterns": [
+      "value"
+     ],
+     "enabled": true
+    },
+    {
+     "role": "edit",
+     "name": "Type",
+     "aid": "System.ItemTypeText",
+     "patterns": [
+      "value"
+     ],
+     "enabled": true
+    },
+    {
+     "role": "edit",
+     "name": "Size",
+     "aid": "System.Size",
+     "patterns": [
+      "value"
+     ],
+     "enabled": true
+    },
+    {
+     "role": "edit",
+     "name": "Name",
+     "aid": "System.ItemNameDisplay",
+     "patterns": [
+      "value"
+     ],
+     "enabled": true
+    },
+    {
+     "role": "edit",
+     "name": "Date modified",
+     "aid": "System.DateModified",
+     "patterns": [
+      "value"
+     ],
+     "enabled": true
+    },
+    {
+     "role": "edit",
+     "name": "Type",
+     "aid": "System.ItemTypeText",
+     "patterns": [
+      "value"
+     ],
+     "enabled": true
+    },
+    {
+     "role": "edit",
+     "name": "Size",
+     "aid": "System.Size",
+     "patterns": [
+      "value"
+     ],
+     "enabled": true
+    },
+    {
+     "role": "edit",
+     "name": "Name",
+     "aid": "System.ItemNameDisplay",
+     "patterns": [
+      "value"
+     ],
+     "enabled": true
+    },
+    {
+     "role": "edit",
+     "name": "Date modified",
+     "aid": "System.DateModified",
+     "patterns": [
+      "value"
+     ],
+     "enabled": true
+    },
+    {
+     "role": "edit",
+     "name": "Type",
+     "aid": "System.ItemTypeText",
+     "patterns": [
+      "value"
+     ],
+     "enabled": true
+    },
+    {
+     "role": "edit",
+     "name": "Size",
+     "aid": "System.Size",
+     "patterns": [
+      "value"
+     ],
+     "enabled": true
+    },
+    {
+     "role": "edit",
+     "name": "Name",
+     "aid": "System.ItemNameDisplay",
+     "patterns": [
+      "value"
+     ],
+     "enabled": true
+    },
+    {
+     "role": "edit",
+     "name": "Date modified",
+     "aid": "System.DateModified",
+     "patterns": [
+      "value"
+     ],
+     "enabled": true
+    },
+    {
+     "role": "edit",
+     "name": "Type",
+     "aid": "System.ItemTypeText",
+     "patterns": [
+      "value"
+     ],
+     "enabled": true
+    },
+    {
+     "role": "edit",
+     "name": "Size",
+     "aid": "System.Size",
+     "patterns": [
+      "value"
+     ],
+     "enabled": true
+    },
+    {
+     "role": "edit",
+     "name": "Name",
+     "aid": "System.ItemNameDisplay",
+     "patterns": [
+      "value"
+     ],
+     "enabled": true
+    },
+    {
+     "role": "edit",
+     "name": "Date modified",
+     "aid": "System.DateModified",
+     "patterns": [
+      "value"
+     ],
+     "enabled": true
+    },
+    {
+     "role": "edit",
+     "name": "Type",
+     "aid": "System.ItemTypeText",
+     "patterns": [
+      "value"
+     ],
+     "enabled": true
+    },
+    {
+     "role": "edit",
+     "name": "Size",
+     "aid": "System.Size",
+     "patterns": [
+      "value"
+     ],
+     "enabled": true
+    },
+    {
+     "role": "edit",
+     "name": "Name",
+     "aid": "System.ItemNameDisplay",
+     "patterns": [
+      "value"
+     ],
+     "enabled": true
+    },
+    {
+     "role": "edit",
+     "name": "Date modified",
+     "aid": "System.DateModified",
+     "patterns": [
+      "value"
+     ],
+     "enabled": true
+    },
+    {
+     "role": "edit",
+     "name": "Type",
+     "aid": "System.ItemTypeText",
+     "patterns": [
+      "value"
+     ],
+     "enabled": true
+    },
+    {
+     "role": "edit",
+     "name": "Size",
+     "aid": "System.Size",
+     "patterns": [
+      "value"
+     ],
+     "enabled": true
+    },
+    {
+     "role": "edit",
+     "name": "Name",
+     "aid": "System.ItemNameDisplay",
+     "patterns": [
+      "value"
+     ],
+     "enabled": true
+    },
+    {
+     "role": "edit",
+     "name": "Date modified",
+     "aid": "System.DateModified",
+     "patterns": [
+      "value"
+     ],
+     "enabled": true
+    },
+    {
+     "role": "edit",
+     "name": "Type",
+     "aid": "System.ItemTypeText",
+     "patterns": [
+      "value"
+     ],
+     "enabled": true
+    },
+    {
+     "role": "edit",
+     "name": "Size",
+     "aid": "System.Size",
+     "patterns": [
+      "value"
+     ],
+     "enabled": true
+    },
+    {
+     "role": "edit",
+     "name": "Name",
+     "aid": "System.ItemNameDisplay",
+     "patterns": [
+      "value"
+     ],
+     "enabled": true
+    },
+    {
+     "role": "edit",
+     "name": "Date modified",
+     "aid": "System.DateModified",
+     "patterns": [
+      "value"
+     ],
+     "enabled": true
+    },
+    {
+     "role": "edit",
+     "name": "Type",
+     "aid": "System.ItemTypeText",
+     "patterns": [
+      "value"
+     ],
+     "enabled": true
+    },
+    {
+     "role": "edit",
+     "name": "Size",
+     "aid": "System.Size",
+     "patterns": [
+      "value"
+     ],
+     "enabled": true
+    },
+    {
+     "role": "edit",
+     "name": "Folder:",
+     "aid": "",
+     "patterns": [
+      "value"
+     ],
+     "enabled": true
+    },
+    {
+     "role": "button",
+     "name": "Select Folder",
+     "aid": "",
+     "patterns": [
+      "invoke"
+     ],
+     "enabled": true
+    },
+    {
+     "role": "button",
+     "name": "Cancel",
+     "aid": "",
+     "patterns": [
+      "invoke"
+     ],
+     "enabled": true
+    },
+    {
+     "role": "button",
+     "name": "Back",
+     "aid": "Item 256",
+     "patterns": [
+      "invoke"
+     ],
+     "enabled": false
+    },
+    {
+     "role": "button",
+     "name": "Forward",
+     "aid": "Item 257",
+     "patterns": [
+      "invoke"
+     ],
+     "enabled": false
+    },
+    {
+     "role": "button",
+     "name": "Recent locations",
+     "aid": "Item 258",
+     "patterns": [
+      "invoke"
+     ],
+     "enabled": false
+    },
+    {
+     "role": "button",
+     "name": "Up to \"Desktop\"",
+     "aid": "Item 256",
+     "patterns": [
+      "invoke"
+     ],
+     "enabled": true
+    },
+    {
+     "role": "splitbutton",
+     "name": "All locations",
+     "aid": "Item 1280",
+     "patterns": [
+      "invoke"
+     ],
+     "enabled": true
+    },
+    {
+     "role": "splitbutton",
+     "name": "Desktop",
+     "aid": "Item 1281",
+     "patterns": [
+      "invoke"
+     ],
+     "enabled": true
+    },
+    {
+     "role": "splitbutton",
+     "name": "‎home-repo",
+     "aid": "Item 1282",
+     "patterns": [
+      "invoke"
+     ],
+     "enabled": true
+    },
+    {
+     "role": "button",
+     "name": "Previous Locations",
+     "aid": "Item 202",
+     "patterns": [
+      "invoke"
+     ],
+     "enabled": true
+    },
+    {
+     "role": "button",
+     "name": "Refresh \"home-repo\"",
+     "aid": "Item 102",
+     "patterns": [
+      "invoke"
+     ],
+     "enabled": true
+    },
+    {
+     "role": "edit",
+     "name": "Search Box",
+     "aid": "SearchEditBox",
+     "patterns": [
+      "value"
+     ],
+     "enabled": true
+    },
+    {
+     "role": "button",
+     "name": "Search",
+     "aid": "SearchBoxSearchButton",
+     "patterns": [
+      "invoke",
+      "value"
+     ],
+     "enabled": true
+    }
+   ],
+   "seen": 1
+  },
+  "#32770:7d87835e": {
+   "titles": [
+    "Select an archive file to import"
+   ],
+   "cls": "#32770",
+   "controls": [
+    {
+     "role": "toolbar",
+     "name": "Command Module",
+     "aid": "FolderBandModuleInner",
+     "patterns": [
+      "value"
+     ],
+     "enabled": true
+    },
+    {
+     "role": "button",
+     "name": "Help",
+     "aid": "HelpButton",
+     "patterns": [
+      "invoke",
+      "value"
+     ],
+     "enabled": true
+    },
+    {
+     "role": "checkbox",
+     "name": "Preview pane",
+     "aid": "PreviewButton",
+     "patterns": [
+      "toggle",
+      "value"
+     ],
+     "enabled": true
+    },
+    {
+     "role": "splitbutton",
+     "name": "Details",
+     "aid": "ViewControl",
+     "patterns": [
+      "invoke",
+      "value"
+     ],
+     "enabled": true
+    },
+    {
+     "role": "button",
+     "name": "View Slider",
+     "aid": "SplitMenuButton",
+     "patterns": [
+      "invoke",
+      "value"
+     ],
+     "enabled": true
+    },
+    {
+     "role": "button",
+     "name": "Organize",
+     "aid": "{7DDC1264-7E4D-4F74-BBC0-D191987C8D0F}",
+     "patterns": [
+      "invoke",
+      "value"
+     ],
+     "enabled": true
+    },
+    {
+     "role": "button",
+     "name": "New folder",
+     "aid": "{E44616AD-6DF1-4B94-85A4-E465AE8A19DB}",
+     "patterns": [
+      "invoke",
+      "value"
+     ],
+     "enabled": true
+    },
+    {
+     "role": "button",
+     "name": "Back by small amount",
+     "aid": "SmallDecrement",
+     "patterns": [
+      "invoke"
+     ],
+     "enabled": true
+    },
+    {
+     "role": "button",
+     "name": "Back by large amount",
+     "aid": "LargeDecrement",
+     "patterns": [
+      "invoke"
+     ],
+     "enabled": true
+    },
+    {
+     "role": "button",
+     "name": "Forward by large amount",
+     "aid": "LargeIncrement",
+     "patterns": [
+      "invoke"
+     ],
+     "enabled": true
+    },
+    {
+     "role": "button",
+     "name": "Forward by small amount",
+     "aid": "SmallIncrement",
+     "patterns": [
+      "invoke"
+     ],
+     "enabled": true
+    },
+    {
+     "role": "list",
+     "name": "Items View",
+     "aid": "",
+     "patterns": [
+      "value"
+     ],
+     "enabled": true
+    },
+    {
+     "role": "button",
+     "name": "Line up",
+     "aid": "",
+     "patterns": [
+      "invoke"
+     ],
+     "enabled": true
+    },
+    {
+     "role": "button",
+     "name": "Page down",
+     "aid": "",
+     "patterns": [
+      "invoke"
+     ],
+     "enabled": true
+    },
+    {
+     "role": "button",
+     "name": "Line down",
+     "aid": "",
+     "patterns": [
+      "invoke"
+     ],
+     "enabled": true
+    },
+    {
+     "role": "splitbutton",
+     "name": "Name",
+     "aid": "System.ItemNameDisplay",
+     "patterns": [
+      "invoke",
+      "value",
+      "expand"
+     ],
+     "enabled": true
+    },
+    {
+     "role": "button",
+     "name": "Filter dropdown",
+     "aid": "DropDown",
+     "patterns": [
+      "invoke",
+      "value"
+     ],
+     "enabled": true
+    },
+    {
+     "role": "splitbutton",
+     "name": "Date modified",
+     "aid": "System.DateModified",
+     "patterns": [
+      "invoke",
+      "value",
+      "expand"
+     ],
+     "enabled": true
+    },
+    {
+     "role": "button",
+     "name": "Filter dropdown",
+     "aid": "DropDown",
+     "patterns": [
+      "invoke",
+      "value"
+     ],
+     "enabled": true
+    },
+    {
+     "role": "splitbutton",
+     "name": "Type",
+     "aid": "System.ItemTypeText",
+     "patterns": [
+      "invoke",
+      "value",
+      "expand"
+     ],
+     "enabled": true
+    },
+    {
+     "role": "button",
+     "name": "Filter dropdown",
+     "aid": "DropDown",
+     "patterns": [
+      "invoke",
+      "value"
+     ],
+     "enabled": true
+    },
+    {
+     "role": "splitbutton",
+     "name": "Size",
+     "aid": "System.Size",
+     "patterns": [
+      "invoke",
+      "value",
+      "expand"
+     ],
+     "enabled": true
+    },
+    {
+     "role": "button",
+     "name": "Filter dropdown",
+     "aid": "DropDown",
+     "patterns": [
+      "invoke",
+      "value"
+     ],
+     "enabled": true
+    },
+    {
+     "role": "edit",
+     "name": "Name",
+     "aid": "System.ItemNameDisplay",
+     "patterns": [
+      "value"
+     ],
+     "enabled": true
+    },
+    {
+     "role": "edit",
+     "name": "Date modified",
+     "aid": "System.DateModified",
+     "patterns": [
+      "value"
+     ],
+     "enabled": true
+    },
+    {
+     "role": "edit",
+     "name": "Type",
+     "aid": "System.ItemTypeText",
+     "patterns": [
+      "value"
+     ],
+     "enabled": true
+    },
+    {
+     "role": "edit",
+     "name": "Size",
+     "aid": "System.Size",
+     "patterns": [
+      "value"
+     ],
+     "enabled": true
+    },
+    {
+     "role": "edit",
+     "name": "Name",
+     "aid": "System.ItemNameDisplay",
+     "patterns": [
+      "value"
+     ],
+     "enabled": true
+    },
+    {
+     "role": "edit",
+     "name": "Date modified",
+     "aid": "System.DateModified",
+     "patterns": [
+      "value"
+     ],
+     "enabled": true
+    },
+    {
+     "role": "edit",
+     "name": "Type",
+     "aid": "System.ItemTypeText",
+     "patterns": [
+      "value"
+     ],
+     "enabled": true
+    },
+    {
+     "role": "edit",
+     "name": "Size",
+     "aid": "System.Size",
+     "patterns": [
+      "value"
+     ],
+     "enabled": true
+    },
+    {
+     "role": "edit",
+     "name": "Name",
+     "aid": "System.ItemNameDisplay",
+     "patterns": [
+      "value"
+     ],
+     "enabled": true
+    },
+    {
+     "role": "edit",
+     "name": "Date modified",
+     "aid": "System.DateModified",
+     "patterns": [
+      "value"
+     ],
+     "enabled": true
+    },
+    {
+     "role": "edit",
+     "name": "Type",
+     "aid": "System.ItemTypeText",
+     "patterns": [
+      "value"
+     ],
+     "enabled": true
+    },
+    {
+     "role": "edit",
+     "name": "Size",
+     "aid": "System.Size",
+     "patterns": [
+      "value"
+     ],
+     "enabled": true
+    },
+    {
+     "role": "edit",
+     "name": "Name",
+     "aid": "System.ItemNameDisplay",
+     "patterns": [
+      "value"
+     ],
+     "enabled": true
+    },
+    {
+     "role": "edit",
+     "name": "Date modified",
+     "aid": "System.DateModified",
+     "patterns": [
+      "value"
+     ],
+     "enabled": true
+    },
+    {
+     "role": "edit",
+     "name": "Type",
+     "aid": "System.ItemTypeText",
+     "patterns": [
+      "value"
+     ],
+     "enabled": true
+    },
+    {
+     "role": "edit",
+     "name": "Size",
+     "aid": "System.Size",
+     "patterns": [
+      "value"
+     ],
+     "enabled": true
+    },
+    {
+     "role": "edit",
+     "name": "Name",
+     "aid": "System.ItemNameDisplay",
+     "patterns": [
+      "value"
+     ],
+     "enabled": true
+    },
+    {
+     "role": "edit",
+     "name": "Date modified",
+     "aid": "System.DateModified",
+     "patterns": [
+      "value"
+     ],
+     "enabled": true
+    },
+    {
+     "role": "edit",
+     "name": "Type",
+     "aid": "System.ItemTypeText",
+     "patterns": [
+      "value"
+     ],
+     "enabled": true
+    },
+    {
+     "role": "edit",
+     "name": "Size",
+     "aid": "System.Size",
+     "patterns": [
+      "value"
+     ],
+     "enabled": true
+    },
+    {
+     "role": "edit",
+     "name": "Name",
+     "aid": "System.ItemNameDisplay",
+     "patterns": [
+      "value"
+     ],
+     "enabled": true
+    },
+    {
+     "role": "edit",
+     "name": "Date modified",
+     "aid": "System.DateModified",
+     "patterns": [
+      "value"
+     ],
+     "enabled": true
+    },
+    {
+     "role": "edit",
+     "name": "Type",
+     "aid": "System.ItemTypeText",
+     "patterns": [
+      "value"
+     ],
+     "enabled": true
+    },
+    {
+     "role": "edit",
+     "name": "Size",
+     "aid": "System.Size",
+     "patterns": [
+      "value"
+     ],
+     "enabled": true
+    },
+    {
+     "role": "edit",
+     "name": "Name",
+     "aid": "System.ItemNameDisplay",
+     "patterns": [
+      "value"
+     ],
+     "enabled": true
+    },
+    {
+     "role": "edit",
+     "name": "Date modified",
+     "aid": "System.DateModified",
+     "patterns": [
+      "value"
+     ],
+     "enabled": true
+    },
+    {
+     "role": "edit",
+     "name": "Type",
+     "aid": "System.ItemTypeText",
+     "patterns": [
+      "value"
+     ],
+     "enabled": true
+    },
+    {
+     "role": "edit",
+     "name": "Size",
+     "aid": "System.Size",
+     "patterns": [
+      "value"
+     ],
+     "enabled": true
+    },
+    {
+     "role": "edit",
+     "name": "Name",
+     "aid": "System.ItemNameDisplay",
+     "patterns": [
+      "value"
+     ],
+     "enabled": true
+    },
+    {
+     "role": "edit",
+     "name": "Date modified",
+     "aid": "System.DateModified",
+     "patterns": [
+      "value"
+     ],
+     "enabled": true
+    },
+    {
+     "role": "edit",
+     "name": "Type",
+     "aid": "System.ItemTypeText",
+     "patterns": [
+      "value"
+     ],
+     "enabled": true
+    },
+    {
+     "role": "edit",
+     "name": "Size",
+     "aid": "System.Size",
+     "patterns": [
+      "value"
+     ],
+     "enabled": true
+    },
+    {
+     "role": "edit",
+     "name": "Name",
+     "aid": "System.ItemNameDisplay",
+     "patterns": [
+      "value"
+     ],
+     "enabled": true
+    },
+    {
+     "role": "edit",
+     "name": "Date modified",
+     "aid": "System.DateModified",
+     "patterns": [
+      "value"
+     ],
+     "enabled": true
+    },
+    {
+     "role": "edit",
+     "name": "Type",
+     "aid": "System.ItemTypeText",
+     "patterns": [
+      "value"
+     ],
+     "enabled": true
+    },
+    {
+     "role": "edit",
+     "name": "Size",
+     "aid": "System.Size",
+     "patterns": [
+      "value"
+     ],
+     "enabled": true
+    },
+    {
+     "role": "edit",
+     "name": "Name",
+     "aid": "System.ItemNameDisplay",
+     "patterns": [
+      "value"
+     ],
+     "enabled": true
+    },
+    {
+     "role": "edit",
+     "name": "Date modified",
+     "aid": "System.DateModified",
+     "patterns": [
+      "value"
+     ],
+     "enabled": true
+    },
+    {
+     "role": "edit",
+     "name": "Type",
+     "aid": "System.ItemTypeText",
+     "patterns": [
+      "value"
+     ],
+     "enabled": true
+    },
+    {
+     "role": "edit",
+     "name": "Size",
+     "aid": "System.Size",
+     "patterns": [
+      "value"
+     ],
+     "enabled": true
+    },
+    {
+     "role": "edit",
+     "name": "Name",
+     "aid": "System.ItemNameDisplay",
+     "patterns": [
+      "value"
+     ],
+     "enabled": true
+    },
+    {
+     "role": "edit",
+     "name": "Date modified",
+     "aid": "System.DateModified",
+     "patterns": [
+      "value"
+     ],
+     "enabled": true
+    },
+    {
+     "role": "edit",
+     "name": "Type",
+     "aid": "System.ItemTypeText",
+     "patterns": [
+      "value"
+     ],
+     "enabled": true
+    },
+    {
+     "role": "edit",
+     "name": "Size",
+     "aid": "System.Size",
+     "patterns": [
+      "value"
+     ],
+     "enabled": true
+    },
+    {
+     "role": "combobox",
+     "name": "File name:",
+     "aid": "",
+     "patterns": [
+      "value",
+      "expand"
+     ],
+     "enabled": true
+    },
+    {
+     "role": "edit",
+     "name": "File name:",
+     "aid": "",
+     "patterns": [
+      "value"
+     ],
+     "enabled": true
+    },
+    {
+     "role": "button",
+     "name": "Drop Down Button",
+     "aid": "DropDown",
+     "patterns": [
+      "invoke"
+     ],
+     "enabled": true
+    },
+    {
+     "role": "combobox",
+     "name": "Files of type:",
+     "aid": "",
+     "patterns": [
+      "expand"
+     ],
+     "enabled": true
+    },
+    {
+     "role": "button",
+     "name": "Drop Down Button",
+     "aid": "DropDown",
+     "patterns": [
+      "invoke"
+     ],
+     "enabled": true
+    },
+    {
+     "role": "button",
+     "name": "Cancel",
+     "aid": "",
+     "patterns": [
+      "invoke"
+     ],
+     "enabled": true
+    },
+    {
+     "role": "button",
+     "name": "Back",
+     "aid": "Item 256",
+     "patterns": [
+      "invoke"
+     ],
+     "enabled": false
+    },
+    {
+     "role": "button",
+     "name": "Forward",
+     "aid": "Item 257",
+     "patterns": [
+      "invoke"
+     ],
+     "enabled": false
+    },
+    {
+     "role": "button",
+     "name": "Recent locations",
+     "aid": "Item 258",
+     "patterns": [
+      "invoke"
+     ],
+     "enabled": false
+    },
+    {
+     "role": "button",
+     "name": "Up to \"Desktop\"",
+     "aid": "Item 256",
+     "patterns": [
+      "invoke"
+     ],
+     "enabled": true
+    },
+    {
+     "role": "splitbutton",
+     "name": "All locations",
+     "aid": "Item 1280",
+     "patterns": [
+      "invoke"
+     ],
+     "enabled": true
+    },
+    {
+     "role": "splitbutton",
+     "name": "Desktop",
+     "aid": "Item 1281",
+     "patterns": [
+      "invoke"
+     ],
+     "enabled": true
+    },
+    {
+     "role": "splitbutton",
+     "name": "‎home-repo",
+     "aid": "Item 1282",
+     "patterns": [
+      "invoke"
+     ],
+     "enabled": true
+    },
+    {
+     "role": "button",
+     "name": "Previous Locations",
+     "aid": "Item 202",
+     "patterns": [
+      "invoke"
+     ],
+     "enabled": true
+    },
+    {
+     "role": "button",
+     "name": "Refresh \"home-repo\"",
+     "aid": "Item 102",
+     "patterns": [
+      "invoke"
+     ],
+     "enabled": true
+    },
+    {
+     "role": "edit",
+     "name": "Search Box",
+     "aid": "SearchEditBox",
+     "patterns": [
+      "value"
+     ],
+     "enabled": true
+    },
+    {
+     "role": "button",
+     "name": "Search",
+     "aid": "SearchBoxSearchButton",
+     "patterns": [
+      "invoke",
+      "value"
+     ],
+     "enabled": true
+    }
+   ],
+   "seen": 1
+  },
+  "#32770:b0957cc1": {
+   "titles": [
+    "Open Type"
+   ],
+   "cls": "#32770",
+   "controls": [
+    {
+     "role": "button",
+     "name": "Yes",
+     "aid": "",
+     "patterns": [
+      "invoke"
+     ],
+     "enabled": true
+    },
+    {
+     "role": "button",
+     "name": "No",
+     "aid": "",
+     "patterns": [
+      "invoke"
+     ],
+     "enabled": true
+    }
+   ],
+   "seen": 2
+  },
+  "#32770:7a571d0b": {
+   "titles": [
+    "Open Type in Hierarchy"
+   ],
+   "cls": "#32770",
+   "controls": [
+    {
+     "role": "edit",
+     "name": "Choose a type (? = any character, * = any string):",
+     "aid": "",
+     "patterns": [
+      "value"
+     ],
+     "enabled": true
+    },
+    {
+     "role": "checkbox",
+     "name": "Default wildcard (*) between camel case sections",
+     "aid": "",
+     "patterns": [
+      "toggle"
+     ],
+     "enabled": true
+    },
+    {
+     "role": "button",
+     "name": "Open",
+     "aid": "",
+     "patterns": [
+      "invoke"
+     ],
+     "enabled": false
+    },
+    {
+     "role": "button",
+     "name": "Cancel",
+     "aid": "",
+     "patterns": [
+      "invoke"
+     ],
+     "enabled": true
+    }
+   ],
+   "seen": 2
+  },
+  "#32770:6a7c87ba": {
+   "titles": [
+    "Open Resource"
+   ],
+   "cls": "#32770",
+   "controls": [
+    {
+     "role": "edit",
+     "name": "Enter resource name, path or pattern (?, * or camel case):",
+     "aid": "",
+     "patterns": [
+      "value"
+     ],
+     "enabled": true
+    },
+    {
+     "role": "button",
+     "name": "‪Show In‬",
+     "aid": "",
+     "patterns": [
+      "invoke"
+     ],
+     "enabled": false
+    },
+    {
+     "role": "button",
+     "name": "‪Open With‬",
+     "aid": "",
+     "patterns": [
+      "invoke"
+     ],
+     "enabled": false
+    },
+    {
+     "role": "button",
+     "name": "Open",
+     "aid": "",
+     "patterns": [
+      "invoke"
+     ],
+     "enabled": false
+    },
+    {
+     "role": "button",
+     "name": "Cancel",
+     "aid": "",
+     "patterns": [
+      "invoke"
+     ],
+     "enabled": true
+    }
+   ],
+   "seen": 2
+  },
+  "#32770:434407ee": {
+   "titles": [
+    "Open Discovered Type"
+   ],
+   "cls": "#32770",
+   "controls": [
+    {
+     "role": "edit",
+     "name": "type filter text",
+     "aid": "",
+     "patterns": [
+      "value"
+     ],
+     "enabled": true
+    },
+    {
+     "role": "button",
+     "name": "OK",
+     "aid": "",
+     "patterns": [
+      "invoke"
+     ],
+     "enabled": false
+    },
+    {
+     "role": "button",
+     "name": "Cancel",
+     "aid": "",
+     "patterns": [
+      "invoke"
+     ],
+     "enabled": true
+    }
+   ],
+   "seen": 1
+  },
+  "#32770:d76bb61c": {
+   "titles": [
+    "Open Discovered Type"
+   ],
+   "cls": "#32770",
+   "controls": [
+    {
+     "role": "edit",
+     "name": "type filter text",
+     "aid": "",
+     "patterns": [
+      "value"
+     ],
+     "enabled": true
+    },
+    {
+     "role": "button",
+     "name": "Back by small amount",
+     "aid": "SmallDecrement",
+     "patterns": [
+      "invoke"
+     ],
+     "enabled": true
+    },
+    {
+     "role": "button",
+     "name": "Forward by large amount",
+     "aid": "LargeIncrement",
+     "patterns": [
+      "invoke"
+     ],
+     "enabled": true
+    },
+    {
+     "role": "button",
+     "name": "Forward by small amount",
+     "aid": "SmallIncrement",
+     "patterns": [
+      "invoke"
+     ],
+     "enabled": true
+    },
+    {
+     "role": "button",
+     "name": "OK",
+     "aid": "",
+     "patterns": [
+      "invoke"
+     ],
+     "enabled": false
+    },
+    {
+     "role": "button",
+     "name": "Cancel",
+     "aid": "",
+     "patterns": [
+      "invoke"
+     ],
+     "enabled": true
+    }
+   ],
+   "seen": 1
+  },
+  "#32770:05092830": {
+   "titles": [
+    "Open Discovered Type"
+   ],
+   "cls": "#32770",
+   "controls": [
+    {
+     "role": "edit",
+     "name": "type filter text",
+     "aid": "",
+     "patterns": [
+      "value"
+     ],
+     "enabled": true
+    },
+    {
+     "role": "button",
+     "name": "Back by small amount",
+     "aid": "SmallDecrement",
+     "patterns": [
+      "invoke"
+     ],
+     "enabled": true
+    },
+    {
+     "role": "button",
+     "name": "Back by large amount",
+     "aid": "LargeDecrement",
+     "patterns": [
+      "invoke"
+     ],
+     "enabled": true
+    },
+    {
+     "role": "button",
+     "name": "Forward by large amount",
+     "aid": "LargeIncrement",
+     "patterns": [
+      "invoke"
+     ],
+     "enabled": true
+    },
+    {
+     "role": "button",
+     "name": "Forward by small amount",
+     "aid": "SmallIncrement",
+     "patterns": [
+      "invoke"
+     ],
+     "enabled": true
+    },
+    {
+     "role": "button",
+     "name": "Back by small amount",
+     "aid": "SmallDecrement",
+     "patterns": [
+      "invoke"
+     ],
+     "enabled": true
+    },
+    {
+     "role": "button",
+     "name": "Forward by large amount",
+     "aid": "LargeIncrement",
+     "patterns": [
+      "invoke"
+     ],
+     "enabled": true
+    },
+    {
+     "role": "button",
+     "name": "Forward by small amount",
+     "aid": "SmallIncrement",
+     "patterns": [
+      "invoke"
+     ],
+     "enabled": true
+    },
+    {
+     "role": "button",
+     "name": "OK",
+     "aid": "",
+     "patterns": [
+      "invoke"
+     ],
+     "enabled": false
+    },
+    {
+     "role": "button",
+     "name": "Cancel",
+     "aid": "",
+     "patterns": [
+      "invoke"
+     ],
+     "enabled": true
+    }
+   ],
+   "seen": 1
+  },
+  "#32770:c23b0ce0": {
+   "titles": [
+    "Open Task"
+   ],
+   "cls": "#32770",
+   "controls": [
+    {
+     "role": "edit",
+     "name": "Select a task to open (? = any character, * = any String):",
+     "aid": "",
+     "patterns": [
+      "value"
+     ],
+     "enabled": true
+    },
+    {
+     "role": "checkbox",
+     "name": "Open with Browser",
+     "aid": "",
+     "patterns": [
+      "toggle"
+     ],
+     "enabled": true
+    },
+    {
+     "role": "button",
+     "name": "New Task...",
+     "aid": "",
+     "patterns": [
+      "invoke"
+     ],
+     "enabled": true
+    },
+    {
+     "role": "button",
+     "name": "OK",
+     "aid": "",
+     "patterns": [
+      "invoke"
+     ],
+     "enabled": true
+    },
+    {
+     "role": "button",
+     "name": "Cancel",
+     "aid": "",
+     "patterns": [
+      "invoke"
+     ],
+     "enabled": true
+    }
+   ],
+   "seen": 2
+  },
+  "#32770:886cfa28": {
+   "titles": [
+    "New Task"
+   ],
+   "cls": "#32770",
+   "controls": [
+    {
+     "role": "button",
+     "name": "Add Task Repository...",
+     "aid": "",
+     "patterns": [
+      "invoke"
+     ],
+     "enabled": true
+    },
+    {
+     "role": "button",
+     "name": "< Back",
+     "aid": "",
+     "patterns": [
+      "invoke"
+     ],
+     "enabled": false
+    },
+    {
+     "role": "button",
+     "name": "Next >",
+     "aid": "",
+     "patterns": [
+      "invoke"
+     ],
+     "enabled": false
+    },
+    {
+     "role": "button",
+     "name": "Finish",
+     "aid": "",
+     "patterns": [
+      "invoke"
+     ],
+     "enabled": true
+    },
+    {
+     "role": "button",
+     "name": "Cancel",
+     "aid": "",
+     "patterns": [
+      "invoke"
+     ],
+     "enabled": true
+    }
+   ],
+   "seen": 2
+  },
+  "#32770:3444e527": {
+   "titles": [
+    "Activate Task"
+   ],
+   "cls": "#32770",
+   "controls": [
+    {
+     "role": "edit",
+     "name": "Select a task to activate (? = any character, * = any String):",
+     "aid": "",
+     "patterns": [
+      "value"
+     ],
+     "enabled": true
+    },
+    {
+     "role": "button",
+     "name": "New Task...",
+     "aid": "",
+     "patterns": [
+      "invoke"
+     ],
+     "enabled": true
+    },
+    {
+     "role": "button",
+     "name": "I'm Feeling Lazy",
+     "aid": "",
+     "patterns": [
+      "invoke"
+     ],
+     "enabled": true
+    },
+    {
+     "role": "button",
+     "name": "OK",
+     "aid": "",
+     "patterns": [
+      "invoke"
+     ],
+     "enabled": true
+    },
+    {
+     "role": "button",
+     "name": "Cancel",
+     "aid": "",
+     "patterns": [
+      "invoke"
+     ],
+     "enabled": true
+    }
+   ],
+   "seen": 2
+  }
+ },
+ "transitions": [
+  {
+   "from": "SWT_Window0:7a114bc9",
+   "action": {
+    "do": "menu",
+    "path": "File > New > Java Project"
+   },
+   "outcome": "opened_window",
+   "to": "#32770:0d3c9c4d",
+   "secs": 1.72
+  },
+  {
+   "from": "#32770:0d3c9c4d",
+   "action": {
+    "do": "select",
+    "role": "button",
+    "name": "Browse...",
+    "aid": ""
+   },
+   "outcome": "disabled",
+   "to": null,
+   "secs": 0.0
+  },
+  {
+   "from": "#32770:0d3c9c4d",
+   "action": {
+    "do": "invoke",
+    "role": "button",
+    "name": "New...",
+    "aid": ""
+   },
+   "outcome": "opened_window",
+   "to": "#32770:e5a81c65",
+   "secs": 1.31
+  },
+  {
+   "from": "#32770:0d3c9c4d",
+   "action": {
+    "do": "select",
+    "role": "button",
+    "name": "Select...",
+    "aid": ""
+   },
+   "outcome": "disabled",
+   "to": null,
+   "secs": 0.0
+  },
+  {
+   "from": "#32770:0d3c9c4d",
+   "action": {
+    "do": "invoke",
+    "role": "button",
+    "name": "Next",
+    "aid": ""
+   },
+   "outcome": "changed_state",
+   "to": "#32770:fc44c718",
+   "secs": 2.9
+  },
+  {
+   "from": "#32770:fc44c718",
+   "action": {
+    "do": "invoke",
+    "role": "tabitem",
+    "name": "Source",
+    "aid": ""
+   },
+   "outcome": "no_change",
+   "to": null,
+   "secs": 3.67
+  },
+  {
+   "from": "#32770:fc44c718",
+   "action": {
+    "do": "invoke",
+    "role": "tabitem",
+    "name": "Projects",
+    "aid": ""
+   },
+   "outcome": "no_change",
+   "to": null,
+   "secs": 3.6
+  },
+  {
+   "from": "#32770:fc44c718",
+   "action": {
+    "do": "invoke",
+    "role": "tabitem",
+    "name": "Libraries",
+    "aid": ""
+   },
+   "outcome": "no_change",
+   "to": null,
+   "secs": 3.66
+  },
+  {
+   "from": "#32770:fc44c718",
+   "action": {
+    "do": "skip",
+    "role": "tabitem",
+    "name": "Order and Export",
+    "aid": ""
+   },
+   "outcome": "denied",
+   "to": null,
+   "secs": 0.0
+  },
+  {
+   "from": "#32770:fc44c718",
+   "action": {
+    "do": "invoke",
+    "role": "tabitem",
+    "name": "Module Dependencies",
+    "aid": ""
+   },
+   "outcome": "no_change",
+   "to": null,
+   "secs": 3.63
+  },
+  {
+   "from": "#32770:fc44c718",
+   "action": {
+    "do": "select",
+    "role": "treeitem",
+    "name": "ProtoDemo",
+    "aid": ""
+   },
+   "outcome": "no_change",
+   "to": null,
+   "secs": 3.6
+  },
+  {
+   "from": "#32770:fc44c718",
+   "action": {
+    "do": "select",
+    "role": "treeitem",
+    "name": "src",
+    "aid": ""
+   },
+   "outcome": "no_change",
+   "to": null,
+   "secs": 3.61
+  },
+  {
+   "from": "#32770:fc44c718",
+   "action": {
+    "do": "invoke",
+    "role": "button",
+    "name": "Browse...",
+    "aid": ""
+   },
+   "outcome": "opened_window",
+   "to": "#32770:c3a27381",
+   "secs": 1.4
+  },
+  {
+   "from": "#32770:fc44c718",
+   "action": {
+    "do": "select",
+    "role": "button",
+    "name": "Next",
+    "aid": ""
+   },
+   "outcome": "needs_input",
+   "to": null,
+   "secs": 0.0
+  },
+  {
+   "from": "SWT_Window0:7a114bc9",
+   "action": {
+    "do": "menu",
+    "path": "File > New > Project..."
+   },
+   "outcome": "opened_window",
+   "to": "#32770:db0393ea",
+   "secs": 1.21
+  },
+  {
+   "from": "#32770:db0393ea",
+   "action": {
+    "do": "select",
+    "role": "treeitem",
+    "name": "General",
+    "aid": ""
+   },
+   "outcome": "no_change",
+   "to": null,
+   "secs": 3.81
+  },
+  {
+   "from": "#32770:db0393ea",
+   "action": {
+    "do": "select",
+    "role": "treeitem",
+    "name": "Gradle",
+    "aid": ""
+   },
+   "outcome": "no_change",
+   "to": null,
+   "secs": 3.78
+  },
+  {
+   "from": "#32770:db0393ea",
+   "action": {
+    "do": "select",
+    "role": "treeitem",
+    "name": "Java",
+    "aid": ""
+   },
+   "outcome": "no_change",
+   "to": null,
+   "secs": 3.81
+  },
+  {
+   "from": "#32770:db0393ea",
+   "action": {
+    "do": "select",
+    "role": "treeitem",
+    "name": "Maven",
+    "aid": ""
+   },
+   "outcome": "no_change",
+   "to": null,
+   "secs": 3.79
+  },
+  {
+   "from": "#32770:db0393ea",
+   "action": {
+    "do": "select",
+    "role": "button",
+    "name": "Next",
+    "aid": ""
+   },
+   "outcome": "needs_input",
+   "to": null,
+   "secs": 0.0
+  },
+  {
+   "from": "SWT_Window0:7a114bc9",
+   "action": {
+    "do": "menu",
+    "path": "File > New > Package"
+   },
+   "outcome": "opened_window",
+   "to": "#32770:a2097ff2",
+   "secs": 1.17
+  },
+  {
+   "from": "#32770:a2097ff2",
+   "action": {
+    "do": "invoke",
+    "role": "button",
+    "name": "Browse...",
+    "aid": ""
+   },
+   "outcome": "opened_window",
+   "to": "#32770:7ca3018a",
+   "secs": 5.11
+  },
+  {
+   "from": "SWT_Window0:7a114bc9",
+   "action": {
+    "do": "menu",
+    "path": "File > New > Class"
+   },
+   "outcome": "opened_window",
+   "to": "#32770:03795311",
+   "secs": 1.33
+  },
+  {
+   "from": "#32770:03795311",
+   "action": {
+    "do": "invoke",
+    "role": "button",
+    "name": "Browse...",
+    "aid": ""
+   },
+   "outcome": "opened_window",
+   "to": "#32770:7ca3018a",
+   "secs": 5.39
+  },
+  {
+   "from": "#32770:03795311",
+   "action": {
+    "do": "invoke",
+    "role": "button",
+    "name": "Browse...",
+    "aid": ""
+   },
+   "outcome": "opened_window",
+   "to": "#32770:7ca3018a",
+   "secs": 5.31
+  },
+  {
+   "from": "#32770:03795311",
+   "action": {
+    "do": "invoke",
+    "role": "button",
+    "name": "Browse...",
+    "aid": ""
+   },
+   "outcome": "opened_window",
+   "to": "#32770:7ca3018a",
+   "secs": 3.39
+  },
+  {
+   "from": "#32770:03795311",
+   "action": {
+    "do": "invoke",
+    "role": "button",
+    "name": "Browse...",
+    "aid": ""
+   },
+   "outcome": "opened_window",
+   "to": "#32770:7ca3018a",
+   "secs": 1.2
+  },
+  {
+   "from": "#32770:03795311",
+   "action": {
+    "do": "select",
+    "role": "button",
+    "name": "Add...",
+    "aid": ""
+   },
+   "outcome": "disabled",
+   "to": null,
+   "secs": 0.0
+  },
+  {
+   "from": "SWT_Window0:7a114bc9",
+   "action": {
+    "do": "menu",
+    "path": "File > New > Other..."
+   },
+   "outcome": "opened_window",
+   "to": "#32770:db0393ea",
+   "secs": 1.23
+  },
+  {
+   "from": "#32770:db0393ea",
+   "action": {
+    "do": "select",
+    "role": "treeitem",
+    "name": "General",
+    "aid": ""
+   },
+   "outcome": "no_change",
+   "to": null,
+   "secs": 5.29
+  },
+  {
+   "from": "#32770:db0393ea",
+   "action": {
+    "do": "select",
+    "role": "treeitem",
+    "name": "Git",
+    "aid": ""
+   },
+   "outcome": "no_change",
+   "to": null,
+   "secs": 5.36
+  },
+  {
+   "from": "#32770:db0393ea",
+   "action": {
+    "do": "select",
+    "role": "treeitem",
+    "name": "Gradle",
+    "aid": ""
+   },
+   "outcome": "no_change",
+   "to": null,
+   "secs": 5.41
+  },
+  {
+   "from": "#32770:db0393ea",
+   "action": {
+    "do": "select",
+    "role": "treeitem",
+    "name": "Java",
+    "aid": ""
+   },
+   "outcome": "no_change",
+   "to": null,
+   "secs": 5.38
+  },
+  {
+   "from": "#32770:db0393ea",
+   "action": {
+    "do": "select",
+    "role": "treeitem",
+    "name": "Maven",
+    "aid": ""
+   },
+   "outcome": "no_change",
+   "to": null,
+   "secs": 5.3
+  },
+  {
+   "from": "#32770:db0393ea",
+   "action": {
+    "do": "select",
+    "role": "treeitem",
+    "name": "Oomph",
+    "aid": ""
+   },
+   "outcome": "no_change",
+   "to": null,
+   "secs": 5.39
+  },
+  {
+   "from": "#32770:db0393ea",
+   "action": {
+    "do": "select",
+    "role": "treeitem",
+    "name": "Tasks",
+    "aid": ""
+   },
+   "outcome": "no_change",
+   "to": null,
+   "secs": 4.74
+  },
+  {
+   "from": "#32770:db0393ea",
+   "action": {
+    "do": "select",
+    "role": "button",
+    "name": "Next",
+    "aid": ""
+   },
+   "outcome": "needs_input",
+   "to": null,
+   "secs": 0.0
+  },
+  {
+   "from": "SWT_Window0:7a114bc9",
+   "action": {
+    "do": "menu",
+    "path": "File > Open File..."
+   },
+   "outcome": "opened_window",
+   "to": "#32770:2ae653a3",
+   "secs": 4.47
+  },
+  {
+   "from": "SWT_Window0:7a114bc9",
+   "action": {
+    "do": "menu",
+    "path": "File > Open Projects from File System..."
+   },
+   "outcome": "opened_window",
+   "to": "#32770:c4c67a54",
+   "secs": 1.33
+  },
+  {
+   "from": "#32770:c4c67a54",
+   "action": {
+    "do": "invoke",
+    "role": "button",
+    "name": "Directory...",
+    "aid": ""
+   },
+   "outcome": "opened_window",
+   "to": "#32770:05970fb9",
+   "secs": 7.82
+  },
+  {
+   "from": "#32770:c4c67a54",
+   "action": {
+    "do": "invoke",
+    "role": "button",
+    "name": "Archive...",
+    "aid": ""
+   },
+   "outcome": "opened_window",
+   "to": "#32770:7d87835e",
+   "secs": 7.86
+  },
+  {
+   "from": "#32770:c4c67a54",
+   "action": {
+    "do": "invoke",
+    "role": "button",
+    "name": "New...",
+    "aid": ""
+   },
+   "outcome": "opened_window",
+   "to": "#32770:e5a81c65",
+   "secs": 5.89
+  },
+  {
+   "from": "#32770:c4c67a54",
+   "action": {
+    "do": "select",
+    "role": "button",
+    "name": "Select...",
+    "aid": ""
+   },
+   "outcome": "disabled",
+   "to": null,
+   "secs": 0.0
+  },
+  {
+   "from": "#32770:c4c67a54",
+   "action": {
+    "do": "select",
+    "role": "button",
+    "name": "Next",
+    "aid": ""
+   },
+   "outcome": "needs_input",
+   "to": null,
+   "secs": 0.0
+  },
+  {
+   "from": "SWT_Window0:7a114bc9",
+   "action": {
+    "do": "menu",
+    "path": "File > Save As..."
+   },
+   "outcome": "denied",
+   "to": null,
+   "secs": 0.0
+  },
+  {
+   "from": "SWT_Window0:7a114bc9",
+   "action": {
+    "do": "menu",
+    "path": "File > Move..."
+   },
+   "outcome": "denied",
+   "to": null,
+   "secs": 0.0
+  },
+  {
+   "from": "SWT_Window0:7a114bc9",
+   "action": {
+    "do": "menu",
+    "path": "File > Rename..."
+   },
+   "outcome": "denied",
+   "to": null,
+   "secs": 0.0
+  },
+  {
+   "from": "SWT_Window0:7a114bc9",
+   "action": {
+    "do": "menu",
+    "path": "File > Print..."
+   },
+   "outcome": "denied",
+   "to": null,
+   "secs": 0.0
+  },
+  {
+   "from": "SWT_Window0:7a114bc9",
+   "action": {
+    "do": "menu",
+    "path": "File > Import..."
+   },
+   "outcome": "opened_window",
+   "to": "#32770:db0393ea",
+   "secs": 1.35
+  },
+  {
+   "from": "#32770:db0393ea",
+   "action": {
+    "do": "select",
+    "role": "treeitem",
+    "name": "General",
+    "aid": ""
+   },
+   "outcome": "no_change",
+   "to": null,
+   "secs": 5.02
+  },
+  {
+   "from": "#32770:db0393ea",
+   "action": {
+    "do": "select",
+    "role": "treeitem",
+    "name": "Git",
+    "aid": ""
+   },
+   "outcome": "no_change",
+   "to": null,
+   "secs": 5.0
+  },
+  {
+   "from": "#32770:db0393ea",
+   "action": {
+    "do": "select",
+    "role": "treeitem",
+    "name": "Gradle",
+    "aid": ""
+   },
+   "outcome": "no_change",
+   "to": null,
+   "secs": 5.01
+  },
+  {
+   "from": "#32770:db0393ea",
+   "action": {
+    "do": "skip",
+    "role": "treeitem",
+    "name": "Install",
+    "aid": ""
+   },
+   "outcome": "denied",
+   "to": null,
+   "secs": 0.0
+  },
+  {
+   "from": "#32770:db0393ea",
+   "action": {
+    "do": "select",
+    "role": "treeitem",
+    "name": "Maven",
+    "aid": ""
+   },
+   "outcome": "no_change",
+   "to": null,
+   "secs": 5.0
+  },
+  {
+   "from": "#32770:db0393ea",
+   "action": {
+    "do": "select",
+    "role": "treeitem",
+    "name": "Oomph",
+    "aid": ""
+   },
+   "outcome": "no_change",
+   "to": null,
+   "secs": 4.99
+  },
+  {
+   "from": "#32770:db0393ea",
+   "action": {
+    "do": "skip",
+    "role": "treeitem",
+    "name": "Run/Debug",
+    "aid": ""
+   },
+   "outcome": "denied",
+   "to": null,
+   "secs": 0.0
+  },
+  {
+   "from": "#32770:db0393ea",
+   "action": {
+    "do": "select",
+    "role": "treeitem",
+    "name": "Tasks",
+    "aid": ""
+   },
+   "outcome": "no_change",
+   "to": null,
+   "secs": 5.0
+  },
+  {
+   "from": "#32770:db0393ea",
+   "action": {
+    "do": "select",
+    "role": "treeitem",
+    "name": "Team",
+    "aid": ""
+   },
+   "outcome": "no_change",
+   "to": null,
+   "secs": 5.01
+  },
+  {
+   "from": "#32770:db0393ea",
+   "action": {
+    "do": "select",
+    "role": "treeitem",
+    "name": "TextMate",
+    "aid": ""
+   },
+   "outcome": "no_change",
+   "to": null,
+   "secs": 5.0
+  },
+  {
+   "from": "#32770:db0393ea",
+   "action": {
+    "do": "select",
+    "role": "button",
+    "name": "Next",
+    "aid": ""
+   },
+   "outcome": "needs_input",
+   "to": null,
+   "secs": 0.0
+  },
+  {
+   "from": "SWT_Window0:7a114bc9",
+   "action": {
+    "do": "menu",
+    "path": "File > Export..."
+   },
+   "outcome": "opened_window",
+   "to": "#32770:db0393ea",
+   "secs": 1.29
+  },
+  {
+   "from": "#32770:db0393ea",
+   "action": {
+    "do": "select",
+    "role": "treeitem",
+    "name": "General",
+    "aid": ""
+   },
+   "outcome": "no_change",
+   "to": null,
+   "secs": 4.89
+  },
+  {
+   "from": "#32770:db0393ea",
+   "action": {
+    "do": "skip",
+    "role": "treeitem",
+    "name": "Install",
+    "aid": ""
+   },
+   "outcome": "denied",
+   "to": null,
+   "secs": 0.0
+  },
+  {
+   "from": "#32770:db0393ea",
+   "action": {
+    "do": "select",
+    "role": "treeitem",
+    "name": "Java",
+    "aid": ""
+   },
+   "outcome": "no_change",
+   "to": null,
+   "secs": 4.98
+  },
+  {
+   "from": "#32770:db0393ea",
+   "action": {
+    "do": "skip",
+    "role": "treeitem",
+    "name": "Run/Debug",
+    "aid": ""
+   },
+   "outcome": "denied",
+   "to": null,
+   "secs": 0.0
+  },
+  {
+   "from": "#32770:db0393ea",
+   "action": {
+    "do": "select",
+    "role": "treeitem",
+    "name": "Tasks",
+    "aid": ""
+   },
+   "outcome": "no_change",
+   "to": null,
+   "secs": 5.1
+  },
+  {
+   "from": "#32770:db0393ea",
+   "action": {
+    "do": "select",
+    "role": "treeitem",
+    "name": "Team",
+    "aid": ""
+   },
+   "outcome": "no_change",
+   "to": null,
+   "secs": 4.94
+  },
+  {
+   "from": "#32770:db0393ea",
+   "action": {
+    "do": "select",
+    "role": "button",
+    "name": "Next",
+    "aid": ""
+   },
+   "outcome": "needs_input",
+   "to": null,
+   "secs": 0.0
+  },
+  {
+   "from": "SWT_Window0:7a114bc9",
+   "action": {
+    "do": "menu",
+    "path": "File > Properties"
+   },
+   "outcome": "no_window",
+   "to": null,
+   "secs": 5.69
+  },
+  {
+   "from": "SWT_Window0:7a114bc9",
+   "action": {
+    "do": "menu",
+    "path": "File > Switch Workspace > Other..."
+   },
+   "outcome": "denied",
+   "to": null,
+   "secs": 0.0
+  },
+  {
+   "from": "SWT_Window0:7a114bc9",
+   "action": {
+    "do": "menu",
+    "path": "Edit > Find/Replace..."
+   },
+   "outcome": "disabled",
+   "to": null,
+   "secs": 0.0
+  },
+  {
+   "from": "SWT_Window0:7a114bc9",
+   "action": {
+    "do": "menu",
+    "path": "Edit > Add Bookmark..."
+   },
+   "outcome": "disabled",
+   "to": null,
+   "secs": 0.0
+  },
+  {
+   "from": "SWT_Window0:7a114bc9",
+   "action": {
+    "do": "menu",
+    "path": "Edit > Add Task..."
+   },
+   "outcome": "disabled",
+   "to": null,
+   "secs": 0.0
+  },
+  {
+   "from": "SWT_Window0:7a114bc9",
+   "action": {
+    "do": "menu",
+    "path": "Navigate > Go To > Resource..."
+   },
+   "outcome": "disabled",
+   "to": null,
+   "secs": 0.0
+  },
+  {
+   "from": "SWT_Window0:7a114bc9",
+   "action": {
+    "do": "menu",
+    "path": "Navigate > Open Type..."
+   },
+   "outcome": "opened_window",
+   "to": "#32770:b0957cc1",
+   "secs": 1.09
+  },
+  {
+   "from": "SWT_Window0:7a114bc9",
+   "action": {
+    "do": "menu",
+    "path": "Navigate > Open Type in Hierarchy..."
+   },
+   "outcome": "opened_window",
+   "to": "#32770:7a571d0b",
+   "secs": 1.19
+  },
+  {
+   "from": "SWT_Window0:7a114bc9",
+   "action": {
+    "do": "menu",
+    "path": "Navigate > Open Resource..."
+   },
+   "outcome": "opened_window",
+   "to": "#32770:6a7c87ba",
+   "secs": 1.19
+  },
+  {
+   "from": "SWT_Window0:7a114bc9",
+   "action": {
+    "do": "menu",
+    "path": "Navigate > Open Discovered Type..."
+   },
+   "outcome": "opened_window",
+   "to": "#32770:434407ee",
+   "secs": 3.48
+  },
+  {
+   "from": "#32770:d76bb61c",
+   "action": {
+    "do": "select",
+    "role": "treeitem",
+    "name": "ai",
+    "aid": ""
+   },
+   "outcome": "no_change",
+   "to": null,
+   "secs": 5.69
+  },
+  {
+   "from": "#32770:d76bb61c",
+   "action": {
+    "do": "select",
+    "role": "treeitem",
+    "name": "at",
+    "aid": ""
+   },
+   "outcome": "no_change",
+   "to": null,
+   "secs": 5.79
+  },
+  {
+   "from": "#32770:d76bb61c",
+   "action": {
+    "do": "select",
+    "role": "treeitem",
+    "name": "au",
+    "aid": ""
+   },
+   "outcome": "no_change",
+   "to": null,
+   "secs": 5.66
+  },
+  {
+   "from": "#32770:d76bb61c",
+   "action": {
+    "do": "select",
+    "role": "treeitem",
+    "name": "be",
+    "aid": ""
+   },
+   "outcome": "no_change",
+   "to": null,
+   "secs": 5.81
+  },
+  {
+   "from": "#32770:d76bb61c",
+   "action": {
+    "do": "select",
+    "role": "treeitem",
+    "name": "ca",
+    "aid": ""
+   },
+   "outcome": "no_change",
+   "to": null,
+   "secs": 5.72
+  },
+  {
+   "from": "#32770:d76bb61c",
+   "action": {
+    "do": "select",
+    "role": "treeitem",
+    "name": "ch",
+    "aid": ""
+   },
+   "outcome": "target_gone",
+   "to": null,
+   "secs": 0.0
+  },
+  {
+   "from": "#32770:d76bb61c",
+   "action": {
+    "do": "select",
+    "role": "treeitem",
+    "name": "com",
+    "aid": ""
+   },
+   "outcome": "no_change",
+   "to": null,
+   "secs": 6.76
+  },
+  {
+   "from": "#32770:d76bb61c",
+   "action": {
+    "do": "select",
+    "role": "treeitem",
+    "name": "de",
+    "aid": ""
+   },
+   "outcome": "no_change",
+   "to": null,
+   "secs": 5.79
+  },
+  {
+   "from": "#32770:d76bb61c",
+   "action": {
+    "do": "select",
+    "role": "treeitem",
+    "name": "edu",
+    "aid": ""
+   },
+   "outcome": "no_change",
+   "to": null,
+   "secs": 5.29
+  },
+  {
+   "from": "#32770:d76bb61c",
+   "action": {
+    "do": "select",
+    "role": "treeitem",
+    "name": "ee",
+    "aid": ""
+   },
+   "outcome": "no_change",
+   "to": null,
+   "secs": 9.46
+  },
+  {
+   "from": "#32770:d76bb61c",
+   "action": {
+    "do": "select",
+    "role": "treeitem",
+    "name": "fi",
+    "aid": ""
+   },
+   "outcome": "no_change",
+   "to": null,
+   "secs": 5.22
+  },
+  {
+   "from": "#32770:d76bb61c",
+   "action": {
+    "do": "select",
+    "role": "treeitem",
+    "name": "fr",
+    "aid": ""
+   },
+   "outcome": "changed_state",
+   "to": "#32770:05092830",
+   "secs": 4.09
+  },
+  {
+   "from": "SWT_Window0:7a114bc9",
+   "action": {
+    "do": "menu",
+    "path": "Navigate > Open Task..."
+   },
+   "outcome": "opened_window",
+   "to": "#32770:c23b0ce0",
+   "secs": 1.17
+  },
+  {
+   "from": "#32770:c23b0ce0",
+   "action": {
+    "do": "invoke",
+    "role": "button",
+    "name": "New Task...",
+    "aid": ""
+   },
+   "outcome": "opened_window",
+   "to": "#32770:886cfa28",
+   "secs": 5.56
+  },
+  {
+   "from": "SWT_Window0:7a114bc9",
+   "action": {
+    "do": "menu",
+    "path": "Navigate > Activate Task..."
+   },
+   "outcome": "opened_window",
+   "to": "#32770:3444e527",
+   "secs": 1.17
+  },
+  {
+   "from": "#32770:3444e527",
+   "action": {
+    "do": "invoke",
+    "role": "button",
+    "name": "New Task...",
+    "aid": ""
+   },
+   "outcome": "opened_window",
+   "to": "#32770:886cfa28",
+   "secs": 5.59
+  }
+ ],
+ "stuck": [
+  {
+   "state": "#32770:0d3c9c4d",
+   "kind": "disabled",
+   "action": {
+    "do": "select",
+    "role": "button",
+    "name": "Browse...",
+    "aid": ""
+   },
+   "title": "New Java Project"
+  },
+  {
+   "state": "#32770:0d3c9c4d",
+   "kind": "disabled",
+   "action": {
+    "do": "select",
+    "role": "button",
+    "name": "Select...",
+    "aid": ""
+   },
+   "title": "New Java Project"
+  },
+  {
+   "state": "#32770:fc44c718",
+   "kind": "needs_input",
+   "action": {
+    "do": "select",
+    "role": "button",
+    "name": "Next",
+    "aid": ""
+   },
+   "title": "New Java Project"
+  },
+  {
+   "state": "#32770:db0393ea",
+   "kind": "needs_input",
+   "action": {
+    "do": "select",
+    "role": "button",
+    "name": "Next",
+    "aid": ""
+   },
+   "title": "New Project"
+  },
+  {
+   "state": "#32770:03795311",
+   "kind": "disabled",
+   "action": {
+    "do": "select",
+    "role": "button",
+    "name": "Add...",
+    "aid": ""
+   },
+   "title": "New Java Class"
+  },
+  {
+   "state": "#32770:db0393ea",
+   "kind": "needs_input",
+   "action": {
+    "do": "select",
+    "role": "button",
+    "name": "Next",
+    "aid": ""
+   },
+   "title": "New"
+  },
+  {
+   "state": "#32770:c4c67a54",
+   "kind": "disabled",
+   "action": {
+    "do": "select",
+    "role": "button",
+    "name": "Select...",
+    "aid": ""
+   },
+   "title": "Import Projects from File System or Archive"
+  },
+  {
+   "state": "#32770:c4c67a54",
+   "kind": "needs_input",
+   "action": {
+    "do": "select",
+    "role": "button",
+    "name": "Next",
+    "aid": ""
+   },
+   "title": "Import Projects from File System or Archive"
+  },
+  {
+   "state": "#32770:db0393ea",
+   "kind": "needs_input",
+   "action": {
+    "do": "select",
+    "role": "button",
+    "name": "Next",
+    "aid": ""
+   },
+   "title": "Import"
+  },
+  {
+   "state": "#32770:db0393ea",
+   "kind": "needs_input",
+   "action": {
+    "do": "select",
+    "role": "button",
+    "name": "Next",
+    "aid": ""
+   },
+   "title": "Export"
+  },
+  {
+   "state": "SWT_Window0:7a114bc9",
+   "kind": "disabled_menu",
+   "action": {
+    "do": "menu",
+    "path": "Edit > Find/Replace..."
+   }
+  },
+  {
+   "state": "SWT_Window0:7a114bc9",
+   "kind": "disabled_menu",
+   "action": {
+    "do": "menu",
+    "path": "Edit > Add Bookmark..."
+   }
+  },
+  {
+   "state": "SWT_Window0:7a114bc9",
+   "kind": "disabled_menu",
+   "action": {
+    "do": "menu",
+    "path": "Edit > Add Task..."
+   }
+  },
+  {
+   "state": "SWT_Window0:7a114bc9",
+   "kind": "disabled_menu",
+   "action": {
+    "do": "menu",
+    "path": "Navigate > Go To > Resource..."
+   }
+  }
+ ],
+ "done": [
+  "File > New > Java Project",
+  "File > New > Project...",
+  "File > New > Package",
+  "File > New > Class",
+  "File > New > Other...",
+  "File > Open File...",
+  "File > Open Projects from File System...",
+  "File > Save As...",
+  "File > Move...",
+  "File > Rename...",
+  "File > Print...",
+  "File > Import...",
+  "File > Export...",
+  "File > Properties",
+  "File > Switch Workspace > Other...",
+  "Edit > Find/Replace...",
+  "Edit > Add Bookmark...",
+  "Edit > Add Task...",
+  "Navigate > Go To > Resource...",
+  "Navigate > Open Type...",
+  "Navigate > Open Type in Hierarchy...",
+  "Navigate > Open Resource...",
+  "Navigate > Open Discovered Type...",
+  "Navigate > Open Task...",
+  "Navigate > Activate Task..."
+ ],
+ "events": [],
+ "home": "SWT_Window0:7a114bc9",
+ "menu_leaves": 196
+}

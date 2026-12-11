@@ -89,6 +89,11 @@ Claude Code: `claude mcp add uiagent -- py -m uiagent mcp` (run from the repo fo
 | `ui_wait` / `ui_verify` | wait for / check states by reading the tree |
 | `ui_read` | full text of an element |
 | `ui_recipe_start` / `ui_recipe_save` / `ui_recipe_run` | record, save and replay |
+| `ui_map` | the GUI map: known screens and how to open each; `screen=<name>` lists its controls; `screen="menus"` the menu tree |
+| `ui_explore` | fill the map up front (menu tree; `dialogs=true` also opens and cancels `...` dialogs, skipping destructive names) |
+| `ui_goto` | open a known screen by replaying the shortest learned path; returns its controls |
+| `ui_batch` | several steps (recipe format) in one call, one change report |
+| `ui_park` | move the app's windows off all monitors (they keep working) or bring them back |
 | `ui_policy` | `headless` (default), `keyboard`, `mouse` |
 | `ui_screenshot` | **last resort**: PNG rendered off-screen (PrintWindow) for controls the tree does not expose |
 
@@ -138,6 +143,13 @@ Attributes: `name id class value role help label text title accel`.
 | `mouse` | + click at an element's centre (from the tree, never from pixels) | last resort for custom-drawn controls |
 
 Every result says which method was used (`invoke`, `value`, `toggle`, `native_menu:wm_command`, `input:keyboard`, ...).
+
+## GUI map: learn an app once
+
+Every window an action opens is recorded per app in `%LOCALAPPDATA%\uiagent\maps\<process>.json`
+(screens, their controls as selectors, and which action opened which screen). On the next run the agent
+calls `ui_map` and `ui_goto` instead of exploring. Details: [docs/gui-map.md](docs/gui-map.md);
+how a request flows through uiagent: [docs/workflow.md](docs/workflow.md).
 
 ## Recipes: explore once, replay many times
 
@@ -205,4 +217,5 @@ The integration tests assert that the mouse never moves and no step falls back t
   Ribbon and owner-drawn menus are reached through their UIA elements instead.
 - Physical input (keyboard/mouse policy) needs an unlocked session. Headless pattern calls do not depend on the screen, but running with the session locked has not been tested yet.
 - A non-elevated process cannot automate an elevated (administrator) app.
+- Full list of blocking points and GUI-map limits: [docs/limitations.md](docs/limitations.md).
 - See [ASSUMPTIONS.md](ASSUMPTIONS.md) for what the design bets on and the evidence.
