@@ -31,7 +31,7 @@ def load_profile(model: AppModel, profile) -> dict:
 
 
 def explore(app: str, backend, *, agent=None, budget: Optional[Budget] = None, models: Optional[Path] = None,
-            profile=None, goal: Optional[str] = None, scope=None, wait: float = 3.0) -> dict:
+            profile=None, goal: Optional[str] = None, scope=None, wait: float = 3.0, probe: bool = True) -> dict:
     """Run Exploration on `app` through `backend` and update its App Model under `models`.
 
     Continues from an existing App Model (known Transitions are not fired again). Returns the run
@@ -40,7 +40,7 @@ def explore(app: str, backend, *, agent=None, budget: Optional[Budget] = None, m
     model = AppModel(app, models or models_dir())
     report = {"continued": model.exists}
     crawler = Crawler(model, backend, budget or Budget(), load_profile(model, profile), agent=agent, goal=goal,
-                      scope=scope, wait=wait)
+                      scope=scope, wait=wait, probe=probe)
     report.update(crawler.run())
     model.save()
     report["app_model"] = str(model.dir)

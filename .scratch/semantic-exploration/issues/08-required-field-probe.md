@@ -9,11 +9,11 @@ Stories: 17, 18.
 
 **Blocked by:** 04, 06
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] Fake form where field Z enables Next: the Screen card marks Z required and the others not
-- [ ] Fake form that shows an error message for an invalid value: the card records that value as rejected with the error text
-- [ ] Probe never invokes OK/Finish/Apply and restores or Cancels the form afterwards
-- [ ] Required flags on the card are marked as measured, distinct from agent-written prose
-- [ ] Works with no agent configured (fields recorded on the structural side if no card exists yet)
-- [ ] App Model guide documents the probe and what it writes
+- [x] Fake form where field Z enables Next: the Screen card marks Z required and the others not
+- [x] Fake form that shows an error message for an invalid value: the card records that value as rejected with the error text
+- [x] Probe never invokes OK/Finish/Apply and restores or Cancels the form afterwards
+- [x] Required flags on the card are marked as measured, distinct from agent-written prose
+- [x] Works with no agent configured (fields recorded on the structural side if no card exists yet)
+- [x] App Model guide documents the probe and what it writes

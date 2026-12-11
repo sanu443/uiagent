@@ -88,6 +88,10 @@ class AppModel:
         frm = self.graph["states"].get(t["from"], {}).get("title", "?")
         return f'{frm} › {action_text(t["action"])}'
 
+    def has_card(self, sid: str) -> bool:
+        """A Screen card is rendered for a described State, or one with measured fields."""
+        return sid in self.knowledge["cards"] or bool(self.graph["states"].get(sid, {}).get("fields"))
+
     def area_of_state(self, sid: str) -> str:
         return self.knowledge["cards"].get(sid, {}).get("area") or "Unsorted"
 
@@ -97,7 +101,7 @@ class AppModel:
     def areas(self) -> list:
         names = list(self.knowledge["areas"])
         for sid in self.graph["states"]:
-            if sid in self.knowledge["cards"]:
+            if self.has_card(sid):
                 names.append(self.area_of_state(sid))
         for it in self.graph["frontier"].values():
             if it["status"] == "pruned":
@@ -158,7 +162,7 @@ class AppModel:
             if old.name not in want:
                 old.unlink()
         for sid in self.graph["states"]:
-            if sid in self.knowledge["cards"] or self.graph["states"][sid].get("fields"):
+            if self.has_card(sid):
                 _write(self.dir / "screens" / f"{self.state_name(sid)}.md", self.render_card(sid))
 
     def render_index(self) -> str:
@@ -202,9 +206,9 @@ class AppModel:
         if info.get("summary"):
             out += [info["summary"], ""]
         out += ["## Screens", ""]
-        sids = [s for s in g["states"] if s in k["cards"] and self.area_of_state(s) == area]
+        sids = [s for s in g["states"] if self.has_card(s) and self.area_of_state(s) == area]
         for sid in sids:
-            card = k["cards"][sid]
+            card = k["cards"].get(sid, {})
             out.append(f"- [{g['states'][sid]['title']}](../screens/{self.state_name(sid)}.md): "
                        f"{card.get('purpose', '')} `{g['states'][sid].get('status')}`")
         if not sids:

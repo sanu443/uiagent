@@ -136,6 +136,25 @@ Constants at the top of `crawler.py`; extend them per app with the [profile](#pr
 
 The filters match **English** labels (see [limitations.md](limitations.md#gui-map), M8).
 
+## Required-field probe
+
+`explore/probe.py`, run by the crawler after the Frontier loop (`explore(..., probe=True)`, the
+default) for every form State not probed yet: a State with value inputs and a **gate** button (Next,
+Finish, OK, Create, Save, Apply, Done). Works with or without an agent.
+
+1. Reach the State fresh (dismiss, replay `via`), fill every empty input with its profile value or
+   `uiagent1`: the all-filled reference (gates' enabled flags, texts on the page).
+2. For each field: clear it → `required` = a gate that was enabled is now disabled; a new text is
+   recorded as the error for the empty value. Then set each of `probe_values` (profile, default
+   `bad/name?`, `has space`): a new text or a closed gate → `rejected` with the error text, else
+   `accepted`. Restore the field.
+3. Dismiss with Cancel. **No gate is ever pressed.**
+
+Results go to `graph.json` → `states[sid].fields[<label>]` = `{"required", "source": "measured",
+"accepted", "rejected": [{"value", "error"}]}` (crawler-side, apart from agent prose).
+`required: null` means even the all-filled form kept every gate disabled. The Screen card's Fields
+table shows these next to the agent's meanings. Report: `forms_probed`, `probe_actions`.
+
 ## Episodes and Describe
 
 With an `agent`, the crawler groups its steps into **Episodes**: from the moment a dialog opens (or
@@ -184,6 +203,7 @@ summary, its Screens (link + purpose + status), its Capabilities (link + status)
 | `inputs` | `[{"window": regex, "values": {field: value}}]` used when the Survey fills inputs |
 | `system_windows` | extra regex of window titles to treat as system dialogs |
 | `max_tree_pages` | tree pages per dialog (default 12) |
+| `probe_values` | values the Required-field probe tries per field (default `bad/name?`, `has space`) |
 
 ## Tests
 
@@ -201,3 +221,5 @@ virtual clock. Tests read the App Model from `tmp_path`.
   input shape, Episode cap, cards and area guides, prose kept out of the graph, unknown States ignored.
 - `tests/unit/test_explore_seed.py`: docs read (HTML stripped), index gains areas/terms/Goals marked
   `unverified`, area stubs, re-seed keeps observed items, malformed answer not written.
+- `tests/unit/test_explore_probe.py`: field that enables Next is required, rejected value with error
+  text, no gate pressed and the form cancelled, measured flags kept apart from prose, works with no agent.

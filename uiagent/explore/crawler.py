@@ -58,10 +58,11 @@ def _tid(src: str, action: dict) -> str:
 class Crawler:
     def __init__(self, model: AppModel, backend, budget: Budget, profile: Optional[dict] = None,
                  agent=None, goal: Optional[str] = None, scope=None, wait: float = 3.0, settle: float = 5.0,
-                 poll: float = 0.25):
+                 poll: float = 0.25, probe: bool = True):
         self.m, self.b, self.budget, self.agent, self.goal = model, backend, budget, agent, goal
         self.prof = profile or {}
         self.scope = scope            # optional predicate(item) limiting what may be explored
+        self.probe = probe
         self.wait, self.settle_s, self.poll = wait, settle, poll
         extra = self.prof.get("deny")
         self.deny = re.compile(DENY.pattern + ("|" + extra if extra else ""), re.I)
@@ -75,7 +76,8 @@ class Crawler:
         self.main_hwnd = 0
         self.report = {"app": model.app, "goal": goal, "states_found": 0, "new_states": 0, "transitions": 0,
                        "actions": 0, "replays": 0, "skipped": [], "stopped": None, "stuck": None,
-                       "describe_calls": 0, "states_described": 0, "tokens": 0, "agent_errors": []}
+                       "describe_calls": 0, "states_described": 0, "tokens": 0, "agent_errors": [],
+                       "forms_probed": 0}
         self.episode: Optional[dict] = None
         self.episodes: list = []
         self.t0 = 0.0
@@ -103,6 +105,8 @@ class Crawler:
                     self.report["stopped"] = "budget: actions"
                     break
                 self.run_item(item)
+            if self.probe and not self.report["stopped"]:
+                self.probe_forms()
         except Stop as e:
             stuck = True
             self.report["stopped"] = str(e)
@@ -119,6 +123,18 @@ class Crawler:
         self.report["frontier_left"] = sum(1 for i in g["frontier"].values() if i["status"] == "unknown")
         self.report["elapsed_s"] = round(self.b.now() - self.t0, 2)
         return self.report
+
+    def probe_forms(self) -> None:
+        from .probe import Probe
+        p = Probe(self)
+        for sid in p.forms():
+            if self.b.now() - self.t0 > self.budget.seconds:
+                self.report["stopped"] = "budget: time"
+                return
+            if self.scope is not None and not self.scope({"state": sid, "kind": "probe", "label": ""}):
+                continue
+            if p.run(sid):
+                self.report["forms_probed"] += 1
 
     def main_window(self, root: Node) -> Node:
         wins = root.children
