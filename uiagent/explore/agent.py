@@ -90,6 +90,9 @@ def check_capability(ans) -> dict:
     post = ans.get("postcondition")
     _need(isinstance(post, list) and post and all(isinstance(p, dict) and isinstance(p.get("target"), str) for p in post),
           "capability: postcondition must be a non-empty list of {target, state}")
+    _need(any(p.get("state", "exists") == "exists" for p in post),
+          "capability: the postcondition must show the result (one target with state exists), "
+          "not only that a window closed")
     _need(isinstance(ans.get("params", {}), dict), "capability: params must be an object")
     _strs(ans.get("preconditions", []), "capability: preconditions")
     return ans

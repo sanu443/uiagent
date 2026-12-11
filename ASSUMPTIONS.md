@@ -67,14 +67,17 @@ What this project is betting on. Updated whenever evidence changes.
 - Last checked: 2026-12-11
 
 ## A11: Triage can prune irrelevant branches before they are clicked
-- Status: untested
+- Status: holding
 - Why we believe it: Frontier items carry readable labels (menu paths, tab and page names), and a Goal in plain words is enough to rank them; a pruned item is recorded, not lost, so a later Goal can revisit it.
+- Evidence (2026-12-11, Eclipse, Goal "create a Java project", real agent via the `claude` CLI): 12 Triage calls pruned 82 items before any click, each with a reason (`File > New > Class`: "creates a class inside an existing project"; Preferences pages Java, Maven, Language Servers …), and none of them fired. Run report: `.scratch/semantic-exploration/runs/2026-12-11-ticket13-eclipse.json`.
 - Implication if broken: Exploration clicks more than it needs (slower, more risk), but nothing is lost.
 - Last checked: 2026-12-11
 
 ## A12: Eclipse has a resettable Sandbox (a scratch workspace)
-- Status: untested
+- Status: holding, with two conditions
 - Why we believe it: Eclipse starts on any folder with `-data <dir>`, and deleting that folder resets it. EXAM and vFlash are open: without a Sandbox their Capabilities can only be verified up to the screen before Finish (ADR 0001).
+- Evidence (2026-12-11): `WorkspaceSandbox` (profiles/eclipse.json) restarted Eclipse on a fresh copy of a template workspace; Practice verified `create-java-project` on its first attempt, the postcondition being the project's `treeitem` in Package Explorer. A reset costs about 40 s (stop, copy, start, settle).
+- What didn't hold as first assumed: (1) a fresh empty workspace is not enough: it opens on Welcome without Package Explorer, so there is nothing to check; the reset copies a template saved with Package Explorer open. (2) Killing `eclipse.exe` alone leaves its WebView2 helpers holding workspace files; the reset stops the process tree and retries the delete.
 - Implication if broken: Practice can't verify Capabilities on Eclipse without touching real work.
 - Last checked: 2026-12-11
 

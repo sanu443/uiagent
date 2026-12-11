@@ -68,6 +68,99 @@ class CommandSandbox:
             time.sleep(float(self.spec["wait"]))
 
 
+class WinProcs:
+    """Process control for WorkspaceSandbox: exe path, hard stop (waits for exit), start."""
+
+    def exe_of(self, pid: int) -> str:
+        import ctypes
+        from ctypes import wintypes
+        k32 = ctypes.windll.kernel32
+        h = k32.OpenProcess(0x1000, False, pid)
+        buf, size = ctypes.create_unicode_buffer(1024), wintypes.DWORD(1024)
+        k32.QueryFullProcessImageNameW(h, 0, buf, ctypes.byref(size))
+        k32.CloseHandle(h)
+        return buf.value
+
+    def stop(self, pid: int) -> None:
+        """Stop the app and its child processes (Eclipse's WebView2 helpers hold workspace files)."""
+        import ctypes
+        k32 = ctypes.windll.kernel32
+        h = k32.OpenProcess(0x00100000, False, pid)        # SYNCHRONIZE
+        if not h:
+            return                                          # already gone
+        subprocess.run(["taskkill", "/PID", str(pid), "/T", "/F"], capture_output=True)
+        k32.WaitForSingleObject(h, 30000)
+        k32.CloseHandle(h)
+
+    def start(self, argv: list) -> int:
+        return subprocess.Popen(argv).pid
+
+
+class WorkspaceSandbox:
+    """Sandbox for apps that keep their state in a workspace folder (Eclipse).
+
+    Profile: {"sandbox": {"workspace": dir, "template": dir?, "restart": [argv...], "wait": 120, "settle": 15}}.
+    reset(): stop the app the backend is attached to, replace `workspace` with a copy of `template`
+    (or an empty folder), run `restart` (`${app_exe}`, `${workspace}` substituted, %VARS% expanded),
+    attach the backend to the new process (no process attached yet: give `exe`), and wait until a window with a menu bar is up, then `settle`
+    seconds. Only a folder at least three levels deep, not the home folder, is accepted as a workspace.
+    """
+
+    def __init__(self, spec: dict, backend, procs=None, exe: Optional[str] = None):
+        import os
+        self.spec, self.b, self.procs = spec, backend, procs or WinProcs()
+        self.ws = Path(os.path.expandvars(spec["workspace"])).resolve()
+        tpl = spec.get("template")
+        self.template = Path(os.path.expandvars(tpl)).resolve() if tpl else None
+        if len(self.ws.parts) < 3 or self.ws == Path.home().resolve() or self.ws == self.template:
+            raise PracticeRefused(f"sandbox workspace {self.ws} is not a scratch folder")
+        self.exe = exe              # the app's exe; else read from the attached process at the first reset
+
+    def reset(self) -> None:
+        import os
+        import shutil
+        pid = getattr(self.b, "pid", None)
+        if pid:
+            self.exe = self.exe or self.procs.exe_of(pid)
+            self.procs.stop(pid)
+        for attempt in range(30):                           # helper processes may hold files a moment longer
+            try:
+                if self.ws.exists():
+                    shutil.rmtree(self.ws)
+                break
+            except PermissionError:
+                if attempt == 29:
+                    raise
+                time.sleep(1)
+        if self.template and self.template.exists():
+            shutil.copytree(self.template, self.ws, ignore=shutil.ignore_patterns(".lock"))
+        else:
+            self.ws.mkdir(parents=True)
+        argv = [os.path.expandvars(subst(a, {"app_exe": self.exe or "", "workspace": str(self.ws)}))
+                for a in self.spec["restart"]]
+        new = self.procs.start(argv)
+        if hasattr(self.b, "attach"):
+            self.b.attach(new)
+        else:
+            self.b.pid = new
+        end = self.b.now() + float(self.spec.get("wait", 120))
+        while True:
+            try:
+                if any(self.b.menu_items(w) for w in self.b.snapshot().children):
+                    break
+            except Exception:  # noqa: BLE001 - the app is still starting
+                pass
+            if self.b.now() >= end:
+                raise RuntimeError(f"sandbox: app did not show its main window within {self.spec.get('wait', 120)} s")
+            self.b.sleep(2)
+        self.b.sleep(float(self.spec.get("settle", 15)))
+
+
+def make_sandbox(spec: dict, backend):
+    """The Sandbox a profile declares: WorkspaceSandbox when it names a workspace, else CommandSandbox."""
+    return WorkspaceSandbox(spec, backend) if spec.get("workspace") else CommandSandbox(spec)
+
+
 def subst(x, params: dict):
     if isinstance(x, str):
         return re.sub(r"\$\{(\w+)\}", lambda m: str(params.get(m.group(1), m.group(0))), x)
@@ -188,7 +281,7 @@ def practice(app: str, backend, agent, goal: str, *, sandbox=None, models: Optio
         if not prof.get("sandbox"):
             raise PracticeRefused(f"no Sandbox declared for {app!r}: Practice refuses to run "
                                   "(declare one in the profile: {\"sandbox\": {\"reset\": [...]}})")
-        sandbox, rep["sandbox"] = CommandSandbox(prof["sandbox"]), "profile"
+        sandbox, rep["sandbox"] = make_sandbox(prof["sandbox"], backend), "profile"
     cap = check_capability(agent.propose_capability(goal, context_of(model)))
     rep["tokens"] += int(cap.get("tokens") or 0)
     failure = None

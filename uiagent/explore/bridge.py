@@ -56,6 +56,10 @@ class BridgeBackend:
         self.lock = threading.Lock()
         self.snap_ms: list = []
 
+    def attach(self, pid: int) -> None:
+        """Follow a restarted app (WorkspaceSandbox). The bridge takes the pid on every call."""
+        self.pid = pid
+
     def close(self) -> None:
         try:
             self.p.kill()

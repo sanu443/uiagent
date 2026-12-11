@@ -10,8 +10,8 @@
   "File > Properties"
  ],
  "allow": "File > Import\\.\\.\\.|File > Export\\.\\.\\.|Find/Replace",
- "deny": "switch workspace|open projects from file system|marketplace|new window|new editor",
- "system_windows": "Open File|Browse For Folder|Select an archive.*|Destination Selection|Save As",
+ "deny": "switch workspace|open projects from file system|marketplace|new window|new editor|^browse\\.\\.\\.$",
+ "system_windows": "Open File|Browse For Folder|Select an archive.*|Destination Selection|Save As|Folder Selection|Directory Selection",
  "inputs": [
   {
    "window": "^New Java Project$",
@@ -26,5 +26,18 @@
    }
   }
  ],
- "max_tree_pages": 12
+ "max_tree_pages": 12,
+ "sandbox": {
+  "workspace": "%LOCALAPPDATA%\\uiagent\\sandbox\\eclipse-ws",
+  "template": "%LOCALAPPDATA%\\uiagent\\sandbox\\eclipse-template",
+  "restart": [
+   "${app_exe}",
+   "-data",
+   "${workspace}",
+   "-nosplash"
+  ],
+  "wait": 120,
+  "settle": 15,
+  "_note": "Template: a workspace with Welcome closed and Package Explorer open, saved by File > Exit. tests/integration/test_explore_eclipse.py seeds it from .eclipse-explore-ws."
+ }
 }

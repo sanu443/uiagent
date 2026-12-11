@@ -47,7 +47,7 @@ It is built on pywinauto.
 | `uiagent/explore/lookup.py` | `lookup()` (verified Capability or nearest area) and `fill_gap()` (scoped Exploration + Practice) |
 | `uiagent/explore/config.py` | `make_backend(pid)` / `make_agent()` from `UIAGENT_BACKEND` / `UIAGENT_AGENT` |
 | `uiagent/explore/llm.py` | `LlmAgent`: the real Agent (prompts, JSON parse + validate + one retry, tokens); `HttpTransport` (urllib, Messages API), `CliTransport` (`claude -p`); `agent_from_env` |
-| `uiagent/explore/practice.py` | `practice()`: propose → Sandbox reset → `Runner` → postcondition → verified Capability, fix loop. `CommandSandbox`, `PracticeRefused` |
+| `uiagent/explore/practice.py` | `practice()`: propose → Sandbox reset → `Runner` → postcondition → verified Capability, fix loop. `CommandSandbox`, `WorkspaceSandbox` (restart the app on a fresh template workspace), `make_sandbox`, `PracticeRefused` |
 | `uiagent/explore/probe.py` | `Probe`: Required-field probe; measures required/accepted/rejected per form field, never presses a gate |
 | `uiagent/explore/seed.py` | `seed()`: docs → app index (purpose, areas, terms, Goals), all `unverified`; merges without touching observed items |
 | `uiagent/explore/crawler.py` | `Crawler` (Survey): Frontier order, Goal + Triage pruning, reach/act/observe/settle, safety rails, Episodes and Describe. `Budget` |

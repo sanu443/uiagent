@@ -253,8 +253,22 @@ selectors), `postcondition` (`[{target, state}]`), `status`, `verified_on`, `scr
 {"sandbox": {"reset": ["powershell", "-File", "reset-workspace.ps1"], "start": ["eclipse.exe", "-data", "C:\\scratch\\ws"], "wait": 20}}
 ```
 
-`reset` runs to completion, `start` is launched, then `wait` seconds pass. The backend must then
-point at the restarted app (for a restarted process, give a Sandbox object that does both).
+`reset` runs to completion, `start` is launched, then `wait` seconds pass (`CommandSandbox`).
+
+For apps that keep their state in a workspace folder, name it instead (`WorkspaceSandbox`):
+
+```json
+{"sandbox": {"workspace": "%LOCALAPPDATA%\\uiagent\\sandbox\\eclipse-ws",
+             "template": "%LOCALAPPDATA%\\uiagent\\sandbox\\eclipse-template",
+             "restart": ["${app_exe}", "-data", "${workspace}", "-nosplash"], "wait": 120, "settle": 15}}
+```
+
+Each reset stops the process the backend is attached to, replaces `workspace` with a copy of
+`template` (or an empty folder), runs `restart` (`${app_exe}` = the stopped app's exe, `%VARS%`
+expanded), calls `backend.attach(new_pid)`, and waits for a window with a menu bar plus `settle`
+seconds. A workspace less than three folders deep, or the home folder, is refused (`PracticeRefused`).
+`make_sandbox(spec, backend)` picks the class. The Eclipse template is a workspace with Welcome closed and
+Package Explorer open, saved by File > Exit, so a new project shows up as a `treeitem` to check.
 
 ## Authoring: lookup and gap exploration
 
@@ -285,7 +299,18 @@ attached app (`Session.app_name()`: process name without `.exe`); `ui_learn(goal
   strip), its other items are pruned (`reason: a data list, not pages…`). The item already selected
   when the dialog opened is recorded `seen` without a click.
 - Tabs, pages and inputs get `READ_WAIT` (1.5 s) to show a change; menus, buttons and Next get `wait` (3 s).
+- A filter box can refuse a typed value (no ValuePattern): the probe of that form ends and is listed in
+  `skipped`; the run goes on. A snapshot can miss the main window for a moment: `Crawler.main_now`
+  retries, then stops the run.
+- A wizard's "Browse..." opens the OS folder picker under an Eclipse title ("Folder Selection"); the
+  profile denies `Browse...` and lists that title as a system window.
+- An agent-written postcondition that only sees the dialog close also passes on Cancel: `check_capability`
+  requires one `exists` target (the result itself).
 - Measured cost and results: ASSUMPTIONS A14. The Eclipse profile is `profiles/eclipse.json`.
+- End to end (ticket 13, real agent through the CLI): Survey + Goal "create a Java project" (25 actions,
+  13 States, 12 Triage calls pruning 82 items, 11 Describe calls, 233k tokens, 538 s), then Practice in
+  the Sandbox verified `create-java-project` on the first attempt (21k tokens). Report and Capability:
+  `.scratch/semantic-exploration/runs/2026-12-11-*`.
 
 ## Real agent
 
@@ -358,6 +383,9 @@ virtual clock. Tests read the App Model from `tmp_path`.
   branch and writes back a verified Capability, repeated lookup explores nothing, `ui_capability` tool.
 - `tests/integration/test_explore_eclipse.py` (`UIAGENT_EXPLORE=1`, bridge backend): a Survey of Eclipse
   records New Java Project, New Java Class and Preferences, fires nothing denied, leaves no dialog open.
+  With `UIAGENT_AGENT` set too, `test_goal_create_java_project_becomes_a_verified_capability` runs Survey +
+  Goal + Practice in the scratch-workspace Sandbox (~11 min): verified Capability with a `treeitem`
+  postcondition, pruned items never fired, no system dialog entered, not stuck, template unchanged.
 - `tests/unit/test_explore_llm.py` (fake transport, no network): fenced JSON parsed, malformed answer retried
   once then `AgentError`, transport failure is an `AgentError`, HTTP request shape and usage sum, CLI JSON
   result and error, transport chosen from the environment.

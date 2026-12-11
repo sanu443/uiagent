@@ -66,7 +66,9 @@ Answer shape: {{"name": kebab-case str, "goal": str, "area": str, "params": {{na
 Step "do": menu (value = "File > New > ..."), click, set_value, select, toggle, check, uncheck, expand, close, wait.
 Selectors: role "label", windows as window "Title", chained with >>, e.g. window "New Project" >> edit[label="Name"]
 or window "New Project" >> button "Finish". Use ${{param}} in values and targets.
-After a step that opens or closes a window, add a wait step for it. The postcondition must be visible in the UI tree.
+After a step that opens or closes a window, add a wait step for it. The postcondition must prove the Goal's
+result is visible in the UI tree (state "exists": e.g. the new item as a treeitem or listitem in the main window),
+not only that a dialog closed: cancelling would close it too.
 
 Known screens and transitions (JSON):
 {context}""",

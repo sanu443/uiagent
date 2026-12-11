@@ -140,3 +140,11 @@ def test_agent_from_env_picks_the_transport(monkeypatch):
         agent_from_env("http")
     with pytest.raises(AgentError, match="UIAGENT_AGENT"):
         agent_from_env("gpt")
+
+
+def test_a_capability_whose_postcondition_only_sees_a_dialog_close_is_rejected():
+    from uiagent.explore.agent import check_capability
+    cap = {"name": "c", "steps": [{"do": "menu", "value": "File > New"}],
+           "postcondition": [{"target": "window \"New\"", "state": "gone"}]}
+    with pytest.raises(AgentError, match="exists"):
+        check_capability(cap)

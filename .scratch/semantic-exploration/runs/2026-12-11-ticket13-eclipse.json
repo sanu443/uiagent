@@ -1,0 +1,26 @@
+{
+ "exploration": {
+  "states_found": 13,
+  "transitions": 24,
+  "actions": 25,
+  "replays": 17,
+  "triage_calls": 12,
+  "items_pruned": 82,
+  "describe_calls": 11,
+  "tokens": 232681,
+  "agent_errors": [],
+  "elapsed_s": 538.01,
+  "stuck": null
+ },
+ "practice": {
+  "app": "eclipse",
+  "goal": "create a Java project",
+  "capabilities_verified": 1,
+  "attempts": 1,
+  "tokens": 21177,
+  "sandbox": "profile",
+  "capability": "create-java-project",
+  "status": "verified",
+  "last_failure": null
+ }
+}

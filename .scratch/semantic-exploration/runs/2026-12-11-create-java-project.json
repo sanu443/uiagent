@@ -1,0 +1,66 @@
+{
+ "name": "create-java-project",
+ "goal": "create a Java project",
+ "area": "New Java Project wizard",
+ "params": {
+  "project_name": {
+   "example": "ExploreDemo",
+   "description": "Name of the new Java project. No project with this name may exist in the workspace."
+  }
+ },
+ "preconditions": [
+  "The Eclipse SDK main window is open.",
+  "No project named ${project_name} exists in the workspace."
+ ],
+ "steps": [
+  {
+   "do": "menu",
+   "value": "File > New > Java Project"
+  },
+  {
+   "do": "wait",
+   "target": "window \"New Java Project\"",
+   "state": "exists"
+  },
+  {
+   "do": "set_value",
+   "target": "window \"New Java Project\" >> edit[label=\"Project name\"]",
+   "value": "${project_name}"
+  },
+  {
+   "do": "click",
+   "target": "window \"New Java Project\" >> button \"Next >\""
+  },
+  {
+   "do": "wait",
+   "target": "window \"New Java Project\" >> tabitem \"Source\"",
+   "state": "exists"
+  },
+  {
+   "do": "click",
+   "target": "window \"New Java Project\" >> button \"Finish\""
+  },
+  {
+   "do": "wait",
+   "target": "window \"New Java Project\"",
+   "state": "gone"
+  }
+ ],
+ "postcondition": [
+  {
+   "target": "window \"Eclipse SDK\" >> treeitem \"${project_name}\"",
+   "state": "exists"
+  }
+ ],
+ "screens": [
+  "#32770:95e49d3a5b",
+  "#32770:230f6f5482"
+ ],
+ "attempts": 1,
+ "status": "verified",
+ "last_failure": null,
+ "verified_on": {
+  "app_version": "eclipse.exe",
+  "date": "2026-12-11"
+ }
+}

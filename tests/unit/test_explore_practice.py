@@ -1,5 +1,6 @@
 """Practice: Capabilities verified in a Sandbox. Ticket 10."""
 import json
+from pathlib import Path
 
 import pytest
 
@@ -124,3 +125,76 @@ def test_a_malformed_fix_is_reported_and_the_capability_saved_unverified(tmp_pat
     assert agent.kinds().count("fix") == 1
     cap = cap_file(tmp_path)
     assert cap["status"] != "verified" and cap["last_failure"]["error"]
+
+
+# ---- WorkspaceSandbox (ticket 13): restart the app on a fresh copy of a template workspace ----------
+
+from uiagent.explore.practice import WorkspaceSandbox, make_sandbox   # noqa: E402
+
+
+class Procs:
+    """Fake process control: records stops and starts, hands out new pids."""
+
+    def __init__(self):
+        self.stopped, self.started, self.next = [], [], 500
+
+    def exe_of(self, pid):
+        return r"C:\tools\eclipse\eclipse.exe"
+
+    def stop(self, pid):
+        self.stopped.append(pid)
+
+    def start(self, argv):
+        self.started.append(argv)
+        self.next += 1
+        return self.next
+
+
+class Restartable:
+    """Backend stub: a main window with a menu bar once attached."""
+
+    def __init__(self, pid):
+        self.pid, self.t = pid, 0.0
+
+    def attach(self, pid):
+        self.pid = pid
+
+    def snapshot(self):
+        return Node(role="app", children=[Node(role="window", name="Eclipse", hwnd=1)])
+
+    def menu_items(self, w):
+        return ["File > Exit"]
+
+    def now(self):
+        return self.t
+
+    def sleep(self, s):
+        self.t += s
+
+
+def test_workspace_sandbox_restarts_the_app_on_a_fresh_copy_of_the_template(tmp_path):
+    tpl, ws = tmp_path / "tpl", tmp_path / "sandbox" / "ws"
+    (tpl / ".metadata").mkdir(parents=True)
+    (tpl / ".metadata" / "prefs").write_text("welcome=closed")
+    (ws / "Demo1").mkdir(parents=True)                       # left over from the last attempt
+    b, procs = Restartable(42), Procs()
+    sb = WorkspaceSandbox({"workspace": str(ws), "template": str(tpl),
+                           "restart": ["${app_exe}", "-data", "${workspace}"], "settle": 0}, b, procs=procs)
+    sb.reset()
+    assert procs.stopped == [42]
+    assert procs.started == [[r"C:\tools\eclipse\eclipse.exe", "-data", str(ws)]]
+    assert b.pid == 501                                      # backend follows the restarted app
+    assert not (ws / "Demo1").exists() and (ws / ".metadata" / "prefs").read_text() == "welcome=closed"
+    sb.reset()
+    assert procs.stopped == [42, 501]
+
+
+def test_workspace_sandbox_refuses_a_workspace_that_is_not_a_scratch_folder(tmp_path):
+    for bad in ("C:\\", str(Path.home())):
+        with pytest.raises(PracticeRefused):
+            WorkspaceSandbox({"workspace": bad, "restart": ["x"]}, Restartable(1), procs=Procs())
+
+
+def test_make_sandbox_picks_the_workspace_sandbox_from_the_profile(tmp_path):
+    spec = {"workspace": str(tmp_path / "ws"), "restart": ["x"]}
+    assert isinstance(make_sandbox(spec, Restartable(1)), WorkspaceSandbox)

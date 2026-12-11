@@ -78,3 +78,16 @@ def test_probe_works_without_an_agent(tmp_path):
     assert fields(tmp_path)["Name"]["required"] is True
     assert rep["forms_probed"] == 1
     assert "| Name | — | yes |" in card(tmp_path)
+
+
+def test_an_input_that_refuses_a_value_ends_that_form_probe_not_the_run(tmp_path):
+    app = form_app()
+
+    def refuse(a, w, n, act, v):
+        if act == "set_value" and v in ("bad/name?", "has space"):
+            raise RuntimeError("InvalidOperationException: Unsupported Pattern.")
+    app.rules[("New Thing", "Comment")] = refuse
+    rep = explore("fake", app, agent=StubAgent(), models=tmp_path)
+    assert rep["stuck"] is None and rep["stopped"] is None
+    assert any("Unsupported Pattern" in s["why"] for s in rep["skipped"])
+    assert [w.name for w in app.snapshot().children] == ["Main"]      # the form was dismissed

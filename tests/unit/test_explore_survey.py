@@ -316,3 +316,21 @@ def test_decoration_windows_are_dropped_from_real_snapshots():
     root.add(tree(("window", "", {"cls": "SWT_WindowShadow0", "hwnd": 7})))
     root.add(tree(main_window(btn("Save"))))
     assert [w.name for w in flatten(root).children] == ["Main"]
+
+
+def test_a_snapshot_that_misses_the_main_window_once_is_retried(tmp_path):
+    from uiagent.model import Node as _N
+    app = FakeApp(main=main_window(), menus={"File > New...": "New", "Help > About...": "About"},
+                  dialogs={"New": dialog("New", ("checkbox", "Opt", {"patterns": ("toggle",)})),
+                           "About": dialog("About", ("text", "v1"))})
+    real, n = app.snapshot, {"i": 0}
+
+    def flaky():
+        n["i"] += 1
+        root = real()
+        if n["i"] in (4, 9, 14):                       # the main window is missing from a few snapshots
+            return _N(role="app", children=[w for w in root.children if w.name != "Main"])
+        return root
+    app.snapshot = flaky
+    rep = explore("fake", app, models=tmp_path)
+    assert rep["stopped"] is None and rep["states_found"] == 3

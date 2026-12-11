@@ -49,6 +49,12 @@ class Budget:
     depth: int = 3             # nested windows below the main window
     seconds: float = 600.0
     episode_actions: int = 25  # Describe: an Episode longer than this is split
+    episodes: str = "chain"    # Episode boundary: chain (one dialog chain per call) | chains | actions
+    episode_chains: int = 3    # `chains`: dialog chains per Describe call
+
+    def __post_init__(self):
+        if self.episodes not in ("chain", "chains", "actions"):
+            raise ValueError(f"Budget.episodes={self.episodes!r}: use chain, chains or actions")
 
 
 class Stop(Exception):
@@ -82,8 +88,9 @@ class Crawler:
         self.report = {"app": model.app, "goal": goal, "states_found": 0, "new_states": 0, "transitions": 0,
                        "actions": 0, "replays": 0, "skipped": [], "stopped": None, "stuck": None,
                        "describe_calls": 0, "states_described": 0, "tokens": 0, "agent_errors": [],
-                       "forms_probed": 0, "triage_calls": 0, "items_pruned": 0}
+                       "forms_probed": 0, "triage_calls": 0, "items_pruned": 0, "episodes": budget.episodes}
         self.episode: Optional[dict] = None
+        self.chains = 0               # dialog chains in the open Episode (`chains` batching)
         self.episodes: list = []
         self.t0 = 0.0
 
@@ -139,8 +146,26 @@ class Crawler:
                 return
             if self.scope is not None and not self.scope({"state": sid, "kind": "probe", "label": ""}, self.m):
                 continue
-            if p.run(sid):
-                self.report["forms_probed"] += 1
+            try:
+                if p.run(sid):
+                    self.report["forms_probed"] += 1
+            except Stop:
+                raise
+            except Exception as e:  # noqa: BLE001 - a control that refuses a value ends this form's probe
+                title = self.m.graph["states"][sid]["title"]
+                self.report["skipped"].append({"label": f"probe {title}", "why": f"{type(e).__name__}: {e}"})
+                self.go_home()
+
+    def main_now(self):
+        """(main window, root) from a fresh snapshot. A real app's tree can miss its main window for a
+        moment (Eclipse while a dialog closes): retry a few times, then stop the run."""
+        for _ in range(5):
+            root = self.b.snapshot()
+            main = next((w for w in root.children if w.hwnd == self.main_hwnd), None)
+            if main is not None:
+                return main, root
+            self.b.sleep(1.0)
+        raise Stop("the main window is gone")
 
     def main_window(self, root: Node) -> Node:
         wins = root.children
@@ -257,8 +282,7 @@ class Crawler:
                 item.update(status="seen", outcome="disabled")
                 return
             self.go_home()
-            root = self.b.snapshot()
-            main = next(w for w in root.children if w.hwnd == self.main_hwnd)
+            main, root = self.main_now()
             self.step(item, main, root, {"do": "menu", "path": item["label"]})
             return
         win, root = self.reach(item)
@@ -465,8 +489,20 @@ class Crawler:
         if st is not None and sid != self.m.graph.get("home"):
             self.episode["states"].setdefault(sid, {"title": st["title"], "controls": st["controls"]})
 
+    def end_chain(self) -> None:
+        """Back home: a dialog chain ended. Whether the Episode ends too depends on `Budget.episodes`."""
+        if self.episode is None or not self.episode["steps"]:
+            return
+        mode = self.budget.episodes
+        if mode == "actions":
+            return                                  # only the episode_actions cap (and the run's end) cut
+        self.chains += 1
+        if mode == "chain" or self.chains >= self.budget.episode_chains:
+            self.close_episode()
+
     def close_episode(self) -> None:
         ep, self.episode = self.episode, None
+        self.chains = 0
         if ep and ep["steps"]:
             self.episodes.append(ep)
             self.on_episode(ep)
@@ -521,7 +557,7 @@ class Crawler:
         a = t["action"]
         root = self.b.snapshot()
         if a["do"] == "menu":
-            src = next(w for w in root.children if w.hwnd == self.main_hwnd)
+            src, root = self.main_now()
             self.b.invoke_menu(src, a["path"])
         else:
             src = next((w for w in reversed(root.children) if w.hwnd in self.windows
@@ -559,7 +595,7 @@ class Crawler:
             self.dismiss(others[-1])
         self.windows.clear()
         self.trail.clear()
-        self.close_episode()
+        self.end_chain()
 
     def dismiss(self, w: Node) -> None:
         if self.is_system(w):

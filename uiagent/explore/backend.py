@@ -38,6 +38,7 @@ class Backend(Protocol):
     def app_version(self) -> str: ...
     def now(self) -> float: ...
     def sleep(self, s: float) -> None: ...
+    # optional: attach(pid) - follow a restarted app (WorkspaceSandbox); without it the Sandbox sets .pid
 
 
 # ----------------------------------------------------------------- tree helpers
@@ -138,6 +139,9 @@ class PywinautoBackend:
     """Native UIA client (comtypes via pywinauto). Broken on PCs hit by A9: use BridgeBackend there."""
 
     def __init__(self, pid: int):
+        self.pid = pid
+
+    def attach(self, pid: int) -> None:
         self.pid = pid
 
     def snapshot(self) -> Node:
