@@ -86,6 +86,20 @@ Items come from the main window's native menu (leaves ending in `...`, plus the 
 The run ends when the Frontier is empty or a budget is hit (`stopped: "budget: actions"` / `"budget: time"`).
 Items deeper than `budget.depth` stay `unknown` for a later run.
 
+### Safety (Survey mode)
+
+Constants at the top of `crawler.py`; extend them per app with the [profile](#profile).
+
+| Rail | Rule |
+|---|---|
+| Deny list `DENY` | Items whose label or menu path matches (delete, remove, exit, restart, install, update, run, build, commit, save, apply, finish, import, export, rename, refactor …) are recorded `pruned` (`reason: deny list`), listed in the report's `skipped`, and never fired. `Crawler.act` refuses them a second time |
+| Never press `NEVER_IN_SURVEY` | OK, Finish, Apply, Apply and Close, Yes, Save, Done, Create are never invoked. A dialog is dismissed by Cancel, Close or No, else by the window's own close action (an information box with only OK is closed that way) |
+| System dialogs | Window class `#32770` or a title in `SYSTEM_TITLES` (Open, Save As, Browse For Folder, Print, Font, Color …): closed by the window's close action, nothing inside is touched, no State is recorded, the report lists it under `skipped` |
+| Stuck dialog | If Cancel/Close and then the window's close leave it open for `settle` seconds, the run **stops** (`stopped: "stuck dialog: …"`, `stuck` in the report and graph) and fires nothing more, not even Cancel elsewhere |
+| Settle | A State is recorded only after two equal snapshots in a row and no "Loading…" text: transient screens never become States |
+
+The filters match **English** labels (see [limitations.md](limitations.md#gui-map), M8).
+
 ## Profile
 
 | Key | Effect |
@@ -105,3 +119,5 @@ virtual clock. Tests read the App Model from `tmp_path`.
 
 - `tests/unit/test_explore_survey.py`: graph and routing-only index, same State despite new numeric
   ids, second run continues, each budget limit.
+- Same file, ticket 03 section: deny list and never-press list (asserted on the fake's action log),
+  system file dialog closed untouched, stuck dialog stops the run, "Loading…" never recorded.

@@ -11,11 +11,11 @@ Stories: 6, 7, 8, 9, 11.
 
 **Blocked by:** 02
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] Fake app with deny-listed menu items: the run report lists them as skipped and the fake backend shows they were never fired
-- [ ] Fake app where a menu item opens a system file dialog: it is closed/skipped and nothing inside it is touched or recorded
-- [ ] Fake dialog that ignores Cancel/Close: the run stops, reports the stuck dialog, and fires nothing after it
-- [ ] Fake dialog that shows "Loading..." for a few snapshots then its real content: only the settled State is recorded
-- [ ] Survey mode never invokes OK/Finish/Apply (asserted on the fake backend's action log)
-- [ ] Deny list and system-dialog skip list are documented in the App Model guide; `docs/limitations.md` updated if a limit changes
+- [x] Fake app with deny-listed menu items: the run report lists them as skipped and the fake backend shows they were never fired
+- [x] Fake app where a menu item opens a system file dialog: it is closed/skipped and nothing inside it is touched or recorded
+- [x] Fake dialog that ignores Cancel/Close: the run stops, reports the stuck dialog, and fires nothing after it
+- [x] Fake dialog that shows "Loading..." for a few snapshots then its real content: only the settled State is recorded
+- [x] Survey mode never invokes OK/Finish/Apply (asserted on the fake backend's action log)
+- [x] Deny list and system-dialog skip list are documented in the App Model guide; `docs/limitations.md` updated if a limit changes

@@ -102,3 +102,72 @@ def test_budget_depth_limit(tmp_path):
     assert left and left[0]["status"] == "unknown"
     explore("fake", app, models=tmp_path, budget=Budget(depth=2))
     assert "Advanced" in titles(graph(tmp_path))
+
+
+# ------------------------------------------------------------------ ticket 03: safety rails
+from .fakeapp import page  # noqa: E402
+
+NEVER = {"ok", "finish", "apply", "apply and close"}
+
+
+def pressed(app):
+    return {e["target"].lower() for e in app.log if e.get("action") == "invoke"}
+
+
+def test_deny_listed_menu_items_are_reported_and_never_fired(tmp_path):
+    app = FakeApp(main=main_window(),
+                  menus={"Edit > Delete...": "Confirm", "File > Exit...": "Bye", "Window > Preferences...": "Preferences"},
+                  dialogs={"Confirm": dialog("Confirm"), "Bye": dialog("Bye"),
+                           "Preferences": dialog("Preferences", btn("Remove Entry..."), btn("OK"), btn("Apply"))})
+    rep = explore("fake", app, models=tmp_path)
+    fired = app.fired()
+    assert "Edit > Delete..." not in fired and "File > Exit..." not in fired and "Remove Entry..." not in fired
+    skipped = {s["label"] for s in rep["skipped"]}
+    assert {"Edit > Delete...", "File > Exit...", "Remove Entry..."} <= skipped
+    assert not pressed(app) & NEVER
+
+
+def test_system_file_dialog_is_closed_untouched_and_not_recorded(tmp_path):
+    app = FakeApp(main=main_window(), menus={"File > Open File...": "Open"},
+                  dialogs={"Open": ("window", "Open", {"cls": "#32770"}, [
+                      ("tree", "Navigation", {}, [("treeitem", "Documents", {"patterns": ("select",)})]),
+                      *edit("File name"), btn("Open"), btn("Cancel")])})
+    rep = explore("fake", app, models=tmp_path)
+    acts_in_open = [e for e in app.log if e.get("window") == "Open"]
+    assert [e["action"] for e in acts_in_open] == ["close"]          # only the window's own close
+    assert "Open" not in titles(graph(tmp_path))
+    assert any("system dialog" in s["why"] for s in rep["skipped"])
+    assert app.open_names() == ["Main"]
+
+
+def test_stuck_dialog_stops_the_run_and_nothing_fires_after(tmp_path):
+    app = FakeApp(main=main_window(),
+                  menus={"A > First...": "Sticky", "B > Second...": "Other"},
+                  dialogs={"Sticky": dialog("Sticky", btn("Close")), "Other": dialog("Other")},
+                  stuck={"Sticky"})
+    rep = explore("fake", app, models=tmp_path)
+    assert rep["stuck"] == "Sticky" and "stuck dialog" in rep["stopped"]
+    assert "B > Second..." not in app.fired()
+    after = app.log[app.log.index({"menu": "A > First..."}) + 1:]
+    assert all(e.get("window") == "Sticky" for e in after)            # only dismissal attempts
+    assert graph(tmp_path)["stuck"][0]["title"] == "Sticky"
+
+
+def test_loading_screen_is_not_recorded_only_the_settled_state(tmp_path):
+    app = FakeApp(main=main_window(), menus={"Help > Search...": "Search"},
+                  dialogs={"Search": dialog("Search", *edit("Find"))}, loading={"Search": 3})
+    explore("fake", app, models=tmp_path)
+    g = graph(tmp_path)
+    assert titles(g) == ["Main", "Search"]
+    search = next(s for s in g["states"].values() if s["title"] == "Search")
+    assert any(c["label"] == "Find" for c in search["controls"])
+    assert not any("Loading" in json.dumps(s) for s in g["states"].values())
+
+
+def test_survey_never_presses_ok_finish_apply(tmp_path):
+    app = FakeApp(main=main_window(), menus={"File > New...": "Wizard", "Help > About...": "About"},
+                  dialogs={"Wizard": dialog("Wizard", *edit("Name"), btn("Finish"), btn("OK"), btn("Apply")),
+                           "About": ("window", "About", {}, [("text", "v1"), btn("OK")])})
+    rep = explore("fake", app, models=tmp_path)
+    assert not pressed(app) & NEVER
+    assert app.open_names() == ["Main"] and rep["stuck"] is None    # About closed by its window, not OK
