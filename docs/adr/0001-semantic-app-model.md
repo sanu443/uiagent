@@ -1,0 +1,54 @@
+# 0001: A semantic App Model built by Exploration, stored as a progressive-disclosure doc tree
+
+Status: accepted, 2026-12-11. Source spec: `.scratch/semantic-exploration/spec.md`.
+
+## Context
+
+The GUI map (`uiagent/guimap.py`) stores screens, controls and "action A in screen X opened screen Y". It
+has no meaning (what a screen is for, which fields are required, what is dangerous) and no record of which
+workflows were proven. The exploration prototype (`prototype/explore/`) showed that a blind deterministic
+crawl misses the dialogs that matter and can't tell which field unblocks Next, while asking an LLM after
+every click is slow and expensive. Whatever is learned must be readable by a fresh agent without loading
+all of it. On this PC the native UIA client returns empty trees (ASSUMPTIONS A9).
+
+## Decision
+
+1. **Layout.** The App Model of an app is a folder (per app, outside the code) laid out as
+   **app index → area guide → Screen card / Capability → structural graph**. Parents route, leaves explain.
+   The index holds the app's purpose, areas (one line each with the task that should open them), the
+   app's terms and Goals; never screen details.
+2. **One fact in one place.** The structural graph holds structure (States, Transitions, Frontier,
+   measured fields). Screen cards hold meaning. Capabilities hold steps. Pages link to each other by
+   stable name, never by copying or by line number. The Markdown pages are rendered from these stores.
+3. **The graph is written only by the crawler** (and the deterministic probe). Agent prose never enters it.
+4. **Exactly two LLM call types during exploration**: Triage and Describe, plus Seed (docs → index) and
+   Propose/Fix Capability for Practice. All of them sit behind one injected **Agent** interface, so
+   Exploration runs with a stub, with any LLM, or with none (Survey only).
+5. **Injected UIA Backend.** Because of A9, the .NET bridge (managed UIA client) becomes a real backend
+   behind the same interface as the pywinauto one.
+6. **Two safety modes.** *Survey*: no OK/Finish/Apply, dismiss with Cancel, a deny list, a system-dialog
+   skip list, stop on a dialog that won't close. *Practice*: OK/Finish allowed, only with a declared,
+   resettable Sandbox.
+7. **Knowledge status** on every State, Frontier item and Capability: `unknown`, `seen`, `described`,
+   `verified`, plus `pruned` (reason, Goal) and `unverified` (from docs).
+8. **Episode boundary**: one dialog chain from open to dismiss, capped by an action budget. The default
+   may change after the Eclipse comparison (ticket 14).
+9. **The existing GUI map stays untouched.** The App Model's graph may supersede it later, in a separate
+   change. MCP tools for the App Model are added next to the GUI map tools.
+
+## Consequences
+
+- Exploration is testable at one seam: the entry point with a fake backend and a stub agent; tests read
+  the App Model from a temp folder.
+- The bulk of the graph costs no tokens; LLM calls scale with Episodes and Frontiers, not clicks.
+- A fresh agent reads the short index, then only the area and cards its task needs.
+- Two stores of screens exist for a while (GUI map and App Model graph).
+- **Open:** whether EXAM and vFlash can have a resettable Sandbox. Without one, their Capabilities can
+  only be verified up to the screen before Finish.
+
+## Agent transport (ticket 12)
+
+The real Agent talks to a model through a small transport: stdlib HTTP to the Anthropic Messages API when
+`ANTHROPIC_API_KEY` is set, otherwise the local `claude` CLI (`claude -p --output-format json`). No new
+Python packages. Selected with `UIAGENT_AGENT` (`http`, `cli`, `none`); see
+[docs/app-model.md](../app-model.md#real-agent).

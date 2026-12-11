@@ -58,3 +58,21 @@ What this project is betting on. Updated whenever evidence changes.
 - Evidence: after the reboot of 2026-12-11 05:25 (updates KB5137299, KB5135566, KB5135565 installed 2026-12-09), `IUIAutomation.GetRootElement().FindAll(children)` returns 0 elements, in STA and MTA, from the agent shell and from an Explorer-launched process. `ElementFromHandle` works but sees only the window itself (Notepad: 1 descendant). Win32 `EnumWindows` sees 219 windows. The managed client (`System.Windows.Automation` from PowerShell) still sees 6 top-level windows and 13 Notepad descendants. Integration tests passed on 2026-12-09, before the reboot.
 - Implication if broken: every snapshot is empty, so nothing in uiagent works on this PC, and the exploration prototype can't run.
 - Last checked: 2026-12-11
+
+## A10: One Describe call per Episode is enough to write good Screen cards
+- Status: untested
+- Why we believe it: an Episode (one dialog chain) shows each State's controls once plus every step as "action + change", which is what a human needs to say what a dialog is for. AutoDroid labels offline-explored screens the same way.
+- Implication if broken: Screen cards stay vague; split Episodes smaller or add a per-State call (ticket 14 measures the batch size).
+- Last checked: 2026-12-11
+
+## A11: Triage can prune irrelevant branches before they are clicked
+- Status: untested
+- Why we believe it: Frontier items carry readable labels (menu paths, tab and page names), and a Goal in plain words is enough to rank them; a pruned item is recorded, not lost, so a later Goal can revisit it.
+- Implication if broken: Exploration clicks more than it needs (slower, more risk), but nothing is lost.
+- Last checked: 2026-12-11
+
+## A12: Eclipse has a resettable Sandbox (a scratch workspace)
+- Status: untested
+- Why we believe it: Eclipse starts on any folder with `-data <dir>`, and deleting that folder resets it. EXAM and vFlash are open: without a Sandbox their Capabilities can only be verified up to the screen before Finish (ADR 0001).
+- Implication if broken: Practice can't verify Capabilities on Eclipse without touching real work.
+- Last checked: 2026-12-11
