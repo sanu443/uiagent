@@ -33,6 +33,12 @@ Fast path (fewest model turns):
    any window it opened ("opened"). Do not take a new snapshot just to see the result.
 The map learns by itself: each window an action opens is recorded for the next run.
 
+App Model (what uiagent has learned and proven about this app, see docs/app-model.md):
+- ui_capability(query) first when asked to automate a workflow: it returns verified Capabilities
+  (proven step lists with params) to compose, or "none" plus the nearest known area.
+- ui_learn(goal) fills such a gap: explores only that branch, practises the workflow in the
+  app's Sandbox and saves it as verified. It needs a configured agent and Sandbox; it is slow.
+
 Slow path: ui_snapshot -> ui_act -> ui_verify, one step at a time.
 - Targets are refs from the last snapshot (e.g. "e42", stable across snapshots) or
   selectors. Every snapshot line minus its [ref] is a valid selector:
@@ -115,6 +121,14 @@ TOOLS = [
      _schema({"steps": {"type": "array", "items": {"type": "object"}}, "stop_on_error": B}, ["steps"])),
     ("ui_park", "on=true moves the app's windows (and every dialog it opens later) off all "
                 "monitors; they keep working. on=false brings them back.", _schema({"on": B}, ["on"])),
+    ("ui_capability", "Is there a verified Capability (a proven, parameterized step list) for this "
+                      "workflow in the attached app's App Model? Returns the matches with their params and "
+                      "file, or 'none' plus the nearest known area and screen. No app actions.",
+     _schema({"query": S}, ["query"])),
+    ("ui_learn", "Fill a missing Capability: explore only the nearest area's branch for this Goal, then "
+                 "practise it in the app's Sandbox (declared in its profile) and save it verified. Needs "
+                 "UIAGENT_AGENT. Slow (minutes). Does nothing if ui_capability already finds one.",
+     _schema({"goal": S, "actions": {"type": "integer"}}, ["goal"])),
     ("ui_policy", "Set the input policy: headless (default, never touches mouse/keyboard/focus), "
                   "keyboard (may focus the window and send keys), mouse (may also click on an "
                   "element's tree-derived centre).",
@@ -177,6 +191,23 @@ class Server:
             return s.batch(a["steps"], a.get("stop_on_error", True))
         if name == "ui_park":
             return s.park(a["on"])
+        if name == "ui_capability":
+            from .explore import lookup
+            r = lookup(s.app_name(), a["query"])
+            if r["found"]:
+                return r
+            n = r["nearest"]
+            return (f"none: no verified Capability for {a['query']!r}. Nearest known: area {n.get('area')!r}, "
+                    f"screen {n.get('title')!r}. ui_learn(goal) can fill the gap.")
+        if name == "ui_learn":
+            from .explore import Budget, fill_gap
+            from .explore.config import make_agent, make_backend
+            agent = make_agent()
+            if agent is None:
+                raise RuntimeError("no agent configured: set UIAGENT_AGENT (see docs/app-model.md#real-agent)")
+            s._require()
+            return fill_gap(s.app_name(), a["goal"], make_backend(s.pid), agent,
+                            budget=Budget(actions=a.get("actions", 30)))
         if name == "ui_policy":
             s.policy = a["policy"]
             return f"policy = {s.policy}"

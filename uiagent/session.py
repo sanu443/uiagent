@@ -150,6 +150,12 @@ class Session:
             return self.attach(window=window, timeout=timeout)
         return self.attach(pid=app.process, timeout=timeout)
 
+    def app_name(self) -> str:
+        """Name of the attached app's App Model: its process name without .exe."""
+        self._require()
+        name = S.process_name(self.pid).lower()
+        return name[:-4] if name.endswith(".exe") else name
+
     def _require(self):
         if self.pid is None:
             raise TargetError("no application attached: call attach(window=...) first")

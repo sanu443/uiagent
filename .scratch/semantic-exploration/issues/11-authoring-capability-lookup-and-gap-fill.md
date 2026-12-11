@@ -9,9 +9,9 @@ Stories: 32, 33, 34.
 
 **Blocked by:** 09, 10
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] Lookup returns matching verified Capabilities (with params) or an explicit "none" plus the nearest known area/State
-- [ ] Gap exploration on a fake app explores only the gap's branch (other Frontier items untouched) and ends with a verified Capability written back
-- [ ] Repeating the same lookup afterwards finds it with no exploration
-- [ ] New MCP tool(s) added; `INSTRUCTIONS`, tool descriptions and README tool table updated in the same change; existing GUI map tools unchanged
+- [x] Lookup returns matching verified Capabilities (with params) or an explicit "none" plus the nearest known area/State
+- [x] Gap exploration on a fake app explores only the gap's branch (other Frontier items untouched) and ends with a verified Capability written back
+- [x] Repeating the same lookup afterwards finds it with no exploration
+- [x] New MCP tool(s) added; `INSTRUCTIONS`, tool descriptions and README tool table updated in the same change; existing GUI map tools unchanged

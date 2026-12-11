@@ -251,6 +251,24 @@ selectors), `postcondition` (`[{target, state}]`), `status`, `verified_on`, `scr
 `reset` runs to completion, `start` is launched, then `wait` seconds pass. The backend must then
 point at the restarted app (for a restarted process, give a Sandbox object that does both).
 
+## Authoring: lookup and gap exploration
+
+`explore/lookup.py`.
+
+- `lookup(app, query)` answers from the App Model only: verified Capabilities whose name/Goal share
+  words with the query (best first, with `params`, `file`, `verified_on`), or `found: []` plus
+  `nearest` = the State/area whose title, purpose or area name best matches.
+- `fill_gap(app, query, backend, agent, sandbox=…)` does nothing if lookup finds one (`explored:
+  False`, no app action, no agent call). Otherwise it runs `explore(goal=query, scope=…)` limited to
+  the nearest area's branch (items of States in that area or in the nearest State's dialog; other
+  Frontier items stay untouched), then `practice(query)`. The Capability is written back, so the
+  next lookup finds it.
+
+MCP tools (`mcp_server.py`, next to the GUI map tools): `ui_capability(query)` → lookup on the
+attached app (`Session.app_name()`: process name without `.exe`); `ui_learn(goal, actions)` →
+`fill_gap` with the configured backend and agent (`explore/config.py`: `UIAGENT_BACKEND`,
+`UIAGENT_AGENT`) and the profile's Sandbox.
+
 ## Profile
 
 | Key | Effect |
@@ -287,3 +305,5 @@ virtual clock. Tests read the App Model from `tmp_path`.
 - `tests/unit/test_explore_practice.py`: refuses without a Sandbox, verified after reset, fixed from the
   change report on retry, retry limit keeps it unverified with the last failure, linked by name from the
   area guide and cards, Sandbox from the profile.
+- `tests/unit/test_explore_lookup.py`: none + nearest area, gap exploration touches only the gap's
+  branch and writes back a verified Capability, repeated lookup explores nothing, `ui_capability` tool.

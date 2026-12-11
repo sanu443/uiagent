@@ -16,8 +16,9 @@ from .appmodel import AppModel, models_dir
 from .crawler import Budget, Crawler, Stop
 from .seed import seed
 from .practice import PracticeRefused, practice
+from .lookup import fill_gap, lookup
 
-__all__ = ["explore", "seed", "practice", "PracticeRefused", "Budget", "AppModel", "Stop", "load_profile"]
+__all__ = ["explore", "seed", "lookup", "fill_gap", "practice", "PracticeRefused", "Budget", "AppModel", "Stop", "load_profile"]
 
 
 def load_profile(model: AppModel, profile) -> dict:

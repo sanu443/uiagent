@@ -25,7 +25,7 @@ It is built on pywinauto.
 
 | File | Owns |
 |---|---|
-| `uiagent/mcp_server.py` | MCP stdio JSON-RPC server, no SDK. `INSTRUCTIONS` (the guidance the model gets), `TOOLS` (schemas), `Server.call` (tool → Session method) |
+| `uiagent/mcp_server.py` | MCP stdio JSON-RPC server, no SDK. `INSTRUCTIONS` (the guidance the model gets), `TOOLS` (schemas), `Server.call` (tool → Session method; `ui_capability` / `ui_learn` → `uiagent.explore`) |
 | `uiagent/session.py` | `Session`, the agent-facing API: attach, snapshot, resolve, `act`, change `diff`, verify, record. Also the GUI-map hooks (`_learn_screens`, `_after_action`), `goto`, `explore`, `batch`, `park`. `RefRegistry`: refs that survive across snapshots |
 | `uiagent/snapshot.py` | Captures the UIA tree in one cross-process CacheRequest per window and returns `Node`s |
 | `uiagent/_uia.py` | CacheRequest setup and UIA constant tables, on top of pywinauto's COM bootstrap |
@@ -42,6 +42,8 @@ It is built on pywinauto.
 | `uiagent/explore/agent.py` | The injected `Agent` protocol (seed, triage, describe, propose/fix capability), answer validators, `AgentError` |
 | `uiagent/explore/appmodel.py` | `AppModel`: the stores (`graph.json`, `knowledge.json`, `capabilities/`), `apply_describe`, and the Markdown tree rendered from them |
 | `uiagent/explore/backend.py` | `Backend` protocol, `PywinautoBackend`, pure tree helpers (`fingerprint`, `label_of`, `own_controls`) |
+| `uiagent/explore/lookup.py` | `lookup()` (verified Capability or nearest area) and `fill_gap()` (scoped Exploration + Practice) |
+| `uiagent/explore/config.py` | `make_backend(pid)` / `make_agent()` from `UIAGENT_BACKEND` / `UIAGENT_AGENT` |
 | `uiagent/explore/practice.py` | `practice()`: propose → Sandbox reset → `Runner` → postcondition → verified Capability, fix loop. `CommandSandbox`, `PracticeRefused` |
 | `uiagent/explore/probe.py` | `Probe`: Required-field probe; measures required/accepted/rejected per form field, never presses a gate |
 | `uiagent/explore/seed.py` | `seed()`: docs → app index (purpose, areas, terms, Goals), all `unverified`; merges without touching observed items |

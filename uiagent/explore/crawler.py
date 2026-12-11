@@ -61,7 +61,7 @@ class Crawler:
                  poll: float = 0.25, probe: bool = True):
         self.m, self.b, self.budget, self.agent, self.goal = model, backend, budget, agent, goal
         self.prof = profile or {}
-        self.scope = scope            # optional predicate(item) limiting what may be explored
+        self.scope = scope            # optional predicate(item, model) limiting what may be explored
         self.probe = probe
         self.wait, self.settle_s, self.poll = wait, settle, poll
         extra = self.prof.get("deny")
@@ -132,7 +132,7 @@ class Crawler:
             if self.b.now() - self.t0 > self.budget.seconds:
                 self.report["stopped"] = "budget: time"
                 return
-            if self.scope is not None and not self.scope({"state": sid, "kind": "probe", "label": ""}):
+            if self.scope is not None and not self.scope({"state": sid, "kind": "probe", "label": ""}, self.m):
                 continue
             if p.run(sid):
                 self.report["forms_probed"] += 1
@@ -210,7 +210,7 @@ class Crawler:
             return
         new = [i for i in self.m.graph["frontier"].values()
                if i["status"] == "unknown" and i.get("triaged_for") != self.goal
-               and (self.scope is None or self.scope(i))]
+               and (self.scope is None or self.scope(i, self.m))]
         if not new:
             return
         ids = {i["id"] for i in new}
@@ -236,7 +236,7 @@ class Crawler:
         self.triage_new()
         cands = [i for i in self.m.graph["frontier"].values()
                  if i["status"] == "unknown" and i["id"] not in self.tried and i["depth"] <= self.budget.depth
-                 and (self.scope is None or self.scope(i))]
+                 and (self.scope is None or self.scope(i, self.m))]
         if not cands:
             return None
         rank = lambda i: i["rank"] if i.get("rank") is not None else 10 ** 6  # noqa: E731

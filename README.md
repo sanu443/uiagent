@@ -94,6 +94,8 @@ Claude Code: `claude mcp add uiagent -- py -m uiagent mcp` (run from the repo fo
 | `ui_goto` | open a known screen by replaying the shortest learned path; returns its controls |
 | `ui_batch` | several steps (recipe format) in one call, one change report |
 | `ui_park` | move the app's windows off all monitors (they keep working) or bring them back |
+| `ui_capability` | App Model lookup: verified Capabilities (proven step lists with params) for a workflow, or "none" plus the nearest known area |
+| `ui_learn` | fill a missing Capability: explore only that branch for the Goal, practise it in the app's Sandbox, save it verified (needs `UIAGENT_AGENT`) |
 | `ui_policy` | `headless` (default), `keyboard`, `mouse` |
 | `ui_screenshot` | **last resort**: PNG rendered off-screen (PrintWindow) for controls the tree does not expose |
 
@@ -150,6 +152,13 @@ Every window an action opens is recorded per app in `%LOCALAPPDATA%\uiagent\maps
 (screens, their controls as selectors, and which action opened which screen). On the next run the agent
 calls `ui_map` and `ui_goto` instead of exploring. Details: [docs/gui-map.md](docs/gui-map.md);
 how a request flows through uiagent: [docs/workflow.md](docs/workflow.md).
+
+## App Model: what the app means and which workflows are proven
+
+`uiagent.explore` builds a per-app App Model in `%LOCALAPPDATA%\uiagent\models\<app>\` (or
+`UIAGENT_MODEL_DIR`): a Survey of the menus and dialogs (no LLM), Screen cards written by an agent,
+measured required fields, and Capabilities verified in a Sandbox. `ui_capability` and `ui_learn` use it.
+Details: [docs/app-model.md](docs/app-model.md); terms: [GLOSSARY.md](GLOSSARY.md).
 
 ## Recipes: explore once, replay many times
 
