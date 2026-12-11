@@ -38,15 +38,22 @@ from pathlib import Path
 from typing import Optional
 
 from .. import script as SC
-from .store import _read_json, _scripts_root, _write_json, slug, studio_dir
+from .store import _read_json, _scripts_root, _write_json, locked, slug, studio_dir
 
 FILE, VALUES, REVS, PUBLISHED = "script.json", "values.json", "revisions", "published.json"
 SETS, SETS_INDEX = "sets", "sets.json"
 SCOPES = ("author", "operator")
+# The one shape of a Script id and a Parameter file key (also checked on import, studio/exchange.py).
+KEY = re.compile(r"[a-z0-9][a-z0-9-]{0,63}")
+
+
+def valid_key(key) -> bool:
+    """Is `key` a Script id / Parameter file key (lowercase letters, digits, dashes; safe as a folder name)?"""
+    return bool(KEY.fullmatch(str(key or "")))
 
 
 def _dir(a: dict, sid: str) -> Path:
-    if not re.fullmatch(r"[a-z0-9][a-z0-9-]{0,63}", sid or ""):
+    if not valid_key(sid):
         raise PermissionError(f"bad Script id {sid!r}")
     return _scripts_root(a) / sid
 
@@ -79,6 +86,7 @@ def get(a: dict, sid: str) -> dict:
     return _view(a, sid)
 
 
+@locked
 def save(a: dict, script: dict, sid: Optional[str] = None, source: str = "user", chat: Optional[str] = None,
          **extra) -> dict:
     """Validate and write a Script as its next revision (`source`: agent, user, rollback; `chat` that made it).
@@ -115,6 +123,7 @@ def values(a: dict, sid: str) -> dict:
     return SC.coerce(_read_json(_dir(a, sid) / FILE, {}), set_values(a, sid, None))
 
 
+@locked
 def save_values(a: dict, sid: str, vals: dict) -> dict:
     """Write the default Parameter file's values (the Author set "Default" when there is no default yet)."""
     _view(a, sid)
@@ -188,6 +197,7 @@ def set_values(a: dict, sid: str, ref: Optional[str]) -> dict:
     return dict(next((x["values"] for x in all_ if x["default"]), {}))
 
 
+@locked
 def save_set(a: dict, sid: str, scope: str, name: Optional[str] = None, values: Optional[dict] = None,
              default: Optional[bool] = None, key: Optional[str] = None, by: Optional[str] = None) -> dict:
     """Create a set (no `key`) or change one: rename, new values, make it the default. The default an Author picks
@@ -203,7 +213,7 @@ def save_set(a: dict, sid: str, scope: str, name: Optional[str] = None, values: 
             key, n = f"{base}-{n}", n + 1
         rec = {"name": name.strip(), "values": {}}
     else:
-        if not re.fullmatch(r"[a-z0-9][a-z0-9-]{0,63}", key) or not (d / f"{key}.json").is_file():
+        if not valid_key(key) or not (d / f"{key}.json").is_file():
             raise KeyError(f"no Parameter file {scope}/{key}")
         rec = _read_json(d / f"{key}.json", {})
     if name is not None and name.strip():
@@ -222,9 +232,10 @@ def save_set(a: dict, sid: str, scope: str, name: Optional[str] = None, values: 
     return next(x for x in sets(a, sid) if x["scope"] == scope and x["id"] == key)
 
 
+@locked
 def delete_set(a: dict, sid: str, scope: str, key: str) -> None:
     f = _sets_dir(a, sid, scope) / f"{key}.json"
-    if not re.fullmatch(r"[a-z0-9][a-z0-9-]{0,63}", key or "") or not f.is_file():
+    if not valid_key(key) or not f.is_file():
         raise KeyError(f"no Parameter file {scope}/{key}")
     f.unlink()
 
@@ -248,6 +259,7 @@ def _published(d: Path) -> Optional[int]:
     return _read_json(d / PUBLISHED, {}).get("revision")
 
 
+@locked
 def _add_revision(d: Path, script: dict, source: str, chat: Optional[str] = None, **extra) -> int:
     n = (_head(d) or 0) + 1
     rec = {"revision": n, "at": time.strftime("%Y-%m-%d %H:%M:%S"), "source": source, "chat": chat,
@@ -309,6 +321,7 @@ def rollback(a: dict, sid: str, n) -> dict:
     return save(a, _rev(a, sid, n)["script"], sid, source="rollback", **{"from": int(n)})
 
 
+@locked
 def publish(a: dict, sid: str, n=None) -> dict:
     """Point Operators at revision n (default: the current draft, saving it as revision 1 if it has none)."""
     view = _view(a, sid)

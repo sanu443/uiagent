@@ -108,10 +108,10 @@ Claude Code: `claude mcp add uiagent -- py -m uiagent mcp` (run from the repo fo
 | `ui_menu` | read a native menu bar or submenu without opening it |
 | `ui_wait` / `ui_verify` | wait for / check states by reading the tree |
 | `ui_read` | full text of an element |
-| `ui_recipe_start` / `ui_recipe_save` / `ui_recipe_run` | record, save and replay |
+| `ui_recipe_start` / `ui_recipe_save` / `ui_recipe_run` | record, save and replay (in a Studio chat `ui_recipe_save` takes a file name and saves into the App Model's `recipes/`) |
 | `ui_map` | the GUI map: known screens and how to open each; `screen=<name>` lists its controls; `screen="menus"` the menu tree |
 | `ui_explore` | fill the map up front (menu tree; `dialogs=true` also opens and cancels `...` dialogs, skipping destructive names) |
-| `ui_goto` | open a known screen by replaying the shortest learned path; returns its controls |
+| `ui_goto` | open a known screen by replaying the shortest learned path; returns its controls (needs approval in a Studio chat on a real Project) |
 | `ui_batch` | several steps (recipe format) in one call, one change report |
 | `ui_park` | move the app's windows off all monitors (they keep working) or bring them back |
 | `ui_capability` | App Model lookup: verified Capabilities (proven step lists with params) for a workflow, or "none" plus the nearest known area |
@@ -184,7 +184,8 @@ how a request flows through uiagent: [docs/workflow.md](docs/workflow.md).
 measured required fields, and Capabilities verified in a Sandbox. `ui_capability` and `ui_learn` use it;
 the `ui_note_*` tools add what an agent learned as structured entries (no file writes). In a Studio chat on a
 real Project (`UIAGENT_SAFETY=ask`), `ui_act` / `ui_batch` / `ui_recipe_run` refuse actions that change the app's
-state (OK, Finish, Save, Delete, Flash …) until the user approves them; on the playground Project
+state (OK, Finish, Save, Delete, Flash …), and `ui_goto` / `ui_learn` (they act by themselves) are refused, until the
+user approves them; `ui_recipe_save` saves only into the App Model's `recipes/`; on the playground Project
 (`sandbox`) they run ([docs/app-model/knowledge.md](docs/app-model/knowledge.md)).
 Details: [docs/app-model.md](docs/app-model.md); terms: [GLOSSARY.md](GLOSSARY.md).
 
@@ -221,7 +222,12 @@ py -m uiagent windows eclipse
 py -m uiagent snapshot --window "Eclipse IDE" --interactive
 py -m uiagent find --window "Eclipse IDE" 'button[name^="Save"]'
 py -m uiagent menu --window "Eclipse IDE" "File > New"
+py -m uiagent run-script create-a-project.uiagent-script.zip --set Nightly --param project=Demo --json
 ```
+
+`run-script` runs a Script exported from Studio (one zip) without Studio: `--set NAME` picks one of its Parameter
+files, `--param k=v` (repeatable) overrides one value, `--json` prints the step events as JSON lines
+([docs/studio.md](docs/studio.md), Export and import).
 
 ## Inspectors
 

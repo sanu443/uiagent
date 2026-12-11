@@ -48,6 +48,12 @@ class FakeSession:
     def record_stop(self):
         return {"name": "r", "steps": []}
 
+    def goto(self, screen, timeout=15):
+        self.done.append(("goto", screen))
+        return {"screen": screen, "steps": ["menu File > New Project..."], "snapshot": ""}
+
+    pid = 1
+
 
 @pytest.fixture
 def model(tmp_path, monkeypatch):
@@ -140,6 +146,29 @@ def test_a_state_changing_action_outside_a_sandbox_is_refused_until_approved(mod
     G.decide(tmp_path / "approvals", req["id"], False)
     err, out = tool(srv, "ui_act", action="click", target=FINISH)
     assert err and "refused" in out
+
+
+def test_goto_and_learn_act_on_the_app_so_they_wait_for_approval_on_a_real_project(model, tmp_path):
+    s = FakeSession()
+    srv = Server(s)
+    err, out = tool(srv, "ui_goto", screen="New Project")
+    assert err and "needs the user's approval" in out and s.done == []
+    err, out = tool(srv, "ui_learn", goal="create a project")
+    assert err and "needs the user's approval" in out
+    reqs = {r["tool"]: r for r in G.requests(tmp_path / "approvals")}
+    assert set(reqs) == {"ui_goto", "ui_learn"} and "New Project" in reqs["ui_goto"]["text"]
+
+    G.decide(tmp_path / "approvals", reqs["ui_goto"]["id"], True)
+    assert not tool(srv, "ui_goto", screen="New Project")[0] and s.done == [("goto", "New Project")]
+    G.decide(tmp_path / "approvals", reqs["ui_learn"]["id"], True)
+    err, out = tool(srv, "ui_learn", goal="create a project")
+    assert "approval" not in out                     # past the gate (fails later: no agent configured here)
+
+
+def test_goto_runs_freely_in_a_sandbox(model, monkeypatch):
+    monkeypatch.setenv("UIAGENT_SAFETY", "sandbox")
+    s = FakeSession()
+    assert not tool(Server(s), "ui_goto", screen="New Project")[0] and s.done == [("goto", "New Project")]
 
 
 def test_a_screen_card_danger_entry_makes_a_control_state_changing(model):

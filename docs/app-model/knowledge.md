@@ -51,8 +51,11 @@ under the App Model's `recipes/`.
 
 ## Safety in a chat
 
-`UIAGENT_SAFETY` (set by Studio) turns on `Gate` for `ui_act`, `ui_batch` and `ui_recipe_run`; plain MCP use
-(no variable) is unchanged.
+`UIAGENT_SAFETY` (set by Studio) turns on `Gate` for `ui_act`, `ui_batch`, `ui_recipe_run`, `ui_goto` and
+`ui_learn`; plain MCP use (no variable) is unchanged. `ui_goto` (replays recorded clicks and menu entries) and
+`ui_learn` (explores and practises) act by themselves, so in `ask` every call of them is a state change (gate
+actions `goto` / `learn`). `ui_menu`, `ui_map`, `ui_park` (moves windows only) and `ui_explore` (menu tree; with
+`dialogs=true` it opens and cancels dialogs under the Survey's rules) are not gated.
 
 - `sandbox` (a playground Project): every action runs.
 - `ask` (a real Project): an action that **changes state** is refused with "needs the user's approval" and a request

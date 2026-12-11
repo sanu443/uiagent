@@ -245,9 +245,9 @@ function renderSidebarStudio() {
   }
   const scriptsHtml = Object.keys(groups).length ? Object.entries(groups).sort().map(([g, items]) => `
       <div class="group ${S.closedGroups.has(S.appId + "/" + g) ? "closed" : ""}" data-group="${esc(g)}">
-        <div class="group-head">${icon("chevron")}<span>${esc(g)}</span><span class="count">${items.length}</span></div>
-        ${items.map(fl => `<div class="item ${isOpen(fl) ? "on" : ""}" ${fl.kind === "steps" ? `data-steps="${esc(fl.id)}"` : `data-script="${esc(fl.path)}"`} title="${esc(fl.title)} · ${esc(fl.status)}">
-          <span class="dot s-${esc(fl.status)}"></span><span class="t">${esc(fl.title)}</span></div>`).join("")}
+        <div class="group-head">${icon("chevron")}<span>${esc(g)}</span></div>
+        ${items.map(fl => `<div class="item ${isOpen(fl) ? "on" : ""}" ${fl.kind === "steps" ? `data-steps="${esc(fl.id)}"` : `data-script="${esc(fl.path)}"`} title="${esc(fl.title)}">
+          <span class="t">${esc(fl.title)}</span></div>`).join("")}
       </div>`).join("")
     : `<div class="side-empty">${S.scripts.length ? "No Script matches." : "No Scripts yet. Press + and describe one."}</div>`;
   const projectsHtml = S.projects.map(p => `<div class="item ${S.view === "project" && S.project?.project.id === p.id ? "on" : ""}" data-project="${esc(p.id)}" title="${esc(p.path)}">
@@ -886,8 +886,8 @@ function applyScriptView(f, r) {
 }
 // The form (studio/runs.py): typed Parameters with options and groups, the Parameter files, the chosen set's values.
 async function loadForm(f, set = null) {
-  const q = new URLSearchParams(); if (f.op) q.set("published", "1"); if (set) q.set("set", set); if (f.project) q.set("project", f.project);
-  const r = await api.get(`${scriptUrl(f.id)}/form?${q}`);
+  // POST: the form reads the running app's lists (live options), so it carries X-Studio like every acting request
+  const r = await api.post(`${scriptUrl(f.id)}/form`, { published: !!f.op, set: set || undefined, project: f.project || undefined });
   f.form = r; f.set = r.set; f.values = { ...r.values };
   await checkValues(f);
 }
@@ -922,7 +922,7 @@ function renderStepsView() {
       ${tab("stRuns", "runs", "Runs")}
       ${f.op ? "" : `<button class="btn ghost ${f.show === "code" ? "on" : ""}" id="stCode">${f.show === "code" ? "Hide code" : "Show code"}</button>`}
       ${!f.op && !f.script.project && S.projects.length ? `<button class="btn ghost" id="stRunOn" title="Run on one of the app's Projects">Run on…</button>` : ""}
-      <button class="btn primary" id="stRun" ${f.running || blocked ? "disabled" : ""} title="${blocked ? esc("Fix the values first: " + Object.values(f.errors).join("; ")) : f.op || f.project ? "" : "Runs in the playground Project when there is one"}">${icon(f.running ? "refresh" : "play", f.running ? "spin" : "")}${f.running ? "Running…" : runLabel(f)}</button>`, "bordered")}
+      <button class="btn primary" id="stRun" ${f.running || blocked ? "disabled" : ""} title="${blocked ? esc("Fix the values first: " + Object.values(f.errors).join("; ")) : f.op ? "" : f.project ? "A Test run on this Project: a failure goes into the Script chat" : "Runs in the playground Project when there is one"}">${icon(f.running ? "refresh" : "play", f.running ? "spin" : "")}${f.running ? "Running…" : runLabel(f)}</button>`, "bordered")}
     <div class="view"><div class="steps-page">
       ${f.notVerified ? `<div class="hint">Not verified on this version: made on ${esc(f.notVerified.exported_on)}, this PC has ${esc(f.notVerified.this_pc)}. Check the first run closely.</div>` : ""}
       ${panel}
@@ -1104,7 +1104,9 @@ async function openRunConfirm(f, values, set) {
   const ok = $("#rcOk"), go = $("#rcRun");
   if (ok) ok.onchange = () => { go.disabled = !ok.checked || errs.length > 0; };
   go.onclick = () => { closeModal(); runSteps(f, { values: pre.values, set, published: f.op, confirm: n ? true : undefined,
-    project: f.project || undefined, test: f.op || f.project ? undefined : true }); };
+    // Authors always Test-run (failures go into the Script chat); on a real Project the server warns first.
+    // The Operator's Run view runs normally.
+    project: f.project || undefined, test: f.op ? undefined : true }); };
 }
 // One line while running; the per-step list (expected vs found on a failure) only after a click on it.
 function progressHtml(f) {
@@ -1151,10 +1153,11 @@ async function runSteps(f, body) {
       updProgress(f);
     });
   } catch (e) {
-    if (e.status === 409 && (e.data?.project_open || e.data?.no_playground)) {   // the user decides first (projects.py)
+    if (e.status === 409 && (e.data?.project_open || e.data?.no_playground || e.data?.real_project)) {   // the user decides first (projects.py, repair.py)
       f.running = false; f.run = null; renderStepsView();
       if (e.data.project_open) return askProjectSwitch(f, body, e.data.project_open);
-      if (confirm(`${e.data.no_playground.warning}\n\nRun the Test anyway?`)) runSteps(f, { ...body, confirm_real: true });
+      const warn = (e.data.no_playground || e.data.real_project).warning;
+      if (confirm(`${warn}\n\nRun the Test anyway?`)) runSteps(f, { ...body, confirm_real: true });
       return;
     }
     f.run.done = { ok: false, error: e.message, seconds: 0 };
@@ -1177,17 +1180,28 @@ function openRunOnMenu(f, anchor) {
     renderStepsView();
   });
 }
-// The app has another Project open: open the target in it (the App Model's open-Project Capability), else restart.
+// The app has another (or an unknown) Project open, or was started and can't open the target: open it in the app
+// (the App Model's open-Project Capability), restart with it, or the user says the target is open ("here").
 function askProjectSwitch(f, body, info) {
   const app = curApp()?.name || "The app";
-  modal(`${modalHead("Another Project is open", "folder")}<div class="modal-body">
-      <p>${esc(app)} has <code>${esc(info.open)}</code> open; this run is for <code>${esc(info.target)}</code>.</p>
-      ${info.can_open ? "<p>Studio can open it in the running app.</p>"
-        : `<p class="err">${info.open_failed ? "Opening it in the running app did not work." : "The App Model has no way to open another Project in the running app."} Restarting is the fallback. ${esc(info.warning)}</p>`}
+  const what = info.started
+    ? `<p>${esc(app)} was started, but Studio has no way to open <code>${esc(info.target)}</code> in it (no open-Project Capability in the App Model, no start command in its profile). Open it in ${esc(app)} yourself, then run.</p>`
+    : info.open
+      ? `<p>${esc(app)} has <code>${esc(info.open)}</code> open; this run is for <code>${esc(info.target)}</code>.</p>`
+      : `<p>Studio can't tell which Project ${esc(app)} has open: no window shows <code>${esc(info.target)}</code>. Another Project may be open.</p>`;
+  const how = info.started ? ""
+    : info.can_open ? "<p>Studio can open it in the running app.</p>"
+    : `<p class="err">${info.open_failed ? "Opening it in the running app did not work." : "The App Model has no way to open another Project in the running app."} Restarting is the fallback. ${esc(info.warning)}</p>`;
+  const act = info.started ? ""
+    : info.can_open ? `<button class="btn primary" id="psOpen">Open it</button>` : `<button class="btn primary" id="psRestart">Restart with it</button>`;
+  modal(`${modalHead(info.started ? "The Project isn't open" : "Another Project is open", "folder")}<div class="modal-body">
+      ${what}${how}
     </div><div class="modal-foot"><button class="btn ghost" data-close-modal>Cancel</button>
-      ${info.can_open ? `<button class="btn primary" id="psOpen">Open it</button>` : `<button class="btn primary" id="psRestart">Restart with it</button>`}</div>`);
+      ${info.open && !info.started ? "" : `<button class="btn ghost" id="psHere" title="${esc(info.target)} is open in ${esc(app)} now">It is open, run</button>`}
+      ${act}</div>`);
   const o = $("#psOpen"); if (o) o.onclick = () => { closeModal(); runSteps(f, { ...body, switch: "open" }); };
   const r = $("#psRestart"); if (r) r.onclick = () => { closeModal(); runSteps(f, { ...body, switch: "restart" }); };
+  const h = $("#psHere"); if (h) h.onclick = () => { closeModal(); runSteps(f, { ...body, switch: "here" }); };
 }
 // A failed run to the agent: a Script chat seeded with the failure (repair.py), sent at once.
 async function repairRun(f, rid) {

@@ -145,7 +145,7 @@ virtual clock. Tests read the App Model from `tmp_path`.
   profile, unsafe zip paths refused ([exchange.md](app-model/exchange.md#tests)).
 - `tests/unit/test_explore_knowledge.py`: `ui_note_*` entries appear in the Markdown tree with their Knowledge status,
   an unknown screen refused; outside a Sandbox a state-changing action is refused until approved (once), a Screen
-  card's danger entry counts, a Sandbox acts freely; no general file write ([knowledge.md](app-model/knowledge.md)).
+  card's danger entry counts, `ui_goto` / `ui_learn` wait for approval, a Sandbox acts freely; no general file write ([knowledge.md](app-model/knowledge.md)).
 - `tests/unit/test_explore_online.py`: online research merged on import, the better-known item kept.
 - `tests/unit/test_explore_llm.py` (fake transport, no network): fenced JSON parsed, malformed answer retried
   once then `AgentError`, transport failure is an `AgentError`, HTTP request shape and usage sum, CLI JSON

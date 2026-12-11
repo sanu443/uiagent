@@ -8,11 +8,14 @@ On disk (Studio's own state; App Models stay where uiagent.explore keeps them):
 """
 from __future__ import annotations
 
+import functools
 import json
 import os
 import re
 import shutil
 import subprocess
+import tempfile
+import threading
 import time
 from pathlib import Path
 from typing import Optional
@@ -44,11 +47,32 @@ def _read_json(p: Path, default):
         return default
 
 
+# Read-modify-write of Studio's JSON files (Projects registry, a Script's revisions, sets, publish pointer) runs
+# under this lock: the HTTP server is threaded, and two requests must not both take the same next number or
+# lose each other's change. Reentrant, so a locked function may call another.
+WRITE_LOCK = threading.RLock()
+
+
+def locked(fn):
+    """Run `fn` holding WRITE_LOCK."""
+    @functools.wraps(fn)
+    def wrapper(*args, **kw):
+        with WRITE_LOCK:
+            return fn(*args, **kw)
+    return wrapper
+
+
 def _write_json(p: Path, obj) -> None:
+    """Atomic write through a uniquely named temp file next to `p` (concurrent writers never share a temp)."""
     p.parent.mkdir(parents=True, exist_ok=True)
-    tmp = p.with_suffix(p.suffix + ".tmp")
-    tmp.write_text(json.dumps(obj, indent=1, ensure_ascii=False), encoding="utf-8")
-    os.replace(tmp, p)
+    fd, tmp = tempfile.mkstemp(prefix=p.name + ".", suffix=".tmp", dir=p.parent)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            f.write(json.dumps(obj, indent=1, ensure_ascii=False))
+        os.replace(tmp, p)
+    except BaseException:
+        Path(tmp).unlink(missing_ok=True)
+        raise
 
 
 def slug(s: str) -> str:

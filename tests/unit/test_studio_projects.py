@@ -56,7 +56,12 @@ class PC:
     """The fake PC: one running app with a Project open (or none); restarting opens the given Project."""
 
     def __init__(self, open_path=None):
-        self.app, self.restarts = project_app(open_path), []
+        self.app, self.restarts, self.launches = project_app(open_path), [], []
+
+    def launch(self, app, command=None):
+        """Start the app: with a start command (the App Model's profile says how), on the Project it names last."""
+        self.launches.append(command)
+        self.app = project_app(command[-1] if command else None)
 
     def attach(self, app, script):
         if self.app is None:
@@ -77,6 +82,7 @@ class Proj(Studio):
         super().restart()
         self.httpd.backend_factory = lambda app, script: self.pc.attach(app, script)
         self.httpd.app_restarter = lambda app, project: self.pc.restart(app, project)
+        self.httpd.app_launcher = lambda app, command=None: self.pc.launch(app, command)
 
 
 @pytest.fixture
@@ -197,3 +203,69 @@ def test_the_same_project_open_runs_without_asking(studio, dirs):  # noqa: F811
     code, stream = studio("POST", f"/api/apps/{a['id']}/scripts/{sid}/run",
                           {"project": alpha["id"], "values": {"name": "P4"}})
     assert code == 200 and events(stream)[-1]["ok"] and "File > Open Project..." not in studio.pc.app.fired()
+
+
+# ------------------------------------------------------------------------------ the target Project on a fresh start
+
+def test_a_fresh_start_passes_the_project_path_when_the_app_model_says_how(studio, dirs):  # noqa: F811
+    studio.pc.app = None                                             # the app isn't running
+    a, alpha, beta = setup(studio, dirs, capability=False)
+    (Path(a["model_dir"]) / "profile.json").write_text(json.dumps({"open_project": ["${app_exe}", "-data", "${project}"]}))
+    sid = studio("POST", f"/api/apps/{a['id']}/scripts", {"script": GENERAL})[1]["id"]
+    code, stream = studio("POST", f"/api/apps/{a['id']}/scripts/{sid}/run",
+                          {"project": alpha["id"], "values": {"name": "P5"}})
+    assert code == 200 and events(stream)[-1]["ok"], stream
+    assert studio.pc.launches == [[r"C:\fake\fake.exe", "-data", alpha["path"]]]
+    assert studio.pc.app.main.root.name == f"Fake - {alpha['path']}" and projects(studio.pc.app) == ["P5"]
+
+
+def test_a_fresh_start_with_no_project_open_opens_the_target_through_the_capability(studio, dirs):  # noqa: F811
+    studio.pc.app = None
+    a, alpha, beta = setup(studio, dirs)
+    sid = studio("POST", f"/api/apps/{a['id']}/scripts", {"script": GENERAL})[1]["id"]
+    code, stream = studio("POST", f"/api/apps/{a['id']}/scripts/{sid}/run",
+                          {"project": alpha["id"], "values": {"name": "P6"}})
+    evs = events(stream)
+    assert code == 200 and evs[-1]["ok"] and studio.pc.launches == [None]
+    assert studio.pc.app.log[0] == {"menu": "File > Open Project..."} and projects(studio.pc.app) == ["P6"]
+    assert any(e["type"] == "status" and "Opened alpha" in e["text"] for e in evs)
+
+
+def test_a_fresh_start_that_cannot_open_the_project_asks_and_runs_nothing(studio, dirs):  # noqa: F811
+    studio.pc.app = None
+    a, alpha, beta = setup(studio, dirs, capability=False)
+    sid = studio("POST", f"/api/apps/{a['id']}/scripts", {"script": GENERAL})[1]["id"]
+    url = f"/api/apps/{a['id']}/scripts/{sid}"
+    code, ask = studio("POST", f"{url}/run", {"project": alpha["id"], "values": {"name": "P7"}})
+    assert code == 409 and "alpha" in ask["error"] and "open" in ask["error"]
+    assert ask["project_open"]["open"] is None and ask["project_open"]["can_open"] is False
+    assert projects(studio.pc.app) == [] and studio("GET", f"{url}/runs")[1]["runs"] == []
+    # the user opened it by hand and says so: the run goes on
+    code, stream = studio("POST", f"{url}/run", {"project": alpha["id"], "values": {"name": "P7"}, "switch": "here"})
+    assert code == 200 and events(stream)[-1]["ok"] and projects(studio.pc.app) == ["P7"]
+
+
+def test_a_path_typed_into_the_project_parameter_is_the_target(studio, dirs):  # noqa: F811
+    studio.pc.app = project_app(str(dirs / "work" / "alpha"))
+    a, alpha, beta = setup(studio, dirs)
+    sid = studio("POST", f"/api/apps/{a['id']}/scripts", {"script": GENERAL})[1]["id"]
+    code, ask = studio("POST", f"/api/apps/{a['id']}/scripts/{sid}/run",
+                       {"values": {"name": "P8", "where": beta["path"]}})
+    assert code == 409 and ask["project_open"]["open"] == alpha["path"]
+    assert ask["project_open"]["target"] == beta["path"] and projects(studio.pc.app) == []
+
+
+def test_an_unknown_project_open_is_asked_about_not_run_on(studio, dirs):  # noqa: F811
+    (dirs / "work" / "gamma").mkdir(parents=True)
+    studio.pc.app = project_app(str(dirs / "work" / "gamma"))         # not registered, not the target
+    a, alpha, beta = setup(studio, dirs)
+    sid = studio("POST", f"/api/apps/{a['id']}/scripts", {"script": GENERAL})[1]["id"]
+    url = f"/api/apps/{a['id']}/scripts/{sid}"
+    code, ask = studio("POST", f"{url}/run", {"project": alpha["id"], "values": {"name": "P9"}})
+    assert code == 409 and ask["project_open"]["open"] is None and "another Project" in ask["error"]
+    assert projects(studio.pc.app) == []
+
+    # an unregistered target typed into the Parameter that the window shows: runs
+    gamma = str(dirs / "work" / "gamma")
+    code, stream = studio("POST", f"{url}/run", {"values": {"name": "P9", "where": gamma}})
+    assert code == 200 and events(stream)[-1]["ok"] and projects(studio.pc.app) == ["P9"]

@@ -69,15 +69,21 @@ Found by the end-to-end Eclipse runs (2026-12-11, `.scratch/semantic-exploration
 
 ## Safety
 
-- Only `explore` and the App Model Survey filter destructive commands. `ui_act`, `ui_batch` and `ui_goto` do whatever the
-  model asks inside the attached app. There's no confirmation step.
+- In plain MCP use only `explore` and the App Model Survey filter destructive commands: `ui_act`, `ui_batch` and
+  `ui_goto` do whatever the model asks inside the attached app, with no confirmation step. In a Studio chat on a real
+  Project the gate ([app-model/knowledge.md](app-model/knowledge.md#safety-in-a-chat)) asks the user first, but it
+  decides by English names, like the Survey.
+- Studio decides which Project the app has open from window titles (`studio/projects.py` `detect` / `shows`). An app
+  that never names its Project in a title makes every Project run ask ("may have another Project open") until the user
+  answers "It is open, run", unless the App Model's profile has an `open_project` start command or an open-Project
+  Capability. A chat counts as a Sandbox only while the app shows the playground Project the same way.
 - UI text goes straight into the model's context: document contents, web pages in embedded browsers,
   and file names are all read by the model. Text written to look like instructions (prompt
   injection) can reach it this way.
 
 ## Test status (2026-12-11)
 
-- `pytest tests/unit`: 72 pass. `test_stdio_server_process_handshake` fails when the shell can't see
+- `pytest tests/unit`: 266 pass. `test_stdio_server_process_handshake` fails when the shell can't see
   any desktop windows (`ui_windows` returns `[]`), as in a non-interactive agent shell. It is an
   environment issue, not a protocol bug.
 - Integration tests (demo app, Eclipse) need an interactive desktop. They were not re-run for this review.

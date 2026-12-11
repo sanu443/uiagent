@@ -88,7 +88,7 @@ def export_bytes(folder, installed_version: str = "") -> tuple:
 
 # ---------------------------------------------------------------- import
 
-def _safe_name(name: str) -> bool:
+def safe_name(name: str) -> bool:
     p = PurePosixPath(name)
     return bool(name) and "\\" not in name and ":" not in name and not p.is_absolute() \
         and all(part not in ("", ".", "..") for part in p.parts)
@@ -104,7 +104,7 @@ def _read_zip(src) -> dict:
         raise ValueError("not an App Model export (not a zip file)")
     with z:
         infos = [i for i in z.infolist() if not i.is_dir()]
-        bad = [i.filename for i in infos if not _safe_name(i.filename)]
+        bad = [i.filename for i in infos if not safe_name(i.filename)]
         if bad:
             raise ValueError(f"unsafe path in App Model export: {bad[0]}")
         if sum(i.file_size for i in infos) > MAX_BYTES:

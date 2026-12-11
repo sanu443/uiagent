@@ -48,6 +48,9 @@ def test_a_chat_on_a_real_project_asks_and_the_users_answer_goes_back(studio, tm
     env = studio.opened[-1]["mcp_env"]
     assert env["UIAGENT_SAFETY"] == "ask" and env["UIAGENT_APP_MODEL"] == a["model_dir"]
     assert "approval" in studio.fake.chat_convs[-1].system      # the brief explains the rails
+    # story 11: a missing piece is explored by the agent itself; the plan-and-Start flow is for larger Explorations
+    system = studio.fake.chat_convs[-1].system
+    assert "explore it yourself on the live app" in system and "don't explore it yourself" not in system.lower()
 
     # the chat's MCP server refuses Finish and files a request (as ui_act does through explore/gate.py)
     with pytest.raises(G.NeedsApproval):
@@ -66,14 +69,53 @@ def test_a_chat_on_a_real_project_asks_and_the_users_answer_goes_back(studio, tm
     assert studio("POST", f"/api/apps/{a['id']}/approvals/../../x", {"chat": chat["id"], "approve": True})[0] == 404
 
 
-def test_a_chat_on_the_playground_project_is_a_sandbox(studio, tmp_path):
+def showing(studio, path):
+    """The running app (as a run attaches to it) shows the Project at `path` in its title; None: not running."""
+    from uiagent.script import AppNotRunning
+    from .test_studio_jobs import make_app
+
+    def attach(app, script):
+        if path is None:
+            raise AppNotRunning("not running")
+        fake = make_app()
+        fake.main.root.name = f"Fake - {path}"
+        return fake
+    studio.httpd.backend_factory = attach
+
+
+def playground(studio, tmp_path):
     a = studio("POST", "/api/apps", {"name": "Fake"})[1]
-    (tmp_path / "play").mkdir()
+    for name in ("play", "real"):
+        (tmp_path / name).mkdir()
     code, proj = studio("POST", f"/api/apps/{a['id']}/projects", {"name": "Play", "path": str(tmp_path / "play"),
                                                                  "playground": True})
     assert code == 200, proj
+    return a, proj
+
+
+def test_a_chat_on_the_playground_project_is_a_sandbox_while_the_app_shows_it(studio, tmp_path):
+    a, proj = playground(studio, tmp_path)
+    showing(studio, proj["path"])
     chat = studio("POST", f"/api/apps/{a['id']}/chats", {"provider": "claude", "project": proj["id"]})[1]
-    studio.fake.turns = ["ok"]
+    studio.fake.turns = ["ok", "ok", "ok"]
     say(studio, a, chat, "try it end to end")
     assert studio.opened[-1]["mcp_env"]["UIAGENT_SAFETY"] == "sandbox"
     assert "Sandbox" in studio.fake.chat_convs[-1].system
+
+    showing(studio, str(tmp_path / "real"))          # the user opened a real Project in the app meanwhile
+    say(studio, a, chat, "go on")
+    assert studio.opened[-1]["mcp_env"]["UIAGENT_SAFETY"] == "ask"
+    showing(studio, None)                            # the app isn't running: nothing proves it is the playground
+    say(studio, a, chat, "go on")
+    assert studio.opened[-1]["mcp_env"]["UIAGENT_SAFETY"] == "ask"
+
+
+def test_a_script_chat_of_a_playground_project_script_inherits_its_project(studio, tmp_path):
+    a, proj = playground(studio, tmp_path)
+    showing(studio, proj["path"])
+    script = {"title": "Try", "scope": "project", "project": proj["id"], "steps": [{"do": "wait", "target": "window"}]}
+    sid = studio("POST", f"/api/apps/{a['id']}/scripts", {"script": script})[1]["id"]
+    chat = studio("POST", f"/api/apps/{a['id']}/chats", {"provider": "claude", "script": sid})[1]
+    studio.fake.turns = ["ok"]
+    say(studio, a, chat, "try it")
+    assert studio.opened[-1]["mcp_env"]["UIAGENT_SAFETY"] == "sandbox"

@@ -47,7 +47,7 @@ from pathlib import Path
 from typing import Callable, Optional
 
 from .. import script as SC
-from ..explore.exchange import MAX_BYTES, _safe_name
+from ..explore.exchange import MAX_BYTES, safe_name
 from . import projects as PJ
 from . import runs as R
 from . import scripts as SS
@@ -56,7 +56,6 @@ from .store import _read_json, _write_json
 
 FORMAT = "uiagent-script"
 FORMAT_VERSION = 1
-KEY = re.compile(r"[a-z0-9][a-z0-9-]{0,63}")
 CHAT_ID = re.compile(r"[a-z0-9]{4,32}")
 IMPORTED = "imported.json"
 
@@ -163,7 +162,7 @@ def read(src) -> dict:
         raise ValueError("not a Script export (not a zip file)")
     with z:
         infos = [i for i in z.infolist() if not i.is_dir()]
-        bad = [i.filename for i in infos if not _safe_name(i.filename)]
+        bad = [i.filename for i in infos if not safe_name(i.filename)]
         if bad:
             raise ValueError(f"unsafe path in Script export: {bad[0]}")
         if sum(i.file_size for i in infos) > MAX_BYTES:
@@ -185,7 +184,7 @@ def read(src) -> dict:
         parts = name.split("/")
         if len(parts) == 2 and parts[1].endswith(".json"):
             key = parts[1][:-5]
-            if parts[0] == "sets" and KEY.fullmatch(key):
+            if parts[0] == "sets" and SS.valid_key(key):
                 rec = js(name, {})
                 sets[key] = {"name": str(rec.get("name") or key), "values": dict(rec.get("values") or {})}
             elif parts[0] == "chats" and CHAT_ID.fullmatch(key):
@@ -262,7 +261,7 @@ def import_script(src, app: Optional[str] = None, app_path: Optional[str] = None
     project = _find_project(a, m, project_path)
     script = pkg["script"]
     script = _on_project(script, project) if project else {k: v for k, v in script.items() if k != "project"}
-    sid = m.get("id") if KEY.fullmatch(str(m.get("id") or "")) else None
+    sid = m.get("id") if SS.valid_key(m.get("id")) else None
     if not (sid and (SS._dir(a, sid) / SS.FILE).is_file() and SS.get(a, sid)["script"]["title"] == script["title"]):
         sid = None                                  # new here: its id comes from the title, as any new Script's
     view = SS.save(a, script, sid, source="import", imported={"revision": m.get("revision"), "at": m.get("exported")})

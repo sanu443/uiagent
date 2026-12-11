@@ -14,9 +14,14 @@ approves first), which makes it general and empties the Project path's default.
 
 "Recently used here": the general Scripts whose run records on this PC (runs.py) name the Project.
 
-Running on a Project (`run_body`, `ensure_open`): the marked Parameter gets the Project's path; after attaching,
-`detect` reads which Project the app has open (a registered Project whose path, else folder name, is in a window
-title). Another one open -> `Ask` (the server answers 409 `project_open`) unless the request says `switch`:
+Running on a Project (`run_body`, `from_values`, `ensure_open`): the marked Parameter gets the Project's path; the
+run's target is the marked Parameter's value (`from_values`: a registered Project, else an unregistered one by its
+folder name). When the app isn't running, it is started with the App Model profile's `"open_project"` command line
+(`start_command`) when there is one; started plainly with nothing open, the open-Project Capability opens the target,
+and with neither the run is refused (`Ask`). After attaching, `detect` reads which Project the app has open (a
+registered Project whose path, else folder name, is in a window title); nothing detected and no title showing the
+target (`shows`) counts as an unknown Project open. Another or unknown one open -> `Ask` (the server answers 409
+`project_open`) unless the request says `switch` ("here": the user saw the target is open, run):
 "open" runs the App Model's open-Project Capability (`capabilities/*.json` with `"opens_project": true`; its Parameter
 marked `project`, else its first one, gets the path) in the running app; "restart" (only after the user saw the
 unsaved-work warning) closes the app and starts it on the Project (`restart`). Detection, opening and restarting are
@@ -34,7 +39,7 @@ from typing import Callable, Optional
 from .. import script as SC
 from . import runs as R
 from . import scripts as SS
-from .store import _read_json, _write_json, slug, studio_dir
+from .store import _read_json, _write_json, locked, slug, studio_dir
 
 
 class Ask(Exception):
@@ -70,6 +75,7 @@ def _store(a: dict, items: list) -> None:
     _write_json(_file(a), {"projects": items})
 
 
+@locked
 def save(a: dict, data: dict, pid: Optional[str] = None) -> dict:
     """Import a Project (no `pid`: its path must exist) or change its name / playground flag."""
     items = list_projects(a)
@@ -85,8 +91,9 @@ def save(a: dict, data: dict, pid: Optional[str] = None) -> dict:
         rec = {"id": pid, "name": name, "path": path, "playground": False, "created": time.strftime("%Y-%m-%d %H:%M")}
         items.append(rec)
     else:
-        rec = get(a, pid)
-        rec = next(p for p in items if p["id"] == pid)
+        rec = next((p for p in items if p["id"] == pid), None)
+        if rec is None:
+            raise KeyError(f"no Project {pid!r}")
         if str(data.get("name") or "").strip():
             rec["name"] = data["name"].strip()
     if "playground" in data:
@@ -99,6 +106,7 @@ def save(a: dict, data: dict, pid: Optional[str] = None) -> dict:
     return rec
 
 
+@locked
 def delete(a: dict, pid: str) -> None:
     """Forget a Project (its files stay). Refused while it has Scripts: they would be listed nowhere."""
     get(a, pid)
@@ -205,6 +213,19 @@ def target(a: dict, script: dict, body: dict) -> Optional[dict]:
     return get(a, pid) if pid else None
 
 
+def by_path(a: dict, path: str) -> dict:
+    """The registered Project at `path`, else an unregistered one {id: None, name: its folder name, path}."""
+    hit = next((p for p in list_projects(a) if same(p["path"], path)), None)
+    return hit or {"id": None, "name": Path(str(path).rstrip("\\/")).name or str(path), "path": str(path)}
+
+
+def from_values(a: dict, script: dict, values: dict) -> Optional[dict]:
+    """The Project a run's values point at: the marked Project Parameter's value (typed or filled in), or None."""
+    name = project_param(script)
+    path = str((values or {}).get(name) or "").strip() if name else ""
+    return by_path(a, path) if path else None
+
+
 def run_body(a: dict, sid: str, body: dict) -> tuple:
     """(body with the Project path filled into the marked Parameter, the Project or None)."""
     script, _ = R._script(a, sid, bool(body.get("published")))
@@ -234,9 +255,23 @@ def same(x: Optional[str], y: Optional[str]) -> bool:
     return bool(x and y) and _norm(x) == _norm(y)
 
 
+def _titles(backend) -> list:
+    return [str(w.name or "") for w in backend.snapshot().children]
+
+
+def shows(backend, project: dict) -> bool:
+    """Does a window title of the running app show `project` (its path, else its folder name as a word)?"""
+    titles = _titles(backend)
+    if any(_norm(project["path"]) in os.path.normcase(t) for t in titles):
+        return True
+    name = Path(project["path"]).name.lower()
+    word = re.compile(r"(?<![\w.])" + re.escape(name) + r"(?![\w.])") if name else None
+    return bool(word) and any(word.search(t.lower()) for t in titles)
+
+
 def detect(a: dict, backend) -> Optional[str]:
     """The path of the registered Project the running app shows in a window title (path first, then folder name)."""
-    titles = [str(w.name or "") for w in backend.snapshot().children]
+    titles = _titles(backend)
     low = [t.lower() for t in titles]
     items = list_projects(a)
     for p in sorted(items, key=lambda p: -len(p["path"])):
@@ -270,37 +305,74 @@ def open_in_app(a: dict, backend, project: dict) -> bool:
     return bool(done and done[-1]["ok"])
 
 
+def start_command(a: dict, project: dict) -> Optional[list]:
+    """The command line that starts the app on `project`, when the App Model's profile (`profile.json`) says how:
+    `"open_project": ["${app_exe}", "-data", "${project}"]`; None when it doesn't."""
+    prof = _read_json(Path(a["model_dir"]) / "profile.json", {}) or {}
+    cmd = prof.get("open_project") if isinstance(prof, dict) else None
+    if not isinstance(cmd, list) or not cmd or not any("${project}" in str(x) for x in cmd):
+        return None
+    vals = {"app_exe": a.get("exe") or "", "project": project["path"]}
+    return [re.sub(r"\$\{(\w+)\}", lambda m: str(vals.get(m.group(1), m.group(0))), str(x)) for x in cmd]
+
+
 def restart(a: dict, project: dict) -> None:
-    """Close the app and start it on the Project (the fallback, after the user accepted losing unsaved work)."""
+    """Close the app and start it on the Project (the fallback, after the user accepted losing unsaved work): with
+    the profile's start command, else the Project path as the only argument."""
     proc, exe = a.get("process") or "", a.get("exe") or ""
     if proc:
         subprocess.run(["taskkill", "/IM", proc], capture_output=True)
         time.sleep(3)
     if not os.path.isfile(exe):
         raise RuntimeError(f"can't start the app: {exe or '(no path)'} is not a program on this PC")
-    subprocess.Popen([exe, project["path"]], cwd=str(Path(exe).parent))
+    subprocess.Popen(start_command(a, project) or [exe, project["path"]], cwd=str(Path(exe).parent))
 
 
 def ensure_open(a: dict, project: dict, backend, switch: Optional[str], reattach: Callable,
-                probe: Callable = detect, opener: Callable = open_in_app, restarter: Callable = restart) -> tuple:
-    """(backend, status text or None) once the app has `project` open. Another Project open: `Ask` unless `switch`
-    is "open" (through the Capability; a failure asks again, now for a restart) or "restart"."""
+                probe: Callable = detect, opener: Callable = open_in_app, restarter: Callable = restart,
+                started: bool = False, started_on_project: bool = False) -> tuple:
+    """(backend, status text or None) once the app has `project` open, else `Ask` (nothing runs):
+
+    - `probe` names the target, or names nothing but a window title shows the target (`shows`): run.
+    - `started_on_project` (Studio just started the app with the profile's start command): run.
+    - `started` with nothing open: open it through the open-Project Capability; no Capability -> ask (the user opens it
+      by hand and answers `switch: "here"`).
+    - Another Project open (named, or unknown: nothing detected and no title shows the target): ask, unless `switch` is
+      "open" (through the Capability; a failure asks again, now for a restart), "restart", or "here" (the user saw
+      the target is open)."""
+    if switch == "here":
+        return backend, None
     cur = probe(a, backend)
-    if not cur or same(cur, project["path"]):
+    if (cur and same(cur, project["path"])) or (not cur and (started_on_project or shows(backend, project))):
         return backend, None
     can = capability(a) is not None or opener is not open_in_app
     app = a.get("name") or "the app"
     ask = {"open": cur, "target": project["path"], "can_open": can,
-           "warning": f"Restarting {app} closes {cur}; unsaved work in it is lost."}
+           "warning": f"Restarting {app} closes {cur or 'what it has open'}; unsaved work in it is lost."}
+
+    def opened():
+        if opener(a, backend, project):
+            now = probe(a, backend)
+            return same(now, project["path"]) or (not now and shows(backend, project))
+        return False
+
     if switch == "restart":
         restarter(a, project)
         return reattach(), f"Restarted {app} with {project['name']}"
-    if switch == "open" and can:
-        if opener(a, backend, project) and same(probe(a, backend), project["path"]):
+    if (switch == "open" or (started and not cur)) and can:
+        if opened():
             return backend, f"Opened {project['name']} in {app}"
         raise Ask({"error": f"could not open {project['name']} in the running {app}",
                    "project_open": {**ask, "can_open": False, "open_failed": True}})
+    if started and not cur:
+        raise Ask({"error": f"{app} started without {project['name']} open and Studio has no way to open it (no "
+                            "open-Project Capability in the App Model, no start command in its profile): open "
+                            f"{project['path']} in {app}, then run again",
+                   "project_open": {**ask, "started": True}})
     if switch == "open":
-        raise Ask({"error": f"{app} has {cur} open and the App Model can't open another Project in it",
-                   "project_open": ask})
+        raise Ask({"error": f"{app} has {cur or 'another Project'} open and the App Model can't open another "
+                            "Project in it", "project_open": ask})
+    if not cur:
+        raise Ask({"error": f"{app} may have another Project open: no window shows {project['name']}",
+                   "project_open": {**ask, "unknown": True}})
     raise Ask({"error": f"{app} has another Project open: {cur}", "project_open": ask})

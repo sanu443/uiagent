@@ -6,9 +6,11 @@ Each chat runs its uiagent MCP server with `mcp_env(app, chat)`:
     UIAGENT_SAFETY      `sandbox` or `ask` (`safety_mode`): see uiagent/explore/gate.py
     UIAGENT_APPROVALS   this chat's approval requests: <Studio folder>/approvals/<app>/<chat>/
 
-`safety_mode`: `sandbox` when the chat is on the app's playground Project (studio/projects.py, `playground: true`)
-or the chat itself says `sandbox: true`; else `ask`, so on a real Project every state-changing action waits for
-the user. This is the one place that decides; a Project feature only has to set the chat's `project`.
+`safety_mode`: `sandbox` only when the chat's Project (`chat_project`: a Script chat's is its Script's Project, else
+the chat's `project`) is the app's playground (studio/projects.py, `playground: true`) AND the running app shows it
+now (`shows_on`: the run's attach and `project_probe`, else a window title with its path or name; checked at every
+turn); else `ask`, so on a real Project, an unknown one or with the app not running every state-changing action
+waits for the user. This is the one place that decides; a Project feature only has to set the chat's `project`.
 
 Routes (`/api/apps/<id>/approvals...`):
 
@@ -39,31 +41,61 @@ KNOWLEDGE = ("Write down what you learn with the ui_note_* tools (Screen cards, 
              "never write files directly.")
 
 
-def safety_mode(a: dict, chat: dict) -> str:
-    if chat.get("sandbox") is True:
-        return "sandbox"
-    if chat.get("project"):
+def chat_project(a: dict, chat: dict):
+    """The Project a chat works on: a Script chat's is its Script's Project, else the chat's own (or None)."""
+    pid = chat.get("project")
+    if chat.get("script"):
+        from . import scripts as SS
         try:
-            from . import projects as PJ
-            if PJ.get(a, chat["project"]).get("playground"):
-                return "sandbox"
-        except (ImportError, KeyError):
+            pid = SS.get(a, chat["script"])["script"].get("project") or pid
+        except (KeyError, PermissionError):
             pass
-    return "ask"
+    return pid
+
+
+def safety_mode(a: dict, chat: dict, shows=None) -> str:
+    """`sandbox` only when the chat's Project is the playground AND the app shows it now (`shows(project)`, the
+    server's check through the run's attach and `project_probe`); everything else is `ask`."""
+    pid = chat_project(a, chat)
+    if not pid or shows is None:
+        return "ask"
+    from . import projects as PJ
+    try:
+        project = PJ.get(a, pid)
+    except KeyError:
+        return "ask"
+    return "sandbox" if project.get("playground") and shows(project) else "ask"
 
 
 def folder(a: dict, chat_id: str) -> Path:
     return studio_dir() / "approvals" / slug(a["id"]) / slug(chat_id)
 
 
-def mcp_env(a: dict, chat: dict) -> dict:
-    return {"UIAGENT_APP_MODEL": a["model_dir"], "UIAGENT_SAFETY": safety_mode(a, chat),
+def mcp_env(a: dict, chat: dict, shows=None) -> dict:
+    return {"UIAGENT_APP_MODEL": a["model_dir"], "UIAGENT_SAFETY": safety_mode(a, chat, shows),
             "UIAGENT_APPROVALS": str(folder(a, chat["id"]))}
 
 
-def for_chat(a: dict, chat: dict) -> dict:
+def shows_on(h, a: dict):
+    """`shows(project)` for `safety_mode`: the running app (attached as a run does, never started) has `project`
+    open: `project_probe` names it, or names nothing and a window title shows it. Not running: False."""
+    def shows(project: dict) -> bool:
+        from . import projectprofile as PP
+        from . import projects as PJ
+        backend = PP.attach(h, a)
+        if backend is None:
+            return False
+        try:
+            cur = (getattr(h.server, "project_probe", None) or PJ.detect)(a, backend)
+            return PJ.same(cur, project["path"]) if cur else PJ.shows(backend, project)
+        except Exception:  # noqa: BLE001 - an unreadable app proves nothing: ask
+            return False
+    return shows
+
+
+def for_chat(a: dict, chat: dict, shows=None) -> dict:
     """The app as a chat's conversation sees it: with its MCP environment and safety mode (for the brief)."""
-    env = mcp_env(a, chat)
+    env = mcp_env(a, chat, shows)
     return {**a, "mcp_env": env, "safety": env["UIAGENT_SAFETY"]}
 
 

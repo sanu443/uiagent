@@ -2,7 +2,9 @@
 repaired Script stays a draft until a run passes.
 
 - `test_body(a, body)`: a run with `test: true` uses the playground Project (projects.py) when the app has one;
-  without one it raises `projects.Ask` (409 `no_playground` with a warning) unless `confirm_real: true`.
+  without one it raises `projects.Ask` (409 `no_playground` with a warning) unless `confirm_real: true`. A Test run
+  the Author points at a real Project (`project` not the playground: "Run on" from a Project page) stays there
+  and raises `Ask` (409 `real_project` with a warning) unless `confirm_real: true`.
 - `failure(rec)`: a failed run record as the text the agent gets: the step, what was expected, what was found, the
   values. `seed(a, chat, rec)` stores it on a Script chat as `pending` (and `repair: <run id>`); the next chat turn
   with an empty message sends it (`take_pending`). A failed Test run seeds the Script's most recent chat by itself
@@ -10,7 +12,8 @@ repaired Script stays a draft until a run passes.
   App Model (`has_model`): the agent would have nothing to repair from.
 - A revision the agent makes in a repair chat carries `repair` (`revision_extra`). `needs_run(a, sid)`: the current
   draft is such a revision and no run of it passed on this PC; `check_publish` refuses to publish such a revision.
-  Nothing is ever published by itself.
+  Once a run of a repair revision passes (`run_passed`), its chat's `repair` mark is cleared, so the chat's later
+  revisions are ordinary drafts. Nothing is ever published by itself.
 """
 from __future__ import annotations
 
@@ -28,6 +31,13 @@ def test_body(a: dict, body: dict) -> dict:
     if not body.get("test"):
         return body
     pg = PJ.playground(a)
+    if pg and body.get("project") and body["project"] != pg["id"]:     # the Author chose a real Project
+        if body.get("confirm_real") is not True:
+            name = PJ.get(a, body["project"])["name"]
+            raise PJ.Ask({"error": "a Test run on a real Project: confirm it first",
+                          "real_project": {"warning": f"This Test run acts on the real Project {name}, not the "
+                                                      "playground: what it saves or deletes is real."}})
+        return body
     if pg:
         return {**body, "project": pg["id"]}
     if body.get("confirm_real") is not True:
@@ -69,6 +79,21 @@ def chat_for(a: dict, sid: str) -> Optional[dict]:
     """The Script's most recently used chat, or None."""
     items = CH.list_chats(a, sid)
     return CH.get(a, items[0]["id"]) if items else None
+
+
+def run_passed(a: dict, sid: str, rec: dict) -> None:
+    """A run passed: when it ran a repair revision, its chat's repair is done, so the chat's later revisions are
+    ordinary drafts again (not held back from Publish)."""
+    if not rec.get("ok") or not rec.get("revision"):
+        return
+    try:
+        rev = SS.revision(a, sid, rec["revision"])
+        chat = CH.get(a, rev["chat"]) if rev.get("repair") and rev.get("chat") else None
+    except (KeyError, ValueError, PermissionError):
+        return
+    if chat and chat.get("repair") == rev["repair"]:
+        chat.pop("repair", None)
+        CH.save(a, chat)
 
 
 def take_pending(chat: dict) -> str:

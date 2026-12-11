@@ -97,7 +97,7 @@ def test_the_form_shows_the_items_the_app_has_now_not_the_cached_ones(studio, di
     sid = studio("POST", f"/api/apps/{a['id']}/scripts", {"script": PICK})[1]["id"]
     url = f"/api/apps/{a['id']}/scripts/{sid}"
 
-    form = studio("GET", f"{url}/form?project={proj['id']}")[1]
+    form = studio("POST", f"{url}/form", {"project": proj["id"]})[1]
     blocks = {p["name"]: p for p in form["params"]}["blocks"]
     assert (blocks["options"], blocks["options_from"]) == (["DB1", "DB3"], "live")
     assert {p["name"]: p for p in form["params"]}["mode"]["options_from"] == "script"
@@ -112,14 +112,48 @@ def test_the_form_shows_the_items_the_app_has_now_not_the_cached_ones(studio, di
     assert code == 400 and "DB2" in refused["errors"]["blocks"] and studio.pc.app.log == []
 
 
+def test_only_a_studio_request_reads_the_running_app_for_the_form(studio, dirs):  # noqa: F811
+    a, proj = imported(studio, dirs)
+    set_blocks(studio.pc.app, ["DB1", "DB3"])
+    sid = studio("POST", f"/api/apps/{a['id']}/scripts", {"script": PICK})[1]["id"]
+    url = f"/api/apps/{a['id']}/scripts/{sid}"
+    attached = []
+    factory = studio.httpd.backend_factory
+    studio.httpd.backend_factory = lambda app, script: attached.append(1) or factory(app, script)
+
+    # a plain GET (any page could send one) never touches the app: the cached Project profile, said so
+    form = studio("GET", f"{url}/form?project={proj['id']}")[1]
+    blocks = {p["name"]: p for p in form["params"]}["blocks"]
+    assert (blocks["options"], blocks["options_from"]) == (["DB1", "DB2"], "cache") and attached == []
+    # the live read is a POST, so it needs the X-Studio header
+    assert studio("POST", f"{url}/form", {"project": proj["id"]}, {"X-Studio": ""})[0] == 403 and attached == []
+    form = studio("POST", f"{url}/form", {"project": proj["id"]})[1]
+    assert {p["name"]: p for p in form["params"]}["blocks"]["options_from"] == "live" and attached
+
+
 def test_with_the_app_not_running_the_form_uses_the_cached_profile_and_says_so(studio, dirs):  # noqa: F811
     a, proj = imported(studio, dirs)
     studio.pc.app = None
     sid = studio("POST", f"/api/apps/{a['id']}/scripts", {"script": PICK})[1]["id"]
-    form = studio("GET", f"/api/apps/{a['id']}/scripts/{sid}/form?project={proj['id']}")[1]
+    form = studio("POST", f"/api/apps/{a['id']}/scripts/{sid}/form", {"project": proj["id"]})[1]
     blocks = {p["name"]: p for p in form["params"]}["blocks"]
     assert (blocks["options"], blocks["options_from"]) == (["DB1", "DB2"], "cache")
     assert "not running" in blocks["options_note"] and "alpha" in blocks["options_note"]
+
+
+def test_items_that_cant_be_checked_stop_the_run_with_the_reason(studio, dirs):  # noqa: F811
+    studio.pc.app = None                                                # not running, and no Project profile
+    a = studio("POST", "/api/apps", {"name": "Fake", "exe": r"C:\fake\fake.exe"})[1]
+    sid = studio("POST", f"/api/apps/{a['id']}/scripts", {"script": PICK})[1]["id"]
+    url = f"/api/apps/{a['id']}/scripts/{sid}"
+    form = studio("POST", f"{url}/form", {})[1]
+    assert "not running" in {p["name"]: p for p in form["params"]}["blocks"]["options_note"]
+    pre = studio("POST", f"{url}/preview", {"values": {"blocks": ["DB1"]}})[1]
+    assert not pre["ok"] and "can't check" in pre["errors"]["blocks"] and "not running" in pre["errors"]["blocks"]
+    code, refused = studio("POST", f"{url}/run", {"values": {"blocks": ["DB1"]}})
+    assert code == 400 and "can't check" in refused["errors"]["blocks"]
+    # nothing ticked: nothing to check
+    assert studio("POST", f"{url}/preview", {"values": {"blocks": []}})[1]["ok"]
 
 
 def test_another_project_open_reads_the_target_from_its_profile(studio, dirs):  # noqa: F811
@@ -129,7 +163,7 @@ def test_another_project_open_reads_the_target_from_its_profile(studio, dirs):  
     studio("POST", f"/api/apps/{a['id']}/projects", {"path": str(other)})
     studio.pc.app = blocks_app(str(other), ["X1"])                     # beta is open, the form is for alpha
     sid = studio("POST", f"/api/apps/{a['id']}/scripts", {"script": PICK})[1]["id"]
-    form = studio("GET", f"/api/apps/{a['id']}/scripts/{sid}/form?project={proj['id']}")[1]
+    form = studio("POST", f"/api/apps/{a['id']}/scripts/{sid}/form", {"project": proj["id"]})[1]
     blocks = {p["name"]: p for p in form["params"]}["blocks"]
     assert (blocks["options"], blocks["options_from"]) == (["DB1", "DB2"], "cache")
     assert "beta" in blocks["options_note"]

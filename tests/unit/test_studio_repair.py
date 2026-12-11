@@ -38,6 +38,8 @@ def app(studio, dirs, model=True, playground=True):  # noqa: F811
         out[name] = studio("POST", f"/api/apps/{a['id']}/projects", {"path": str(dirs / "work" / name)})[1]
     if playground:
         out["play"] = studio("POST", f"/api/apps/{a['id']}/projects/{out['play']['id']}", {"playground": True})[1]
+    # the running app shows the Project a run is for (the playground, else the real one)
+    studio.pc.app = project_app(out["play" if playground else "real"]["path"])
     return a, out
 
 
@@ -71,6 +73,22 @@ def test_without_a_playground_a_test_run_warns_before_acting_on_a_real_project(s
     assert code == 200 and events(stream)[-1]["ok"] and projects(studio.pc.app) == ["T2"]
 
 
+def test_an_authors_run_on_a_real_project_is_a_test_run_with_the_warning(studio, dirs):  # noqa: F811
+    a, ps = app(studio, dirs)                                        # there is a playground, but the Author chose real
+    studio.pc.app = project_app(ps["real"]["path"])
+    sid, cid = drafted(studio, a, dict(BROKEN, params=GENERAL["params"]))
+    url = f"/api/apps/{a['id']}/scripts/{sid}"
+    body = {"test": True, "project": ps["real"]["id"], "values": {"name": "T5"}}
+    code, warn = studio("POST", f"{url}/run", body)
+    assert code == 409 and "real" in warn["real_project"]["warning"] and studio.pc.app.log == []
+    code, stream = studio("POST", f"{url}/run", {**body, "confirm_real": True})
+    evs = events(stream)
+    [done] = [e for e in evs if e["type"] == "done"]
+    assert code == 200 and done["ok"] is False and [e["chat"] for e in evs if e["type"] == "repair"] == [cid]
+    [rec] = studio("GET", f"{url}/runs")[1]["runs"]
+    assert (rec["test"], rec["project"], rec["values"]["where"]) == (True, ps["real"]["id"], ps["real"]["path"])
+
+
 def test_a_failed_test_run_goes_into_the_script_chat_and_the_repair_stays_a_draft_until_a_run_passes(studio, dirs):  # noqa: F811
     a, ps = app(studio, dirs)
     sid, cid = drafted(studio, a, BROKEN)
@@ -101,11 +119,18 @@ def test_a_failed_test_run_goes_into_the_script_chat_and_the_repair_stays_a_draf
     assert view["needs_passing_run"] is True and view["published"] is None   # never published by itself
     code, err = studio("POST", f"{url}/publish", {})
     assert code == 400 and "passing run" in err["error"]
-    studio.pc.app = project_app()                                         # the failed run left the wizard open
+    studio.pc.app = project_app(ps["play"]["path"])                        # the failed run left the wizard open
     code, stream = studio("POST", f"{url}/run", {"test": True, "values": {"name": "T4"}})
     assert events(stream)[-1]["ok"]
     assert studio("GET", url)[1]["needs_passing_run"] is False
     assert studio("POST", f"{url}/publish", {})[1]["published"] == 2
+
+    # the repair is done: later changes from the same chat are ordinary drafts again
+    assert not studio("GET", f"/api/apps/{a['id']}/chats/{cid}")[1].get("repair")
+    studio.fake.turns.append(answer(dict(TWO, title="Create a project quickly"), "Renamed."))
+    assert [e for e in studio.say(a["id"], cid, "Rename it") if e["type"] == "script"][0]["revision"] == 3
+    assert studio("GET", url)[1]["needs_passing_run"] is False
+    assert studio("POST", f"{url}/publish", {})[1]["published"] == 3
 
 
 def test_repair_with_agent_opens_a_script_chat_seeded_with_the_failure(studio, dirs):  # noqa: F811

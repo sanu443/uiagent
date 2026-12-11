@@ -13,7 +13,9 @@ Modes (a Studio chat sets UIAGENT_SAFETY for its MCP server, see uiagent/mcp_ser
 An action **changes state** when it fires a menu entry or presses a control whose name is on the Survey's deny or
 never-press lists (OK, Finish, Apply, Save, Delete, Run …; crawler.py) or on EXTRA (flash, erase, download …), or a
 control the App Model's Screen cards list as dangerous; when it sends keys that commit (Enter, Ctrl/Alt chords,
-Delete); or when it types a line break. Typing into a field, selecting, expanding, closing a dialog and reading
+Delete); when it types a line break; or when it is a whole tool that acts by itself: `ui_goto` (replays the
+recorded clicks and menu entries to a screen) and `ui_learn` (explores and practises; actions `goto` / `learn`,
+always gated in `ask`). Typing into a field, selecting, expanding, closing a dialog and reading
 never do.
 
 Approval requests are files in the approvals folder, `<id>.json` = `{id, tool, action, label, value, text, status:
@@ -26,6 +28,7 @@ import hashlib
 import json
 import os
 import re
+import tempfile
 import time
 from pathlib import Path
 from typing import Optional
@@ -74,6 +77,10 @@ class Gate:
     def changes_state(self, action: str, label: str = "", value=None) -> Optional[str]:
         """Why this action changes state, or None."""
         action, label = (action or "").lower(), (label or "").strip()
+        if action == "goto":
+            return f"opening screen {label!r} replays recorded clicks and menu entries"
+        if action == "learn":
+            return f"learning {label!r} explores the app and practises the workflow"
         if action == "menu":
             path = str(value or label)
             return f"menu {path}" if DENY.search(path) or EXTRA.search(path) else None
@@ -146,6 +153,11 @@ def _read(p: Path):
 
 def _write(p: Path, obj) -> None:
     p.parent.mkdir(parents=True, exist_ok=True)
-    tmp = p.with_suffix(".tmp")
-    tmp.write_text(json.dumps(obj, indent=1, ensure_ascii=False), encoding="utf-8")
-    os.replace(tmp, p)
+    fd, tmp = tempfile.mkstemp(prefix=p.stem + ".", suffix=".tmp", dir=p.parent)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            f.write(json.dumps(obj, indent=1, ensure_ascii=False))
+        os.replace(tmp, p)
+    except BaseException:
+        Path(tmp).unlink(missing_ok=True)
+        raise

@@ -61,7 +61,9 @@ def _measured(graph: dict, p: dict) -> dict:
 
 def resolve(a: dict, script: dict, live: Optional[dict] = None) -> list:
     """The Script's Parameters as the form shows them: options (read live first, then measured), required, source
-    of options. `live` is {name: {options?, from, note?}} (studio/projectprofile.py)."""
+    of options. `live` is {name: {options?, from, note?}} (studio/projectprofile.py). A choice / checklist with a
+    `source` whose items came from nowhere (app not running or not showing the list, no Project profile entry, no
+    options in the Script) gets `unchecked` (the reason): `script.problems` refuses a value it can't check."""
     graph, _ = _model(a)
     out = []
     for p in SC.normalize(script)["params"]:
@@ -76,6 +78,8 @@ def resolve(a: dict, script: dict, live: Optional[dict] = None) -> list:
             q["options"], q["options_from"] = [str(x) for x in m.get("options") or m["accepted"]], "measured"
         elif p.get("options"):
             q["options_from"] = "script"
+        elif got.get("from") == "script":           # a `source` list nobody could read, no options to fall back on
+            q["unchecked"] = got.get("note") or "its items could not be read"
         if not isinstance(p.get("required"), bool) and isinstance(m.get("required"), bool):
             q["required"] = m["required"]
         q["required"] = SC.required(q)
@@ -142,12 +146,13 @@ def prepare(a: dict, sid: str, body: dict, live: Optional[dict] = None) -> dict:
 
 # ------------------------------------------------------------------------------ start or attach
 
-def launch(a: dict) -> None:
-    """Start the app from its path (the default `launch`)."""
+def launch(a: dict, command: Optional[list] = None) -> None:
+    """Start the app from its path (the default `launch`); `command`: the whole command line (the App Model's
+    start command for a Project, studio/projects.py `start_command`)."""
     exe = a.get("exe") or ""
     if not os.path.isfile(exe):
         raise RuntimeError(f"the app is not running and its path {exe or '(none)'} is not a program on this PC")
-    subprocess.Popen([exe], cwd=str(Path(exe).parent))
+    subprocess.Popen(command or [exe], cwd=str(Path(exe).parent))
 
 
 def start_or_attach(a: dict, script: dict, attach: Callable, start: Callable = launch,

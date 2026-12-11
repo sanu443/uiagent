@@ -44,8 +44,9 @@ App Model (what uiagent has learned and proven about this app, see docs/app-mode
   "unverified"), ui_note_project (what one Project contains: its items, names, paths).
 
 Safety (in Studio): on a real Project, an action that changes the app's state (OK, Finish, Apply,
-Save, Delete, Run, Flash, a menu entry like those, Enter/Ctrl keys, a Screen card's dangerous control)
-is refused until the user approves that exact action; then try it again. Opening dialogs, typing into
+Save, Delete, Run, Flash, a menu entry like those, Enter/Ctrl keys, a Screen card's dangerous control,
+and every ui_goto and ui_learn call, since those act on the app by themselves) is refused until the user
+approves that exact action; then try it again. Opening dialogs, typing into
 fields, Cancel and reading are always fine. In a Sandbox (a playground Project) everything runs.
 
 Slow path: ui_snapshot -> ui_act -> ui_verify, one step at a time.
@@ -110,7 +111,9 @@ TOOLS = [
     ("ui_screenshot", "LAST RESORT: PNG of the app window or one element, rendered off-screen. Use "
                       "only for controls the tree does not expose.", _schema({"target": S})),
     ("ui_recipe_start", "Start recording successful actions as a recipe.", _schema({"name": S}, ["name"])),
-    ("ui_recipe_save", "Stop recording and save the recipe JSON (returns it).", _schema({"path": S}, ["path"])),
+    ("ui_recipe_save", "Stop recording and save the recipe JSON (returns it). In a Studio chat the file is always "
+                       "saved in the App Model's recipes/ folder: give a file name only; a path outside it is "
+                       "refused.", _schema({"path": S}, ["path"])),
     ("ui_recipe_run", "Replay a recipe (file path or JSON text) step by step with verification.",
      _schema({"recipe": S, "params": {"type": "object"}, "stop_on_error": B}, ["recipe"])),
     ("ui_map", "What this app's GUI looks like, from earlier runs and ui_explore: known screens and "
@@ -122,7 +125,8 @@ TOOLS = [
                    "never fired. include = regex to limit which menu paths are opened.",
      _schema({"dialogs": B, "limit": {"type": "integer"}, "include": S})),
     ("ui_goto", "Open a screen by replaying the shortest known path (from ui_map) and return its "
-                "controls. Errors list the known screens.", _schema({"screen": S, "timeout": N}, ["screen"])),
+                "controls. Errors list the known screens. In a Studio chat on a real Project it needs the "
+                "user's approval first (it replays clicks).", _schema({"screen": S, "timeout": N}, ["screen"])),
     ("ui_batch", "Run several steps in one call and get one change report. Step format: "
                  "{\"do\": action|wait|expect|sleep, \"target\": selector, \"value\": ..., "
                  "\"expect\": [checks], \"optional\": bool}. Stops at the first failure unless "
@@ -136,7 +140,8 @@ TOOLS = [
      _schema({"query": S}, ["query"])),
     ("ui_learn", "Fill a missing Capability: explore only the nearest area's branch for this Goal, then "
                  "practise it in the app's Sandbox (declared in its profile) and save it verified. Needs "
-                 "UIAGENT_AGENT. Slow (minutes). Does nothing if ui_capability already finds one.",
+                 "UIAGENT_AGENT. Slow (minutes). Does nothing if ui_capability already finds one. In a Studio "
+                 "chat on a real Project it needs the user's approval first.",
      _schema({"goal": S, "actions": {"type": "integer"}}, ["goal"])),
     ("ui_note_screen", "Write a Screen card into the App Model: what a screen the App Model already knows is for, "
                        "its fields, constraints and dangerous controls. screen = its window title (or card name). "
@@ -166,7 +171,7 @@ TOOLS = [
 
 
 NOTE_TOOLS = ("ui_note_screen", "ui_note_capability", "ui_note_online", "ui_note_project")
-GATED = ("ui_act", "ui_batch", "ui_recipe_run")
+GATED = ("ui_act", "ui_batch", "ui_recipe_run", "ui_goto", "ui_learn")
 
 
 class Server:
@@ -198,7 +203,8 @@ class Server:
             return label_from(target)
 
     def _guard(self, name: str, a: dict) -> None:
-        """Refuse a state-changing action outside a Sandbox until the user approved it (explore/gate.py); keep
+        """Refuse a state-changing action outside a Sandbox until the user approved it (explore/gate.py; ui_goto and
+        ui_learn always count as one, as they act by themselves); keep
         recipe files inside the App Model (the agent has no general file write)."""
         import os
         from pathlib import Path
@@ -213,6 +219,8 @@ class Server:
             return
         from .explore.gate import Gate
         gate = Gate.from_env(self._model())
+        if name in ("ui_goto", "ui_learn"):         # tools that act by themselves: the whole call is the action
+            return gate.check(name, name[3:], str(a.get("screen") or a.get("goal") or ""))
         if name == "ui_act":
             steps = [{"do": a.get("action"), "target": a.get("target"), "value": a.get("value")}]
         elif name == "ui_batch":

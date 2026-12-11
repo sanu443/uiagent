@@ -32,19 +32,25 @@ bar); Edge can also install it as an app (it is a PWA). API (JSON unless noted):
                                           400 when that revision is the agent's repair and no run of it passed
                                           (studio/repair.py; GET .../scripts/<sid> says `needs_passing_run`)
   GET  .../scripts/<sid>/chats            the Script's chats
-  GET  .../scripts/<sid>/form?published=1&set=<scope>/<key>   the Parameter form (studio/runs.py): {params (kind,
-                                          target, screen, group, options, options_from, required), groups, sets, set,
-                                          values}; published=1: the published revision (404 if none); &project=<pid>:
-                                          the Project Parameter filled with that Project's path (studio/projects.py)
+  POST .../scripts/<sid>/form              {published?, set?: <scope>/<key>, project?} the Parameter form (studio/runs.py):
+                                          {params (kind, target, screen, group, options, options_from, required),
+                                          groups, sets, set, values}; published: the published revision (404 if none);
+                                          project: the Project Parameter filled with that Project's path
+                                          (studio/projects.py). Reads the running app's lists for live options.
+  GET  .../scripts/<sid>/form?published=1&set=..&project=..   the same without touching the app (live options
+                                          come from the cached Project profile, said in options_note)
   POST .../scripts/<sid>/preview          {set?, values?, published?, project?} -> {ok, errors {name: msg}, values, steps [{text,
                                           danger?}], danger [{index, text, why}], revision}: no LLM, nothing runs
-  POST /api/apps/<id>/scripts/<sid>/run   {set?, values?, published?, confirm?, project?, switch?: open|restart, test?,
-                                          confirm_real?} -> 409 {no_playground} for a Test run with no playground
-                                          Project until confirm_real (a Test run uses the playground); 400 {errors} on
+  POST /api/apps/<id>/scripts/<sid>/run   {set?, values?, published?, confirm?, project?, switch?: open|restart|here,
+                                          test?, confirm_real?} -> 409 {no_playground} for a Test run with no
+                                          playground Project, 409 {real_project} for a Test run on a real Project,
+                                          until confirm_real (a Test run uses the playground); 400 {errors} on
                                           invalid values, 409 {danger} when a step is dangerous and confirm is not true;
-                                          409 {project_open {open, target, can_open, warning}} when the app has another
-                                          Project open and no `switch` (nothing runs in these cases); else starts the app
-                                          if it isn't running (opens the Project if asked), then text/event-stream of
+                                          409 {project_open {open, target, can_open, warning, unknown?, started?}} when
+                                          the app has another (or an unknown) Project open, or was started and can't
+                                          open the target, and no `switch` (open|restart|here) (nothing runs in these
+                                          cases); else starts the app if it isn't running (on the Project when the
+                                          profile says how) and opens the Project if asked, then text/event-stream of
                                           status? | start | step {index, text, ok, seconds, expected?, found?, change?}
                                           | done {ok, failed_step, run} | repair {chat} (a failed Test run, put into the
                                           Script's chat); the run is recorded on this PC
@@ -100,7 +106,7 @@ bar); Edge can also install it as an app (it is a PWA). API (JSON unless noted):
 The Backend a step-list Script runs on comes from the server's `backend_factory(app, script)` when set (tests
 inject the fake app), else `uiagent.script.backend_for` attaches to the app's window/process; either raises
 `uiagent.script.AppNotRunning` when the app isn't running, and then `app_launcher(app)` (default `runs.launch`:
-the app's exe) starts it. A run for a Project reads the open Project with `project_probe(app, backend)`, opens
+the app's exe; `app_launcher(app, command)` with the App Model's start command for a Project) starts it. A run for a Project reads the open Project with `project_probe(app, backend)`, opens
 the target with `project_opener(app, backend, project)` and restarts with `app_restarter(app, project)` (defaults
 in studio/projects.py: window titles, the App Model's open-Project Capability, taskkill + start). Likewise the
 provider conversation comes from `conversation_factory(app, provider, model, tools, system)` and the warm ones
@@ -527,9 +533,11 @@ class Handler(BaseHTTPRequestHandler):
         if rest == ["values"] and method == "POST":
             return self._json(SS.save_values(a, sid, self._body().get("values") or {}))
         if rest == ["form"]:
-            pub, pid = q.get("published") == "1", q.get("project") or None
-            live = PP.for_script(self, a, sid, pub, pid)    # options read from the running app (projectprofile.py)
-            return self._json(PJ.form(a, sid, R.form(a, sid, pub, q.get("set") or None, live), pid))
+            # POST (X-Studio checked above) reads the running app's lists; a plain GET never touches the app
+            b = self._body() if method == "POST" else q
+            pub, pid = b.get("published") in ("1", 1, True), b.get("project") or None
+            live = PP.for_script(self, a, sid, pub, pid, read_app=method == "POST")   # projectprofile.py
+            return self._json(PJ.form(a, sid, R.form(a, sid, pub, b.get("set") or None, live), pid))
         if rest == ["preview"] and method == "POST":
             body = PJ.run_body(a, sid, self._body())[0]
             prep = R.prepare(a, sid, body, PP.for_script(self, a, sid, bool(body.get("published")), body.get("project")))
@@ -567,6 +575,8 @@ class Handler(BaseHTTPRequestHandler):
         body, project = PJ.run_body(a, sid, body)       # the Project path filled in (studio/projects.py)
         prep = R.prepare(a, sid, body, PP.for_script(self, a, sid, bool(body.get("published")),
                                                      project and project["id"]))
+        # the target is the Project the values point at: also a path typed into the marked Project Parameter
+        project = PJ.from_values(a, prep["script"], prep["values"]) or project
         prep["project"], prep["test"] = project and project["id"], bool(body.get("test"))
         if prep["errors"]:
             return self._json({"error": "; ".join(prep["errors"].values()), "errors": prep["errors"]}, 400)
@@ -577,18 +587,21 @@ class Handler(BaseHTTPRequestHandler):
         script = {**script, "app": {"window": a.get("window") or "", "process": a.get("process") or "",
                                     **{k: v for k, v in script["app"].items() if v}}}
         attach = getattr(self.server, "backend_factory", None) or (lambda app, s: SC.backend_for(s))
-        start = getattr(self.server, "app_launcher", None) or R.launch
+        launcher = getattr(self.server, "app_launcher", None) or R.launch
+        command = project and PJ.start_command(a, project)     # start the app on the Project when the profile says how
+        start = (lambda app: launcher(app, command)) if command else launcher
         rec = R.Recorder(a, sid, prep)
         said = None
         try:
             backend, started = R.start_or_attach(a, script, attach, start)
-            if project:                                 # another Project open: ask, then open it or restart
+            if project:                                 # not the target open: ask, then open it or restart
                 backend, said = PJ.ensure_open(
                     a, project, backend, body.get("switch"),
                     reattach=lambda: R.start_or_attach(a, script, attach, lambda app: None)[0],
                     probe=getattr(self.server, "project_probe", None) or PJ.detect,
                     opener=getattr(self.server, "project_opener", None) or PJ.open_in_app,
-                    restarter=getattr(self.server, "app_restarter", None) or PJ.restart)
+                    restarter=getattr(self.server, "app_restarter", None) or PJ.restart,
+                    started=started, started_on_project=started and bool(command))
         except PJ.Ask as e:
             rec.discard()
             return self._json(e.payload, 409)
@@ -610,6 +623,7 @@ class Handler(BaseHTTPRequestHandler):
                 gone = True
                 break
         done = rec.finish("the window was closed during the run" if gone else None)
+        RP.run_passed(a, sid, done)                     # a passing repair ends its chat's repair (studio/repair.py)
         if body.get("test") and not done["ok"] and not gone:    # a failed Test run goes into the Script chat
             chat = RP.chat_for(a, sid) or self._new_chat(a, {"script": sid, "title": f"Repair: {done['title']}"})
             RP.seed(a, chat, done)
@@ -673,7 +687,7 @@ class Handler(BaseHTTPRequestHandler):
         chat.update(provider=prov, tools=tools)
         model = chat.get("model") or None
         convs = self._convs()
-        conv = convs.get(AP.for_chat(a, chat), chat["id"], prov, model, tools, self._factory())   # + safety mode
+        conv = convs.get(AP.for_chat(a, chat, AP.shows_on(self, a)), chat["id"], prov, model, tools, self._factory())   # + safety mode
         earlier = CH.history(chat)
         if not chat["messages"] and chat.get("title") in (None, "", "New chat"):
             chat["title"] = CH.title_from(message)

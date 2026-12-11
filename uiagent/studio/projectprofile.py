@@ -13,11 +13,14 @@ Project.
 
 **Live options.** A checklist or choice Parameter may declare where its options come from:
 `"source": {"list": "<selector of the list control>", "screen": "<window title>"?}` (or the selector as a
-string). When the form opens (and before a preview or run is validated), `live` reads each such list from the
+string). When the form opens (`POST .../form`, which needs X-Studio; a plain `GET .../form` never touches the app
+and uses the cache) and before a preview or run is validated, `live` reads each such list from the
 running app through the same attach a run uses, read-only. `options_from` says where the options came from:
 `live`; `cache` (the app isn't running, shows another Project or not that list: the Project profile's entry
 with the same `source`, else the same name; `options_note` says so and when it was read); else the Script's
-own options with the note. Validation (`script.problems`) uses these options.
+own options with the note. Validation (`script.problems`) uses these options; when there are none at all (the app
+not running or not showing the list, no profile entry, no Script options), a chosen item can't be checked, so the
+preview and the run refuse it with the reason (`unchecked`, studio/runs.py) instead of letting it through.
 
 Injectable on the server: `backend_factory(app, script)` (attach; raises `AppNotRunning`), `project_probe`.
 """
@@ -141,13 +144,17 @@ def _cached(a: dict, project: Optional[dict], name: str, sel: str):
     return list(e["value"]), prof.get("explored") or e.get("updated")
 
 
-def live(h, a: dict, script: dict, project: Optional[dict]) -> dict:
-    """{Parameter name: {options?, from, note?}} for the Parameters that declare a source (see the docstring)."""
+def live(h, a: dict, script: dict, project: Optional[dict], read_app: bool = True) -> dict:
+    """{Parameter name: {options?, from, note?}} for the Parameters that declare a source (see the docstring).
+    `read_app=False` (a plain GET of the form) never attaches: the cache, with a note."""
     srcs = sources(script)
     if not srcs:
         return {}
     app = a.get("name") or "the app"
-    backend, why = attach(h, a), f"{app} is not running"
+    if read_app:
+        backend, why = attach(h, a), f"{app} is not running"
+    else:
+        backend, why = None, f"{app} was not read for this request"
     if backend is not None and project is not None:
         cur = _probe(h)(a, backend)
         if cur and not PJ.same(cur, project["path"]):
@@ -167,13 +174,16 @@ def live(h, a: dict, script: dict, project: Optional[dict]) -> dict:
                          "note": f"{reason}: items from the Project profile of {project['name']}"
                                  + (f" (read {when})" if when else "")}
         else:
+            own = next((p.get("options") for p in SC.normalize(script)["params"] if p["name"] == name), None)
             out[name] = {"from": "script", "note": f"{reason}, and "
                          + (f"the Project profile of {project['name']} doesn't list it" if project
-                            else "no Project is chosen") + ": the Script's own options"}
+                            else "no Project is chosen")
+                         + (": the Script's own options" if own else
+                            f" (start {app} with the Project open so Studio can read the items)")}
     return out
 
 
-def for_script(h, a: dict, sid: str, published: bool, pid: Optional[str]) -> dict:
+def for_script(h, a: dict, sid: str, published: bool, pid: Optional[str], read_app: bool = True) -> dict:
     """`live` for a Script's form / preview / run on the Project `pid` (else the Script's own Project)."""
     script, _ = R._script(a, sid, published)
     if not sources(script):
@@ -182,4 +192,4 @@ def for_script(h, a: dict, sid: str, published: bool, pid: Optional[str]) -> dic
         project = PJ.target(a, script, {"project": pid})
     except KeyError:
         project = None
-    return live(h, a, script, project)
+    return live(h, a, script, project, read_app)

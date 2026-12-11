@@ -271,7 +271,8 @@ def required(p: dict) -> bool:
 
 def problems(params: list, values: dict) -> dict:
     """What is wrong with `values` for these Parameters, {name: message}; {} when they can run.
-    `params` may carry resolved `options` (Studio fills in the ones Exploration measured)."""
+    `params` may carry resolved `options` (Studio fills in the ones Exploration measured) and `unchecked` (why a
+    choice / checklist whose items come from the app could not be read: a value for it is refused)."""
     out = {}
     for p in params:
         name, kind = p["name"], p.get("kind", "text")
@@ -282,6 +283,8 @@ def problems(params: list, values: dict) -> dict:
         if empty:
             if required(p):
                 out[name] = f"{label} is required"
+        elif p.get("unchecked") and kind in ("choice", "checklist") and not opts:
+            out[name] = f"{label}: can't check the items: {p['unchecked']}"
         elif kind == "choice" and opts and v not in opts:
             out[name] = f"{label}: {v!r} is not one of {', '.join(opts)}"
         elif kind == "checklist" and opts and [x for x in v if x not in opts]:

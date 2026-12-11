@@ -11,7 +11,7 @@ and one sidebar (right by default; Settings moves it left; it can be hidden). La
 
 The sidebar, top to bottom: the **App switcher** (register the program to automate: executable, process,
 window title, an optional docs folder, its App Model folder), **New chat**, **App Model**, then **Scripts**
-grouped by area (its **+** is "New script"; only general Scripts), then **Projects** (its **+** imports one; a
+grouped by area (its **+** is "New script"; only general Scripts; titles only, no counts or status dots), then **Projects** (its **+** imports one; a
 click opens the Project and unfolds its own Scripts under it, [Projects](#projects)), then the app's own **Chats** (a Script's chats are not listed
 here; they sit behind its **Chats** button), then the providers' sign-in state and Settings.
 
@@ -92,9 +92,9 @@ docstring; that list is the reference.
 | `uiagent/studio/server.py` | HTTP routes (App Model export/import: `_model_export` and the `model/import` route, on `explore/exchange.py`), SSE streaming of chat and Script runs (`_run_steps`: step-list Scripts in-process; `_run_script`: Python Scripts as a subprocess), a chat turn (`_chat`, `_with_script`, `_take_script`, `_condense`), the injectable `backend_factory`, `conversation_factory` and `conversations` (else `default_factory` and the `CONVS` registry), host/header guard, `open_window` |
 | `uiagent/studio/chats.py` | Chat store: `create`, `get`, `save`, `patch`, `delete`, `list_chats` (the app's or one Script's), `attach` / `detach_all` (move under a Script and back), `add_event` (provider event → transcript), `history`, `condense`, `extract_script`, `SUMMARY_SYSTEM` |
 | `uiagent/studio/scripts.py` | Script store: `list_scripts`, `get`, `save` (create when no id; always a new revision), `delete`, `values`, `save_values`, `code`, `revisions`, `revision`, `compare`, `rollback`, `publish`, `published`; Parameter files `sets`, `save_set`, `delete_set`, `set_values`; `local_dir` (this PC's data about a Script) |
-| `uiagent/studio/projects.py` | Projects: `list_projects`, `get`, `save` (import / rename / playground), `delete`, `playground`, `page` (`scripts_of`, `recent`); scope: `scoped` (the agent's Script → general or a Project's, with the marked Project Parameter), `project_param`, `context` (tells the agent the chat's Project); running: `run_body`, `form`, `detect`, `capability`, `open_in_app`, `restart`, `ensure_open`, `Ask` (a 409 question) |
+| `uiagent/studio/projects.py` | Projects: `list_projects`, `get`, `save` (import / rename / playground), `delete`, `playground`, `page` (`scripts_of`, `recent`); scope: `scoped` (the agent's Script → general or a Project's, with the marked Project Parameter), `project_param`, `context` (tells the agent the chat's Project); running: `run_body`, `form`, `from_values` / `by_path` (the run's target from the marked Parameter), `detect`, `shows`, `capability`, `open_in_app`, `start_command`, `restart`, `ensure_open`, `Ask` (a 409 question) |
 | `uiagent/studio/exchange.py` | Script export/import: `export_script` (the zip), `read` (zip guard, format check), `import_script` (`NeedsInput` = a 409 question for the app or Project path), `not_verified` / `view` (`not_verified_on_version`), `installed_version`, `run_zip` (`py -m uiagent run-script`) |
-| `uiagent/studio/repair.py` | Test runs and repair: `test_body` (playground or a warning), `failure` (a failed run as the agent's message), `seed` / `chat_for` / `take_pending`, `revision_extra`, `needs_run` / `view`, `check_publish`, `has_model` |
+| `uiagent/studio/repair.py` | Test runs and repair: `test_body` (playground or a warning), `failure` (a failed run as the agent's message), `seed` / `chat_for` / `take_pending`, `revision_extra`, `needs_run` / `view`, `run_passed`, `check_publish`, `has_model` |
 | `uiagent/studio/jobs.py` | Exploration and research jobs: `Jobs` (registry, `start`, `cancel`, `stream`), `Job`, `estimate` (A14 figures), `plan`, `run_exploration`, `run_research`, `after_add` (a new app's research job), `extract_plan` / `take_plan` (the agent's `uiagent-explore` block), `route`, `BRIEF`, `default_backend` / `default_agent` |
 | `uiagent/studio/approvals.py` | Safety per chat: `safety_mode` (playground Project or `sandbox: true` → `sandbox`, else `ask`), `mcp_env` / `for_chat`, `brief`, `announce` (approval events after a turn), `route` |
 | `uiagent/studio/runs.py` | Run controller: `form`, `resolve` (measured options, required), `prepare` (values, errors, preview, `danger`), `start_or_attach`, `launch`, `Recorder`, `list_runs`, `get_run` |
@@ -148,8 +148,11 @@ started with `mcp_env(app, chat)`: `UIAGENT_APP_MODEL` (the app's App Model fold
 `UIAGENT_APPROVALS` (`<Studio folder>/approvals/<app>/<chat>/`). A change of safety mode restarts the chat's CLI
 conversation, like a tool change.
 
-- **Safety mode** (`safety_mode`): `sandbox` when the chat is on the app's playground Project (`projects.py`,
-  `playground: true`) or says `sandbox: true`; else `ask`. In `ask`, `ui_act` / `ui_batch` / `ui_recipe_run`
+- **Safety mode** (`safety_mode`): `sandbox` only when the chat's Project (a Script chat's is its Script's
+  Project) is the app's playground (`projects.py`, `playground: true`) **and** the running app shows it now
+  (`shows_on`: the run's attach and `project_probe`, else a window title with its path or name; checked every turn);
+  else `ask` (a real Project, another or unknown Project open, the app not running). In `ask`, `ui_goto` and `ui_learn` (they act by
+  themselves) always wait for approval, and `ui_act` / `ui_batch` / `ui_recipe_run`
   refuse any action that changes state (OK, Finish, Apply, Save, Delete, Run, Flash …, such a menu entry,
   committing keys, a Screen card's dangerous control: [app-model/knowledge.md](app-model/knowledge.md#safety-in-a-chat))
   and file an approval request. After the turn Studio sends `approval {request}` and keeps it in the transcript;
@@ -240,12 +243,17 @@ Parameter asked for later is added by sending the whole Script again: a new revi
   value → checkbox, else text). `group` is the form section; the agent decides the layout.
 - **Live options first** (`studio/projectprofile.py`): a choice/checklist whose items depend on the Project (data
   blocks, files) declares `"source": {"list": "<selector of the list/tree control>", "screen"?: "<window>"}`
-  (the brief asks the agent to). When the form opens, and before a preview or run is validated, Studio attaches
+  (the brief asks the agent to). When the form opens (`POST .../form`: reading the app is an action, so it needs
+  X-Studio; a plain `GET .../form` never attaches and uses the cache), and before a preview or run is validated, Studio attaches
   to the running app (the run's `backend_factory`; it never starts the app) and reads that control's item names
   through a read-only Backend: `options_from: "live"`. When the app isn't running, shows another registered
   Project (`project_probe`) or not that list, the options come from the Project's profile (the entry with the same
   `source`, else the same name): `options_from: "cache"` and `options_note` says why and when it was read; with no
-  profile entry, the Script's own `options` with the note. The Project is `?project=` / the run's, else the
+  profile entry, the Script's own `options` with the note. With none of these (the app not running and no profile
+  entry nor Script options), the items **can't be checked**: a ticked/chosen value is a validation error ("can't check
+  the items: … not running …"), so preview shows it and Run is refused (400) until the app runs with the Project open
+  or the Project is explored. Nothing ticked passes. This is deliberate: a run must not act on items nobody could
+  confirm exist. The Project is the form's `project` / the run's, else the
   Script's own.
 - **Options measured by Exploration win** next (`runs.resolve`): for a choice/checklist, the field the
   Required-field probe measured for the same control on the same screen (graph.json
@@ -304,8 +312,16 @@ Project per app can be the **playground** (`playground: true`): the app's Sandbo
   own (`GET .../projects/<pid>` `scripts`) and **Recently used here** (`recent`): general Scripts whose run records
   on this PC name the Project, most recent first.
 - **Run on this Project** (a general Script's **Run on…** menu, or the button under "Recently used here"):
-  `GET .../form?project=<pid>` and `preview`/`run {project}` fill the marked Parameter with the Project's path; the
-  run record keeps `project`.
+  `POST .../form {project}` and `preview`/`run {project}` fill the marked Parameter with the Project's path; the
+  run record keeps `project`. The run's **target** is whatever the marked Parameter holds when it runs
+  (`projects.from_values`), so a path typed into it counts too: a registered Project, else an unregistered one
+  named by its folder (`by_path`, `project: null` in the record).
+- **Starting the app on the target**: when the app isn't running, Studio starts it with the App Model's start
+  command when its `profile.json` has one (`"open_project": ["${app_exe}", "-data", "${project}"]`,
+  `projects.start_command`; the server's `app_launcher(app, command)`), and trusts it. Without one it starts the
+  app plainly; if nothing is open then, it runs the open-Project Capability (status "Opened …"); with no Capability
+  either → 409 `project_open {open: null, started: true, can_open: false}` explaining that Studio can't open the
+  Project: no step runs on an app with no Project. The user opens it by hand and answers `switch: "here"`.
 - **Another Project open**: after attaching, `projects.detect` reads which registered Project the app shows (its path,
   else its folder name, in a window title). Another one → 409 `project_open {open, target, can_open, warning}` and
   nothing runs nor is recorded. The UI asks; `switch: "open"` runs the App Model's **open-Project Capability**
@@ -314,7 +330,11 @@ Project per app can be the **playground** (`playground: true`): the app's Sandbo
   again with the unsaved-work warning, and only `switch: "restart"` (after the user accepted it) closes the app and
   starts it on the Project (`projects.restart`: taskkill, then `exe <path>`). A stream `status` says "Opened …" or
   "Restarted …". Detection/open/restart are the server's injectable `project_probe`, `project_opener`, `app_restarter`.
-  An unregistered Project in the title is not recognised (no question is asked).
+  **Unknown Project open**: when `detect` names no registered Project and no window title shows the target's path or
+  folder name (`projects.shows`), Studio can't tell what is open → 409 `project_open {open: null, unknown: true}`
+  ("may have another Project open"), never a silent run. The user answers Open it / Restart with it, or `switch:
+  "here"` ("It is open, run"): they saw the target is open (an app that never names its Project in a title asks every
+  time until it gets an open-Project start command or Capability).
 - **Project Exploration** (`studio/projectprofile.py`, `explore/project_explore.py`): importing a Project starts a
   job at once (kind `project`, returned as the Project's `job`; the jobs routes stream it): attach to the running
   app (never start it), check that it shows this Project, then read every list-like control (tree, list, table,
@@ -334,7 +354,10 @@ Project per app can be the **playground** (`playground: true`): the app's Sandbo
 
 On the Author's Script page **Run** is a **Test run** (`run {test: true}`, `studio/repair.py`): it runs on the
 playground Project when there is one; without one the server answers 409 `no_playground {warning}` and the UI asks
-before `confirm_real: true` runs it on the real app/Project. "Run on…" a Project and the Run view run normally.
+before `confirm_real: true` runs it on the real app/Project. "Run on…" a Project (or Run from a Project page) is
+still a Test run for the Author: on the playground it just runs; on a real Project the server answers 409
+`real_project {warning}` and the UI asks before `confirm_real: true`; a failure goes into the Script chat like any
+Test run. Only the Operator's Run view runs normally (no `test`).
 
 - **A failed Test run** goes into the Script's most recent chat (a new "Repair: …" chat when it has none): the
   chat gets `pending` (the failure: step number and text, Expected, Found, the values) and `repair: <run id>`, the
@@ -345,12 +368,13 @@ before `confirm_real: true` runs it on the real app/Project. "Run on…" a Proje
   `index.md`, `graph.json`, `knowledge.json` or Capability), 409 `{needs_app_model: true}` with the reason, and no chat.
 - **Stays a draft**: a revision the agent makes in such a chat carries `repair`. Until a run of that revision passes
   on this PC, `GET .../scripts/<sid>` says `needs_passing_run: true` (shown in Revisions) and Publish of it is
-  refused (400). Nothing is published by itself.
+  refused (400). Nothing is published by itself. Once a run of it passes, the chat's `repair` mark is cleared
+  (`repair.run_passed`), so the chat's later revisions are ordinary drafts.
 
 ### Run view
 
 The Operator's view (`S.mode = "run"`, `#run`): `GET /api/apps/<id>/published` lists only Scripts with a
-publish pointer, and everything the view asks for passes `published` (`GET .../form?published=1`, preview
+publish pointer, and everything the view asks for passes `published` (`POST .../form {published: true}`, preview
 and run `{published: true}`), so it reads, previews and runs the **published revision**, never the draft
 (an unpublished Script gives 404). It shows the Parameter form, Run and Runs; no chats, steps, revisions,
 code or Exploration controls.
@@ -450,7 +474,11 @@ clicked or asked before the user's OK**.
   Frontier action plus 50 s for the forms, capped by the time budget, and about 5000 tokens per action with an
   Agent. **Start** (`POST .../jobs/<jid>/start`) runs it; Cancel (`.../cancel`) drops it. Defaults: general 200
   actions / 60 min, Survey 60 / 15 min (no LLM), focused 60 / 20 min.
-- **Focused** (from a chat): the brief (`jobs.BRIEF`) asks the agent to turn "explore X, not Y" into one fenced
+- **In a Script chat the agent explores by itself** (story 11): the brief (`jobs.BRIEF`) tells it to fill a gap
+  the App Model has with the read tools and the act tools (`ui_goto`, `ui_act`, `ui_batch`) inside the safety gate
+  ([The agent acting in a chat](#the-agent-acting-in-a-chat)) and write it down with `ui_note_*`, without asking
+  for an Exploration.
+- **Focused** (from a chat, for a larger Exploration the user asks for): the brief asks the agent to turn "explore X, not Y" into one fenced
   `uiagent-explore` block `{"goal", "skip": [...]}`. After the turn `take_plan` makes it a plan: event
   `explore {job}` and a transcript part the chat shows as "Exploration plan: Goal · Skip · estimate" with
   **Start** / Cancel. A malformed block → `explore_error`, nothing planned. The skip list prunes Frontier items
@@ -537,17 +565,21 @@ published Scripts and runs the published revision, not a newer draft.
 Project, and the open-Project Capability in its App Model; `app_restarter` injected): import, a Project chat's draft
 is that Project's Script with the marked Project Parameter, listings (general vs own vs "Recently used here"), Run on
 this Project fills the path, another Project open → 409 and nothing ran, then opened through the Capability; without
-the Capability only a restart after the warning; the same Project open runs without asking.
+the Capability only a restart after the warning; the same Project open runs without asking; a fresh start passes the
+profile's start command, else opens the target through the Capability, else 409 (then `switch: "here"`); a path typed
+into the Project Parameter is the target; an unknown Project open asks, an unregistered target the title shows runs.
 
 `tests/unit/test_studio_project_explore.py` (the Projects fake app with a "Data blocks" tree): importing a Project
 writes its profile with nothing fired and no App Model made, exploring again replaces it; the form shows the items
 the app has now (not the cached ones) and preview/run validate against them; the app not running → the cached
-items with a note; another Project open → the target's cached items; exploring while another Project is open
-writes nothing.
+items with a note; another Project open → the target's cached items; with neither app nor profile a chosen item
+can't be checked (preview/run refuse it); a plain `GET .../form` never attaches, the live read is the X-Studio
+`POST`; exploring while another Project is open writes nothing.
 
-`tests/unit/test_studio_repair.py`: a Test run on the playground; no playground → 409 warning, then confirmed; a
+`tests/unit/test_studio_repair.py`: a Test run on the playground; no playground → 409 warning, then confirmed; an
+Author's Test run on a real Project → 409 `real_project`, then confirmed, its failure into the Script chat; a
 failed Test run → `repair` event, the Script chat's pending failure (step, expected, found) sent by an empty message,
-the agent's fix needs a passing run before Publish; "Repair with agent" seeds a new chat; without an App Model 409.
+the agent's fix needs a passing run before Publish, after which the chat's next revision is an ordinary draft; "Repair with agent" seeds a new chat; without an App Model 409.
 
 `tests/unit/test_studio_promote.py`: a Project Script made general through a chat (proposal first, nothing changes;
 after the OK the Script is general with the new Parameter and an empty Project path).
@@ -572,7 +604,8 @@ or whose App Model exists is not researched; a failing search still surveys and 
 `tests/unit/test_studio_approvals.py`: Script chats start with the act and learn tools, app chats keep the default;
 a chat's MCP environment (App Model folder, `ask`), the approval request reaching the chat as an event, the
 decision through the API (header guard, unknown ids 404) letting the action run once; a chat on the playground
-Project is `sandbox`.
+Project is `sandbox` only while the app shows it (another Project or the app not running → `ask`); a Script chat of a
+playground Project Script inherits its Project; the brief has the agent explore a gap itself.
 
 `tests/unit/test_studio_appmodel.py`: App Model export from one app and import into another through the
 HTTP API (zip download with `X-App-Version`, header guard, the copy equals the original, a non-zip refused).

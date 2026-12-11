@@ -14,7 +14,8 @@ A job is `{id, app, kind, title, status, goal?, skip?, budget, estimate, line, c
 budget, states}`, `done {ok, error?}`; each carries `line`, the one line the page shows.
 
 **Nothing runs before the OK.** Planning only builds the estimate: no Backend is attached and the Agent is
-not asked anything. A focused Exploration is planned from a chat: the agent answers with one fenced
+not asked anything. A focused Exploration (a larger one the user asks for; a small gap the agent explores itself
+with its tools, BRIEF) is planned from a chat: the agent answers with one fenced
 `uiagent-explore` block `{"goal": "...", "skip": ["area or label words", ...]}` (BRIEF tells it so);
 `take_plan` turns it into a plan shown in the chat with Start.
 
@@ -49,9 +50,12 @@ BUDGETS = {"general": {"actions": 200, "depth": 3, "seconds": 3600},
 KEEP = 20                       # finished jobs kept per app (the reports stay on disk under runs/)
 
 BRIEF = """\
-Exploration: when the user asks you to explore or learn a part of the app (or you need knowledge the App Model \
-lacks and the user agrees), don't explore it yourself with clicks: hand Studio a plan in ONE fenced block whose \
-language is uiagent-explore, like
+Exploration: when a Script needs something the App Model lacks (a dialog, a field, a control's selector), explore \
+it yourself on the live app: read with ui_map, ui_snapshot, ui_find, ui_describe and ui_menu, open screens and \
+dialogs with the act tools (ui_goto, ui_act, ui_batch) within the safety rails below, and write what you learn \
+with the ui_note_* tools. Don't ask the user to run an Exploration for that. Only when the user asks for a larger \
+Exploration of a whole part of the app (many screens: "learn the project workflow, not the debugger settings"), \
+hand Studio a plan in ONE fenced block whose language is uiagent-explore, like
 ```uiagent-explore
 {"goal": "project workflow: create, open and close projects", "skip": ["Debug", "Preferences"]}
 ```
@@ -136,13 +140,16 @@ class Jobs:
         return job
 
     def get(self, app_id: str, jid: str) -> Job:
-        j = self._items.get(jid)
+        with self._cond:
+            j = self._items.get(jid)
         if j is None or j.app["id"] != app_id:
             raise KeyError(f"unknown job {jid!r}")
         return j
 
     def list(self, app_id: str) -> list:
-        return [j for j in reversed(list(self._items.values())) if j.app["id"] == app_id]
+        with self._cond:
+            items = list(self._items.values())
+        return [j for j in reversed(items) if j.app["id"] == app_id]
 
     def emit(self, job: Job, ev: dict) -> None:
         with self._cond:
