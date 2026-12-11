@@ -4,9 +4,9 @@
 
 **Blocked by:** 06
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] Create, pick, rename, delete sets; default used when none chosen
-- [ ] A per-run override doesn't change any set
-- [ ] Re-importing / republishing the Script keeps Operator sets
-- [ ] UI adds nothing on screen unless the user asks for it (details behind an explicit click)
+- [x] Create, pick, rename, delete sets; default used when none chosen
+- [x] A per-run override doesn't change any set
+- [x] Re-importing / republishing the Script keeps Operator sets
+- [x] UI adds nothing on screen unless the user asks for it (details behind an explicit click)

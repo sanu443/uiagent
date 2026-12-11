@@ -34,6 +34,7 @@ Without an agent, steps 1, 4 and 5 are skipped: the Survey and probe still run.
 | "Is there a verified Capability?", gap filling, the `ui_capability` / `ui_learn` MCP tools | [authoring.md](app-model/authoring.md) | `lookup.py`, `mcp_server.py` |
 | The real LLM: prompts, answer validation, HTTP or `claude` CLI transport, configuration | [agent.md](app-model/agent.md) | `llm.py`, `config.py`, `agent.py` |
 | Running on a real app: Backends (pywinauto, .NET bridge), profiles, what Eclipse taught the crawler | [real-apps.md](app-model/real-apps.md) | `backend.py`, `bridge.py`, `profiles/` |
+| Sharing an App Model: export to one zip with the app version, import merged by Knowledge status | [exchange.md](app-model/exchange.md) | `exchange.py` |
 
 ## Entry point
 
@@ -80,6 +81,7 @@ unit test checks this).
 
 ### graph.json
 
+- `app_version`: the app's file version on the latest run (`backend.app_version()`); an export records it.
 - `states[sid]`: `title`, `cls`, `controls` (role, label, actions), `status`, `via` (Transition ids
   that first led here from the main window), `dialog` (State the window opened in), `depth`,
   `fields` (measured by the probe). `sid` = window class + hash of the controls' roles and stable
@@ -131,6 +133,8 @@ virtual clock. Tests read the App Model from `tmp_path`.
   With `UIAGENT_AGENT` set too, `test_goal_create_java_project_becomes_a_verified_capability` runs Survey +
   Goal + Practice in the scratch-workspace Sandbox (~11 min): verified Capability with a `treeitem`
   postcondition, pruned items never fired, no system dialog entered, not stuck, template unchanged.
+- `tests/unit/test_explore_exchange.py`: export → import round trip, merge never downgrades, `online/` and
+  profile, unsafe zip paths refused ([exchange.md](app-model/exchange.md#tests)).
 - `tests/unit/test_explore_llm.py` (fake transport, no network): fenced JSON parsed, malformed answer retried
   once then `AgentError`, transport failure is an `AgentError`, HTTP request shape and usage sum, CLI JSON
   result and error, transport chosen from the environment.

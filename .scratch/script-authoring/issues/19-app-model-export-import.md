@@ -4,7 +4,7 @@
 
 **Blocked by:** 01
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] Round trip into an empty folder reproduces the App Model
-- [ ] Merge never downgrades a verified item
+- [x] Round trip into an empty folder reproduces the App Model
+- [x] Merge never downgrades a verified item

@@ -1,0 +1,216 @@
+"""Run controller: what happens between pressing Run and the step events (spec: "Run controller").
+
+- `form(a, sid, published, ref)`: the Parameter form: each Parameter with its kind, target, screen, layout group
+  and options (a choice / checklist offers the values Exploration measured for its control when the App Model
+  has them: graph.json `states[*].fields[<label>]`, `options` else `accepted`; else the Script's own), whether it
+  is required (the Script says, else what the Required-field probe measured, else by kind), the groups in order,
+  the Parameter files and the values of the chosen one.
+- `prepare(a, sid, body)`: the values a run would use (Parameter defaults < the chosen set, else the default set
+  < the values sent with the run, not saved), what is wrong with them (`problems`), the plain-language preview
+  with the values filled in (from the step list; no LLM) and the dangerous steps (`danger`).
+- `danger(a, steps)`: steps the App Model marks dangerous: a step carrying its own `danger`, or an action on a
+  control a Screen card lists under "danger" (knowledge.json `cards[<state>].danger`, for the State whose title
+  is the step's window).
+- `start_or_attach(a, script, attach, launch)`: attach to the running app, else start it from its path and attach
+  once it is up. `attach(app, script)` raises `uiagent.script.AppNotRunning` when it isn't running.
+- Run records on this PC (`scripts.local_dir(..)/runs/<id>.json`): `Recorder` collects one run's events;
+  `list_runs`, `get_run`.
+
+Everything here only reads the App Model; nothing calls an LLM.
+"""
+from __future__ import annotations
+
+import os
+import re
+import subprocess
+import time
+from pathlib import Path
+from typing import Callable, Optional
+
+from .. import script as SC
+from . import scripts as SS
+from .store import _read_json, _write_json
+
+RUNS = "runs"
+
+
+# ------------------------------------------------------------------------------ the App Model, read-only
+
+def _model(a: dict) -> tuple:
+    root = Path(a["model_dir"])
+    return _read_json(root / "graph.json", {}) or {}, _read_json(root / "knowledge.json", {}) or {}
+
+
+def _states_titled(graph: dict, title: str) -> list:
+    t = (title or "").strip().lower()
+    return [(sid, st) for sid, st in (graph.get("states") or {}).items()
+            if t and str(st.get("title", "")).strip().lower() == t]
+
+
+def _measured(graph: dict, p: dict) -> dict:
+    """What the Required-field probe measured for the Parameter's control, {} when nothing."""
+    names = [n.lower() for n in (p.get("field"), SC.control_name(p.get("target", "")), p.get("label")) if n]
+    for _, st in _states_titled(graph, p.get("screen")):
+        for name, rec in (st.get("fields") or {}).items():
+            if name.strip().rstrip(":").lower() in names:
+                return rec
+    return {}
+
+
+def resolve(a: dict, script: dict) -> list:
+    """The Script's Parameters as the form shows them: options (measured first), required, source of options."""
+    graph, _ = _model(a)
+    out = []
+    for p in SC.normalize(script)["params"]:
+        q = dict(p)
+        m = _measured(graph, p)
+        if p["kind"] in ("choice", "checklist") and (m.get("options") or m.get("accepted")):
+            q["options"], q["options_from"] = [str(x) for x in m.get("options") or m["accepted"]], "measured"
+        elif p.get("options"):
+            q["options_from"] = "script"
+        if not isinstance(p.get("required"), bool) and isinstance(m.get("required"), bool):
+            q["required"] = m["required"]
+        q["required"] = SC.required(q)
+        out.append(q)
+    return out
+
+
+def _script(a: dict, sid: str, published: bool) -> tuple:
+    """(script, revision): the published revision for an Operator, else the current draft."""
+    if published:
+        rev = SS.published(a, sid)
+        return rev["script"], rev["revision"]
+    view = SS.get(a, sid)
+    return view["script"], view["revision"]
+
+
+def form(a: dict, sid: str, published: bool = False, ref: Optional[str] = None) -> dict:
+    script, rev = _script(a, sid, published)
+    params = resolve(a, script)
+    groups = list(dict.fromkeys(p.get("group") or "" for p in params))
+    all_sets = SS.sets(a, sid)
+    chosen = ref or next((f"{x['scope']}/{x['id']}" for x in all_sets if x["default"]), None)
+    vals = SC.coerce(script, SS.set_values(a, sid, ref))
+    return {"id": sid, "title": script["title"], "revision": rev, "published": published, "params": params,
+            "groups": groups, "sets": all_sets, "set": chosen, "values": vals}
+
+
+# ------------------------------------------------------------------------------ danger and preview
+
+def danger(a: dict, steps: list) -> list:
+    """[{index, text, why}] for the concrete steps the App Model marks dangerous."""
+    graph, knowledge = _model(a)
+    cards = knowledge.get("cards") or {}
+    out = []
+    for i, s in enumerate(steps):
+        why = s.get("danger")
+        if not why and s.get("do") in SC.ACTION_STEPS and s.get("target"):
+            name = SC.control_name(s["target"]).strip()
+            win = SC.window_of(s["target"])
+            sids = [sid for sid, _ in _states_titled(graph, win)] if win else list(cards)
+            rx = re.compile(r"(?<!\w)" + re.escape(name) + r"(?!\w)", re.I) if len(name) > 1 else None
+            why = next((d for sid in sids for d in (cards.get(sid) or {}).get("danger") or []
+                        if rx and rx.search(str(d))), None)
+        if why:
+            out.append({"index": i, "text": SC.say(s), "why": why if isinstance(why, str) else "marked dangerous"})
+    return out
+
+
+def prepare(a: dict, sid: str, body: dict) -> dict:
+    """What a run with this request would do: {script, revision, values, errors, steps: [{text, danger?}], danger}."""
+    published = bool(body.get("published"))
+    script, rev = _script(a, sid, published)
+    ref = body.get("set") or None
+    vals = SC.coerce(script, {**SS.set_values(a, sid, ref), **(body.get("values") or {})})
+    errors = SC.problems(resolve(a, script), vals)
+    steps = SC.concrete(script, vals)
+    bad = danger(a, steps)
+    marks = {d["index"]: d["why"] for d in bad}
+    return {"script": script, "revision": rev, "published": published, "set": ref, "values": vals,
+            "errors": errors, "ok": not errors,
+            "steps": [{"text": SC.say(s), **({"danger": marks[i]} if i in marks else {})} for i, s in enumerate(steps)],
+            "danger": bad}
+
+
+# ------------------------------------------------------------------------------ start or attach
+
+def launch(a: dict) -> None:
+    """Start the app from its path (the default `launch`)."""
+    exe = a.get("exe") or ""
+    if not os.path.isfile(exe):
+        raise RuntimeError(f"the app is not running and its path {exe or '(none)'} is not a program on this PC")
+    subprocess.Popen([exe], cwd=str(Path(exe).parent))
+
+
+def start_or_attach(a: dict, script: dict, attach: Callable, start: Callable = launch,
+                    wait: Optional[float] = None, sleep: Callable = time.sleep) -> tuple:
+    """(backend, started): attach if the app runs, else start it and attach once it is up (`wait` seconds,
+    default the app's `start_timeout` or 60)."""
+    try:
+        return attach(a, script), False
+    except SC.AppNotRunning:
+        pass
+    start(a)
+    end = time.monotonic() + float(wait if wait is not None else a.get("start_timeout") or 60)
+    while True:
+        try:
+            return attach(a, script), True
+        except SC.AppNotRunning as e:
+            if time.monotonic() >= end:
+                raise RuntimeError(f"started {a.get('exe')}, but it did not come up: {e}") from None
+            sleep(1.0)
+
+
+# ------------------------------------------------------------------------------ run records (this PC)
+
+def _runs_dir(a: dict, sid: str) -> Path:
+    return SS.local_dir(a, sid) / RUNS
+
+
+class Recorder:
+    """One run's record, written when it ends: when, Script revision, set, values, each step, where it failed."""
+
+    def __init__(self, a: dict, sid: str, prep: dict):
+        self.a, self.sid = a, sid
+        now = time.time()
+        stamp, ms = time.strftime("%Y%m%d-%H%M%S", time.localtime(now)), int(now * 1000) % 1000
+        rid = f"{stamp}-{ms:03d}"                     # fixed width, so names sort by time
+        while (_runs_dir(a, sid) / f"{rid}.json").exists():
+            ms += 1
+            rid = f"{stamp}-{ms:04d}" if ms > 999 else f"{stamp}-{ms:03d}"
+        self.rec = {"id": rid, "at": time.strftime("%Y-%m-%d %H:%M:%S"), "script": sid,
+                    "title": prep["script"]["title"], "revision": prep["revision"], "published": prep["published"],
+                    "set": prep["set"], "values": prep["values"], "started_app": False,
+                    "ok": False, "failed_step": None, "seconds": 0, "steps": []}
+        _write_json(_runs_dir(a, sid) / f"{rid}.json", {**self.rec, "error": "still running"})
+
+    def event(self, ev: dict) -> None:
+        if ev["type"] == "step":
+            self.rec["steps"].append({k: ev[k] for k in ("index", "text", "ok", "seconds", "expected", "found")
+                                      if k in ev})
+        elif ev["type"] == "done":
+            self.rec.update(ok=ev["ok"], failed_step=ev["failed_step"], seconds=ev["seconds"])
+
+    def finish(self, error: Optional[str] = None) -> dict:
+        if error:
+            self.rec["error"] = error
+        _write_json(_runs_dir(self.a, self.sid) / f"{self.rec['id']}.json", self.rec)
+        return self.rec
+
+
+def list_runs(a: dict, sid: str) -> list:
+    """Newest first, without the steps."""
+    out = []
+    for f in sorted(_runs_dir(a, sid).glob("*.json"), reverse=True):
+        rec = _read_json(f, {})
+        out.append({k: v for k, v in rec.items() if k != "steps"})
+    return out
+
+
+def get_run(a: dict, sid: str, rid: str) -> dict:
+    if not re.fullmatch(r"[0-9-]{1,40}", rid or ""):
+        raise KeyError(f"no run {rid!r}")
+    rec = _read_json(_runs_dir(a, sid) / f"{rid}.json", None)
+    if rec is None:
+        raise KeyError(f"no run {rid!r}")
+    return rec

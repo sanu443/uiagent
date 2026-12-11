@@ -15,6 +15,8 @@ A Script is a step list in the Capability step schema (uiagent/explore/practice.
 
 - `normalize(script)` validates and fills defaults (a Capability's `{name: {example}}` params are accepted).
 - `say(step)` / `steps_text(script, values)`: the plain-language step list Studio shows.
+- Typed Parameters (kind, target, screen, options, group): `coerce`, `problems` (validation), `concrete` (the
+  steps with values filled in, `each` steps repeated per ticked item); see "typed Parameters" below.
 - `run(script, values, backend)` yields events: `start`, one `step` per step and postcondition
   (`ok`; a failure carries `expected`, `found`, `change`), then `done`. It stops at the first failure.
   Steps run through the Practice `Runner`, on any Backend (`uiagent/explore/backend.py`).
@@ -122,7 +124,7 @@ def placeholders(obj) -> set:
 def fill(obj, values: dict):
     """`obj` with every `${name}` replaced by its value (unknown names are left as they are)."""
     if isinstance(obj, str):
-        return PLACEHOLDER.sub(lambda m: str(values[m.group(1)]) if m.group(1) in values else m.group(0), obj)
+        return PLACEHOLDER.sub(lambda m: _text(values[m.group(1)]) if m.group(1) in values else m.group(0), obj)
     if isinstance(obj, list):
         return [fill(v, values) for v in obj]
     if isinstance(obj, dict):
@@ -148,8 +150,11 @@ def normalize(script: dict) -> dict:
         if not isinstance(p, dict) or not re.fullmatch(r"\w+", str(p.get("name") or "")):
             raise ValueError(f"a Parameter needs a name made of letters, digits or _: {p!r}")
         q = {k: v for k, v in p.items() if k != "example"}
-        q.setdefault("default", p.get("example", ""))
+        if "default" not in q and "example" in p:
+            q["default"] = p["example"]
         out_params.append(q)
+    if len({p["name"] for p in out_params}) != len(out_params):
+        raise ValueError("two Parameters have the same name")
     steps = script.get("steps")
     if not isinstance(steps, list) or not steps:
         raise ValueError("a Script needs a non-empty list of steps")
@@ -165,11 +170,12 @@ def normalize(script: dict) -> dict:
     for c in post + [c for s in steps if s["do"] == "expect" for c in _conditions(s)]:
         if c.get("state", "exists") not in STATES:
             raise ValueError(f"unknown state {c.get('state')!r} (use {', '.join(STATES)})")
-    unknown = placeholders(steps) | placeholders(post)
+    unknown = placeholders(steps) | placeholders(post) | {s["each"] for s in steps if s.get("each")}
     unknown -= {p["name"] for p in out_params}
     if unknown:
         raise ValueError(f"the steps use {', '.join('${' + n + '}' for n in sorted(unknown))}, "
                          "which is not a Parameter of this Script")
+    out_params = [_typed(p, steps) for p in out_params]
     return {**script, "title": str(script.get("title") or "").strip() or "Untitled script",
             "group": str(script.get("group") or "").strip() or "Ungrouped",
             "status": script.get("status") or "draft", "app": dict(script.get("app") or {}),
@@ -177,7 +183,138 @@ def normalize(script: dict) -> dict:
 
 
 def defaults(script: dict) -> dict:
-    return {p["name"]: p.get("default", "") for p in normalize(script)["params"]}
+    return {p["name"]: p["default"] for p in normalize(script)["params"]}
+
+
+# ------------------------------------------------------------- typed Parameters
+#
+# A Parameter: {name, label?, kind, default, required?, options?, target, screen, group?, help?}
+#   kind     text | longtext | checkbox | choice | checklist | file | folder (inferred from its use when missing:
+#            a `check`/`uncheck` step whose value is ${name} -> checkbox; a step with "each": name -> checklist)
+#   target   the selector of the control it fills, screen the window that control is on (both inferred from the
+#            first step using ${name} when missing)
+#   options  the values a choice / checklist allows (Studio prefers the ones Exploration measured)
+#   group    the form section it is shown in (the agent decides the layout)
+# Steps for the non-text kinds:
+#   {"do": "check", "target": "... checkbox \"Add sample code\"", "value": "${sample}"}   ticks it when true, else unticks
+#   {"do": "check", "target": "... checkbox \"${modules}\"", "each": "modules"}           once per ticked item
+
+KINDS = ("text", "longtext", "checkbox", "choice", "checklist", "file", "folder")
+TRUE = ("true", "1", "yes", "on", "checked")
+
+
+def window_of(selector: str) -> str:
+    """The window title a selector starts from (`window "New Project" >> ...`), else ""."""
+    first = (selector or "").split(">>")[0].strip()
+    m = re.match(r'window\b[^"]*"([^"]*)"', first)
+    return m.group(1) if m else ""
+
+
+def _typed(p: dict, steps: list) -> dict:
+    """A Parameter with its kind, target, screen and a default of the kind's type."""
+    name, ref = p["name"], "${" + p["name"] + "}"
+    use = next((s for s in steps if s.get("each") == name), None)
+    kind = "checklist" if use else None
+    if use is None:
+        use = next((s for s in steps if s.get("do") in ("check", "uncheck") and s.get("value") == ref), None)
+        kind = "checkbox" if use else None
+    if use is None:
+        use = next((s for s in steps if ref in str(s.get("value", ""))), None) \
+            or next((s for s in steps if ref in str(s.get("target", ""))), None)
+    kind = p.get("kind") or kind or "text"
+    if kind not in KINDS:
+        raise ValueError(f"Parameter {name}: kind must be one of {', '.join(KINDS)}")
+    q = {**p, "kind": kind}
+    if not q.get("target") and use is not None and use.get("target"):
+        q["target"] = use["target"]
+    if not q.get("screen") and q.get("target"):
+        q["screen"] = window_of(q["target"])
+    if "options" in q and not isinstance(q["options"], list):
+        raise ValueError(f"Parameter {name}: options must be a list")
+    q["default"] = coerce_value(kind, q.get("default"))
+    return q
+
+
+def coerce_value(kind: str, v):
+    """A value as its kind holds it: bool for a checkbox, a list of strings for a checklist, else a string."""
+    if kind == "checkbox":
+        return v if isinstance(v, bool) else str(v or "").strip().lower() in TRUE
+    if kind == "checklist":
+        if isinstance(v, (list, tuple)):
+            return [str(x) for x in v]
+        text = str(v or "").strip()
+        if text.startswith("["):
+            try:
+                return [str(x) for x in json.loads(text)]
+            except ValueError:
+                pass
+        return [x.strip() for x in re.split(r"[,\n]", text) if x.strip()]
+    return "" if v is None else str(v)
+
+
+def coerce(script: dict, values: Optional[dict]) -> dict:
+    """The Script's values: defaults < `values`, each as its kind holds it (unknown names dropped)."""
+    script = normalize(script)
+    vals = values or {}
+    return {p["name"]: coerce_value(p["kind"], vals[p["name"]] if p["name"] in vals else p["default"])
+            for p in script["params"]}
+
+
+def required(p: dict) -> bool:
+    """A Parameter must be filled unless it says otherwise; a checkbox or checklist may stay empty."""
+    if isinstance(p.get("required"), bool):
+        return p["required"]
+    return p.get("kind", "text") not in ("checkbox", "checklist")
+
+
+def problems(params: list, values: dict) -> dict:
+    """What is wrong with `values` for these Parameters, {name: message}; {} when they can run.
+    `params` may carry resolved `options` (Studio fills in the ones Exploration measured)."""
+    out = {}
+    for p in params:
+        name, kind = p["name"], p.get("kind", "text")
+        v = coerce_value(kind, values.get(name, p.get("default")))
+        label = p.get("label") or name
+        empty = not v if kind == "checklist" else (kind != "checkbox" and not str(v).strip())
+        opts = [str(o) for o in p.get("options") or []]
+        if empty:
+            if required(p):
+                out[name] = f"{label} is required"
+        elif kind == "choice" and opts and v not in opts:
+            out[name] = f"{label}: {v!r} is not one of {', '.join(opts)}"
+        elif kind == "checklist" and opts and [x for x in v if x not in opts]:
+            out[name] = f"{label}: {', '.join(x for x in v if x not in opts)} not found"
+        elif kind == "file" and not os.path.isfile(v):
+            out[name] = f"{label}: no file {v}"
+        elif kind == "folder" and not os.path.isdir(v):
+            out[name] = f"{label}: no folder {v}"
+    return out
+
+
+def _text(v) -> str:
+    if isinstance(v, bool):
+        return "true" if v else "false"
+    if isinstance(v, (list, tuple)):
+        return ", ".join(str(x) for x in v)
+    return str(v)
+
+
+def concrete(script: dict, values: Optional[dict] = None) -> list:
+    """The steps a run executes with `values` (postcondition last): placeholders filled, an `each` step once per
+    ticked item, a check step with a value set to tick or untick."""
+    script = normalize(script)
+    vals = coerce(script, values)
+    out = []
+    for s in script["steps"] + _post_steps(script):
+        each = s.get("each")
+        items = [{**vals, each: x} for x in vals.get(each) or []] if each else [vals]
+        for v in items:
+            step = fill({k: x for k, x in s.items() if k != "each"}, v)
+            if step.get("do") in ("check", "uncheck") and "value" in step:
+                on = str(step.pop("value")).strip().lower() in TRUE
+                step["do"] = "check" if on == (s["do"] == "check") else "uncheck"
+            out.append(step)
+    return out
 
 
 # ---------------------------------------------------------- plain language
@@ -209,10 +346,14 @@ def say(step: dict, values: Optional[dict] = None) -> str:
     text = {"menu": f"Choose {step.get('value') or step.get('path') or ''}",
             "click": f"Click {name}", "invoke": f"Click {name}",
             "set_value": f"Type {val} into {name}", "select": f"Select {name}",
-            "toggle": f"Toggle {name}", "check": f"Tick {name}", "uncheck": f"Untick {name}",
+            "toggle": f"Toggle {name}",
+            "check": f"Tick {name}" + (f" if {val}, else untick it" if "value" in step else ""),
+            "uncheck": f"Untick {name}" + (f" if {val}, else tick it" if "value" in step else ""),
             "expand": f"Expand {name}", "close": f"Close {name}",
             "wait": f"Wait for {name}" + (" to close" if step.get("state") == "gone" else ""),
             "expect": "Check that " + " and ".join(_cond_text(c) for c in _conditions(step))}.get(do, str(do))
+    if step.get("each"):
+        text += f" (for each ticked ${{{step['each']}}})"
     return _shown(text, values)
 
 
@@ -223,10 +364,16 @@ def _post_steps(script: dict) -> list:
 def steps_text(script: dict, values: Optional[dict] = None) -> list:
     """The Script as plain-language lines, postcondition last; with `values` filled in when given."""
     script = normalize(script)
-    return [say(s, values) for s in script["steps"] + _post_steps(script)]
+    if values is not None:
+        return [say(s) for s in concrete(script, values)]
+    return [say(s) for s in script["steps"] + _post_steps(script)]
 
 
 # ------------------------------------------------------------------ runtime
+
+class AppNotRunning(RuntimeError):
+    """The Script's app is not running (Studio's run controller then starts it from its path)."""
+
 
 class _Mismatch(Exception):
     def __init__(self, expected: str, found: str, change=None):
@@ -301,8 +448,8 @@ def run(script: dict, values: Optional[dict], backend, *, timeout: float = 10.0,
     """Run a Script with `values` on `backend`, yielding step events (see the module docstring)."""
     from .explore.practice import Runner
     script = normalize(script)
-    vals = {**defaults(script), **(values or {})}
-    steps = fill(script["steps"] + _post_steps(script), vals)
+    vals = coerce(script, values)
+    steps = concrete(script, vals)
     t0 = time.perf_counter()
     yield {"type": "start", "title": script["title"], "total": len(steps), "values": vals,
            "steps": [say(s) for s in steps]}
@@ -345,7 +492,7 @@ def backend_for(script: dict):
         info = Session(learn=False).attach(window=app.get("window") or None, process=app.get("process") or None,
                                            timeout=float(app.get("timeout", 10)))
     except LookupError as e:          # TargetError: the app is not running
-        raise RuntimeError(f"the app is not running: {e}") from None
+        raise AppNotRunning(f"the app is not running: {e}") from None
     return make_backend(info["pid"])
 
 

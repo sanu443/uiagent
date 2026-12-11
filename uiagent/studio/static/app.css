@@ -383,3 +383,17 @@ textarea.input { height: auto; padding: 8px 10px; resize: vertical; }
 .diff .del { background: color-mix(in srgb, #d94b6a 18%, transparent); text-decoration: line-through; }
 .scriptblock > summary { display: flex; align-items: center; gap: 8px; padding: 7px 12px; cursor: pointer; font-size: 13px; background: var(--panel-2); }
 .scriptblock > summary .hint { margin-left: auto; color: var(--muted); font-size: 12px; }
+/* typed Parameter form (ticket 06), Parameter files (07), run preview (08) */
+.sets-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.input.sm { height: 30px; width: auto; min-width: 180px; }
+.hint-inline { font-size: 12px; color: var(--muted); }
+.form-groups { display: grid; gap: 14px; }
+.form-group { display: grid; gap: 10px; }
+.form-group-head { font-size: 12px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
+.field .opt { color: var(--faint); font-weight: 400; }
+.field-err { color: var(--bad); font-size: 12px; }
+.field-err:empty { display: none; }
+.check-line { display: flex; align-items: center; gap: 8px; font-size: 13px; cursor: pointer; }
+.check-list { display: flex; flex-wrap: wrap; gap: 6px 16px; }
+.steps-list.preview li.danger { color: var(--warn); }
+.steps-list.preview .why { font-size: 12px; color: var(--muted); }

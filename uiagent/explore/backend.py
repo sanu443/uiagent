@@ -213,16 +213,27 @@ def exe_version(pid: int) -> str:
         size = wintypes.DWORD(1024)
         k32.QueryFullProcessImageNameW(h, 0, buf, ctypes.byref(size))
         k32.CloseHandle(h)
+    except (OSError, AttributeError, ValueError):
+        return "unknown"
+    return file_version(buf.value) or buf.value.rsplit("\\", 1)[-1]
+
+
+def file_version(path: str) -> str:
+    """File version of an exe on disk ("4.38.0.0"), or "" when it has none or can't be read."""
+    import ctypes
+    from ctypes import wintypes
+    try:
         ver = ctypes.windll.version
-        n = ver.GetFileVersionInfoSizeW(buf.value, None)
+        n = ver.GetFileVersionInfoSizeW(str(path), None)
         if not n:
-            return buf.value.rsplit("\\", 1)[-1]
+            return ""
         data = ctypes.create_string_buffer(n)
-        ver.GetFileVersionInfoW(buf.value, 0, n, data)
+        ver.GetFileVersionInfoW(str(path), 0, n, data)
         p = ctypes.c_void_p()
         ln = wintypes.UINT()
-        ver.VerQueryValueW(data, "\\", ctypes.byref(p), ctypes.byref(ln))
+        if not ver.VerQueryValueW(data, "\\", ctypes.byref(p), ctypes.byref(ln)) or not p.value:
+            return ""
         ms, ls = ctypes.cast(p, ctypes.POINTER(wintypes.DWORD * 4)).contents[2:4]
         return f"{ms >> 16}.{ms & 0xFFFF}.{ls >> 16}.{ls & 0xFFFF}"
     except (OSError, AttributeError, ValueError):
-        return "unknown"
+        return ""

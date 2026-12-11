@@ -4,8 +4,8 @@
 
 **Blocked by:** 05, 08
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] Drafts never appear in the Run view
-- [ ] An Operator can pick a Script, set values, run, and see the result
-- [ ] UI adds nothing on screen unless the user asks for it (details behind an explicit click)
+- [x] Drafts never appear in the Run view
+- [x] An Operator can pick a Script, set values, run, and see the result
+- [x] UI adds nothing on screen unless the user asks for it (details behind an explicit click)

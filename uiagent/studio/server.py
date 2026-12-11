@@ -16,6 +16,9 @@ bar); Edge can also install it as an app (it is a PWA). API (JSON unless noted):
   POST /api/apps/sample                   register the bundled Eclipse sample App Model
   DELETE /api/apps/<id>                   forget (files stay)
   GET  /api/apps/<id>/model               App Model summary;  GET .../page?path=areas/x.md  one page
+  GET  /api/apps/<id>/model/export        the whole App Model as one zip (header X-App-Version) (explore/exchange.py)
+  POST /api/apps/<id>/model/import        body: such a zip; merged, higher Knowledge status wins -> {manifest,
+                                          added, upgraded, kept}
   GET  /api/apps/<id>/scripts             list: step-list Scripts {id, kind: "steps", ...} and Python ones {path, kind: "python", ...}
   POST /api/apps/<id>/scripts             {script} create a step-list Script (uiagent/script.py) -> {id, script, steps_text, values}
   GET  /api/apps/<id>/scripts/<sid>       one {.., revision, published};  POST {script} save (a new revision);
@@ -26,10 +29,23 @@ bar); Edge can also install it as an app (it is a PWA). API (JSON unless noted):
   POST .../scripts/<sid>/rollback         {revision} saves it again as the newest revision
   POST .../scripts/<sid>/publish          {revision?} (default: the current draft);  GET .../published  that revision
   GET  .../scripts/<sid>/chats            the Script's chats
-  POST /api/apps/<id>/scripts/<sid>/run   {values} -> text/event-stream of start | step {index, text, ok, seconds,
-                                          expected?, found?, change?} | done {ok, failed_step}  (uiagent.script.run)
+  GET  .../scripts/<sid>/form?published=1&set=<scope>/<key>   the Parameter form (studio/runs.py): {params (kind,
+                                          target, screen, group, options, options_from, required), groups, sets, set,
+                                          values}; published=1: the published revision (404 if none)
+  POST .../scripts/<sid>/preview          {set?, values?, published?} -> {ok, errors {name: msg}, values, steps [{text,
+                                          danger?}], danger [{index, text, why}], revision}: no LLM, nothing runs
+  POST /api/apps/<id>/scripts/<sid>/run   {set?, values?, published?, confirm?} -> 400 {errors} on invalid values,
+                                          409 {danger} when a step is dangerous and confirm is not true (nothing runs);
+                                          else starts the app if it isn't running, then text/event-stream of
+                                          status? | start | step {index, text, ok, seconds, expected?, found?, change?}
+                                          | done {ok, failed_step, run}; the run is recorded on this PC
+  GET  .../scripts/<sid>/runs             this PC's runs, newest first;  GET .../runs/<rid>  one, with its steps
+  GET  .../scripts/<sid>/sets             Parameter files [{scope: author|operator, id, name, values, default}]
+  POST .../scripts/<sid>/sets             {scope, name, values?, default?, by?} a new one;  POST .../sets/<scope>/<key>
+                                          {name?, values?, default?, by?} rename / change / make default;  DELETE it
   GET  /api/apps/<id>/scripts/<sid>/code  {code}: the generated Python ("Show code", export)
-  POST /api/apps/<id>/scripts/<sid>/values  {values} save its Parameter file
+  POST /api/apps/<id>/scripts/<sid>/values  {values} save the default Parameter file's values
+  GET  /api/apps/<id>/published           the Run view's list: published Scripts only {id, title, group, revision}
   GET  .../script?path=  one Python Script;  POST .../script  save;  DELETE .../script?path=
   POST /api/apps/<id>/script/run          {path, params} Python Script -> text/event-stream of {type: line|step|exit}
   GET  /api/tools                         uiagent MCP tools {name, description, kind: read|act}
@@ -48,7 +64,9 @@ bar); Edge can also install it as an app (it is a PWA). API (JSON unless noted):
   POST /api/pick                          {kind: file|folder} native dialog -> {path}
 
 The Backend a step-list Script runs on comes from the server's `backend_factory(app, script)` when set (tests
-inject the fake app), else `uiagent.script.backend_for` attaches to the app's window/process. Likewise the
+inject the fake app), else `uiagent.script.backend_for` attaches to the app's window/process; either raises
+`uiagent.script.AppNotRunning` when the app isn't running, and then `app_launcher(app)` (default `runs.launch`:
+the app's exe) starts it. Likewise the
 provider conversation comes from `conversation_factory(app, provider, model, tools, system)` and the warm ones
 are kept in `conversations` (a `Conversations`) when set on the server (tests inject a fake provider).
 
@@ -73,8 +91,11 @@ from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
 from .. import script as SC
+from ..explore import exchange as XC
+from ..explore.backend import file_version
 from . import chats as CH
 from . import providers as P
+from . import runs as R
 from . import scripts as SS
 from . import store as S
 
@@ -295,12 +316,20 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json({"ok": True})
             if sub == ["model"]:
                 return self._json(S.model_summary(a))
+            if sub == ["model", "export"]:
+                return self._model_export(a)
+            if sub == ["model", "import"] and method == "POST":
+                n = int(self.headers.get("Content-Length") or 0)
+                rep = XC.import_model(a["model_dir"], self.rfile.read(n) if n else b"")
+                return self._json(rep)
             if sub == ["page"]:
                 return self._json(S.read_page(a, q["path"]))
             if sub == ["scripts"]:
                 if method == "POST":
                     return self._json(SS.save(a, self._body().get("script") or {}))
                 return self._json({"scripts": SS.list_scripts(a) + [{**x, "kind": "python"} for x in S.scripts(a)]})
+            if sub == ["published"]:
+                return self._json({"scripts": [x for x in SS.list_scripts(a) if x["published"]]})
             if len(sub) >= 2 and sub[0] == "scripts":
                 return self._step_script(a, method, sub[1], sub[2:], q)
             if sub == ["script"]:
@@ -351,6 +380,20 @@ class Handler(BaseHTTPRequestHandler):
                                                "request": b}}, 501)
         raise KeyError("no such API: /" + "/".join(["api"] + p))
 
+    def _model_export(self, a: dict):
+        """The whole App Model as one zip (explore/exchange.py); the installed exe's version is the fallback."""
+        exe = (a.get("exe") or "").strip('"')
+        data, manifest = XC.export_bytes(a["model_dir"], file_version(exe) if exe and os.path.isfile(exe) else "")
+        self.send_response(200)
+        self.send_header("Content-Type", "application/zip")
+        self.send_header("Content-Disposition",
+                         f'attachment; filename="{S.slug(a["name"]) or a["id"]}-app-model.zip"')
+        self.send_header("X-App-Version", manifest["app_version"])
+        self.send_header("Content-Length", str(len(data)))
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+        self.wfile.write(data)
+
     def _step_script(self, a: dict, method: str, sid: str, rest: list, q: dict):
         if not rest:
             if method == "GET":
@@ -380,21 +423,65 @@ class Handler(BaseHTTPRequestHandler):
             return self._json({"code": SS.code(a, sid)})
         if rest == ["values"] and method == "POST":
             return self._json(SS.save_values(a, sid, self._body().get("values") or {}))
+        if rest == ["form"]:
+            return self._json(R.form(a, sid, q.get("published") == "1", q.get("set") or None))
+        if rest == ["preview"] and method == "POST":
+            prep = R.prepare(a, sid, self._body())
+            return self._json({k: v for k, v in prep.items() if k != "script"})
+        if rest == ["sets"]:
+            if method == "POST":
+                b = self._body()
+                return self._json(SS.save_set(a, sid, b.get("scope") or "author", b.get("name"), b.get("values"),
+                                              b.get("default"), by=b.get("by")))
+            return self._json({"sets": SS.sets(a, sid)})
+        if len(rest) == 3 and rest[0] == "sets":
+            if method == "DELETE":
+                SS.delete_set(a, sid, rest[1], rest[2])
+                return self._json({"ok": True})
+            b = self._body()
+            return self._json(SS.save_set(a, sid, rest[1], b.get("name"), b.get("values"), b.get("default"),
+                                          key=rest[2], by=b.get("by")))
+        if rest == ["runs"]:
+            return self._json({"runs": R.list_runs(a, sid)})
+        if len(rest) == 2 and rest[0] == "runs":
+            return self._json(R.get_run(a, sid, rest[1]))
         if rest == ["run"] and method == "POST":
-            return self._run_steps(a, sid, self._body().get("values") or {})
+            return self._run_steps(a, sid, self._body())
         raise KeyError("no such API: " + "/".join(["scripts", sid] + rest))
 
-    def _run_steps(self, a: dict, sid: str, values: dict):
-        """Run a step-list Script in this process through the same runtime as its generated Python."""
-        script = SS.get(a, sid)["script"]
+    def _run_steps(self, a: dict, sid: str, body: dict):
+        """Run a step-list Script (studio/runs.py): refuse invalid values (400) and unconfirmed dangerous steps
+        (409) before anything runs; start or attach to the app; stream the step events; record the run."""
+        prep = R.prepare(a, sid, body)
+        if prep["errors"]:
+            return self._json({"error": "; ".join(prep["errors"].values()), "errors": prep["errors"]}, 400)
+        if prep["danger"] and body.get("confirm") is not True:
+            return self._json({"error": "this run has dangerous steps: confirm them first",
+                               "danger": prep["danger"]}, 409)
+        script = prep["script"]
         script = {**script, "app": {"window": a.get("window") or "", "process": a.get("process") or "",
                                     **{k: v for k, v in script["app"].items() if v}}}
-        vals = {**SS.values(a, sid), **values}
-        backend = (getattr(self.server, "backend_factory", None) or (lambda app, s: SC.backend_for(s)))(a, script)
+        attach = getattr(self.server, "backend_factory", None) or (lambda app, s: SC.backend_for(s))
+        start = getattr(self.server, "app_launcher", None) or R.launch
+        rec = R.Recorder(a, sid, prep)
+        try:
+            backend, started = R.start_or_attach(a, script, attach, start)
+        except Exception as e:  # noqa: BLE001 - the run could not start: recorded, then a 400
+            rec.finish(f"{type(e).__name__}: {e}")
+            raise RuntimeError(str(e)) from None
+        rec.rec["started_app"] = started
         self._sse_start()
-        for ev in SC.run(script, vals, backend):
-            if not self._sse(ev):
-                return
+        if started:
+            self._sse({"type": "status", "text": f"Started {a.get('name')}"})
+        gone = False
+        for ev in SC.run(script, prep["values"], backend):
+            rec.event(ev)
+            if ev["type"] == "done":
+                ev = {**ev, "run": rec.rec["id"]}
+            if not gone and not self._sse(ev):
+                gone = True
+                break
+        rec.finish("the window was closed during the run" if gone else None)
 
     # ------------------------------------------------------------ long calls
     def _models(self, prov: str, host):

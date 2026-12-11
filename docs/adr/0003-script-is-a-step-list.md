@@ -21,3 +21,12 @@ waits, checks, Parameters with types, options, targets and form layout) is the s
 - Plain-language step text is generated from the step (`script.say`) unless the step carries its own `say`.
 - Hand-written Python Scripts saved before this are not converted (they can't be read back into steps):
   Studio keeps listing and running them as before. New Scripts are step lists; the bundled sample was converted.
+
+## Refinements (tickets 06–08, 2026-12-11)
+
+- Parameters are typed in the step list itself (`kind`, `target`, `screen`, `group`, `options`, `required`);
+  missing targets and kinds are read off the steps that use them. Two step forms carry the non-text kinds:
+  a `check` with `"value": "${flag}"` (tick or untick) and `"each": "<checklist>"` (once per ticked item).
+  `script.concrete` expands them, so the preview, the danger check and the run see the same steps.
+- Validation (`script.problems`) and the preview are pure functions of the step list and the values; Studio
+  adds only what the App Model knows (measured options, required, dangerous controls), read-only.

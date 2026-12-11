@@ -4,9 +4,9 @@
 
 **Blocked by:** 04
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] Canned agent turn naming two values → exactly two Parameters with kinds and targets
-- [ ] Invalid choice, empty required field or missing path is rejected by the API and blocks Run in the UI
-- [ ] A Parameter can be added later through a chat
-- [ ] UI adds nothing on screen unless the user asks for it (details behind an explicit click)
+- [x] Canned agent turn naming two values → exactly two Parameters with kinds and targets
+- [x] Invalid choice, empty required field or missing path is rejected by the API and blocks Run in the UI
+- [x] A Parameter can be added later through a chat
+- [x] UI adds nothing on screen unless the user asks for it (details behind an explicit click)

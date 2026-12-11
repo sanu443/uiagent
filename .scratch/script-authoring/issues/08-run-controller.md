@@ -4,9 +4,9 @@
 
 **Blocked by:** 06
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] Preview comes from the step list, no LLM call
-- [ ] Dangerous step → confirmation required; declining runs nothing
-- [ ] Run history lists past runs only when opened; Run again reuses their values
-- [ ] UI adds nothing on screen unless the user asks for it (details behind an explicit click)
+- [x] Preview comes from the step list, no LLM call
+- [x] Dangerous step → confirmation required; declining runs nothing
+- [x] Run history lists past runs only when opened; Run again reuses their values
+- [x] UI adds nothing on screen unless the user asks for it (details behind an explicit click)

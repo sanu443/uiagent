@@ -335,12 +335,17 @@ def pick(kind: str, start: str = "") -> Optional[str]:
 
 # The shape of a Script the agent hands over: one ```uiagent-script block (chats.extract_script, uiagent/script.py).
 SCRIPT_EXAMPLE = """{"title": "Create a Java project", "group": "Projects",
- "params": [{"name": "project", "label": "Project name", "default": "Demo"}],
+ "params": [{"name": "project", "label": "Project name", "kind": "text", "default": "Demo", "group": "Project",
+             "target": "window \\"New Java Project\\" >> edit[label=\\"Project name\\"]", "screen": "New Java Project"},
+            {"name": "module_info", "label": "Create module-info.java", "kind": "checkbox", "default": false,
+             "group": "Options", "screen": "New Java Project",
+             "target": "window \\"New Java Project\\" >> checkbox \\"Create module-info.java file\\""}],
  "steps": [
   {"do": "menu", "value": "File > New > Java Project", "say": "Open the New Java Project wizard"},
   {"do": "wait", "target": "window \\"New Java Project\\""},
   {"do": "set_value", "target": "window \\"New Java Project\\" >> edit[label=\\"Project name\\"]", "value": "${project}",
    "expect": [{"target": "window \\"New Java Project\\" >> button \\"Finish\\"", "state": "enabled"}]},
+  {"do": "check", "target": "window \\"New Java Project\\" >> checkbox \\"Create module-info.java file\\"", "value": "${module_info}"},
   {"do": "click", "target": "window \\"New Java Project\\" >> button \\"Finish\\""},
   {"do": "wait", "target": "window \\"New Java Project\\"", "state": "gone"}],
  "postcondition": [{"target": "tab \\"Package Explorer\\" >> treeitem \\"${project}\\"", "state": "exists"}]}"""
@@ -387,7 +392,15 @@ set_value, select, toggle, check, uncheck, expand, close, wait (state exists or 
 "checks": [...]); an action may carry "expect" conditions; states are exists, gone, enabled, disabled, checked, \
 unchecked. Give a step a "say" (plain-language text the user reads) when the generated one would be unclear. \
 Fill in the obvious steps yourself from the App Model; ask only what it can't tell you. Parameters ("params", \
-each {{name, label, default}}, used as ${{name}}) are exactly the values the user said should change, nothing else. \
+used as ${{name}}) are exactly the values the user said should change, nothing else; when the user later asks for \
+another one, add it and send the whole Script again. Each Parameter is {{"name", "label", "kind", "default", \
+"target" (the selector of the control it fills), "screen" (that control's window title), "group" (the form section \
+it belongs in: you decide the form's layout), "required"?, "options"?}}; "kind" is text, longtext, checkbox, choice \
+(give "options", the values the app accepts: the Screen card's measured values when it has them), checklist (several \
+of "options"; the step that uses it carries "each": name and runs once per ticked item with ${{name}} = that item), \
+file or folder (a path that must exist). A checkbox Parameter is used as {{"do": "check", "target": ..., "value": \
+"${{name}}"}} (ticked when true, else unticked). Mark a step "danger": "why" when the Screen card lists its control \
+as dangerous. \
 Selectors come from verified Capabilities, Screen cards or a snapshot, never invented; prefer composing verified \
 Capabilities; wait for dialogs and end with a "postcondition" read from the tree; no sleeps, coordinates or screenshots. \
 When you change a Script, send the whole revised Script again in one block. After the block, say in one short list \

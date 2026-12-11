@@ -1,12 +1,21 @@
 """Script store: an app's Scripts as step lists (ADR 0003), on disk in its App Model folder.
 
-    <model_dir>/scripts/<id>/script.json    the Script (step list, Parameters; see uiagent/script.py)
-    <model_dir>/scripts/<id>/values.json    its Parameter file: the values it runs with (over the defaults)
+    <model_dir>/scripts/<id>/script.json    the Script (step list, typed Parameters; see uiagent/script.py)
+    <model_dir>/scripts/<id>/sets/<key>.json, sets.json   Author Parameter files {name, values} (ship with the
+                                            Script) and the Author's default {default: key}
+    %LOCALAPPDATA%/uiagent/studio/scripts/<app>/<id>/   this PC's data about the Script (`local_dir`): Operator
+                                            Parameter files `sets/<key>.json`, the PC's default `sets.json`
+                                            {default: "<scope>/<key>"} and run records `runs/` (runs.py). Outside
+                                            the App Model, so a republish or an import never overwrites it
     <model_dir>/scripts/<id>/revisions/<n>.json   every saved version {revision, at, source, chat?, from?, script}
     <model_dir>/scripts/<id>/published.json   the publish pointer {revision, at}: what Operators see
     <model_dir>/scripts/<id>/chats/<cid>.json     its Script chats (chats.py)
 
-One folder per Script, so named Parameter files and run history can sit beside it too.
+One folder per Script. A `values.json` from before named sets becomes the Author set "Default" on first read.
+
+Parameter files (named sets of values): `sets` lists both scopes, `author` and `operator`, with the default
+marked (the PC's choice wins over the Author's); `save_set` creates, renames, changes values or makes it the
+default; `delete_set`; `set_values(ref)` is a set's values (`ref` "<scope>/<key>", None = the default set).
 
 Revisions: every `save` (an agent's draft, the user's save, a rollback) writes the next revision and makes it the
 current draft (`script.json`). `rollback(n)` saves revision n's content again as a new revision, so nothing is lost.
@@ -16,6 +25,7 @@ Hand-written Python Scripts (`scripts/<group>/<name>.py`, store.py) stay as they
 `script.json` is a step-list Script, anything else is not.
 
 Interface: `list_scripts`, `get`, `save` (create when `sid` is None), `delete`, `save_values`, `values`,
+`sets`, `save_set`, `delete_set`, `set_values`, `local_dir`,
 `code` (the generated Python), `revisions`, `revision`, `compare`, `rollback`, `publish`, `published`. Every `sid` goes through `_dir`, which refuses anything but a plain id.
 """
 from __future__ import annotations
@@ -28,9 +38,11 @@ from pathlib import Path
 from typing import Optional
 
 from .. import script as SC
-from .store import _read_json, _scripts_root, _write_json, slug
+from .store import _read_json, _scripts_root, _write_json, slug, studio_dir
 
 FILE, VALUES, REVS, PUBLISHED = "script.json", "values.json", "revisions", "published.json"
+SETS, SETS_INDEX = "sets", "sets.json"
+SCOPES = ("author", "operator")
 
 
 def _dir(a: dict, sid: str) -> Path:
@@ -45,7 +57,7 @@ def _view(a: dict, sid: str) -> dict:
         raise KeyError(f"no Script {sid!r}")
     script = SC.normalize(_read_json(d / FILE, {}))
     return {"id": sid, "kind": "steps", "script": script, "steps_text": SC.steps_text(script),
-            "values": values(a, sid), "has_values_file": (d / VALUES).is_file(),
+            "values": values(a, sid),
             "revision": _head(d), "published": _published(d),
             "modified": time.strftime("%Y-%m-%d %H:%M", time.localtime((d / FILE).stat().st_mtime))}
 
@@ -89,24 +101,131 @@ def save(a: dict, script: dict, sid: Optional[str] = None, source: str = "user",
 def delete(a: dict, sid: str) -> None:
     """Remove the Script's own files; the folder goes only if nothing else is in it."""
     d = _dir(a, sid)
-    for name in (FILE, VALUES, PUBLISHED):
+    for name in (FILE, VALUES, PUBLISHED, SETS_INDEX):
         (d / name).unlink(missing_ok=True)
     shutil.rmtree(d / REVS, ignore_errors=True)
+    shutil.rmtree(d / SETS, ignore_errors=True)
     if d.is_dir() and not any(d.iterdir()):
         d.rmdir()
 
 
 def values(a: dict, sid: str) -> dict:
-    """What the Script runs with: its Parameters' defaults < its Parameter file."""
-    d = _dir(a, sid)
-    return {**SC.defaults(_read_json(d / FILE, {})), **_read_json(d / VALUES, {})}
+    """What the Script runs with when no set is chosen: its Parameters' defaults < the default Parameter file."""
+    return SC.coerce(_read_json(_dir(a, sid) / FILE, {}), set_values(a, sid, None))
 
 
 def save_values(a: dict, sid: str, vals: dict) -> dict:
-    """Write the Parameter file (only names the Script declares)."""
-    known = set(SC.defaults(_view(a, sid)["script"]))
-    _write_json(_dir(a, sid) / VALUES, {k: v for k, v in vals.items() if k in known})
+    """Write the default Parameter file's values (the Author set "Default" when there is no default yet)."""
+    _view(a, sid)
+    cur = next((x for x in sets(a, sid) if x["default"]), None)
+    if cur:
+        save_set(a, sid, cur["scope"], values=vals, key=cur["id"])
+    else:
+        save_set(a, sid, "author", "Default", vals, default=True)
     return _view(a, sid)
+
+
+# ------------------------------------------------------------------------------ Parameter files (named sets)
+
+def local_dir(a: dict, sid: str) -> Path:
+    """This PC's data about a Script (Operator sets, the PC's default set, run records), outside the App Model."""
+    _dir(a, sid)
+    return studio_dir() / "scripts" / slug(a["id"]) / sid
+
+
+def _sets_dir(a: dict, sid: str, scope: str) -> Path:
+    if scope not in SCOPES:
+        raise ValueError(f"a Parameter file is {' or '.join(SCOPES)}, not {scope!r}")
+    return (_dir(a, sid) if scope == "author" else local_dir(a, sid)) / SETS
+
+
+def _migrate_values(a: dict, sid: str) -> None:
+    """values.json (one Parameter file, before named sets) -> the Author set "Default", made the default."""
+    d = _dir(a, sid)
+    old = d / VALUES
+    if old.is_file():
+        if not (d / SETS / "default.json").exists():
+            _write_json(d / SETS / "default.json", {"name": "Default", "values": _read_json(old, {})})
+            if not _read_json(d / SETS_INDEX, {}).get("default"):
+                _write_json(d / SETS_INDEX, {"default": "default"})
+        old.unlink()
+
+
+def _known(a: dict, sid: str, vals: dict) -> dict:
+    names = {p["name"] for p in _view(a, sid)["script"]["params"]}
+    return {k: v for k, v in (vals or {}).items() if k in names}
+
+
+def sets(a: dict, sid: str) -> list:
+    """Both scopes' Parameter files {scope, id, name, values, default}: Author's first, then this PC's."""
+    if not (_dir(a, sid) / FILE).is_file():
+        raise KeyError(f"no Script {sid!r}")
+    _migrate_values(a, sid)
+    out = []
+    for scope in SCOPES:
+        for f in sorted(_sets_dir(a, sid, scope).glob("*.json")):
+            rec = _read_json(f, {})
+            out.append({"scope": scope, "id": f.stem, "name": rec.get("name") or f.stem,
+                        "values": rec.get("values") or {}, "default": False})
+    refs = {f"{x['scope']}/{x['id']}": x for x in out}
+    mine = _read_json(local_dir(a, sid) / SETS_INDEX, {}).get("default")
+    authors = _read_json(_dir(a, sid) / SETS_INDEX, {}).get("default")
+    chosen = refs.get(mine) or refs.get(f"author/{authors}")
+    if chosen:
+        chosen["default"] = True
+    return out
+
+
+def set_values(a: dict, sid: str, ref: Optional[str]) -> dict:
+    """The values of the set `ref` ("<scope>/<key>"), or of the default set when `ref` is empty ({} if none)."""
+    all_ = sets(a, sid)
+    if ref:
+        hit = next((x for x in all_ if f"{x['scope']}/{x['id']}" == ref), None)
+        if hit is None:
+            raise KeyError(f"Script {sid!r} has no Parameter file {ref!r}")
+        return dict(hit["values"])
+    return dict(next((x["values"] for x in all_ if x["default"]), {}))
+
+
+def save_set(a: dict, sid: str, scope: str, name: Optional[str] = None, values: Optional[dict] = None,
+             default: Optional[bool] = None, key: Optional[str] = None, by: Optional[str] = None) -> dict:
+    """Create a set (no `key`) or change one: rename, new values, make it the default. The default an Author picks
+    ships with the Script; one picked `by` an Operator stays on this PC and wins."""
+    d = _sets_dir(a, sid, scope)
+    _view(a, sid)
+    if key is None:
+        if not (name or "").strip():
+            raise ValueError("a Parameter file needs a name")
+        base = slug(name)
+        key, n = base, 2
+        while (d / f"{key}.json").exists():
+            key, n = f"{base}-{n}", n + 1
+        rec = {"name": name.strip(), "values": {}}
+    else:
+        if not re.fullmatch(r"[a-z0-9][a-z0-9-]{0,63}", key) or not (d / f"{key}.json").is_file():
+            raise KeyError(f"no Parameter file {scope}/{key}")
+        rec = _read_json(d / f"{key}.json", {})
+    if name is not None and name.strip():
+        rec["name"] = name.strip()
+    if values is not None:
+        rec["values"] = _known(a, sid, values)
+    _write_json(d / f"{key}.json", rec)
+    if default:
+        by = by or scope
+        if by == "author":
+            if scope != "author":
+                raise ValueError("the Author's default must be one of the Author's Parameter files")
+            _write_json(_dir(a, sid) / SETS_INDEX, {"default": key})
+        else:
+            _write_json(local_dir(a, sid) / SETS_INDEX, {"default": f"{scope}/{key}"})
+    return next(x for x in sets(a, sid) if x["scope"] == scope and x["id"] == key)
+
+
+def delete_set(a: dict, sid: str, scope: str, key: str) -> None:
+    f = _sets_dir(a, sid, scope) / f"{key}.json"
+    if not re.fullmatch(r"[a-z0-9][a-z0-9-]{0,63}", key or "") or not f.is_file():
+        raise KeyError(f"no Parameter file {scope}/{key}")
+    f.unlink()
 
 
 def code(a: dict, sid: str) -> str:

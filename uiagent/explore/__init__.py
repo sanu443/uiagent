@@ -44,6 +44,10 @@ def explore(app: str, backend, *, agent=None, budget: Optional[Budget] = None, m
     crawler = Crawler(model, backend, budget or Budget(), load_profile(model, profile), agent=agent, goal=goal,
                       scope=scope, wait=wait, probe=probe)
     report.update(crawler.run())
+    try:   # the version the App Model was learned on; an App Model export records it
+        model.graph["app_version"] = backend.app_version() or model.graph.get("app_version", "")
+    except (AttributeError, OSError):
+        pass
     model.save()
     report["app_model"] = str(model.dir)
     report["report_file"] = str(model.save_report(report))

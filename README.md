@@ -64,7 +64,10 @@ automate, chat with **GitHub Copilot** (github.com, Enterprise Cloud and ghe.com
 about it in a ChatGPT-like window, and run deterministic **Scripts**: step lists shown as plain-language steps,
 run with your values, with one progress line (step details and the generated Python only on click). "New script"
 opens a chat: describe the workflow and the agent's answer becomes a Script draft; every change it makes is a
-revision you can compare, roll back or Publish. Chats are saved on disk (several per Script) and resume where they
+revision you can compare, roll back or Publish. Values are a typed form (text, checkbox, choice, checklist,
+path) checked before Run, with named sets of values; Run shows the steps with your values filled in, asks before
+steps the App Model marks dangerous, starts the app if needed and keeps a history of runs on the PC. The **Run
+view** (app menu, or `#run`) is for people who only run published Scripts. Chats are saved on disk (several per Script) and resume where they
 stopped. The sidebar lists the app's Scripts (grouped by area) and its other chats. The
 agent works in the app's App Model folder with the uiagent MCP server attached; each chat's **Tools** menu
 picks which uiagent tools it may use (read the UI only by default, or also act). Sign-in is done by each CLI

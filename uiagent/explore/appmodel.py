@@ -58,9 +58,10 @@ def _dump(obj) -> str:
 
 
 class AppModel:
-    def __init__(self, app: str, root: Optional[Path] = None):
+    def __init__(self, app: str, root: Optional[Path] = None, *, folder: Optional[Path] = None):
+        """`<root>/<slug(app)>`, or the App Model in `folder` itself (Studio's per-app model_dir)."""
         self.app = app
-        self.dir = Path(root or models_dir()) / slug(app)
+        self.dir = Path(folder) if folder else Path(root or models_dir()) / slug(app)
         self.graph = _load(self.dir / "graph.json", {})
         self.graph.setdefault("app", app)
         for k, v in (("states", {}), ("transitions", []), ("frontier", {}), ("skipped", []), ("stuck", [])):
@@ -73,6 +74,13 @@ class AppModel:
             cap = _load(f, None)
             if isinstance(cap, dict) and cap.get("name"):
                 self.capabilities[cap["name"]] = cap
+
+    @classmethod
+    def at(cls, folder, app: Optional[str] = None) -> "AppModel":
+        """The App Model stored in `folder`; its app name from graph.json, else `app`, else the folder name."""
+        folder = Path(folder)
+        name = _load(folder / "graph.json", {}).get("app") or app or folder.name
+        return cls(name, folder=folder)
 
     @property
     def exists(self) -> bool:
