@@ -9,11 +9,11 @@ Stories: 13 (and the "follow Next" fix from pass 1).
 
 **Blocked by:** 03
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] Fake wizard with two pages: the Survey records both pages as States, a Next Transition between them, and dismisses with Cancel
-- [ ] Fake preferences dialog with a tree of pages: each page becomes a State reached by a select Transition
-- [ ] Fake tabbed dialog: each tab page becomes a State
-- [ ] Exploration order observable in the result: all menu States are recorded before any input or Next action is taken (asserted on the App Model / action log, not on internal crawler order)
-- [ ] When the budget runs out, unreached items remain in the Frontier with status `unknown`
-- [ ] App Model guide updated with the exploration order and Frontier semantics
+- [x] Fake wizard with two pages: the Survey records both pages as States, a Next Transition between them, and dismisses with Cancel
+- [x] Fake preferences dialog with a tree of pages: each page becomes a State reached by a select Transition
+- [x] Fake tabbed dialog: each tab page becomes a State
+- [x] Exploration order observable in the result: all menu States are recorded before any input or Next action is taken (asserted on the App Model / action log, not on internal crawler order)
+- [x] When the budget runs out, unreached items remain in the Frontier with status `unknown`
+- [x] App Model guide updated with the exploration order and Frontier semantics

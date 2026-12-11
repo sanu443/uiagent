@@ -31,6 +31,9 @@ SYSTEM_TITLES = re.compile(r"^(open|open file|save as|save|browse for folder|sel
 SYSTEM_CLASSES = {"#32770"}
 NEXT = re.compile(r"^next\s*>?$", re.I)
 DISMISS = ("cancel", "close", "no")
+# Selecting a tab or a tree page, or typing into a field, only changes the view: the deny list
+# applies to items that trigger something.
+ACTING_KINDS = {"menu", "button", "next"}
 PRIORITY = {"menu": 0, "tab": 1, "page": 1, "button": 2, "input": 3, "next": 4}
 SAMPLE = "uiagent1"
 
@@ -130,7 +133,7 @@ class Crawler:
             return
         it = {"id": iid, "state": sid, "kind": kind, "label": label, "role": role, "depth": depth,
               "status": "unknown", "order": len(f), **extra}
-        if self.denied(label):
+        if kind in ACTING_KINDS and self.denied(label):
             it.update(status="pruned", reason="deny list", goal=None)
             self.report["skipped"].append({"label": label, "why": "deny list"})
         f[iid] = it
@@ -149,14 +152,16 @@ class Crawler:
         dlg, depth = st["dialog"], st["depth"]
         pages = 0
         for c in own_controls(win):
+            lab = label_of(c)
+            if c.role == "treeitem" and "select" in c.patterns and not c.offscreen and lab:
+                if pages < self.prof.get("max_tree_pages", 12):
+                    pages += 1
+                    self.add_item(sid, "page", lab, c.role, depth, key=f"{dlg}|page|{lab}")
+                continue
             if not interactive(c):
                 continue
-            lab = label_of(c)
             if c.role == "tabitem":
                 self.add_item(sid, "tab", lab, c.role, depth, key=f"{dlg}|tab|{lab}")
-            elif c.role == "treeitem" and "select" in c.patterns and pages < self.prof.get("max_tree_pages", 12):
-                pages += 1
-                self.add_item(sid, "page", lab, c.role, depth, key=f"{dlg}|page|{lab}")
             elif c.role == "button" and NEXT.match(lab):
                 self.add_item(sid, "next", lab, c.role, depth)
             elif c.role in ("button", "splitbutton") and lab.endswith(("...", "…")):
@@ -243,7 +248,7 @@ class Crawler:
         lab = label_of(node)
         if action == "invoke" and NEVER_IN_SURVEY.match(lab):
             raise Stop(f"refused to press {lab!r} in Survey mode")
-        if not replay and self.denied(lab):
+        if not replay and action == "invoke" and self.denied(lab):
             raise Stop(f"refused denied item {lab!r}")
         self.b.act(node, action, value)
 

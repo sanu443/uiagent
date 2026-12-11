@@ -81,10 +81,30 @@ the top-level windows), `menu_items(window)`, `invoke_menu(window, path)`, `act(
    changed page becomes a State in the same dialog, otherwise the change (enabled flags, texts) is
    noted on the Transition.
 
+### Frontier and exploration order
+
 Items come from the main window's native menu (leaves ending in `...`, plus the profile's
-`extra_menu`) and from each recorded dialog State (tabs, tree pages, `...` buttons, inputs, Next).
-The run ends when the Frontier is empty or a budget is hit (`stopped: "budget: actions"` / `"budget: time"`).
-Items deeper than `budget.depth` stay `unknown` for a later run.
+`extra_menu`) and from each recorded dialog State. The next item is the lowest
+`(kind priority, Triage rank, discovery order)`, so the cheap and safe information comes first:
+
+| Priority | Kind | Action | Item id (dedup) |
+|---|---|---|---|
+| 0 | `menu` | fire the menu path from the main window | `menu|<path>` |
+| 1 | `tab`, `page` (tree item with SelectionItem) | select: read-only view change | `<dialog State>|tab|<label>`, one per dialog |
+| 2 | `button` ending in `...` | invoke: opens a nested dialog (depth + 1) | `<State>|button|<label>` |
+| 3 | `input` (edit/combobox with Value) | set the profile's value for that window, else `uiagent1` | `<State>|input|<label>` |
+| 4 | `next` | invoke Next; if it is disabled, fill the page's empty inputs first, else record `needs input` | `<State>|next|<label>` |
+
+So every menu dialog is recorded before any input or Next is touched (a unit test checks the action
+log). A Next that changes the page gives a new State of the same dialog; its `via` holds the input
+steps that enabled it, so it can be replayed. A tab or tree page State's `via` is the dialog's own
+`via` plus the select. The deny list applies only to items that trigger something (`menu`, `button`,
+`next`): selecting a "Builders" tab is safe.
+
+Status of an item: `unknown` until tried, then `seen` with an `outcome`; deny-listed items are
+`pruned`. The run ends when no `unknown` item is left, or a budget is hit (`stopped: "budget:
+actions"` / `"budget: time"`). Items deeper than `budget.depth`, and items the budget didn't reach,
+stay `unknown` in the Frontier for a later run.
 
 ### Safety (Survey mode)
 
@@ -121,3 +141,5 @@ virtual clock. Tests read the App Model from `tmp_path`.
   ids, second run continues, each budget limit.
 - Same file, ticket 03 section: deny list and never-press list (asserted on the fake's action log),
   system file dialog closed untouched, stuck dialog stops the run, "Loading…" never recorded.
+- Same file, ticket 04 section: wizard pages joined by Next, preference tree pages, tabs, menus before
+  inputs/Next, unreached items stay `unknown`.

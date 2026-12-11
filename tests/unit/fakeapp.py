@@ -38,6 +38,7 @@ class Win:
         self.hwnd = hwnd
         self.root = tree(spec)
         self.root.hwnd = hwnd
+        infer_labels(self.root)
         self.loading = loading
 
 
@@ -159,6 +160,7 @@ def page(spec):
     def rule(app, win, node, action, value):
         new = tree(spec)
         new.hwnd = win.hwnd
+        infer_labels(new)
         win.root = new
     return rule
 

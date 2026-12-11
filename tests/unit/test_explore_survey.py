@@ -171,3 +171,87 @@ def test_survey_never_presses_ok_finish_apply(tmp_path):
     rep = explore("fake", app, models=tmp_path)
     assert not pressed(app) & NEVER
     assert app.open_names() == ["Main"] and rep["stuck"] is None    # About closed by its window, not OK
+
+
+# ------------------------------------------------------------------ ticket 04: inside dialogs
+from .fakeapp import enables  # noqa: E402
+
+
+def wizard_app():
+    page1 = dialog("New Java Project", *edit("Project name"), btn("Next >", enabled=False), btn("Finish", enabled=False))
+    page2 = dialog("New Java Project", ("tab", "", {}, [("tabitem", "Source", {"patterns": ("select",)}),
+                                                       ("tabitem", "Libraries", {"patterns": ("select",)})]),
+                   btn("< Back"), btn("Finish"))
+    return FakeApp(main=main_window(), menus={"File > New > Java Project...": "New Java Project",
+                                              "Help > About...": "About"},
+                   dialogs={"New Java Project": page1, "About": dialog("About", ("text", "v1"))},
+                   rules={("New Java Project", "Project name"): enables("Next >"),
+                          ("New Java Project", "Next >"): page(page2)})
+
+
+def states_titled(g, title):
+    return [sid for sid, s in g["states"].items() if s["title"] == title]
+
+
+def test_wizard_two_pages_become_states_joined_by_next(tmp_path):
+    app = wizard_app()
+    explore("fake", app, models=tmp_path)
+    g = graph(tmp_path)
+    pages = states_titled(g, "New Java Project")
+    assert len(pages) == 2
+    nxt = [t for t in g["transitions"] if t["action"].get("label") == "Next >"]
+    assert nxt and nxt[0]["outcome"] == "changed_state" and {nxt[0]["from"], nxt[0]["to"]} == set(pages)
+    assert "Finish" not in app.fired()
+    assert app.open_names() == ["Main"]
+    assert app.log[-1]["target"] == "Cancel"
+
+
+def test_preference_tree_pages_become_states_reached_by_select(tmp_path):
+    def pref(page_name, *content):
+        return dialog("Preferences", ("tree", "", {}, [
+            ("treeitem", "General", {"patterns": ("select",)}),
+            ("treeitem", "Java", {"patterns": ("select",)}),
+            ("treeitem", "Languages", {"patterns": ("select",)})]), *content)
+    rules = {("Preferences", n): page(pref(n, ("checkbox", f"{n} option", {"patterns": ("toggle",)})))
+             for n in ("General", "Java", "Languages")}
+    app = FakeApp(main=main_window(), menus={"Window > Preferences...": "Preferences"},
+                  dialogs={"Preferences": pref("start")}, rules=rules)
+    explore("fake", app, models=tmp_path)
+    g = graph(tmp_path)
+    assert len(states_titled(g, "Preferences")) == 4                     # first view + 3 pages
+    sel = [t for t in g["transitions"] if t["action"]["do"] == "select"]
+    assert {t["action"]["label"] for t in sel} == {"General", "Java", "Languages"}
+    assert all(t["outcome"] == "changed_state" for t in sel)
+
+
+def test_tabs_become_states(tmp_path):
+    def props(tab):
+        return dialog("Properties", ("tab", "", {}, [("tabitem", "Info", {"patterns": ("select",)}),
+                                                    ("tabitem", "Builders", {"patterns": ("select",)})]),
+                      ("checkbox", f"{tab} setting", {"patterns": ("toggle",)}))
+    app = FakeApp(main=main_window(), menus={"File > Properties...": "Properties"},
+                  dialogs={"Properties": props("Info")},
+                  rules={("Properties", "Info"): page(props("Info")), ("Properties", "Builders"): page(props("Builders"))})
+    explore("fake", app, models=tmp_path)
+    g = graph(tmp_path)
+    assert len(states_titled(g, "Properties")) == 2
+
+
+def test_menus_are_all_recorded_before_any_input_or_next(tmp_path):
+    app = wizard_app()
+    explore("fake", app, models=tmp_path)
+    first_input = next(i for i, e in enumerate(app.log) if e.get("action") == "set_value" or e.get("target") == "Next >")
+    menus_before = {e["menu"] for e in app.log[:first_input] if "menu" in e}
+    assert menus_before == {"File > New > Java Project...", "Help > About..."}
+    g = graph(tmp_path)
+    first_menu_ts = [t for t in g["transitions"] if t["action"]["do"] == "menu"]
+    assert len(first_menu_ts) == 2
+
+
+def test_unreached_items_stay_in_the_frontier_as_unknown(tmp_path):
+    app = wizard_app()
+    rep = explore("fake", app, models=tmp_path, budget=Budget(actions=2))
+    g = graph(tmp_path)
+    unknown = [i for i in g["frontier"].values() if i["status"] == "unknown"]
+    assert {i["kind"] for i in unknown} >= {"input", "next"}
+    assert rep["frontier_left"] == len(unknown)
