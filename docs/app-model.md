@@ -1,0 +1,107 @@
+# App Model and Exploration
+
+Read this when you work on `uiagent/explore/` or on what uiagent learns about an app. Terms are in
+[GLOSSARY.md](../GLOSSARY.md); the decisions behind the design are in
+[adr/0001-semantic-app-model.md](adr/0001-semantic-app-model.md). The older GUI map
+([gui-map.md](gui-map.md)) is separate and unchanged.
+
+## Entry point
+
+```python
+from uiagent.explore import explore, Budget
+report = explore("eclipse", backend, agent=None, budget=Budget(actions=60, depth=3, seconds=600),
+                 models=None, profile=None, goal=None)
+```
+
+| Argument | Meaning |
+|---|---|
+| `backend` | the injected UIA access (see [Backends](#backends)) |
+| `agent` | the injected LLM interface; `None` = Survey only, no LLM |
+| `budget` | `actions` (Frontier actions; replays and dismissals don't count), `depth` (nested windows), `seconds`, `episode_actions` |
+| `models` | folder holding every app's App Model. Default `%LOCALAPPDATA%\uiagent\models`, or `UIAGENT_MODEL_DIR` |
+| `profile` | dict or path; default `<app model>/profile.json`. See [Profile](#profile) |
+
+A second run on the same app loads the App Model and continues: Frontier items already `seen` and
+known Transitions are not fired again. The run report (`states_found`, `new_states`, `transitions`,
+`actions`, `replays`, `skipped`, `stopped`, `stuck`, `frontier_left`, `elapsed_s`) is returned and
+saved under `runs/`.
+
+## Layout on disk
+
+```
+<models>/<app>/
+  index.md                 app index: purpose, areas (routing table), terms, Goals. Routes only
+  areas/<area>.md          area guide: its Screen cards, Capabilities, Frontier with status
+  screens/<state>.md       Screen card of one State
+  capabilities/<name>.json Capability, machine-readable
+  graph.json               structural graph: States, Transitions, Frontier, stuck. Crawler-written only
+  knowledge.json           agent-written meaning: purpose, areas, terms, Goals, cards
+  profile.json             optional, hand-written: deny/allow, inputs, Sandbox
+  runs/<time>.json         run reports
+```
+
+The stores are `graph.json`, `knowledge.json` and `capabilities/`. The `.md` pages are views,
+re-rendered on every save (`AppModel.render`); never edit them by hand. Pages link by stable name
+(State name = title slug + fingerprint, Transition name = `<from title> › <action>`), never by
+copying steps. Nothing stores pixel positions. The index never lists controls or selectors (a
+unit test checks this).
+
+### graph.json
+
+- `states[sid]`: `title`, `cls`, `controls` (role, label, actions), `status`, `via` (Transition ids
+  that first led here from the main window), `dialog` (State the window opened in), `depth`,
+  `fields` (measured by the probe). `sid` = window class + hash of the controls' roles and stable
+  names (`backend.fingerprint`): values, enabled flags and numeric AutomationIds are left out, so the
+  same dialog is the same State on every visit.
+- `transitions[]`: `id`, `from`, `action`, `outcome` (`opened`, `changed_state`, `changed`,
+  `no_change`, `closed`, `system_dialog`), `to`, `status`, `secs`, `count`.
+- `frontier[id]`: `state`, `kind`, `label`, `depth`, `status`, `outcome`, `rank`, and for pruned
+  items `reason` and `goal`.
+
+## Backends
+
+`explore/backend.py` defines the `Backend` protocol: `snapshot()` (synthetic root whose children are
+the top-level windows), `menu_items(window)`, `invoke_menu(window, path)`, `act(node, action, value)`
+(`invoke`, `select`, `toggle`, `expand`, `set_value`, `close`), `app_version()`, `now()`, `sleep()`.
+
+| Backend | Use |
+|---|---|
+| `PywinautoBackend(pid)` | native UIA client; broken on PCs hit by A9 |
+
+## The Survey (crawler)
+
+`explore/crawler.py`, class `Crawler`. No LLM. It keeps a Frontier and repeatedly takes the next
+`unknown` item:
+
+1. **Reach** the item's State: use the open window when it already shows it, else dismiss back to the
+   main window and replay the State's `via` Transitions.
+2. **Act** on it, then **observe**: poll snapshots until the tree differs (or `wait` passes), then
+   **settle**: snapshot until two in a row agree and no window shows "Loading…"/"Please wait".
+3. **Record** the outcome: a new window becomes a State (and its controls new Frontier items), a
+   changed page becomes a State in the same dialog, otherwise the change (enabled flags, texts) is
+   noted on the Transition.
+
+Items come from the main window's native menu (leaves ending in `...`, plus the profile's
+`extra_menu`) and from each recorded dialog State (tabs, tree pages, `...` buttons, inputs, Next).
+The run ends when the Frontier is empty or a budget is hit (`stopped: "budget: actions"` / `"budget: time"`).
+Items deeper than `budget.depth` stay `unknown` for a later run.
+
+## Profile
+
+| Key | Effect |
+|---|---|
+| `deny` | extra regex added to the deny list |
+| `allow` | regex that overrides the deny list (e.g. `File > Import\.\.\.`) |
+| `extra_menu` | menu paths to explore even without `...` |
+| `inputs` | `[{"window": regex, "values": {field: value}}]` used when the Survey fills inputs |
+| `system_windows` | extra regex of window titles to treat as system dialogs |
+| `max_tree_pages` | tree pages per dialog (default 12) |
+
+## Tests
+
+The seam is `explore()` with a fake backend: `tests/unit/fakeapp.py` (`FakeApp`) serves windows built
+with `fakes.tree`, applies scripted rules (`opens`, `page`, `enables`), logs every action and keeps a
+virtual clock. Tests read the App Model from `tmp_path`.
+
+- `tests/unit/test_explore_survey.py`: graph and routing-only index, same State despite new numeric
+  ids, second run continues, each budget limit.

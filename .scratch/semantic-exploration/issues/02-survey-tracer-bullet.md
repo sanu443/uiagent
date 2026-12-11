@@ -14,15 +14,15 @@ Stories: 2, 5, 10, 12, 26 (graph + index layers), 27, 31, 35 (counts/time), 37, 
 
 **Blocked by:** 01
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] Exploration entry point takes an app, a backend, an optional agent (none here), a budget and an App Model location; runs with no LLM configured
-- [ ] App Model lives per app outside the code (configurable folder, like the GUI map's), contains no pixel positions
-- [ ] A State is identified by window class + a control fingerprint that ignores numeric AutomationIds: the same fake dialog served with new numeric ids gives the same State
-- [ ] Structural graph is written only by the crawler; every State and Transition carries Knowledge status `seen`
-- [ ] App index is routing-only: a test asserts it holds no screen details (no control lists, no selectors)
-- [ ] Second run on an existing App Model loads it and skips known Transitions
-- [ ] Budget (actions, depth, time) ends the run predictably; a test hits each limit
-- [ ] Run report returned and saved: States found, Transitions, actions, elapsed time
-- [ ] Existing GUI map tools and their tests unchanged and green
-- [ ] File map in `AGENTS.md` and a new App Model guide under `docs/` (linked from `AGENTS.md`) describe the module, the App Model layout and the test seam
+- [x] Exploration entry point takes an app, a backend, an optional agent (none here), a budget and an App Model location; runs with no LLM configured
+- [x] App Model lives per app outside the code (configurable folder, like the GUI map's), contains no pixel positions
+- [x] A State is identified by window class + a control fingerprint that ignores numeric AutomationIds: the same fake dialog served with new numeric ids gives the same State
+- [x] Structural graph is written only by the crawler; every State and Transition carries Knowledge status `seen`
+- [x] App index is routing-only: a test asserts it holds no screen details (no control lists, no selectors)
+- [x] Second run on an existing App Model loads it and skips known Transitions
+- [x] Budget (actions, depth, time) ends the run predictably; a test hits each limit
+- [x] Run report returned and saved: States found, Transitions, actions, elapsed time
+- [x] Existing GUI map tools and their tests unchanged and green
+- [x] File map in `AGENTS.md` and a new App Model guide under `docs/` (linked from `AGENTS.md`) describe the module, the App Model layout and the test seam

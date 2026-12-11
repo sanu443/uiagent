@@ -17,6 +17,7 @@ It is built on pywinauto.
 | Blocking points, limits, open risks; what to check before relying on uiagent | [docs/limitations.md](docs/limitations.md) |
 | What the design bets on, with the evidence | [ASSUMPTIONS.md](ASSUMPTIONS.md) |
 | Selector grammar, tool list, recipe format, input policy | [README.md](README.md) |
+| Exploration and the App Model: entry point, layout on disk, Survey, Backends, test seam | [docs/app-model.md](docs/app-model.md) |
 | Working on Exploration or the App Model: the terms (State, Episode, Frontier, Capability …) | [GLOSSARY.md](GLOSSARY.md) |
 | Why the App Model is built the way it is (layout, Agent and Backend seams, safety modes) | [docs/adr/](docs/adr/) |
 
@@ -37,8 +38,12 @@ It is built on pywinauto.
 | `uiagent/inputs.py` | Physical keyboard/mouse through pywinauto (only under `keyboard`/`mouse` policy) |
 | `uiagent/capture.py` | Last-resort screenshot through PrintWindow, PNG via zlib |
 | `uiagent/__main__.py` | CLI: `mcp`, `windows`, `snapshot`, `find`, `menu`, `run` |
+| `uiagent/explore/__init__.py` | `explore()`: the Exploration entry point (backend, agent, budget, App Model folder, profile, Goal) |
+| `uiagent/explore/appmodel.py` | `AppModel`: the stores (`graph.json`, `knowledge.json`, `capabilities/`) and the Markdown tree rendered from them |
+| `uiagent/explore/backend.py` | `Backend` protocol, `PywinautoBackend`, pure tree helpers (`fingerprint`, `label_of`, `own_controls`) |
+| `uiagent/explore/crawler.py` | `Crawler` (Survey): Frontier order, reach/act/observe/settle, safety rails, Episodes. `Budget` |
 | `recipes/*.json` | Example recipes (WinForms demo app, Eclipse) |
-| `tests/unit/` | Pure logic and the MCP protocol on fake trees (`fakes.py`). No GUI |
+| `tests/unit/` | Pure logic and the MCP protocol on fake trees (`fakes.py`). No GUI. `fakeapp.py`: scripted fake app behind the Exploration Backend; `test_explore_*.py` test at the `explore()` seam |
 | `tests/integration/` | Real apps: `test_demo_app.py` (WinForms fixture in `tests/fixtures/demo_app.ps1`), `test_eclipse.py` (`UIAGENT_ECLIPSE`) |
 
 ## Run and test

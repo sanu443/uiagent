@@ -1,0 +1,200 @@
+"""The UIA Backend Exploration runs on, and the pure helpers that read its trees.
+
+A Backend gives Exploration four things (see `Backend`): a snapshot of the app as a synthetic
+root whose children are its top-level windows, the native menu leaves of a window, a way to fire
+a menu path, and pattern actions on a node. Tests use a scripted fake (tests/unit/fakeapp.py);
+real apps use `PywinautoBackend` (native UIA client) or `BridgeBackend` (managed client, A9).
+"""
+from __future__ import annotations
+
+import hashlib
+import re
+import time
+from dataclasses import dataclass
+from typing import Optional, Protocol
+
+from ..model import Node
+
+# Rows of data and decoration: not part of a screen's layout, never in a fingerprint.
+DATA_ROLES = {"treeitem", "listitem", "dataitem", "text", "image", "titlebar", "hyperlink", "pane", "group",
+              "custom", "document", "separator", "statusbar", "header", "headeritem", "scrollbar", "thumb",
+              "row", "cell", "unknown", ""}
+SHORTCUT = re.compile(r"\s*\((?:Ctrl|Alt|Shift|Win|F\d)[^()]*\)$")
+TRANSIENT = re.compile(r"^\s*(loading|pending|searching|initializing|please wait)\b", re.I)
+
+
+@dataclass
+class MenuItem:
+    path: str
+    enabled: bool = True
+
+
+class Backend(Protocol):
+    def snapshot(self) -> Node: ...                                   # root.children = top-level windows
+    def menu_items(self, window: Node) -> list: ...                   # [MenuItem] leaves of the native menu
+    def invoke_menu(self, window: Node, path: str) -> None: ...
+    def act(self, node: Node, action: str, value: Optional[str] = None) -> None: ...
+    # action: invoke | select | toggle | expand | set_value | close (close = the window's own close)
+    def app_version(self) -> str: ...
+    def now(self) -> float: ...
+    def sleep(self, s: float) -> None: ...
+
+
+# ----------------------------------------------------------------- tree helpers
+def label_of(n: Node) -> str:
+    """What a human calls a control: its name, else the text that labels it."""
+    s = SHORTCUT.sub("", n.name or "").replace("&", "").strip()
+    if not s:
+        s = (n.label or "").replace("&", "").strip()
+    return s.rstrip(":").strip() if s.endswith(":") else s
+
+
+def stable_aid(n: Node) -> str:
+    return "" if n.aid.isdigit() else n.aid
+
+
+def own_controls(win: Node) -> list:
+    """Descendants of a window, not of windows nested in it, not of its title bar."""
+    out = []
+
+    def rec(n):
+        for c in n.children:
+            if c.role == "titlebar" or (c.role == "window" and c.hwnd and c.hwnd != win.hwnd):
+                continue
+            out.append(c)
+            rec(c)
+    rec(win)
+    return out
+
+
+def interactive(n: Node) -> bool:
+    return bool(n.patterns) and n.role not in DATA_ROLES and not n.offscreen and bool(label_of(n) or stable_aid(n))
+
+
+def fingerprint(win: Node) -> str:
+    """State id: window class + hash of its controls' roles and stable names. Values, enabled flags
+    and numeric AutomationIds are left out, so revisiting the same page gives the same id."""
+    keys = sorted({f"{c.role}|{stable_aid(c) or label_of(c)}" for c in own_controls(win) if interactive(c)})
+    return (win.cls or "window") + ":" + hashlib.sha1("\n".join(keys).encode()).hexdigest()[:10]
+
+
+def window_title(win: Node) -> str:
+    return SHORTCUT.sub("", win.name or win.title or win.cls or "window").strip()
+
+
+def is_transient(win: Node) -> bool:
+    return any(TRANSIENT.search(n.name or "") for n in win.walk())
+
+
+def controls_summary(win: Node) -> list:
+    return [{"role": c.role, "label": label_of(c) or stable_aid(c), "actions": list(c.actions),
+             **({"enabled": False} if not c.enabled else {})}
+            for c in own_controls(win) if interactive(c)]
+
+
+def find_control(win: Node, role: str, label: str) -> Optional[Node]:
+    for c in own_controls(win):
+        if c.role == role and (label_of(c) == label or (not label_of(c) and stable_aid(c) == label)):
+            return c
+    return None
+
+
+def flatten(root: Node) -> Node:
+    """Make every top-level window a direct child of root (UIA nests owned dialogs)."""
+    from ..guimap import is_toplevel
+    tops = [n for n in root.descendants() if is_toplevel(n)]
+    flat = Node(role="app", name=root.name, pid=root.pid)
+    for w in tops:
+        if w.parent is not None and w.parent is not root:
+            w.parent.children.remove(w)
+        flat.children.append(w)
+        w.parent = flat
+    return flat
+
+
+# ----------------------------------------------------------------- pywinauto
+class PywinautoBackend:
+    """Native UIA client (comtypes via pywinauto). Broken on PCs hit by A9: use BridgeBackend there."""
+
+    def __init__(self, pid: int):
+        self.pid = pid
+
+    def snapshot(self) -> Node:
+        from ..snapshot import app_root
+        return flatten(app_root(self.pid))
+
+    def menu_items(self, window: Node) -> list:
+        return native_menu_items(window.hwnd)
+
+    def invoke_menu(self, window: Node, path: str) -> None:
+        from .. import nativemenu
+        nativemenu.invoke(window.hwnd, path)
+
+    def act(self, node: Node, action: str, value: Optional[str] = None) -> None:
+        from .. import actions as A
+        if action == "invoke":
+            A.click(node)
+        elif action == "select":
+            A.select(node)
+        elif action == "toggle":
+            A.toggle(node)
+        elif action == "expand":
+            A.expand(node)
+        elif action == "set_value":
+            A.set_value(node, value or "")
+        elif action == "close":
+            A.close_window(node)
+        else:
+            raise ValueError(f"unknown action {action!r}")
+
+    def app_version(self) -> str:
+        return exe_version(self.pid)
+
+    def now(self) -> float:
+        return time.monotonic()
+
+    def sleep(self, s: float) -> None:
+        time.sleep(s)
+
+
+def native_menu_items(hwnd: int, depth: int = 4) -> list:
+    from .. import nativemenu
+    if not nativemenu.has_menu(hwnd):
+        return []
+    out = []
+
+    def walk(its, prefix):
+        for it in its:
+            path = f"{prefix} > {it.text}" if prefix else it.text
+            if it.children:
+                walk(it.children, path)
+            elif not it.has_submenu:
+                out.append(MenuItem(path, it.enabled))
+    walk(nativemenu.tree(hwnd, depth=depth), "")
+    return out
+
+
+def exe_version(pid: int) -> str:
+    """File version of the process's exe, or its name when there is none."""
+    import ctypes
+    from ctypes import wintypes
+    try:
+        k32 = ctypes.windll.kernel32
+        h = k32.OpenProcess(0x1000, False, pid)
+        buf = ctypes.create_unicode_buffer(1024)
+        size = wintypes.DWORD(1024)
+        k32.QueryFullProcessImageNameW(h, 0, buf, ctypes.byref(size))
+        k32.CloseHandle(h)
+        ver = ctypes.windll.version
+        n = ver.GetFileVersionInfoSizeW(buf.value, None)
+        if not n:
+            return buf.value.rsplit("\\", 1)[-1]
+        data = ctypes.create_string_buffer(n)
+        ver.GetFileVersionInfoW(buf.value, 0, n, data)
+        p = ctypes.c_void_p()
+        ln = wintypes.UINT()
+        ver.VerQueryValueW(data, "\\", ctypes.byref(p), ctypes.byref(ln))
+        ms, ls = ctypes.cast(p, ctypes.POINTER(wintypes.DWORD * 4)).contents[2:4]
+        return f"{ms >> 16}.{ms & 0xFFFF}.{ls >> 16}.{ls & 0xFFFF}"
+    except (OSError, AttributeError, ValueError):
+        return "unknown"

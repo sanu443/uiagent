@@ -1,0 +1,520 @@
+"""The deterministic crawler: walks the Frontier and writes the structural graph.
+
+Order (cheap and safe first): menu items → read-only dialog content (tabs, tree pages) →
+dialogs opened by "..." buttons → inputs → Next. Each Frontier item is reached by replaying the
+Transitions that first led to its State, acted on, observed until the tree settles, and recorded.
+Dialogs are always dismissed with Cancel/Close/No or the window's own close, never OK.
+
+Safety (Survey mode): a deny list, a never-press list (OK, Finish, Apply …), system dialogs
+(file pickers …) are closed untouched, and a dialog that won't close stops the run.
+"""
+from __future__ import annotations
+
+import hashlib
+import re
+from dataclasses import dataclass
+from typing import Optional
+
+from ..model import Node
+from .appmodel import AppModel, action_text
+from .backend import (controls_summary, find_control, fingerprint, interactive, is_transient, label_of,
+                      own_controls, window_title)
+
+DENY = re.compile(r"delete|remove|exit|quit|restart|switch workspace|install|update|upgrade|clean|build|"
+                  r"\brun\b|debug|launch|profile|refactor|rename|move|format|commit|push|send|submit|"
+                  r"print|save|revert|reset|restore|apply|finish|discard|terminate|kill|perform|marketplace|"
+                  r"log ?out|sign ?out|shut ?down|check for|software|license|register|import|export|"
+                  r"close all|replace", re.I)
+NEVER_IN_SURVEY = re.compile(r"^(ok|finish|apply|apply and close|yes|save|done|create)$", re.I)
+SYSTEM_TITLES = re.compile(r"^(open|open file|save as|save|browse for folder|select folder|choose folder|"
+                           r"print|page setup|font|color|colour|select an archive.*|destination selection)$", re.I)
+SYSTEM_CLASSES = {"#32770"}
+NEXT = re.compile(r"^next\s*>?$", re.I)
+DISMISS = ("cancel", "close", "no")
+PRIORITY = {"menu": 0, "tab": 1, "page": 1, "button": 2, "input": 3, "next": 4}
+SAMPLE = "uiagent1"
+
+
+@dataclass
+class Budget:
+    actions: int = 60          # Frontier actions (replays and dismissals not counted)
+    depth: int = 3             # nested windows below the main window
+    seconds: float = 600.0
+    episode_actions: int = 25  # Describe: an Episode longer than this is split
+
+
+class Stop(Exception):
+    pass
+
+
+def _tid(src: str, action: dict) -> str:
+    return "t" + hashlib.sha1(f"{src}|{action_text(action)}".encode()).hexdigest()[:10]
+
+
+class Crawler:
+    def __init__(self, model: AppModel, backend, budget: Budget, profile: Optional[dict] = None,
+                 agent=None, goal: Optional[str] = None, scope=None, wait: float = 3.0, settle: float = 5.0,
+                 poll: float = 0.25):
+        self.m, self.b, self.budget, self.agent, self.goal = model, backend, budget, agent, goal
+        self.prof = profile or {}
+        self.scope = scope            # optional predicate(item) limiting what may be explored
+        self.wait, self.settle_s, self.poll = wait, settle, poll
+        extra = self.prof.get("deny")
+        self.deny = re.compile(DENY.pattern + ("|" + extra if extra else ""), re.I)
+        self.allow = re.compile(self.prof["allow"], re.I) if self.prof.get("allow") else None
+        sys_extra = self.prof.get("system_windows")
+        self.system = re.compile(SYSTEM_TITLES.pattern + ("|" + sys_extra if sys_extra else ""), re.I)
+        self.actions = 0
+        self.tried: set = set()
+        self.windows: dict = {}       # hwnd -> sid of the State the window opened in (its dialog)
+        self.trail: dict = {}         # hwnd -> transition ids that lead to the window's current State
+        self.main_hwnd = 0
+        self.report = {"app": model.app, "goal": goal, "states_found": 0, "new_states": 0, "transitions": 0,
+                       "actions": 0, "replays": 0, "skipped": [], "stopped": None, "stuck": None}
+        self.episode: Optional[dict] = None
+        self.episodes: list = []
+        self.t0 = 0.0
+
+    # ================================================================ entry
+    def run(self) -> dict:
+        self.t0 = self.b.now()
+        g = self.m.graph
+        root = self.settled()
+        main = self.main_window(root)
+        self.main_hwnd = main.hwnd
+        home, _ = self.record_state(main, via=[], dialog=None, depth=0)
+        g["home"] = home
+        self.add_menu_items(main, home)
+        stuck = False
+        try:
+            while True:
+                if self.b.now() - self.t0 > self.budget.seconds:
+                    self.report["stopped"] = "budget: time"
+                    break
+                item = self.next_item()
+                if item is None:
+                    break
+                if self.actions >= self.budget.actions:
+                    self.report["stopped"] = "budget: actions"
+                    break
+                self.run_item(item)
+        except Stop as e:
+            stuck = True
+            self.report["stopped"] = str(e)
+        finally:
+            if not stuck:
+                try:
+                    self.go_home()
+                except Stop as e:
+                    self.report["stopped"] = str(e)
+            self.close_episode()
+        self.report["actions"] = self.actions
+        self.report["states_found"] = len(g["states"])
+        self.report["transitions"] = len(g["transitions"])
+        self.report["frontier_left"] = sum(1 for i in g["frontier"].values() if i["status"] == "unknown")
+        self.report["elapsed_s"] = round(self.b.now() - self.t0, 2)
+        return self.report
+
+    def main_window(self, root: Node) -> Node:
+        wins = root.children
+        if not wins:
+            raise Stop("the app has no windows")
+        return next((w for w in wins if self.b.menu_items(w)), wins[0])
+
+    # ================================================================ frontier
+    def add_item(self, sid: str, kind: str, label: str, role: str, depth: int, key: Optional[str] = None,
+                 **extra) -> None:
+        f = self.m.graph["frontier"]
+        iid = key or f"{sid}|{kind}|{label}"
+        if iid in f:
+            return
+        it = {"id": iid, "state": sid, "kind": kind, "label": label, "role": role, "depth": depth,
+              "status": "unknown", "order": len(f), **extra}
+        if self.denied(label):
+            it.update(status="pruned", reason="deny list", goal=None)
+            self.report["skipped"].append({"label": label, "why": "deny list"})
+        f[iid] = it
+
+    def denied(self, text: str) -> bool:
+        return bool(self.deny.search(text)) and not (self.allow and self.allow.search(text))
+
+    def add_menu_items(self, main: Node, home: str) -> None:
+        extra = set(self.prof.get("extra_menu", []))
+        for mi in self.b.menu_items(main):
+            if mi.path.rstrip().endswith(("...", "…")) or mi.path in extra:
+                self.add_item(home, "menu", mi.path, "menuitem", 1, key=f"menu|{mi.path}", enabled=mi.enabled)
+
+    def add_window_items(self, sid: str, win: Node) -> None:
+        st = self.m.graph["states"][sid]
+        dlg, depth = st["dialog"], st["depth"]
+        pages = 0
+        for c in own_controls(win):
+            if not interactive(c):
+                continue
+            lab = label_of(c)
+            if c.role == "tabitem":
+                self.add_item(sid, "tab", lab, c.role, depth, key=f"{dlg}|tab|{lab}")
+            elif c.role == "treeitem" and "select" in c.patterns and pages < self.prof.get("max_tree_pages", 12):
+                pages += 1
+                self.add_item(sid, "page", lab, c.role, depth, key=f"{dlg}|page|{lab}")
+            elif c.role == "button" and NEXT.match(lab):
+                self.add_item(sid, "next", lab, c.role, depth)
+            elif c.role in ("button", "splitbutton") and lab.endswith(("...", "…")):
+                self.add_item(sid, "button", lab, c.role, depth + 1)
+            elif c.role in ("edit", "combobox") and "value" in c.patterns and not c.readonly and lab:
+                self.add_item(sid, "input", lab, c.role, depth)
+
+    def next_item(self) -> Optional[dict]:
+        cands = [i for i in self.m.graph["frontier"].values()
+                 if i["status"] == "unknown" and i["id"] not in self.tried and i["depth"] <= self.budget.depth
+                 and (self.scope is None or self.scope(i))]
+        if not cands:
+            return None
+        rank = lambda i: i["rank"] if i.get("rank") is not None else 10 ** 6  # noqa: E731
+        return min(cands, key=lambda i: (PRIORITY[i["kind"]], rank(i), i["order"]))
+
+    # ================================================================ items
+    def run_item(self, item: dict) -> None:
+        self.tried.add(item["id"])
+        if item["kind"] == "menu":
+            if item.get("enabled") is False:
+                item.update(status="seen", outcome="disabled")
+                return
+            self.go_home()
+            root = self.b.snapshot()
+            main = next(w for w in root.children if w.hwnd == self.main_hwnd)
+            self.step(item, main, root, {"do": "menu", "path": item["label"]})
+            return
+        win, root = self.reach(item)
+        if win is None:
+            item["outcome"] = "unreachable"
+            return
+        node = find_control(win, item["role"], item["label"])
+        if node is None:
+            item["outcome"] = "target gone"
+            return
+        if item["kind"] == "next" and not node.enabled:
+            win, root = self.fill_inputs(win)
+            node = find_control(win, item["role"], item["label"])
+            if node is None or not node.enabled:
+                item.update(status="seen", outcome="needs input")
+                return
+        if not node.enabled:
+            item.update(status="seen", outcome="disabled")
+            return
+        kind = item["kind"]
+        if kind in ("tab", "page"):
+            do = "select" if "select" in node.patterns else "invoke"
+        elif kind == "input":
+            do = "set_value"
+        else:
+            do = "invoke"
+        action = {"do": do, "role": item["role"], "label": item["label"]}
+        if do == "set_value":
+            action["value"] = self.input_value(win, item["label"])
+        self.step(item, win, root, action, node)
+
+    def input_value(self, win: Node, field: str) -> str:
+        title = window_title(win)
+        for rule in self.prof.get("inputs", []):
+            if re.search(rule["window"], title, re.I) and field in rule["values"]:
+                return rule["values"][field]
+        return SAMPLE
+
+    def fill_inputs(self, win: Node):
+        """Fill every empty input of the window (profile values or a sample), as recorded steps."""
+        root = None
+        for c in [c for c in own_controls(win) if c.role in ("edit", "combobox") and "value" in c.patterns
+                  and not c.readonly and c.enabled and not (c.value or "").strip() and label_of(c)]:
+            root = self.b.snapshot()
+            w = next((x for x in root.children if x.hwnd == win.hwnd), None)
+            node = find_control(w, c.role, label_of(c)) if w is not None else None
+            if node is None:
+                continue
+            action = {"do": "set_value", "role": c.role, "label": label_of(c), "value": self.input_value(w, label_of(c))}
+            iid = f"{fingerprint(w)}|input|{label_of(c)}"
+            item = self.m.graph["frontier"].get(iid) or {"id": iid, "kind": "input", "status": "unknown"}
+            self.step(item, w, root, action, node)
+        root = self.b.snapshot()
+        return next((x for x in root.children if x.hwnd == win.hwnd), win), root
+
+    # ================================================================ one step
+    def act(self, node: Node, action: str, value=None, replay: bool = False) -> None:
+        lab = label_of(node)
+        if action == "invoke" and NEVER_IN_SURVEY.match(lab):
+            raise Stop(f"refused to press {lab!r} in Survey mode")
+        if not replay and self.denied(lab):
+            raise Stop(f"refused denied item {lab!r}")
+        self.b.act(node, action, value)
+
+    def step(self, item: dict, win: Node, before: Node, action: dict, node: Optional[Node] = None) -> None:
+        g = self.m.graph
+        src_hwnd = win.hwnd
+        src = fingerprint(win) if win.hwnd != self.main_hwnd else g["home"]
+        if win.hwnd != self.main_hwnd and src not in g["states"]:
+            self.record_state(win, via=list(self.trail.get(src_hwnd, [])), dialog=self.windows.get(src_hwnd),
+                              depth=g["states"].get(self.windows.get(src_hwnd), {}).get("depth", 1))
+        before_hwnds = {w.hwnd for w in before.children}
+        if action["do"] == "menu":
+            self.b.invoke_menu(win, action["path"])
+        else:
+            self.act(node, action["do"], action.get("value"))
+        self.actions += 1
+        t_start = self.b.now()
+        after = self.observe(before, src_hwnd)
+        secs = self.b.now() - t_start
+        tid = _tid(src, action)
+        new = [w for w in after.children if w.hwnd not in before_hwnds]
+        same = next((w for w in after.children if w.hwnd == src_hwnd), None)
+        src_state = g["states"][src]
+        trail = list(self.trail.get(src_hwnd, [])) if src_hwnd != self.main_hwnd else []
+        outcome, dst, change = "no_change", None, "no visible change"
+        for w in new:
+            if self.is_system(w):
+                self.close_system(w)
+                self.report["skipped"].append({"label": item.get("label"), "why": f"system dialog {window_title(w)!r}"})
+                outcome, change = "system_dialog", f"opened system dialog {window_title(w)!r} (closed untouched)"
+                continue
+            if self.episode is None:
+                self.episode = {"states": {}, "steps": []}
+            via = trail + [tid]
+            dst, _ = self.record_state(w, via=via, dialog=None, depth=src_state["depth"] + 1)
+            self.windows[w.hwnd] = dst
+            self.trail[w.hwnd] = list(via)
+            outcome, change = "opened", f"opened window {window_title(w)!r}"
+            self.add_window_items(dst, w)
+        if outcome == "no_change" and src_hwnd != self.main_hwnd:
+            if same is None:
+                outcome, change = "closed", "the window closed itself"
+                self.windows.pop(src_hwnd, None)
+            elif fingerprint(same) != src:
+                if item["kind"] in ("tab", "page"):
+                    via = list(g["states"][self.windows[src_hwnd]]["via"]) + [tid]
+                else:
+                    via = trail + [tid]
+                dst, _ = self.record_state(same, via=via, dialog=self.windows.get(src_hwnd), depth=src_state["depth"])
+                self.trail[src_hwnd] = list(g["states"][dst]["via"])
+                outcome, change = "changed_state", f"page changed to {window_title(same)!r}"
+                self.add_window_items(dst, same)
+            else:
+                lines = change_lines(win, same)
+                if lines:
+                    outcome, change = "changed", "; ".join(lines)
+                if action["do"] == "set_value":
+                    self.trail[src_hwnd] = trail + [tid]
+        self.record_transition(tid, src, action, outcome, dst, secs)
+        if item.get("id") in g["frontier"]:
+            item.update(status="seen", outcome=outcome)
+        if self.episode is not None and (src_hwnd != self.main_hwnd or dst):
+            self.add_episode_step(src, action, change, dst)
+
+    def observe(self, before: Node, src_hwnd: int) -> Node:
+        """Poll until the tree differs from `before` (or `wait` passes), then settle."""
+        sig0 = signature(before)
+        end = self.b.now() + self.wait
+        while True:
+            root = self.b.snapshot()
+            if signature(root) != sig0 or self.b.now() >= end:
+                break
+            self.b.sleep(self.poll)
+        return self.settled(root)
+
+    def settled(self, root: Optional[Node] = None) -> Node:
+        """Snapshot until two in a row agree and nothing says "Loading...": transient screens
+        never become States."""
+        root = root or self.b.snapshot()
+        end = self.b.now() + self.settle_s
+        while self.b.now() < end:
+            nxt = self.b.snapshot()
+            if signature(nxt) == signature(root) and not any(is_transient(w) for w in nxt.children):
+                return nxt
+            root = nxt
+            self.b.sleep(self.poll)
+        return root
+
+    # ================================================================ records
+    def record_state(self, win: Node, via: list, dialog: Optional[str], depth: int):
+        g = self.m.graph
+        sid = fingerprint(win)
+        st = g["states"].get(sid)
+        new = st is None
+        if new:
+            st = g["states"][sid] = {"title": window_title(win), "titles": [], "cls": win.cls, "status": "seen",
+                                     "via": via, "dialog": dialog or sid, "depth": depth, "seen": 0}
+            self.report["new_states"] += 1
+        st["seen"] += 1
+        if window_title(win) not in st["titles"]:
+            st["titles"].append(window_title(win))
+        st["controls"] = controls_summary(win)
+        if self.episode is not None and win.hwnd != self.main_hwnd:
+            self.episode["states"].setdefault(sid, {"title": st["title"], "controls": st["controls"]})
+        return sid, new
+
+    def record_transition(self, tid, src, action, outcome, dst, secs) -> None:
+        for t in self.m.graph["transitions"]:
+            if t["id"] == tid:
+                t.update(outcome=outcome, to=dst, secs=round(secs, 2))
+                t["count"] = t.get("count", 1) + 1
+                return
+        self.m.graph["transitions"].append({"id": tid, "from": src, "action": action, "outcome": outcome,
+                                            "to": dst, "status": "seen", "secs": round(secs, 2), "count": 1})
+
+    def add_episode_step(self, src, action, change, dst) -> None:
+        g = self.m.graph
+        self.episode["steps"].append({"state": src, "title": g["states"][src]["title"], "action": action_text(action),
+                                      "change": change, **({"to": dst} if dst else {})})
+        if len(self.episode["steps"]) >= self.budget.episode_actions:
+            self.close_episode()
+            self.episode = {"states": {}, "steps": []}
+
+    def close_episode(self) -> None:
+        ep, self.episode = self.episode, None
+        if ep and ep["steps"]:
+            self.episodes.append(ep)
+            self.on_episode(ep)
+
+    def on_episode(self, ep: dict) -> None:
+        """Hook: Describe (ticket 06) is plugged in by explore()."""
+
+    # ================================================================ moving around
+    def reach(self, item: dict):
+        """Bring the item's State on screen. Returns (window, root) or (None, None)."""
+        g = self.m.graph
+        st = g["states"].get(item["state"])
+        if st is None:
+            return None, None
+        root = self.b.snapshot()
+        for w in root.children:
+            if w.hwnd == self.main_hwnd or w.hwnd not in self.windows:
+                continue
+            here = fingerprint(w)
+            if item["kind"] in ("tab", "page", "button", "input") and self.windows[w.hwnd] == st["dialog"] \
+                    and (item["kind"] != "input" or here == item["state"]) \
+                    and find_control(w, item["role"], item["label"]) is not None:
+                return w, root
+            if here == item["state"]:
+                return w, root
+        self.go_home()
+        win = None
+        for t in self.m._transitions(st["via"]):
+            win = self.replay(t)
+            if win is None:
+                return None, None
+        root = self.b.snapshot()
+        win = next((w for w in root.children if win is not None and w.hwnd == win.hwnd), None)
+        if win is None or (item["kind"] in ("next", "input") and fingerprint(win) != item["state"]):
+            return None, None
+        return win, root
+
+    def replay(self, t: dict) -> Optional[Node]:
+        """Repeat a known Transition. Returns the window it leads to (or stays in)."""
+        a = t["action"]
+        root = self.b.snapshot()
+        if a["do"] == "menu":
+            src = next(w for w in root.children if w.hwnd == self.main_hwnd)
+            self.b.invoke_menu(src, a["path"])
+        else:
+            src = next((w for w in reversed(root.children) if w.hwnd in self.windows
+                        and find_control(w, a["role"], a["label"]) is not None), None)
+            if src is None:
+                return None
+            self.act(find_control(src, a["role"], a["label"]), a["do"], a.get("value"), replay=True)
+        self.report["replays"] += 1
+        after = self.observe(root, src.hwnd)
+        before = {w.hwnd for w in root.children}
+        new = [w for w in after.children if w.hwnd not in before]
+        if new:
+            w = new[-1]
+            if self.is_system(w):
+                self.close_system(w)
+                return None
+            sid = fingerprint(w)
+            self.windows[w.hwnd] = self.m.graph["states"].get(sid, {}).get("dialog", sid)
+            self.trail[w.hwnd] = list(self.m.graph["states"].get(sid, {}).get("via", [t["id"]]))
+            return w
+        same = next((w for w in after.children if w.hwnd == src.hwnd), None)
+        if same is not None and same.hwnd != self.main_hwnd:
+            sid = fingerprint(same)
+            if sid in self.m.graph["states"]:
+                self.trail[same.hwnd] = list(self.m.graph["states"][sid]["via"])
+        return same
+
+    def go_home(self) -> None:
+        """Dismiss every window but the main one (latest first). Ends the Episode."""
+        while True:
+            root = self.b.snapshot()
+            others = [w for w in root.children if w.hwnd != self.main_hwnd]
+            if not others:
+                break
+            self.dismiss(others[-1])
+        self.windows.clear()
+        self.trail.clear()
+        self.close_episode()
+
+    def dismiss(self, w: Node) -> None:
+        if self.is_system(w):
+            self.close_system(w)
+            return
+        buttons = {label_of(c).lower(): c for c in own_controls(w) if c.role == "button" and c.enabled}
+        pick = next((buttons[k] for k in DISMISS if k in buttons), None)
+        for attempt in (pick, w):
+            if attempt is None:
+                continue
+            try:
+                self.b.act(attempt, "invoke" if attempt is not w else "close")
+            except Exception:  # noqa: BLE001 - the check below decides
+                pass
+            if self.wait_gone(w.hwnd):
+                self.windows.pop(w.hwnd, None)
+                return
+        title = window_title(w)
+        self.report["stuck"] = title
+        self.m.graph["stuck"].append({"title": title, "state": fingerprint(w)})
+        raise Stop(f"stuck dialog: {title!r} won't close; stopped so nothing else changes")
+
+    def wait_gone(self, hwnd: int) -> bool:
+        end = self.b.now() + self.settle_s
+        while True:
+            if all(w.hwnd != hwnd for w in self.b.snapshot().children):
+                return True
+            if self.b.now() >= end:
+                return False
+            self.b.sleep(self.poll)
+
+    def is_system(self, w: Node) -> bool:
+        return w.cls in SYSTEM_CLASSES or bool(self.system.match(window_title(w)))
+
+    def close_system(self, w: Node) -> None:
+        """Close an OS dialog by its window, never by anything inside it."""
+        try:
+            self.b.act(w, "close")
+        except Exception:  # noqa: BLE001
+            pass
+        if not self.wait_gone(w.hwnd):
+            self.report["stuck"] = window_title(w)
+            raise Stop(f"stuck system dialog: {window_title(w)!r}")
+
+
+def signature(root: Node) -> tuple:
+    return tuple((w.hwnd, fingerprint(w), is_transient(w),
+                  tuple((c["role"], c["label"], c.get("enabled", True)) for c in controls_summary(w)),
+                  tuple(sorted(c.name for c in own_controls(w) if c.role == "text" and c.name)),
+                  tuple((label_of(c), c.value) for c in own_controls(w) if c.value is not None))
+                 for w in root.children)
+
+
+def change_lines(before: Node, after: Node) -> list:
+    a = {(c["role"], c["label"]): c for c in controls_summary(before)}
+    b = {(c["role"], c["label"]): c for c in controls_summary(after)}
+    out = [f'+ {k[0]} "{k[1]}"' for k in b if k not in a] + [f'- {k[0]} "{k[1]}"' for k in a if k not in b]
+    for k in a.keys() & b.keys():
+        if a[k].get("enabled", True) != b[k].get("enabled", True):
+            out.append(f'~ {k[0]} "{k[1]}" {"enabled" if b[k].get("enabled", True) else "disabled"}')
+    va = {label_of(c): c.value for c in own_controls(before) if c.value is not None}
+    for c in own_controls(after):
+        if c.value is not None and label_of(c) in va and va[label_of(c)] != c.value and c.role != "edit":
+            out.append(f'~ {c.role} "{label_of(c)}" value')
+    for c in own_controls(after):
+        if c.role == "text" and c.name and c.name not in {x.name for x in own_controls(before) if x.role == "text"}:
+            out.append(f'+ text "{c.name}"')
+    return out
