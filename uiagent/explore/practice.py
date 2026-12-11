@@ -33,8 +33,8 @@ from typing import Optional
 from ..selector import select
 from .agent import AgentError, check_capability
 from .appmodel import AppModel, models_dir
-from .backend import fingerprint, window_title
-from .crawler import change_lines
+from .backend import fingerprint, label_of, window_title
+from .crawler import DENY, NEVER_IN_SURVEY, change_lines
 
 ACTIONS = {"click": "invoke", "invoke": "invoke", "set_value": "set_value", "select": "select",
            "toggle": "toggle", "check": "toggle", "uncheck": "toggle", "expand": "expand", "close": "close"}
@@ -81,6 +81,12 @@ class WinProcs:
         k32.CloseHandle(h)
         return buf.value
 
+    def cmdline(self, pid: int) -> str:
+        out = subprocess.run(["powershell", "-NoProfile", "-Command",
+                              f"(Get-CimInstance Win32_Process -Filter 'ProcessId={int(pid)}').CommandLine"],
+                             capture_output=True, text=True, timeout=30).stdout
+        return out.strip()
+
     def stop(self, pid: int) -> None:
         """Stop the app and its child processes (Eclipse's WebView2 helpers hold workspace files)."""
         import ctypes
@@ -100,7 +106,8 @@ class WorkspaceSandbox:
     """Sandbox for apps that keep their state in a workspace folder (Eclipse).
 
     Profile: {"sandbox": {"workspace": dir, "template": dir?, "restart": [argv...], "wait": 120, "settle": 15}}.
-    reset(): stop the app the backend is attached to, replace `workspace` with a copy of `template`
+    reset(): stop the app the backend is attached to (only if its command line names `workspace`:
+    a user's own instance is refused, never killed), replace `workspace` with a copy of `template`
     (or an empty folder), run `restart` (`${app_exe}`, `${workspace}` substituted, %VARS% expanded),
     attach the backend to the new process (no process attached yet: give `exe`), and wait until a window with a menu bar is up, then `settle`
     seconds. Only a folder at least three levels deep, not the home folder, is accepted as a workspace.
@@ -121,6 +128,10 @@ class WorkspaceSandbox:
         import shutil
         pid = getattr(self.b, "pid", None)
         if pid:
+            cmd = (self.procs.cmdline(pid) or "").replace("/", "\\").lower()
+            if str(self.ws).lower() not in cmd:
+                raise PracticeRefused(f"the attached app (pid {pid}) is not running on the sandbox workspace "
+                                      f"{self.ws}: refusing to stop it (start it there, or detach)")
             self.exe = self.exe or self.procs.exe_of(pid)
             self.procs.stop(pid)
         for attempt in range(30):                           # helper processes may hold files a moment longer
@@ -174,8 +185,9 @@ def subst(x, params: dict):
 class Runner:
     """Deterministic runner of Capability steps on a Backend (Practice mode)."""
 
-    def __init__(self, backend, timeout: float = 10.0, poll: float = 0.25):
+    def __init__(self, backend, timeout: float = 10.0, poll: float = 0.25, deny=None):
         self.b, self.timeout, self.poll = backend, timeout, poll
+        self.deny = deny            # compiled deny list: menu paths and controls Practice refuses (OK/Finish are allowed)
         self.seen_states: list = []
         self.main_hwnd = None
 
@@ -221,7 +233,10 @@ class Runner:
         do = step.get("do")
         before = self.snap()
         if do == "menu":
-            self.b.invoke_menu(self.main(before), step.get("value") or step.get("path"))
+            path = step.get("value") or step.get("path")
+            if self.deny is not None and self.deny.search(path or ""):
+                raise StepFailed(f"refused: menu {path!r} is on the deny list", [])
+            self.b.invoke_menu(self.main(before), path)
         elif do == "wait":
             if not self.wait(step["target"], step.get("state", "exists"), step.get("timeout")):
                 raise StepFailed(f"timed out waiting for {step['target']} to be {step.get('state', 'exists')}",
@@ -233,6 +248,10 @@ class Runner:
                 raise StepFailed(f"target not found: {step['target']}", report(before, root))
             if do in ("check", "uncheck") and (node.toggle == "on") == (do == "check"):
                 return
+            lab = label_of(node)
+            if self.deny is not None and ACTIONS[do] == "invoke" and self.deny.search(lab) \
+                    and not NEVER_IN_SURVEY.match(lab):              # OK/Finish/Apply: allowed in a Sandbox
+                raise StepFailed(f"refused: {lab!r} is on the deny list", report(before, root))
             self.b.act(node, ACTIONS[do], step.get("value"))
         else:
             raise StepFailed(f"unknown step {do!r}", [])
@@ -277,6 +296,7 @@ def practice(app: str, backend, agent, goal: str, *, sandbox=None, models: Optio
     model = AppModel(app, models or models_dir())
     prof = load_profile(model, profile)
     rep = {"app": app, "goal": goal, "capabilities_verified": 0, "attempts": 0, "tokens": 0, "sandbox": "given"}
+    deny = re.compile(DENY.pattern + ("|" + prof["deny"] if prof.get("deny") else ""), re.I)
     if sandbox is None:
         if not prof.get("sandbox"):
             raise PracticeRefused(f"no Sandbox declared for {app!r}: Practice refuses to run "
@@ -288,7 +308,7 @@ def practice(app: str, backend, agent, goal: str, *, sandbox=None, models: Optio
     for attempt in range(retries + 1):
         rep["attempts"] = attempt + 1
         sandbox.reset()
-        runner = Runner(backend, timeout=timeout)
+        runner = Runner(backend, timeout=timeout, deny=deny)
         params = {k: (v.get("example") if isinstance(v, dict) else v) for k, v in cap.get("params", {}).items()}
         failure = run_capability(runner, cap, params)
         if failure is None:

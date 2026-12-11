@@ -94,7 +94,7 @@ def test_goal_create_java_project_becomes_a_verified_capability(tmp_path):
     tpl = __import__("pathlib").Path(os.path.expandvars(spec["template"]))
     if not tpl.exists():
         shutil.copytree(ROOT / ".eclipse-explore-ws", tpl, ignore=shutil.ignore_patterns(".lock"))
-    b = BridgeBackend(eclipse_pid())                          # None when Eclipse is not running yet
+    b = BridgeBackend(None)              # always our own instance: the Sandbox never stops a user's Eclipse
     sandbox = WorkspaceSandbox(spec, b, exe=str(ECLIPSE))
     try:
         sandbox.reset()                                        # Eclipse now runs on the scratch workspace

@@ -240,7 +240,8 @@ report = practice("eclipse", backend, agent, "create a Java project", sandbox=No
    measured fields, how to reach it by Transition name) and the verified Capabilities.
 2. Each attempt: `sandbox.reset()`, then the `Runner` executes the steps (params substituted from each
    param's `example`) and checks the postcondition by polling the tree. Practice is the only mode that
-   may press OK/Finish.
+   may press OK/Finish/Apply; every other deny-listed menu path or button (the Survey's `DENY` plus the
+   profile's `deny`) is refused as a failed step, so it goes to the fix loop and never runs.
 3. Pass → `status: verified`, `verified_on: {app_version, date}`. Fail → the failure (`step`,
    `error`, `change`: windows opened/closed and what changed in the rest, plus the windows open now)
    goes to `agent.fix_capability`, up to `retries` times. Out of retries, or a malformed fix
@@ -279,6 +280,9 @@ Each reset stops the process the backend is attached to, replaces `workspace` wi
 `template` (or an empty folder), runs `restart` (`${app_exe}` = the stopped app's exe, `%VARS%`
 expanded), calls `backend.attach(new_pid)`, and waits for a window with a menu bar plus `settle`
 seconds. A workspace less than three folders deep, or the home folder, is refused (`PracticeRefused`).
+The attached app is stopped only if its command line names the sandbox workspace: an instance the user
+started on their own workspace is refused (`PracticeRefused`), never killed. So `ui_learn` needs the
+app started on the sandbox workspace, or no app attached.
 `make_sandbox(spec, backend)` picks the class. The Eclipse template is a workspace with Welcome closed and
 Package Explorer open, saved by File > Exit, so a new project shows up as a `treeitem` to check.
 
@@ -286,8 +290,8 @@ Package Explorer open, saved by File > Exit, so a new project shows up as a `tre
 
 `explore/lookup.py`.
 
-- `lookup(app, query)` answers from the App Model only: verified Capabilities whose name/Goal share
-  words with the query (best first, with `params`, `file`, `verified_on`), or `found: []` plus
+- `lookup(app, query)` answers from the App Model only: verified Capabilities whose name/Goal cover at
+  least two thirds of the query's words (one shared word is no match; best first, with `params`, `file`, `verified_on`), or `found: []` plus
   `nearest` = the State/area whose title, purpose or area name best matches.
 - `fill_gap(app, query, backend, agent, sandbox=…)` does nothing if lookup finds one (`explored:
   False`, no app action, no agent call). Otherwise it runs `explore(goal=query, scope=…)` limited to
@@ -391,9 +395,11 @@ virtual clock. Tests read the App Model from `tmp_path`.
   never clicked and listed as pruned in the area guide, rank order, a later Goal reopens a pruned item.
 - `tests/unit/test_explore_practice.py`: refuses without a Sandbox, verified after reset, fixed from the
   change report on retry, retry limit keeps it unverified with the last failure, linked by name from the
-  area guide and cards, Sandbox from the profile.
+  area guide and cards, Sandbox from the profile, malformed fix reported, deny-listed step refused,
+  `WorkspaceSandbox` (fresh template copy, backend re-attached, user's own instance never stopped).
 - `tests/unit/test_explore_lookup.py`: none + nearest area, gap exploration touches only the gap's
-  branch and writes back a verified Capability, repeated lookup explores nothing, `ui_capability` tool.
+  branch and writes back a verified Capability, repeated lookup explores nothing, `ui_capability` tool,
+  one shared word is no match, nearest area is the best-matching one.
 - `tests/integration/test_explore_eclipse.py` (`UIAGENT_EXPLORE=1`, bridge backend): a Survey of Eclipse
   records New Java Project, New Java Class and Preferences, fires nothing denied, leaves no dialog open.
   With `UIAGENT_AGENT` set too, `test_goal_create_java_project_becomes_a_verified_capability` runs Survey +

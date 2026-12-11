@@ -8,7 +8,7 @@ each; the decisions behind them are in [docs/adr/](docs/adr/).
 | **App Model** | Everything uiagent has learned about one application, stored per app outside the code as a documentation tree: app index → area guide → Screen card / Capability → structural graph. It holds no pixel positions. |
 | **State** | One distinct screen of the app: a top-level window identified by its window class plus a fingerprint of its controls (roles and stable names, numeric AutomationIds ignored). Wizard pages and tabs of one window are separate States. |
 | **Transition** | A directed edge in the structural graph: an action (menu path, button, tab, tree page, input) taken in one State and what it led to (another State, a new window, no change). |
-| **Episode** | One dialog chain, from the moment a dialog opens until it is dismissed, capped by an action budget. The unit of one Describe call. |
+| **Episode** | The steps one Describe call sees: by default three dialog chains (a chain runs from the moment a dialog opens until it is dismissed), capped by an action budget. `Budget.episodes` changes the boundary (ADR 0001). |
 | **Frontier** | The items seen but not yet explored (menu entries, tabs, tree pages, inputs, Next buttons), each with a Knowledge status. |
 | **Goal** | A plain-words description of the workflows to learn ("project management: create/remove projects"). It steers Triage and Practice. |
 | **Triage** | The LLM call made when new Frontier items appear: given the Goal and the items as one-line labels, it ranks them or skips them with a reason. Skipped items are never clicked. |

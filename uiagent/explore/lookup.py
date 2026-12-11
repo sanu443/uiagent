@@ -34,7 +34,7 @@ def lookup(app: str, query: str, models: Optional[Path] = None) -> dict:
         if cap.get("status") != "verified":
             continue
         score = len(q & words(" ".join([cap["name"].replace("-", " "), cap.get("goal", "")])))
-        if score:
+        if q and score * 3 >= len(q) * 2:                  # covers 2/3 of the query: one shared word is no match
             found.append((score, cap))
     found.sort(key=lambda x: -x[0])
     out = {"app": app, "query": query,
@@ -54,10 +54,13 @@ def nearest(model: AppModel, q: set) -> dict:
         if score > best_score:
             best, best_score = sid, score
     if best is None:
+        best_area = None
         for area, info in model.knowledge["areas"].items():
             score = len(q & words(area + " " + info.get("open_when", "") + " " + info.get("summary", "")))
             if score > best_score:
-                return {"area": area, "state": None, "title": None}
+                best_area, best_score = area, score
+        if best_area is not None:
+            return {"area": best_area, "state": None, "title": None}
         return {"area": None, "state": model.graph.get("home"), "title": "main window"}
     return {"area": model.area_of_state(best), "state": best, "title": model.graph["states"][best]["title"]}
 

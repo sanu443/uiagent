@@ -82,3 +82,24 @@ def test_mcp_capability_tool(tmp_path, monkeypatch):
     out = srv._tool("ui_capability", {"query": "create a new project"})
     text = out["content"][0]["text"]
     assert not out["isError"] and "none" in text.lower() and "Projects" in text
+
+
+def write_cap(tmp_path, name, goal):
+    d = tmp_path / "fake" / "capabilities"
+    d.mkdir(parents=True, exist_ok=True)
+    (d / f"{name}.json").write_text(json.dumps({**good_cap(), "name": name, "goal": goal, "status": "verified"}))
+
+
+def test_one_shared_word_is_not_a_match(tmp_path):
+    surveyed(tmp_path)
+    write_cap(tmp_path, "create-java-project", "create a Java project")
+    assert lookup("fake", "remove project", models=tmp_path)["found"] == []
+    assert [c["name"] for c in lookup("fake", "new Java project", models=tmp_path)["found"]] == ["create-java-project"]
+
+
+def test_nearest_area_is_the_best_matching_one(tmp_path):
+    from uiagent.explore.appmodel import AppModel
+    from uiagent.explore.lookup import nearest, words
+    m = AppModel("fake", tmp_path)
+    m.knowledge["areas"] = {"Projects": {"summary": "projects"}, "Settings": {"summary": "fonts and colors settings"}}
+    assert nearest(m, words("project fonts colors"))["area"] == "Settings"

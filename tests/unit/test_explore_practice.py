@@ -135,11 +135,15 @@ from uiagent.explore.practice import WorkspaceSandbox, make_sandbox   # noqa: E4
 class Procs:
     """Fake process control: records stops and starts, hands out new pids."""
 
-    def __init__(self):
+    def __init__(self, ws="", running=None):
         self.stopped, self.started, self.next = [], [], 500
+        self.ws, self.running = ws, running or {}
 
     def exe_of(self, pid):
         return r"C:\tools\eclipse\eclipse.exe"
+
+    def cmdline(self, pid):
+        return self.running.get(pid, f"eclipse.exe -data {self.ws}")
 
     def stop(self, pid):
         self.stopped.append(pid)
@@ -177,7 +181,7 @@ def test_workspace_sandbox_restarts_the_app_on_a_fresh_copy_of_the_template(tmp_
     (tpl / ".metadata").mkdir(parents=True)
     (tpl / ".metadata" / "prefs").write_text("welcome=closed")
     (ws / "Demo1").mkdir(parents=True)                       # left over from the last attempt
-    b, procs = Restartable(42), Procs()
+    b, procs = Restartable(42), Procs(ws=str(ws))
     sb = WorkspaceSandbox({"workspace": str(ws), "template": str(tpl),
                            "restart": ["${app_exe}", "-data", "${workspace}"], "settle": 0}, b, procs=procs)
     sb.reset()
@@ -198,3 +202,29 @@ def test_workspace_sandbox_refuses_a_workspace_that_is_not_a_scratch_folder(tmp_
 def test_make_sandbox_picks_the_workspace_sandbox_from_the_profile(tmp_path):
     spec = {"workspace": str(tmp_path / "ws"), "restart": ["x"]}
     assert isinstance(make_sandbox(spec, Restartable(1)), WorkspaceSandbox)
+
+
+def test_workspace_sandbox_never_stops_an_app_running_on_another_workspace(tmp_path):
+    ws = tmp_path / "sandbox" / "ws"
+    procs = Procs(ws=str(ws), running={42: r"eclipse.exe -data C:\Users\me\work"})
+    sb = WorkspaceSandbox({"workspace": str(ws), "restart": ["x"], "settle": 0}, Restartable(42), procs=procs)
+    with pytest.raises(PracticeRefused, match="not running on the sandbox workspace"):
+        sb.reset()
+    assert procs.stopped == [] and procs.started == []
+
+
+def test_practice_refuses_a_deny_listed_step_and_never_runs_it(tmp_path):
+    app = make_app()
+    app.menus["File > Delete Project..."] = "New Project"
+    fired = []
+    real = app.invoke_menu
+    app.invoke_menu = lambda w, path: (fired.append(path), real(w, path))
+    def deleting(goal=GOAL, context=None):
+        cap = good_cap()
+        cap["steps"][0] = {"do": "menu", "value": "File > Delete Project..."}
+        return cap
+    practice("fake", app, StubAgent(propose=deleting, fix=lambda c, f: deleting()), GOAL,
+             sandbox=Sandbox(app), models=tmp_path, retries=1)
+    cap = cap_file(tmp_path)
+    assert cap["status"] != "verified" and "deny list" in cap["last_failure"]["error"]
+    assert "File > Delete Project..." not in fired
