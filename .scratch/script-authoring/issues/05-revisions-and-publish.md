@@ -4,8 +4,8 @@
 
 **Blocked by:** 04
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] Two agent turns → two revisions; rollback restores the first
-- [ ] Publish marks one revision as the one Operators see; later drafts don't change it
-- [ ] UI adds nothing on screen unless the user asks for it (details behind an explicit click)
+- [x] Two agent turns → two revisions; rollback restores the first
+- [x] Publish marks one revision as the one Operators see; later drafts don't change it
+- [x] UI adds nothing on screen unless the user asks for it (details behind an explicit click)

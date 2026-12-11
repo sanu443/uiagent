@@ -4,7 +4,7 @@
 
 **Blocked by:** 04
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] With a fake provider and a small limit: the request contains the summary and recent turns, not everything
-- [ ] The full transcript is still on disk and shown
+- [x] With a fake provider and a small limit: the request contains the summary and recent turns, not everything
+- [x] The full transcript is still on disk and shown

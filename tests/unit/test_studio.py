@@ -94,7 +94,7 @@ def test_system_prompt_names_the_selected_tools(dirs):
     none, read, act = (S.system_prompt(a, t) for t in ([], ["ui_snapshot"], ["ui_snapshot", "ui_act"]))
     assert "No uiagent tool is enabled" in none
     assert "only reading tools: ui_snapshot" in read and "act on the live app with ui_act" in act
-    assert r"C:\docs" in read and "# uiagent-script:" in read
+    assert r"C:\docs" in read and "```uiagent-script" in read and "never write Python" in read
 
 
 def test_param_file_next_to_script(dirs, monkeypatch):

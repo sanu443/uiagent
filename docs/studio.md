@@ -11,18 +11,23 @@ and one sidebar (right by default; Settings moves it left; it can be hidden). La
 
 The sidebar, top to bottom: the **App switcher** (register the program to automate: executable, process,
 window title, an optional docs folder, its App Model folder), **New chat**, **App Model**, then **Scripts**
-grouped by area, then **Chats** of this app, then the providers' sign-in state and Settings.
+grouped by area (its **+** is "New script"), then the app's own **Chats** (a Script's chats are not listed
+here; they sit behind its **Chats** button), then the providers' sign-in state and Settings.
 
 The main area shows one of:
 
 1. **Chat**: talk to GitHub Copilot or Claude about the app. The header picks provider and model. The
    agent's working folder is the App Model and the uiagent MCP server is attached. The composer's
    **Tools** menu picks which uiagent tools this chat may use (see [Tools](#tools-per-chat)). When asked
-   to automate something the agent answers with a **Script**; its code block has **Save as Script**, which
-   asks for title, group and Parameter file values. A new chat starts centred with suggestions, like
-   ChatGPT; each chat keeps its own provider, model and tools.
+   to automate something the agent answers with a **Script** (a step list in a `uiagent-script` block),
+   which Studio saves as a draft at once; the chat shows it folded ("Script draft: …", JSON on click) with
+   **Open the Script**. "New script" opens such a chat directly ([Script chats](#script-chats)). A new chat
+   starts centred with suggestions, like ChatGPT; each chat keeps its own provider, model and tools, and
+   tool calls stay collapsed until clicked.
 2. **Script** (a step list, [Scripts](#scripts)): the plain-language steps and **Run**, nothing else.
-   **Values** opens the Parameter form (save it as the Parameter file), **Show code** the generated Python.
+   **Values** opens the Parameter form (save it as the Parameter file), **Chats** the Script's chats (open
+   one, or start a new chat about it), **Revisions** its saved versions (compare with the current draft,
+   roll back, Publish; [Revisions](#revisions-and-publish)), **Show code** the generated Python.
    A run shows one progress line ("Step 3 of 7: …", then "Passed" or "Failed at step 4: …"); a click on it
    lists each step, a failed one with what was expected and what was found.
    An older hand-written **Python Script** opens in the code editor instead: Parameter file values, Run
@@ -47,10 +52,12 @@ browser (static/: index.html, app.js, md.js, app.css, sw.js, manifest)    vanill
    │ fetch JSON / Server-Sent Events, header X-Studio: 1
    ▼
 server.py   ThreadingHTTPServer on 127.0.0.1; routes /api/*; one warm CLI conversation per chat (LRU, at most 4)
-   ├─ scripts.py    Script store: step-list Scripts and their Parameter files on disk
+   ├─ chats.py      chat store: chats with their full transcript on disk, history for a fresh conversation,
+   │                condensing, the agent's Script hand-over block
+   ├─ scripts.py    Script store: step-list Scripts, their revisions, publish pointer and Parameter files on disk
    │     └─ uiagent/script.py   Script runtime (run on a Backend → step events), plain-language steps, generated Python
    ├─ store.py      apps.json, settings.json, App Model summary/pages, Python Scripts on disk, native pickers,
-   │                Parameter files, the agent's brief (system_prompt + SCRIPT_TEMPLATE)
+   │                Parameter files, the agent's brief (system_prompt + SCRIPT_EXAMPLE)
    └─ providers.py  CopilotConversation (copilot --acp) / ClaudeConversation (claude -p stream-json),
                     sign-in status/login/token/logout; both start `python -m uiagent mcp` as MCP server
 ```
@@ -60,11 +67,12 @@ docstring; that list is the reference.
 
 | File | Owns |
 |---|---|
-| `uiagent/studio/server.py` | HTTP routes, SSE streaming of chat and Script runs (`_run_steps`: step-list Scripts in-process; `_run_script`: Python Scripts as a subprocess), the injectable `backend_factory`, `Conversations` registry, host/header guard, `open_window` |
-| `uiagent/studio/scripts.py` | Script store: `list_scripts`, `get`, `save` (create when no id), `delete`, `values`, `save_values`, `code` |
+| `uiagent/studio/server.py` | HTTP routes, SSE streaming of chat and Script runs (`_run_steps`: step-list Scripts in-process; `_run_script`: Python Scripts as a subprocess), a chat turn (`_chat`, `_with_script`, `_take_script`, `_condense`), the injectable `backend_factory`, `conversation_factory` and `conversations` (else `default_factory` and the `CONVS` registry), host/header guard, `open_window` |
+| `uiagent/studio/chats.py` | Chat store: `create`, `get`, `save`, `patch`, `delete`, `list_chats` (the app's or one Script's), `attach` / `detach_all` (move under a Script and back), `add_event` (provider event → transcript), `history`, `condense`, `extract_script`, `SUMMARY_SYSTEM` |
+| `uiagent/studio/scripts.py` | Script store: `list_scripts`, `get`, `save` (create when no id; always a new revision), `delete`, `values`, `save_values`, `code`, `revisions`, `revision`, `compare`, `rollback`, `publish`, `published` |
 | `uiagent/studio/providers.py` | The two CLI conversations and their event mapping; the tool list (`all_tools`: read or act, from `mcp_server.TOOLS`; `READ_TOOLS`) and the CLI flags that enforce a chat's tools; `status`, `login`, `login_with_token`, `logout` |
 | `uiagent/studio/store.py` | Studio state, App Model reading (`model_summary`, `read_page`), Script and Parameter file CRUD, `pick`, `system_prompt(app, tools)` |
-| `uiagent/studio/static/` | The UI. `app.js`: state `S`, one render function per region (`renderSidebar`, `renderChatView`/`renderComposer`, `renderStepsView` (step-list Script) / `renderScriptView` (Python Script), `renderModel`), chats in localStorage; `md.js`: escaping Markdown renderer |
+| `uiagent/studio/static/` | The UI. `app.js`: state `S`, one render function per region (`renderSidebar`, `renderChatView`/`renderComposer`, `renderStepsView` (step-list Script, with its Chats and Revisions panels) / `renderScriptView` (Python Script), `renderModel`), chats loaded from and saved by the server; `md.js`: escaping Markdown renderer |
 | `uiagent/studio/sample/eclipse/` | Hand-written sample App Model (from the verified Eclipse recipes) for the "Load sample" button, with one step-list Script |
 | `uiagent/script.py` | Script runtime: `normalize`, `say`/`steps_text`, `run`, `generate`, `main`, `backend_for`; and the helpers of Python Scripts: `header`, `with_header`, `params` (reads the Parameter file), `step` |
 
@@ -85,7 +93,7 @@ Windows credential store; Studio only starts the CLI's login and reads its statu
 ### Tools per chat
 
 The agent always gets file reads in the App Model (and the docs folder via `--add-dir`). No shell, no
-file writes: the user saves Scripts from the UI. On top of that each chat has its own set of uiagent MCP
+file writes: Studio saves the Script the agent hands over in its answer ([Script chats](#script-chats)). On top of that each chat has its own set of uiagent MCP
 tools, chosen in the composer's **Tools** menu:
 
 - the list comes from `GET /api/tools` (`providers.all_tools()`): every tool in `mcp_server.TOOLS`, each
@@ -99,8 +107,8 @@ tools, chosen in the composer's **Tools** menu:
   same way. `system_prompt(app, tools)` tells the agent which tools it has.
 
 A refused call shows as a tool row "not allowed in this chat". Changing a chat's model, tools or the
-Copilot host starts a new CLI conversation for it (the flags differ); Studio then sends the earlier turns
-as `context` with the next message, so the chat goes on.
+Copilot host starts a new CLI conversation for it (the flags differ); Studio then sends the chat's history
+from disk with the next message, so the chat goes on.
 
 **Event formats** of both CLIs, and what was measured about them, are in home-repo
 `voice-assistant/docs/llm-streaming.md`. The mapping to Studio events is in `providers.py`'s docstring.
@@ -158,8 +166,59 @@ Backend (`factory(script)`); the tests run generated files on the fake app this 
 `# uiagent-script:` header, `with step(...)` blocks and a `<name>.params.json` Parameter file. They are not
 converted (arbitrary Python can't be read back into steps, which is why ADR 0003 exists); Studio still lists
 them (`kind: "python"`), opens them in the code editor and runs them as a subprocess
-(`POST .../script/run`), parsing `::step` lines. The chat agent still answers with this format
-(`store.SCRIPT_TEMPLATE`, "Save as Script") until Script chats write step lists (ticket 04).
+(`POST .../script/run`), parsing `::step` lines. The agent no longer writes this format; a Python block
+in an old chat still offers "Save as Script".
+
+### Revisions and Publish
+
+Every save of a step-list Script is a **revision** (`scripts.save`): the agent's draft (`source: agent`, with
+the chat it came from), a save by hand (`user`) or a rollback (`rollback`, `from: n`). Each is kept as
+`scripts/<id>/revisions/<n>.json` (`{revision, at, source, chat, from?, script}`), and the newest is also
+`script.json`, the current draft that the Author sees and runs. A Script saved before revisions existed gets
+its old content as revision 1 (`earlier`) on its next save. Saving the Parameter file is not a revision.
+
+- **Compare** (`GET .../compare?a=1&b=2`, b defaults to the current draft): the two versions as lines (title,
+  one line per Parameter, the plain-language steps) with `op` `" "`, `-` or `+`.
+- **Roll back** (`POST .../rollback {revision}`): saves that revision's content again as the newest revision,
+  so nothing is lost.
+- **Publish** (`POST .../publish {revision?}`, default the current draft) writes the pointer
+  `scripts/<id>/published.json` (`{revision, at}`). `GET .../published` is that revision: what Operators will
+  run (ticket 09). Later drafts don't move it. `published` / `revision` are in the Script and list responses.
+
+On the Script page all of this is behind **Revisions**.
+
+## Script chats
+
+Chats are saved by the server (`studio/chats.py`), not in the browser. A chat not about a Script lives in
+`<App Model>/chats/<cid>.json`; a Script chat in `scripts/<id>/chats/<cid>.json`, and a Script can have
+several. The file holds the config (`provider`, `model`, `tools`, `title`, `script`) and the whole transcript:
+`messages` (user `{text}`, assistant `{parts: text | thought | tool {name, input, status, output} | error,
+stats, script?}`), plus `summary` once the chat was condensed.
+
+- **New script** creates a chat with no Script (`POST /api/apps/<id>/chats`). The brief
+  (`store.system_prompt`, example `SCRIPT_EXAMPLE`) asks the agent to answer with the whole Script as JSON in
+  one fenced `uiagent-script` block, proposing its title, plain-language `say` where needed, and Parameters only
+  for values the user named. After the turn, `_take_script` reads the last such block (`chats.extract_script`)
+  and saves it: a new Script (the chat moves under it, `attach`) or a new revision of the chat's Script. The
+  stream then carries `script {id, title, revision, created}`, or `script_error {error}` when the JSON or the
+  steps are invalid (nothing saved; the error stays in the transcript).
+- **A chat about a Script** (`POST .../chats {script}`, the Script page's Chats → New chat): before a message,
+  the agent is shown the Script as it is now whenever its CLI conversation hasn't seen that version
+  (`_with_script`), so a rollback or a change from another chat is never missed.
+- **Resume**: a warm CLI conversation stays per chat (`Conversations`); after a Studio restart, a model or tool
+  change, or eviction, the next message starts a fresh one and sends `chats.history(chat)` first: the summary,
+  then every later turn, tool calls as one line each with input and output cut to `TOOL_CHARS` (300).
+- **Condensing** (ticket 10): after a turn, if that history is longer than the setting `chat_context_chars`
+  (default 200 000 characters), `chats.condense` keeps the most recent turns that fit in half of it and asks the
+  provider once (a separate conversation with no tools, `SUMMARY_SYSTEM`) to summarise the earlier summary plus
+  the older turns. The summary is saved as `summary {text, upto, at}` and the chat's CLI conversation is
+  restarted, so the next message sends summary + recent turns. The transcript on disk and on screen is never
+  shortened. If the summarise call fails, the chat goes on and condensing is tried again next turn.
+- Deleting a Script moves its chats back to the app's chats; nothing said is lost.
+
+Tests inject the provider: the server's `conversation_factory(app, provider, model, tools, system)` returns any
+object with `start`, `send(text)` (yields provider events), `cancel`, `close`, `proc.alive()`, `models` and
+`current_model` (`tests/unit/fakeprovider.py`).
 
 **Careful:** running a Script acts on the real app. A Script on the sample App Model drives whatever Eclipse
 is open on this PC.
@@ -169,11 +228,14 @@ is open on this PC.
 | Path | Content |
 |---|---|
 | `%LOCALAPPDATA%\uiagent\studio\apps.json` (`UIAGENT_STUDIO_DIR`) | registered apps |
-| `%LOCALAPPDATA%\uiagent\studio\settings.json` | default provider and model, Copilot host, tools for new chats, sidebar side |
-| `<App Model>/scripts/<id>/script.json`, `values.json` | a Script (step list) and its Parameter file (`studio/scripts.py`) |
+| `%LOCALAPPDATA%\uiagent\studio\settings.json` | default provider and model, Copilot host, tools for new chats, sidebar side, `chat_context_chars` (when chats are condensed) |
+| `<App Model>/scripts/<id>/script.json`, `values.json` | a Script (step list, the current draft) and its Parameter file (`studio/scripts.py`) |
+| `<App Model>/scripts/<id>/revisions/<n>.json`, `published.json` | every revision of the Script; the publish pointer |
+| `<App Model>/scripts/<id>/chats/<cid>.json` | the Script's chats, full transcript and summary (`studio/chats.py`) |
+| `<App Model>/chats/<cid>.json` | chats not about a Script (yet) |
 | `<App Model>/scripts/<group>/<name>.py`, `<name>.params.json` | Python Scripts (before ticket 03) and their Parameter files |
 | `<App Model>/flows/…` (before 2026-12) | the old name for `scripts/`: moved there on first access (`store._migrate_legacy`), rewriting the `# uiagent-flow:` header and `from uiagent.flow import` lines; a file already in `scripts/` is never overwritten |
-| browser `localStorage`: `studio.chats.<app>` (list: id, title, provider, model, tools), `studio.chat.<app>.<id>` (last 80 messages) | chats; the CLI conversations themselves are not persisted |
+| browser `localStorage` | only UI preferences (selected app, folded groups, sidebar hidden, cached Copilot model list). Chats saved there before ticket 04 are not imported. The CLI conversations themselves are not persisted |
 
 ## Security
 
@@ -197,12 +259,19 @@ project in the fake app; a failing step stops the run with expected vs found; a 
 the generated Python run as a subprocess (`--json`, `UIAGENT_SCRIPT_BACKEND`) gives the same step results;
 validation, Parameter file, listing next to Python Scripts, guards, delete.
 
+`tests/unit/test_studio_chats.py`: chats through the HTTP API with the fake provider
+(`tests/unit/fakeprovider.py`, injected as `conversation_factory`; records each conversation's system prompt and
+what it was sent): New script → canned answer → titled draft; a broken Script block saves nothing; a chat
+survives a restart and the next message sends the earlier turns (tool calls included); several chats per
+Script; two agent turns → two revisions, compare, rollback; Publish and later drafts; condensing with a small
+`chat_context_chars` (summary + recent turns sent, full transcript kept); large tool outputs cut when re-sent.
+
 ## Next steps
 
 The agreed target for Script authoring and running (roles, Projects, Script chats on disk, typed
 Parameters, import/export) is [.scratch/script-authoring/spec.md](../.scratch/script-authoring/spec.md);
-Done: Scripts are step lists with a runtime and generated Python (ticket 03). The items below are the
-earlier list.
+Done: Scripts are step lists with a runtime and generated Python (ticket 03); Script chats on disk with
+agent drafts (04), revisions and Publish (05), condensed long chats (10). The items below are the earlier list.
 
 1. **Wire Explore** to `uiagent.explore.explore()` in a background thread, streaming the run report;
    needs a Backend for the app's pid and the real Agent (ticket 12).

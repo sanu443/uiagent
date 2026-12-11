@@ -4,9 +4,9 @@
 
 **Blocked by:** 03
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] With a fake provider: New script → canned agent turn → Script draft appears with title
-- [ ] Chat survives a Studio restart; the next message sends the earlier turns
-- [ ] A Script can hold several chats
-- [ ] UI adds nothing on screen unless the user asks for it (details behind an explicit click)
+- [x] With a fake provider: New script → canned agent turn → Script draft appears with title
+- [x] Chat survives a Studio restart; the next message sends the earlier turns
+- [x] A Script can hold several chats
+- [x] UI adds nothing on screen unless the user asks for it (details behind an explicit click)

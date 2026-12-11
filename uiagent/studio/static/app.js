@@ -1,6 +1,7 @@
 // uiagent Studio client. No framework, no build: state in `S`, one render function per region.
 // Layout (ChatGPT-like): main area (Chat, Script or App Model) + one sidebar: App switcher, New chat,
-// App Model, Scripts, Chats. Names follow GLOSSARY.md (App Model, State, Capability, Script, Parameter file …).
+// App Model, Scripts, Chats (the app's own; a Script's chats sit behind its Chats button). Chats live on the
+// server (/api/apps/<id>/chats), not in the browser. Names follow GLOSSARY.md (App Model, State, Capability, Script, Parameter file …).
 "use strict";
 
 // ------------------------------------------------------------------ helpers
@@ -106,22 +107,25 @@ const S = {
   tools: [],                                   // uiagent MCP tools {name, description, kind}
   appId: store.get("appId", null), summary: {}, scripts: [],
   view: "chat",                                // chat | steps (step-list Script) | script (Python Script) | model
-  chats: [], chatId: null, pending: null,      // pending: settings of a chat not sent yet
+  chats: [], chat: null, chatId: null, pending: null,  // chats: the app's own (not a Script's); chat: the open one; pending: settings of a chat not sent yet
   msgs: [], busy: false, ctrl: null,
   openScript: null, openSteps: null, kbPage: null, filter: "", toolsOpen: false,
   closedGroups: new Set(store.get("closedGroups", [])),
 };
 const curApp = () => S.apps.find(a => a.id === S.appId);
-const curChat = () => S.chats.find(c => c.id === S.chatId) || S.pending;
-const chatsKey = () => `chats.${S.appId}`;
-const msgsKey = id => `chat.${S.appId}.${id}`;
+const curChat = () => S.chat || S.pending;
+const chatsUrl = () => `/api/apps/${S.appId}/chats`;
+const scriptUrl = id => `/api/apps/${S.appId}/scripts/${encodeURIComponent(id)}`;
+const scriptTitle = id => S.scripts.find(x => x.id === id)?.title || id;
+const when = t => t ? ago(Date.parse(String(t).replace(" ", "T"))) : "";
 const modelName = (p, id) => (S.models[p] || []).find(m => m.id === id)?.name || id;
 const isRead = name => (S.tools.find(t => t.name === name) || {}).kind === "read";
 
-function newPending() {
+// script: the Script a new chat is about; forScript: "New script" (the agent's first draft makes the Script)
+function newPending(script = null, forScript = false) {
   const s = S.settings;
   return { id: null, provider: s.provider || "copilot", model: (s.models || {})[s.provider || "copilot"] || null,
-    tools: [...(s.tools || [])] };
+    tools: [...(s.tools || [])], script, forScript };
 }
 
 // ------------------------------------------------------------------ boot
@@ -196,14 +200,15 @@ async function selectApp(id) {
   if (S.busy) stopChat();
   S.appId = id; store.set("appId", id);
   S.summary = {}; S.scripts = []; S.openScript = null; S.openSteps = null; S.kbPage = null;
-  S.chats = id ? store.get(chatsKey(), []) : [];
+  S.chats = []; S.chat = null;
   S.chatId = null; S.pending = newPending(); S.msgs = []; S.view = "chat";
   render();
   if (!id) return;
-  await Promise.all([loadSummary(), loadScripts()]);
+  await Promise.all([loadSummary(), loadScripts(), loadChats()]);
   render();
 }
 async function loadSummary() { try { S.summary = await api.get(`/api/apps/${S.appId}/model`); } catch (e) { S.summary = { error: e.message }; } }
+async function loadChats() { try { S.chats = (await api.get(chatsUrl())).chats; } catch { S.chats = []; } }
 async function loadScripts() { try { S.scripts = (await api.get(`/api/apps/${S.appId}/scripts`)).scripts; } catch { S.scripts = []; } }
 
 // ------------------------------------------------------------------ render: frame
@@ -232,10 +237,10 @@ function renderSidebar() {
         ${items.map(fl => `<div class="item ${isOpen(fl) ? "on" : ""}" ${fl.kind === "steps" ? `data-steps="${esc(fl.id)}"` : `data-script="${esc(fl.path)}"`} title="${esc(fl.title)} · ${esc(fl.status)}">
           <span class="dot s-${esc(fl.status)}"></span><span class="t">${esc(fl.title)}</span></div>`).join("")}
       </div>`).join("")
-    : `<div class="side-empty">${S.scripts.length ? "No Script matches." : "No Scripts yet. Ask in a chat, then save the Script the agent writes."}</div>`;
-  const chats = [...S.chats].sort((x, y) => y.updated - x.updated);
+    : `<div class="side-empty">${S.scripts.length ? "No Script matches." : "No Scripts yet. Press + and describe one."}</div>`;
+  const chats = S.chats;
   const chatsHtml = chats.length ? chats.map(c => `<div class="item ${S.view === "chat" && S.chatId === c.id ? "on" : ""}" data-chat="${esc(c.id)}" title="${esc(c.title)}">
-      <span class="t">${esc(c.title)}</span><span class="when">${ago(c.updated)}</span>
+      <span class="t">${esc(c.title)}</span><span class="when">${when(c.updated)}</span>
       <button class="icon-btn del" data-delchat="${esc(c.id)}" title="Delete chat">${icon("trash")}</button></div>`).join("")
     : `<div class="side-empty">No chats yet.</div>`;
   sb.innerHTML = `
@@ -268,7 +273,7 @@ function renderSidebar() {
   if (!a) return;
   $("#newChat", sb).onclick = newChat;
   $("#openModel", sb).onclick = showModel;
-  $("#newScript", sb).onclick = () => openScript(null);
+  $("#newScript", sb).onclick = () => newChat(null, true);
   const ff = $("#scriptFilter", sb);
   if (ff) ff.oninput = () => { S.filter = ff.value; const pos = ff.selectionStart; renderSidebar(); const n = $("#scriptFilter"); n.focus(); n.setSelectionRange(pos, pos); };
   $$(".group-head", sb).forEach(el => el.onclick = () => {
@@ -355,39 +360,43 @@ async function addSample() {
 }
 
 // ------------------------------------------------------------------ chats
-function openChat(id) {
+// Chats are saved by the server with their whole transcript; opening one loads it, sending goes on from it.
+async function openChat(id) {
   if (S.busy) stopChat();
-  const c = S.chats.find(x => x.id === id); if (!c) return;
-  S.chatId = id; S.pending = null; S.msgs = store.get(msgsKey(id), []); S.view = "chat"; S.toolsOpen = false;
+  let c;
+  try { c = await api.get(`${chatsUrl()}/${encodeURIComponent(id)}`); } catch (e) { return toast(e.message, "bad"); }
+  S.msgs = (c.messages || []).map(m => ({ ...m, done: true })); delete c.messages;
+  S.chat = c; S.chatId = id; S.pending = null; S.view = "chat"; S.toolsOpen = false;
   renderSidebar(); renderMain();
 }
-function newChat() {
+function newChat(script = null, forScript = false) {
   if (!S.appId) return;
   if (S.busy) stopChat();
-  S.chatId = null; S.pending = newPending(); S.msgs = []; S.view = "chat"; S.toolsOpen = false;
+  S.chat = null; S.chatId = null; S.pending = newPending(script, forScript); S.msgs = []; S.view = "chat"; S.toolsOpen = false;
   renderSidebar(); renderMain();
   setTimeout(() => $("#prompt")?.focus(), 0);
 }
 async function deleteChat(id) {
   const c = S.chats.find(x => x.id === id);
   if (!c || !confirm(`Delete the chat "${c.title}"?`)) return;
-  S.chats = S.chats.filter(x => x.id !== id); store.set(chatsKey(), S.chats); store.del(msgsKey(id));
-  api.post(`/api/apps/${S.appId}/chat/reset`, { chat_id: id }).catch(() => {});
+  try { await api.del(`${chatsUrl()}/${encodeURIComponent(id)}`); } catch (e) { return toast(e.message, "bad"); }
+  S.chats = S.chats.filter(x => x.id !== id);
   if (S.chatId === id) newChat(); else renderSidebar();
 }
-function saveChatMeta() { store.set(chatsKey(), S.chats); }
 function updateChatCfg(patch) {
   const c = curChat(); Object.assign(c, patch);
-  if (c.id) saveChatMeta();
+  if (c.id) api.post(`${chatsUrl()}/${encodeURIComponent(c.id)}`, patch).catch(e => toast(e.message, "bad"));
 }
 
 // ------------------------------------------------------------------ chat view
 function renderHead() {
   const h = $("#head"); if (!h) return;
   const c = curChat(), info = PROVIDERS[c.provider];
-  h.outerHTML = headBar(`<button class="model-btn" id="modelBtn" title="Provider and model">${info.short}<span class="sub">${esc(c.model ? modelName(c.provider, c.model) : "default model")}</span>${icon("chevron", "chev")}</button>`).replace('class="main-head ', 'id="head" class="main-head ');
+  h.outerHTML = headBar(`<button class="model-btn" id="modelBtn" title="Provider and model">${info.short}<span class="sub">${esc(c.model ? modelName(c.provider, c.model) : "default model")}</span>${icon("chevron", "chev")}</button>
+    ${c.script ? `<button class="btn ghost sm" id="chatScript" title="Open the Script this chat is about">${icon("code")}${esc(scriptTitle(c.script))}</button>` : ""}`).replace('class="main-head ', 'id="head" class="main-head ');
   bindHead();
   $("#modelBtn").onclick = e => openModelMenu(e.currentTarget);
+  const cs = $("#chatScript"); if (cs) cs.onclick = () => openSteps(c.script);
 }
 
 function openModelMenu(anchor) {
@@ -413,8 +422,14 @@ function openModelMenu(anchor) {
 }
 
 function renderChatView() {
-  const v = $("#view");
-  if (!S.msgs.length) {
+  const v = $("#view"), cc = curChat();
+  if (!S.msgs.length && (cc.script || cc.forScript)) {
+    v.innerHTML = `<div class="chat"><div class="welcome">
+        <h1>${cc.script ? `A chat about ${esc(scriptTitle(cc.script))}` : "Describe the workflow"}</h1>
+        <p class="lead">${cc.script ? "Ask about the Script or say what to change. Each change the agent makes is saved as a new draft." : "Say in plain words what should happen and which values should change each time. The agent fills in the obvious steps and writes the Script; it appears as a draft."}</p>
+        <div class="composer-wrap" id="composerWrap"></div>
+      </div></div>`;
+  } else if (!S.msgs.length) {
     const a = curApp(), sum = S.summary || {};
     const verified = (sum.capabilities || []).filter(c => c.status === "verified");
     const sugg = [
@@ -485,6 +500,7 @@ function msgHtml(m, i) {
   return `<div class="msg assistant" data-msg="${i}">
     <div class="who"><span class="dot ${live ? "busy" : "ok"}"></span><b>${info.short}</b>${m.model ? `<span>${esc(modelName(m.provider, m.model))}</span>` : ""}${m.status && live ? `<span>· ${esc(m.status)}</span>` : ""}</div>
     ${parts}${live && !(m.parts || []).length ? `<div class="prose"><p class="cursor"></p></div>` : ""}
+    ${m.script ? `<button class="btn sm" data-openscript="${esc(m.script.id)}">${icon("code")}Open the Script${m.script.revision ? ` (draft ${m.script.revision})` : ""}</button>` : ""}
     ${stats ? `<div class="stats">${esc(stats)}</div>` : ""}
   </div>`;
 }
@@ -509,6 +525,10 @@ const scriptSteps = code => [...String(code).matchAll(/with\s+step\(\s*(["'])(.*
 
 function codeBlockHtml(code, lang, idx, open) {
   const cid = CODE.push({ code, lang }) - 1;
+  if (lang === "uiagent-script") {  // the agent's Script hand-over: saved as a draft by the server, JSON behind a click
+    let title = ""; try { title = JSON.parse(code).title || ""; } catch { /* shown as is */ }
+    return `<details class="codeblock scriptblock"><summary>${icon("code")}<span>Script draft${title ? ": " + esc(title) : ""}</span><span class="hint">show JSON</span></summary><pre><code>${esc(code)}</code></pre></details>`;
+  }
   const py = lang === "python" || lang === "py";
   const meta = py ? parseScriptHeader(code) : null;
   const acts = `<button class="btn ghost sm" data-copy="${cid}">${icon("copy")}Copy</button>` +
@@ -535,6 +555,7 @@ function hlPy(code) {
 function bindMessageActions(root) {
   $$("[data-copy]", root).forEach(b => b.onclick = () => { navigator.clipboard.writeText(CODE[b.dataset.copy].code); toast("Copied"); });
   $$("[data-savescript]", root).forEach(b => b.onclick = () => openSaveScript(CODE[b.dataset.savescript].code));
+  $$("[data-openscript]", root).forEach(b => b.onclick = () => openSteps(b.dataset.openscript));
   $$("a.doc-link", root).forEach(a => a.onclick = () => { S.kbPage = a.dataset.path.replace(/^\.?\//, ""); showModel(); });
 }
 
@@ -588,37 +609,28 @@ function bindToolsPop(c) {
   $("#toolsDefault").onclick = async () => { await saveSettings({ tools: curChat().tools }); toast("New chats start with these tools"); };
 }
 
-function contextOf(msgs) {
-  const lines = [];
-  for (const m of msgs.slice(-12)) {
-    const text = m.role === "user" ? m.text : (m.parts || []).filter(p => p.t === "text").map(p => p.text).join("");
-    if (text) lines.push(`${m.role === "user" ? "User" : "Assistant"}: ${text.slice(0, 1500)}`);
-  }
-  return lines.join("\n\n").slice(-8000);
-}
-
 async function sendChat() {
   const t = $("#prompt"), text = t.value.trim();
   if (!text || S.busy) return;
-  const c = curChat();
-  if (!c.id) {  // first message creates the chat
-    c.id = Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
-    c.title = text.replace(/\s+/g, " ").slice(0, 48);
-    S.chats.push({ ...c }); S.chatId = c.id; S.pending = null;
+  let chat = curChat();
+  if (!chat.id) {  // the first message creates the chat on disk
+    try { chat = await api.post(chatsUrl(), { provider: chat.provider, model: chat.model, tools: chat.tools, script: chat.script || null }); }
+    catch (e) { return toast(e.message, "bad"); }
+    delete chat.messages; chat.title = text.replace(/\s+/g, " ").slice(0, 48); chat.forScript = S.pending?.forScript;
+    S.chat = chat; S.chatId = chat.id; S.pending = null;
+    if (!chat.script) S.chats.unshift(chat);
   }
-  const chat = S.chats.find(x => x.id === S.chatId);
-  chat.updated = Date.now(); saveChatMeta();
-  const context = contextOf(S.msgs);
-  S.msgs.push({ role: "user", text });
+  S.msgs.push({ role: "user", text, done: true });
   const m = { role: "assistant", provider: chat.provider, model: chat.model, parts: [], done: false, status: "" };
   S.msgs.push(m);
   t.value = "";
   S.busy = true; S.ctrl = new AbortController(); S.toolsOpen = false;
   renderSidebar(); renderChatView();
   const tools = {};
+  let made = null;
   const add = (type, s) => { const last = m.parts[m.parts.length - 1]; if (last && last.t === type) last.text += s; else m.parts.push({ t: type, text: s }); };
   try {
-    await api.stream(`/api/apps/${S.appId}/chat`, { chat_id: chat.id, provider: chat.provider, model: chat.model, tools: chat.tools, message: text, context }, ev => {
+    await api.stream(`/api/apps/${S.appId}/chat`, { chat_id: chat.id, provider: chat.provider, model: chat.model, tools: chat.tools, message: text }, ev => {
       if (ev.type === "text") { add("text", ev.text); m.status = ""; }
       else if (ev.type === "thought") { add("thought", ev.text); m.status = "thinking"; }
       else if (ev.type === "tool") {
@@ -631,6 +643,8 @@ async function sendChat() {
       else if (ev.type === "status") m.status = ev.text;
       else if (ev.type === "session") { if (ev.models?.length) { S.models[chat.provider] = ev.models; if (chat.provider === "copilot") store.set("models.copilot", ev.models); } }
       else if (ev.type === "mcp") { const bad = (ev.servers || []).filter(s => s.status !== "connected"); if (bad.length) m.parts.push({ t: "error", text: `uiagent MCP server: ${bad.map(s => s.status).join(", ")}` }); if (ev.model) m.model = ev.model; }
+      else if (ev.type === "script") { made = ev; m.script = { id: ev.id, revision: ev.revision }; }
+      else if (ev.type === "script_error") m.parts.push({ t: "error", text: `The Script in this answer was not saved: ${ev.error}` });
       else if (ev.type === "error") m.parts.push({ t: "error", text: ev.text });
       else if (ev.type === "done") m.stats = ev.stats || {};
       renderLastMessage();
@@ -638,8 +652,14 @@ async function sendChat() {
   } catch (e) { if (e.name !== "AbortError") m.parts.push({ t: "error", text: e.message }); }
   m.done = true; S.busy = false;
   for (const part of Object.values(tools)) if (part.status === "running") part.status = "done";
-  store.set(msgsKey(chat.id), S.msgs.slice(-80));
-  if (S.chatId === chat.id) { renderLastMessage(); renderComposer(); }
+  if (made) {  // the chat now belongs to that Script: it leaves the sidebar's Chats and shows under the Script
+    await loadScripts();
+    if (made.created) { chat.script = made.id; S.chats = S.chats.filter(x => x.id !== chat.id); }
+    toast(made.created ? `Script draft "${made.title}" saved` : `Draft ${made.revision} of "${made.title}" saved`);
+  }
+  await loadChats();
+  renderSidebar();
+  if (S.chatId === chat.id) { renderHead(); renderLastMessage(); renderComposer(); }
   if (/not signed in|login|authenticat|unauthori/i.test(JSON.stringify(m.parts.filter(x => x.t === "error")))) {
     S.providers[chat.provider] = { ...S.providers[chat.provider], signed_in: false }; renderSidebar(); renderComposer();
   }
@@ -680,23 +700,9 @@ async function openScript(path) {
     try { const r = await api.get(`/api/apps/${S.appId}/script?path=${encodeURIComponent(path)}`);
       S.openScript = { path, code: r.code, meta: r.meta, values: { ...r.param_values }, paramFile: r.param_file, dirty: false }; }
     catch (e) { return toast(e.message, "bad"); }
-  } else {
-    const code = TEMPLATE(curApp());
-    S.openScript = { path: null, code, meta: parseScriptHeader(code), values: { name: "Demo" }, dirty: true };
-  }
+  } else return;
   S.view = "script"; renderMain(); renderSidebar();
 }
-const TEMPLATE = a => `# uiagent-script: {"title": "Untitled Script", "group": "Ungrouped", "params": {"name": "Demo"}, "status": "draft"}
-from uiagent.script import params, step
-from uiagent.session import Session
-
-P = params({"name": "Demo"})
-s = Session()  # headless: no mouse, keyboard or focus
-with step("attach"):
-    s.attach(window=${JSON.stringify(a?.window || ".*")}, process=${JSON.stringify(a?.process || "")} or None, timeout=10)
-with step("do something"):
-    pass
-`;
 
 function renderScriptView() {
   const f = S.openScript; if (!f) { S.view = "chat"; return renderMain(); }
@@ -797,23 +803,32 @@ async function runScript() {
 }
 
 // ------------------------------------------------------------------ step-list Script view
-// A Script is a step list (ADR 0003): the page shows its plain-language steps and Run. Values, per-step run
-// results and the generated code each stay hidden until their control is clicked.
+// A Script is a step list (ADR 0003): the page shows its plain-language steps and Run. Values, Chats,
+// Revisions, per-step run results and the generated code each stay hidden until their control is clicked.
 async function openSteps(id) {
   try {
-    const r = await api.get(`/api/apps/${S.appId}/scripts/${encodeURIComponent(id)}`);
-    S.openSteps = { id, script: r.script, steps: r.steps_text, values: { ...r.values }, show: null, code: null, run: null, runOpen: false };
+    const r = await api.get(scriptUrl(id));
+    S.openSteps = { id, show: null, run: null, runOpen: false };
+    applyScriptView(S.openSteps, r);
   } catch (e) { return toast(e.message, "bad"); }
   S.view = "steps"; renderMain(); renderSidebar();
+}
+function applyScriptView(f, r) {
+  Object.assign(f, { script: r.script, steps: r.steps_text, values: { ...r.values }, revision: r.revision,
+    published: r.published, code: null, chats: null, revs: null, diff: null });
 }
 function renderStepsView() {
   const f = S.openSteps; if (!f) { S.view = "chat"; return renderMain(); }
   const params = f.script.params || [];
   const panel = f.show === "values" ? valuesHtml(f, params)
+    : f.show === "chats" ? chatsPanelHtml(f)
+    : f.show === "revisions" ? revisionsHtml(f)
     : f.show === "code" ? `<div class="codeblock"><div class="bar"><span class="lang">python</span><div class="acts"><button class="btn sm ghost" id="stCopy">${icon("copy")}Copy</button></div></div><pre><code>${f.code == null ? "Loading…" : hlPy(f.code)}</code></pre></div>`
     : "";
   $("#main").innerHTML = `${headBar(`${icon("code")}<h2>${esc(f.script.title)}</h2>
       ${params.length ? `<button class="btn ghost ${f.show === "values" ? "on" : ""}" id="stValues">Values</button>` : ""}
+      <button class="btn ghost ${f.show === "chats" ? "on" : ""}" id="stChats">Chats</button>
+      <button class="btn ghost ${f.show === "revisions" ? "on" : ""}" id="stRevs">Revisions</button>
       <button class="btn ghost ${f.show === "code" ? "on" : ""}" id="stCode">${f.show === "code" ? "Hide code" : "Show code"}</button>
       <button class="btn primary" id="stRun" ${f.running ? "disabled" : ""}>${icon(f.running ? "refresh" : "play", f.running ? "spin" : "")}${f.running ? "Running…" : "Run"}</button>`, "bordered")}
     <div class="view"><div class="steps-page">
@@ -824,11 +839,62 @@ function renderStepsView() {
   bindHead();
   const vb = $("#stValues"); if (vb) vb.onclick = () => { f.show = f.show === "values" ? null : "values"; renderStepsView(); };
   $("#stCode").onclick = showStepsCode;
+  $("#stChats").onclick = () => toggleStepsPanel("chats");
+  $("#stRevs").onclick = () => toggleStepsPanel("revisions");
+  const nc = $("#stNewChat"); if (nc) nc.onclick = () => newChat(f.id);
+  $$("[data-sc]").forEach(el => el.onclick = () => openChat(el.dataset.sc));
+  $$("[data-cmp]").forEach(b => b.onclick = () => compareRevision(+b.dataset.cmp));
+  $$("[data-rb]").forEach(b => b.onclick = () => rollbackTo(+b.dataset.rb));
+  $$("[data-pub]").forEach(b => b.onclick = () => publishRevision(b.dataset.pub ? +b.dataset.pub : null));
   $("#stRun").onclick = runSteps;
   const cp = $("#stCopy"); if (cp) cp.onclick = () => { navigator.clipboard.writeText(f.code || ""); toast("Code copied"); };
   $$("[data-sv]").forEach(i => i.oninput = () => { f.values[i.dataset.sv] = i.value; });
   const sv = $("#stSaveValues"); if (sv) sv.onclick = saveStepValues;
   bindProgress(f);
+}
+async function toggleStepsPanel(kind) {
+  const f = S.openSteps; if (!f) return;
+  f.show = f.show === kind ? null : kind; f.diff = null; renderStepsView();
+  try {
+    if (f.show === "chats") f.chats = (await api.get(`${scriptUrl(f.id)}/chats`)).chats;
+    if (f.show === "revisions") f.revs = (await api.get(`${scriptUrl(f.id)}/revisions`)).revisions;
+  } catch (e) { f.show = null; toast(e.message, "bad"); }
+  if (S.openSteps === f && S.view === "steps") renderStepsView();
+}
+function chatsPanelHtml(f) {
+  const list = f.chats == null ? `<div class="hint">Loading…</div>` : f.chats.length
+    ? f.chats.map(c => `<div class="item" data-sc="${esc(c.id)}"><span class="t">${esc(c.title)}</span><span class="when">${when(c.updated)}</span></div>`).join("")
+    : `<div class="hint">No chats about this Script.</div>`;
+  return `<div class="values-panel"><div class="panel-list">${list}</div>
+    <div class="btn-row"><button class="btn sm" id="stNewChat">${icon("edit")}New chat about this Script</button></div></div>`;
+}
+const REV_SOURCE = { agent: "by the agent", user: "saved by hand", rollback: "rolled back", earlier: "before revisions" };
+function revisionsHtml(f) {
+  if (f.revs == null) return `<div class="values-panel"><div class="hint">Loading…</div></div>`;
+  const rows = f.revs.map(r => `<div class="rev-row"><b>${r.revision}</b><span class="t">${esc(r.title)}</span>
+      <span class="hint">${esc(r.at)} · ${esc(REV_SOURCE[r.source] || r.source)}${r.from ? ` from ${r.from}` : ""}${r.published ? " · published" : ""}${r.revision === f.revision ? " · current" : ""}</span>
+      <span class="acts">${r.revision !== f.revision ? `<button class="btn sm ghost" data-cmp="${r.revision}">Compare</button><button class="btn sm ghost" data-rb="${r.revision}">Roll back</button>` : ""}${r.published ? "" : `<button class="btn sm ghost" data-pub="${r.revision}">Publish</button>`}</span></div>`).join("");
+  const diff = f.diff ? `<div class="diff"><div class="hint">Revision ${f.diff.a} → current (${f.diff.b})</div>${f.diff.diff.map(d => `<div class="${d.op === "+" ? "add" : d.op === "-" ? "del" : ""}">${esc(d.op)} ${esc(d.text)}</div>`).join("")}</div>` : "";
+  return `<div class="values-panel">${rows || `<div class="hint">No revisions yet.</div><div class="btn-row"><button class="btn sm" data-pub="">Publish this version</button></div>`}${diff}
+    <div class="hint">Operators run the published revision; later drafts don't change it.</div></div>`;
+}
+async function compareRevision(n) {
+  const f = S.openSteps;
+  try { f.diff = await api.get(`${scriptUrl(f.id)}/compare?a=${n}`); } catch (e) { return toast(e.message, "bad"); }
+  renderStepsView();
+}
+async function rollbackTo(n) {
+  const f = S.openSteps;
+  if (!confirm(`Make revision ${n} the current draft again? It is saved as a new revision; nothing is lost.`)) return;
+  try { applyScriptView(f, await api.post(`${scriptUrl(f.id)}/rollback`, { revision: n })); } catch (e) { return toast(e.message, "bad"); }
+  await loadScripts(); renderSidebar(); toast(`Rolled back to revision ${n}`);
+  f.show = null; toggleStepsPanel("revisions");
+}
+async function publishRevision(n) {
+  const f = S.openSteps;
+  try { const r = await api.post(`${scriptUrl(f.id)}/publish`, n == null ? {} : { revision: n }); f.published = r.published; f.revision = r.revision; }
+  catch (e) { return toast(e.message, "bad"); }
+  toast(`Revision ${f.published} published`); f.show = null; toggleStepsPanel("revisions");
 }
 function valuesHtml(f, params) {
   return `<div class="values-panel"><div class="params-grid">${params.map(p => `<label title="default: ${esc(p.default)}">${esc(p.label || p.name)}</label><input class="input" data-sv="${esc(p.name)}" value="${esc(f.values[p.name] ?? p.default ?? "")}">`).join("")}</div>

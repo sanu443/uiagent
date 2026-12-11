@@ -58,8 +58,9 @@ def slug(s: str) -> str:
 # --------------------------------------------------------------------- settings
 
 # tools: uiagent MCP tools a new chat starts with (read-only ones). sidebar: "right" or "left".
+# chat_context_chars: past this many characters of history a chat's older turns are condensed (chats.condense).
 DEFAULT_SETTINGS = {"provider": "copilot", "models": {"copilot": None, "claude": "sonnet"},
-                    "copilot_host": "", "tools": None, "sidebar": "right"}
+                    "copilot_host": "", "tools": None, "sidebar": "right", "chat_context_chars": 200000}
 
 
 def settings() -> dict:
@@ -332,24 +333,17 @@ def pick(kind: str, start: str = "") -> Optional[str]:
 
 # ---------------------------------------------------------- the agent's brief
 
-SCRIPT_TEMPLATE = '''# uiagent-script: {"title": "<what it does>", "group": "<area>", "params": {"name": "default"}, "status": "draft"}
-from uiagent.script import params, step
-from uiagent.session import Session
-
-P = params({"name": "default"})
-s = Session()  # policy "headless": no mouse, keyboard or focus
-with step("attach"):
-    s.attach(window="<window title regex>", process="<process.exe>", timeout=10)
-with step("<step name>"):
-    s.act("menu", value="File > New > ...")
-    assert s.wait_for('window "<dialog title>"', timeout=20)["ok"], "the dialog did not open"
-with step("<step name>"):
-    s.act("set_value", 'window "<dialog>" >> edit[label="<label>"]', P["name"],
-          expect=[{"target": 'window "<dialog>" >> button "Finish"', "state": "enabled"}])
-    s.act("click", 'window "<dialog>" >> button "Finish"')
-with step("verify"):
-    r = s.expect([{"target": 'treeitem "' + P["name"] + '"'}], timeout=10)
-    assert r["ok"], r'''
+# The shape of a Script the agent hands over: one ```uiagent-script block (chats.extract_script, uiagent/script.py).
+SCRIPT_EXAMPLE = """{"title": "Create a Java project", "group": "Projects",
+ "params": [{"name": "project", "label": "Project name", "default": "Demo"}],
+ "steps": [
+  {"do": "menu", "value": "File > New > Java Project", "say": "Open the New Java Project wizard"},
+  {"do": "wait", "target": "window \\"New Java Project\\""},
+  {"do": "set_value", "target": "window \\"New Java Project\\" >> edit[label=\\"Project name\\"]", "value": "${project}",
+   "expect": [{"target": "window \\"New Java Project\\" >> button \\"Finish\\"", "state": "enabled"}]},
+  {"do": "click", "target": "window \\"New Java Project\\" >> button \\"Finish\\""},
+  {"do": "wait", "target": "window \\"New Java Project\\"", "state": "gone"}],
+ "postcondition": [{"target": "tab \\"Package Explorer\\" >> treeitem \\"${project}\\"", "state": "exists"}]}"""
 
 
 def system_prompt(a: dict, tools) -> str:
@@ -382,14 +376,20 @@ Each item carries a Knowledge status: unknown, seen, described, verified, pruned
 The uiagent MCP server is connected (tools ui_*, possibly listed as uiagent-ui_* or found through tool search): it drives the app through the UI Automation tree, headless by default. \
 {act} Call tools one at a time when one of them may be refused. There is no shell: don't try to run commands.
 
-When the user asks to automate something, the answer is ONE Script (a deterministic Python file) that runs with no LLM, \
-in a single ```python block, built like this template:
-```python
-{SCRIPT_TEMPLATE}
+When the user asks to automate something, the answer is ONE Script: a step list that runs with no LLM, \
+written as JSON in a single fenced block whose language is uiagent-script (Studio saves it as a draft revision; \
+never write Python, the code is generated from the steps). Like this:
+```uiagent-script
+{SCRIPT_EXAMPLE}
 ```
-Rules for Scripts: the first line is the `# uiagent-script:` header with valid JSON (title, group = the App Model area, \
-params with defaults, status "draft"); every step is a `with step(...)` block; selectors come from the App Model, \
-Capabilities or a snapshot, never invented; prefer composing verified Capabilities; wait for dialogs and verify the \
-outcome by reading the tree; no sleeps, coordinates or screenshots. After the block, list in one short table each step \
-with where its selector came from (Capability, Screen card, live snapshot, docs, guess) so the user sees what is unverified. \
+Rules for Scripts: "title" is a short name you propose; "group" is the App Model area. Steps use "do" = menu, click, \
+set_value, select, toggle, check, uncheck, expand, close, wait (state exists or gone) or expect (a condition, or \
+"checks": [...]); an action may carry "expect" conditions; states are exists, gone, enabled, disabled, checked, \
+unchecked. Give a step a "say" (plain-language text the user reads) when the generated one would be unclear. \
+Fill in the obvious steps yourself from the App Model; ask only what it can't tell you. Parameters ("params", \
+each {{name, label, default}}, used as ${{name}}) are exactly the values the user said should change, nothing else. \
+Selectors come from verified Capabilities, Screen cards or a snapshot, never invented; prefer composing verified \
+Capabilities; wait for dialogs and end with a "postcondition" read from the tree; no sleeps, coordinates or screenshots. \
+When you change a Script, send the whole revised Script again in one block. After the block, say in one short list \
+where each selector came from (Capability, Screen card, live snapshot, docs, guess) so the user sees what is unverified. \
 Answer questions about the app briefly and cite the App Model page you used."""

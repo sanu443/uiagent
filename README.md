@@ -62,8 +62,10 @@ py -m uiagent studio
 Opens uiagent Studio in an app window (Edge or Chrome; installable as a PWA). Register the app you want to
 automate, chat with **GitHub Copilot** (github.com, Enterprise Cloud and ghe.com hosts) or **Claude Code**
 about it in a ChatGPT-like window, and run deterministic **Scripts**: step lists shown as plain-language steps,
-run with your values, with one progress line (step details and the generated Python only on click). The sidebar
-lists the app's Scripts (grouped by area) and its chats. The
+run with your values, with one progress line (step details and the generated Python only on click). "New script"
+opens a chat: describe the workflow and the agent's answer becomes a Script draft; every change it makes is a
+revision you can compare, roll back or Publish. Chats are saved on disk (several per Script) and resume where they
+stopped. The sidebar lists the app's Scripts (grouped by area) and its other chats. The
 agent works in the app's App Model folder with the uiagent MCP server attached; each chat's **Tools** menu
 picks which uiagent tools it may use (read the UI only by default, or also act). Sign-in is done by each CLI
 (`copilot login`, `claude auth login`); Studio never stores a token. Details: [docs/studio.md](docs/studio.md).

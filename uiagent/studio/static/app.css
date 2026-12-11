@@ -372,3 +372,14 @@ textarea.input { height: auto; padding: 8px 10px; resize: vertical; }
 .run-line .i { margin-left: auto; transition: transform .15s; } .run-line .i.up { transform: rotate(180deg); }
 .run-fail { font-size: 12.5px; padding: 4px 8px 8px 24px; display: grid; gap: 3px; color: var(--muted); }
 .run-fail code { white-space: pre-wrap; word-break: break-word; }
+
+/* Script chats and revisions (behind the Script page's Chats / Revisions buttons); a Script draft in a chat is folded */
+.panel-list { display: grid; gap: 2px; }
+.panel-list .item .when { margin-left: auto; color: var(--muted); font-size: 12px; }
+.rev-row { display: flex; align-items: center; gap: 10px; font-size: 13px; padding: 4px 0; border-bottom: 1px solid var(--line); }
+.rev-row .t { font-weight: 600; } .rev-row .acts { margin-left: auto; display: flex; gap: 4px; }
+.diff { font: 12.5px/1.55 var(--mono); display: grid; gap: 1px; }
+.diff .add { background: color-mix(in srgb, var(--st-verified) 18%, transparent); }
+.diff .del { background: color-mix(in srgb, #d94b6a 18%, transparent); text-decoration: line-through; }
+.scriptblock > summary { display: flex; align-items: center; gap: 8px; padding: 7px 12px; cursor: pointer; font-size: 13px; background: var(--panel-2); }
+.scriptblock > summary .hint { margin-left: auto; color: var(--muted); font-size: 12px; }

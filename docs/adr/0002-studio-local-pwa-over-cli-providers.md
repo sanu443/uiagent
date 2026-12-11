@@ -37,5 +37,8 @@ including enterprise accounts, or to Claude, and look like a desktop app.
   1.0.125, Claude Code 2.1.345 at the time of writing).
 - One warm CLI process per (app, provider): a few seconds' startup on the first message, then fast turns.
 - Chat history lives in the browser; the CLI conversation restarts when the model or act mode changes.
+  (Superseded by ticket 04, 2026-12-11: chats are saved on disk by the server, a fresh CLI conversation is
+  seeded with the chat's history, condensed when long; the agent hands a Script over as a step-list block
+  that Studio saves as a draft revision. See [../studio.md](../studio.md#script-chats).)
 - The Flow format is now fixed by the header and `uiagent.flow`; the spec's "Flow format out of scope"
   is narrowed to Drift reports and Repair.
