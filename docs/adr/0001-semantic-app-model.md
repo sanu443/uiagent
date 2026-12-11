@@ -50,5 +50,14 @@ all of it. On this PC the native UIA client returns empty trees (ASSUMPTIONS A9)
 
 The real Agent talks to a model through a small transport: stdlib HTTP to the Anthropic Messages API when
 `ANTHROPIC_API_KEY` is set, otherwise the local `claude` CLI (`claude -p --output-format json`). No new
-Python packages. Selected with `UIAGENT_AGENT` (`http`, `cli`, `none`); see
+Python packages. Selected with `UIAGENT_AGENT` (`http`, `cli`, `auto`, `none`); see
 [docs/app-model.md](../app-model.md#real-agent).
+
+- Raw HTTP, not the `anthropic` SDK: corporate PCs block package installs, and the project's only
+  dependency is pywinauto. The request is small (one user message, no tools, no streaming), so urllib is enough.
+- The CLI as the second transport: on a PC with no API key but a logged-in `claude`, Exploration still
+  works, on the user's existing login. It costs more tokens per call (the CLI's own system prompt, cached).
+- JSON in the reply text, checked by the `check_*` validators, not the API's structured-output schema: the
+  answers have keys that depend on the run (State ids, item ids), and both transports need the same parsing.
+  One retry with the validation error; then `AgentError`, reported, nothing written.
+- Default model `claude-opus-5-5`, overridable with `UIAGENT_MODEL`; effort only when `UIAGENT_EFFORT` is set.

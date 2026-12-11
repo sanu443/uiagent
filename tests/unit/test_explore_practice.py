@@ -114,3 +114,13 @@ def test_practice_reads_the_sandbox_from_the_profile(tmp_path):
     prof = {"sandbox": {"reset": ["cmd", "/c", "exit 0"]}}
     rep = practice("fake", app, StubAgent(propose=good_cap), GOAL, models=tmp_path, profile=prof)
     assert rep["sandbox"] == "profile"
+
+
+def test_a_malformed_fix_is_reported_and_the_capability_saved_unverified(tmp_path):
+    app = make_app()
+    agent = StubAgent(propose=broken_cap, fix=lambda cap, failure: {"name": "x"})   # no steps: invalid
+    rep = practice("fake", app, agent, GOAL, sandbox=Sandbox(app), models=tmp_path, retries=2)
+    assert "steps" in rep["agent_error"]
+    assert agent.kinds().count("fix") == 1
+    cap = cap_file(tmp_path)
+    assert cap["status"] != "verified" and cap["last_failure"]["error"]

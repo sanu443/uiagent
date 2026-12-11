@@ -31,7 +31,7 @@ from pathlib import Path
 from typing import Optional
 
 from ..selector import select
-from .agent import check_capability
+from .agent import AgentError, check_capability
 from .appmodel import AppModel, models_dir
 from .backend import fingerprint, window_title
 from .crawler import change_lines
@@ -201,7 +201,11 @@ def practice(app: str, backend, agent, goal: str, *, sandbox=None, models: Optio
         if failure is None:
             break
         if attempt < retries:
-            fixed = check_capability(agent.fix_capability(cap, failure))
+            try:
+                fixed = check_capability(agent.fix_capability(cap, failure))
+            except AgentError as e:  # reported; the Capability is saved unverified with its failure
+                rep["agent_error"] = str(e)
+                break
             rep["tokens"] += int(fixed.get("tokens") or 0)
             cap = fixed
     cap = {k: v for k, v in cap.items() if k != "tokens"}

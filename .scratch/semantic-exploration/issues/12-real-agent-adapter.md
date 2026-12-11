@@ -10,10 +10,10 @@ CLI as a fallback.
 
 **Blocked by:** 07, 09, 10
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] Adapter implements every agent call type the stub implements; selected by configuration; absent config → no-agent Survey (story 39 still holds)
-- [ ] Structured output parsed and validated; a malformed answer is reported, not written into the App Model
-- [ ] Token usage per call reported into the run report
-- [ ] Unit test with a fake transport (no network); a manual smoke run documented
-- [ ] ADR and App Model guide updated with the transport decision and configuration
+- [x] Adapter implements every agent call type the stub implements; selected by configuration; absent config → no-agent Survey (story 39 still holds)
+- [x] Structured output parsed and validated; a malformed answer is reported, not written into the App Model
+- [x] Token usage per call reported into the run report
+- [x] Unit test with a fake transport (no network); a manual smoke run documented
+- [x] ADR and App Model guide updated with the transport decision and configuration
