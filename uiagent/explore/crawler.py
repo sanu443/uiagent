@@ -49,7 +49,7 @@ class Budget:
     depth: int = 3             # nested windows below the main window
     seconds: float = 600.0
     episode_actions: int = 25  # Describe: an Episode longer than this is split
-    episodes: str = "chain"    # Episode boundary: chain (one dialog chain per call) | chains | actions
+    episodes: str = "chains"   # Episode boundary: chain (one dialog chain per call) | chains | actions (ADR 0001)
     episode_chains: int = 3    # `chains`: dialog chains per Describe call
 
     def __post_init__(self):

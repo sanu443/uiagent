@@ -112,7 +112,10 @@ def find_control(win: Node, role: str, label: str) -> Optional[Node]:
 
 def is_decoration(w: Node) -> bool:
     """A top-level window that is no screen: untitled and with nothing to act on (SWT drop shadows,
-    tooltips). It can't be dismissed and must never become a State."""
+    tooltips), or a drop-shadow window by its class whatever UIA nests in it. It can't be dismissed
+    and must never become a State."""
+    if "windowshadow" in (w.cls or "").lower():
+        return True
     return not (w.name or w.title) and not any(interactive(c) for c in own_controls(w))
 
 

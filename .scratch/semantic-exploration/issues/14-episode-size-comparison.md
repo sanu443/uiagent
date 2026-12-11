@@ -8,8 +8,8 @@ Stories: 35, 36.
 
 **Blocked by:** 05, 06, 12
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] Episode batching is a run option with the three strategies
-- [ ] Three runs on Eclipse produce comparable run reports (States described, calls, tokens, time)
-- [ ] Results and the chosen default recorded in the ADR (or a new ADR) and `ASSUMPTIONS.md`; default changed in code if the measurement says so
+- [x] Episode batching is a run option with the three strategies
+- [x] Three runs on Eclipse produce comparable run reports (States described, calls, tokens, time)
+- [x] Results and the chosen default recorded in the ADR (or a new ADR) and `ASSUMPTIONS.md`; default changed in code if the measurement says so

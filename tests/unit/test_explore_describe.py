@@ -22,7 +22,7 @@ def model(tmp_path, name):
 
 def test_one_describe_call_per_episode(tmp_path):
     agent = StubAgent()
-    rep = explore("fake", three_chains(), agent=agent, models=tmp_path)
+    rep = explore("fake", three_chains(), agent=agent, models=tmp_path, budget=Budget(episodes="chain"))
     assert agent.kinds().count("describe") == 3
     assert rep["describe_calls"] == 3 and rep["tokens"] == 30
 
@@ -92,3 +92,38 @@ def test_describe_fields_from_inputs(tmp_path):
     explore("fake", app, agent=StubAgent(), models=tmp_path)
     card = next(tmp_path.joinpath("fake", "screens").glob("*.md")).read_text(encoding="utf-8")
     assert "| Project name | the Project name |" in card
+
+
+# ---- Episode batching (ticket 14) -------------------------------------------------------------------
+
+def describe_calls(agent):
+    return [ep for k, ep in agent.calls if k == "describe"]
+
+
+def test_chains_batching_puts_several_dialog_chains_in_one_call(tmp_path):
+    agent = StubAgent()
+    rep = explore("fake", three_chains(), agent=agent, models=tmp_path,
+                  budget=Budget(episodes="chains", episode_chains=2))
+    calls = describe_calls(agent)
+    assert [len(ep["states"]) for ep in calls] == [2, 1]       # 3 chains: 2 + the rest at the end
+    assert rep["describe_calls"] == 2 and rep["states_described"] == 3 and rep["episodes"] == "chains"
+
+
+def test_actions_batching_ignores_chain_ends_and_cuts_every_n_actions(tmp_path):
+    agent = StubAgent()
+    explore("fake", three_chains(), agent=agent, models=tmp_path, budget=Budget(episodes="actions", episode_actions=50))
+    calls = describe_calls(agent)
+    assert len(calls) == 1 and len(calls[0]["states"]) == 3   # the whole short run in one call
+
+
+def test_chain_batching_is_one_dialog_chain_per_call(tmp_path):
+    agent = StubAgent()
+    explore("fake", three_chains(), agent=agent, models=tmp_path, budget=Budget(episodes="chain"))
+    assert [len(ep["states"]) for ep in describe_calls(agent)] == [1, 1, 1]
+
+
+def test_default_batching_is_three_dialog_chains_per_call(tmp_path):
+    assert (Budget().episodes, Budget().episode_chains) == ("chains", 3)
+    agent = StubAgent()
+    explore("fake", three_chains(), agent=agent, models=tmp_path)
+    assert [len(ep["states"]) for ep in describe_calls(agent)] == [3]

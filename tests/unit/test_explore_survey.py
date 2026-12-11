@@ -318,6 +318,16 @@ def test_decoration_windows_are_dropped_from_real_snapshots():
     assert [w.name for w in flatten(root).children] == ["Main"]
 
 
+def test_a_drop_shadow_window_is_dropped_even_when_uia_nests_something_in_it():
+    from uiagent.explore.backend import flatten
+    from uiagent.model import Node
+    from .fakes import tree
+    root = Node(role="app", name="eclipse.exe")
+    root.add(tree(("window", "", {"cls": "SWT_WindowShadow0", "hwnd": 7}, [("button", "x", {"patterns": ("invoke",)})])))
+    root.add(tree(main_window(btn("Save"))))
+    assert [w.name for w in flatten(root).children] == ["Main"]
+
+
 def test_a_snapshot_that_misses_the_main_window_once_is_retried(tmp_path):
     from uiagent.model import Node as _N
     app = FakeApp(main=main_window(), menus={"File > New...": "New", "Help > About...": "About"},

@@ -71,7 +71,7 @@ the top-level windows), `menu_items(window)`, `invoke_menu(window, path)`, `act(
 
 `explore/config.py` picks one for the MCP tools: `UIAGENT_BACKEND=pywinauto` (default) or `bridge`. Real
 backends pass their tree through `backend.flatten`: owned dialogs become top-level windows (once each,
-by handle) and decoration windows (untitled, nothing to act on: SWT drop shadows, tooltips) are dropped.
+by handle) and decoration windows (untitled, nothing to act on: tooltips; or a `*WindowShadow*` class, whatever UIA nests in it) are dropped.
 
 ## Knowledge seed (docs → index)
 
@@ -181,6 +181,18 @@ table shows these next to the agent's meanings. Report: `forms_probed`, `probe_a
 With an `agent`, the crawler groups its steps into **Episodes**: from the moment a dialog opens (or
 is reached again by replay) until everything is dismissed back to the main window. An Episode longer
 than `budget.episode_actions` is split; the next part starts with the current State's controls.
+
+How many chains go into one Describe call is `Budget.episodes` (`Crawler.end_chain` decides at each
+return to the main window):
+
+| `episodes` | One call per | Measured on Eclipse (40 actions) |
+|---|---|---|
+| `chains` (default) | `episode_chains` (3) dialog chains | 12 calls, 92k tokens |
+| `chain` | dialog chain | 29 calls, 177k tokens, longest cards |
+| `actions` | `episode_actions` steps, chain ends ignored | 2 calls, 38k tokens, thinnest cards |
+
+Why `chains` is the default: [ADR 0001](adr/0001-semantic-app-model.md#episode-size-ticket-14). The
+report records the mode as `episodes`.
 
 At the end of an Episode, `Crawler.on_episode` makes **one** `agent.describe` call, only if the
 Episode shows a State that is still `seen`. Its input (`agent.py` documents every call type):
@@ -369,7 +381,8 @@ virtual clock. Tests read the App Model from `tmp_path`.
 - Same file, ticket 04 section: wizard pages joined by Next, preference tree pages, tabs, menus before
   inputs/Next, unreached items stay `unknown`.
 - `tests/unit/test_explore_describe.py` (stub agent `stubagent.py`): one Describe call per Episode,
-  input shape, Episode cap, cards and area guides, prose kept out of the graph, unknown States ignored.
+  input shape, Episode cap, cards and area guides, prose kept out of the graph, unknown States ignored,
+  the three `episodes` batchings and the `chains` default.
 - `tests/unit/test_explore_seed.py`: docs read (HTML stripped), index gains areas/terms/Goals marked
   `unverified`, area stubs, re-seed keeps observed items, malformed answer not written.
 - `tests/unit/test_explore_probe.py`: field that enables Next is required, rejected value with error

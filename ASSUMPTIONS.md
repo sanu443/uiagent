@@ -61,9 +61,10 @@ What this project is betting on. Updated whenever evidence changes.
 - Last checked: 2026-12-11
 
 ## A10: One Describe call per Episode is enough to write good Screen cards
-- Status: untested
+- Status: holding
 - Why we believe it: an Episode (one dialog chain) shows each State's controls once plus every step as "action + change", which is what a human needs to say what a dialog is for. AutoDroid labels offline-explored screens the same way.
-- Implication if broken: Screen cards stay vague; split Episodes smaller or add a per-State call (ticket 14 measures the batch size).
+- Evidence (2026-12-11, ticket 14, Eclipse): one call per chain, per three chains and per 25 actions all wrote a card for every State they showed, none malformed. The same screens got the same meaning; bigger batches write shorter purposes. Default set to three chains per call (half the tokens of one chain per call); measurement in ADR 0001 "Episode size".
+- Implication if broken: Screen cards stay vague; split Episodes smaller or add a per-State call.
 - Last checked: 2026-12-11
 
 ## A11: Triage can prune irrelevant branches before they are clicked

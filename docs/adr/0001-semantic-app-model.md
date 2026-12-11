@@ -61,3 +61,24 @@ Python packages. Selected with `UIAGENT_AGENT` (`http`, `cli`, `auto`, `none`); 
   answers have keys that depend on the run (State ids, item ids), and both transports need the same parsing.
   One retry with the validation error; then `AgentError`, reported, nothing written.
 - Default model `claude-opus-5-5`, overridable with `UIAGENT_MODEL`; effort only when `UIAGENT_EFFORT` is set.
+
+## Episode size (ticket 14)
+
+Default: **`chains`**, three dialog chains per Describe call (`Budget(episodes="chains", episode_chains=3)`),
+still cut at `episode_actions` (25). Measured on Eclipse on 2026-12-11: the same 40-action Survey, the real
+agent through the `claude` CLI, each run on a fresh Sandbox restart
+(`.scratch/semantic-exploration/runs/2026-12-11-ticket14-episode-batching.json`):
+
+| Batching | Describe calls | States described | Tokens | Tokens / card | Fields / card | Purpose (chars) | Areas |
+|---|---|---|---|---|---|---|---|
+| `chain` (one dialog chain per call) | 29 | 29 | 177k | 6.1k | 3.3 | 135 | 17 |
+| `chains` (3 chains per call) | 12 | 33 | 92k | 2.8k | 2.7 | 109 | 13 |
+| `actions` (25 actions per call) | 2 | 32 | 38k | 1.2k | 2.9 | 84 | 10 |
+
+Cards of the same screens (New Java Project, Preferences) say the same things in all three runs. `chain`
+writes the longest cards but costs twice `chains`, and spreads the screens over more area names. `actions`
+is cheapest, but its purposes thin out ("Opened from File > New > Java Project" instead of what the
+screen is for), and one malformed answer loses the cards of 25 steps. `chains` keeps most of the detail
+at half the cost of `chain`. Much of the per-call cost is the CLI's own system prompt (about 8k tokens,
+cached): over HTTP the gap between the three is smaller, and so is the case for `actions`. Revisit
+`actions` if the HTTP transport becomes the usual one.
