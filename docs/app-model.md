@@ -68,7 +68,7 @@ saved under `runs/`.
   knowledge.json           agent-written meaning: purpose, areas, terms, Goals, cards
   profile.json             optional, hand-written: deny/allow, inputs, Sandbox
   runs/<time>.json         run reports
-  flows/<group>/<name>.py  Flows saved from Studio (docs/studio.md); never rendered or rewritten by explore()
+  scripts/<group>/<name>.py  Scripts saved from Studio (docs/studio.md); never rendered or rewritten by explore()
 ```
 
 The stores are `graph.json`, `knowledge.json` and `capabilities/`. The `.md` pages are views,

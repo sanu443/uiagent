@@ -1,9 +1,9 @@
-"""Helpers for Flows: deterministic Python scripts that drive an app with no LLM.
+"""Helpers for Scripts: deterministic Python files that drive an app with no LLM.
 
-A Flow is one .py file. Its first line is a header that Studio reads (title, group, params, status):
+A Script is one .py file. Its first line is a header that Studio reads (title, group, params, status):
 
-    # uiagent-flow: {"title": "Create a Java project", "group": "Projects", "params": {"project": "Demo"}, "status": "draft"}
-    from uiagent.flow import params, step
+    # uiagent-script: {"title": "Create a Java project", "group": "Projects", "params": {"project": "Demo"}, "status": "draft"}
+    from uiagent.script import params, step
     from uiagent.session import Session
 
     P = params({"project": "Demo"})
@@ -13,7 +13,7 @@ A Flow is one .py file. Its first line is a header that Studio reads (title, gro
     with step("open the wizard"):
         s.act("menu", value="File > New > Java Project")
 
-Run it:  py flows/projects/create_java_project.py --param project=Demo
+Run it:  py scripts/projects/create_java_project.py --param project=Demo
 Values come from: header defaults < the Parameter file `<name>.params.json` next to the script <
 UIAGENT_PARAMS (JSON) < `--param name=value`.
 Each step prints one line `::step <ok|fail> <seconds> <name>` that Studio turns into a step list.
@@ -27,11 +27,11 @@ import sys
 import time
 from contextlib import contextmanager
 
-HEADER = re.compile(r"^#\s*uiagent-flow:\s*(\{.*\})\s*$")
+HEADER = re.compile(r"^#\s*uiagent-script:\s*(\{.*\})\s*$")
 
 
 def header(text: str) -> dict:
-    """The metadata in a Flow's first line, or {} if it has none."""
+    """The metadata in a Script's first line, or {} if it has none."""
     first = text.lstrip("﻿").split("\n", 1)[0].rstrip("\r")
     m = HEADER.match(first)
     if not m:
@@ -45,7 +45,7 @@ def header(text: str) -> dict:
 
 def with_header(text: str, meta: dict) -> str:
     """`text` with its header line replaced by (or prefixed with) `meta`."""
-    line = "# uiagent-flow: " + json.dumps(meta, ensure_ascii=False)
+    line = "# uiagent-script: " + json.dumps(meta, ensure_ascii=False)
     if header(text):
         return line + ("\n" + text.split("\n", 1)[1] if "\n" in text else "\n")
     return line + "\n" + text
@@ -73,7 +73,7 @@ def params(defaults: dict, argv=None, script: str = None) -> dict:
 
 @contextmanager
 def step(name: str):
-    """Times one step and prints `::step ok|fail <s> <name>`; a failure ends the Flow with exit code 1."""
+    """Times one step and prints `::step ok|fail <s> <name>`; a failure ends the Script with exit code 1."""
     t = time.time()
     try:
         yield

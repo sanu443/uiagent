@@ -4,8 +4,8 @@
 
 **Blocked by:** None (can start immediately).
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] No `flow`/`Flow` names remain in code, UI, docs or the agent brief (except a note in the glossary's _Avoid_)
-- [ ] Existing Flows on disk still load (or a one-time migration renames them)
-- [ ] All unit tests pass; AGENTS.md file map and docs/studio.md updated
+- [x] No `flow`/`Flow` names remain in code, UI, docs or the agent brief (except a note in the glossary's _Avoid_)
+- [x] Existing Flows on disk still load (or a one-time migration renames them)
+- [x] All unit tests pass; AGENTS.md file map and docs/studio.md updated

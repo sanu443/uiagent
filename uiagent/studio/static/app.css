@@ -1,4 +1,4 @@
-/* uiagent Studio. ChatGPT-like: one sidebar (Flows, then Chats) and a centred conversation.
+/* uiagent Studio. ChatGPT-like: one sidebar (Scripts, then Chats) and a centred conversation.
    Dark-first, light follows the OS. One accent; colours of Knowledge status carry meaning. */
 :root {
   --bg: #0f1116; --panel: #16191f; --panel-2: #1b1f27; --panel-3: #232833; --line: #262b36; --line-2: #333a48;
@@ -181,7 +181,7 @@ textarea.input { height: auto; padding: 8px 10px; resize: vertical; }
 .codeblock { border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; margin: 0 0 12px; background: var(--panel); }
 .codeblock .bar { display: flex; align-items: center; gap: 6px; padding: 5px 6px 5px 12px; background: var(--panel-2); border-bottom: 1px solid var(--line); font-size: 12px; color: var(--muted); }
 .codeblock .bar .lang { font-family: var(--mono); }
-.codeblock .bar .flowtitle { color: var(--text); font-weight: 600; margin-left: 4px; }
+.codeblock .bar .scripttitle { color: var(--text); font-weight: 600; margin-left: 4px; }
 .codeblock .bar .acts { margin-left: auto; display: flex; gap: 4px; }
 .codeblock pre { margin: 0; padding: 12px 14px; overflow: auto; max-height: 440px; font: 12.5px/1.55 var(--mono); }
 .codeblock code { background: none; padding: 0; font-size: inherit; }
@@ -291,9 +291,9 @@ textarea.input { height: auto; padding: 8px 10px; resize: vertical; }
 .pipeline b { display: block; color: var(--text); font-size: 13px; margin-bottom: 2px; }
 .pipeline em { font-style: normal; font-size: 11px; color: var(--faint); }
 
-/* ---------- Flow ---------- */
-.flow { flex: 1; display: grid; grid-template-columns: minmax(0, 1fr) 340px; min-height: 0; }
-.flow-main { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+/* ---------- Script ---------- */
+.script { flex: 1; display: grid; grid-template-columns: minmax(0, 1fr) 340px; min-height: 0; }
+.script-main { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
 .title-in { font-size: 15px; font-weight: 600; border: 1px solid transparent; background: transparent; padding: 3px 8px; border-radius: 6px;
   min-width: 120px; flex: 1; outline: none; }
 .title-in:hover, .title-in:focus { border-color: var(--line-2); background: var(--bg); }
@@ -306,10 +306,10 @@ textarea.input { height: auto; padding: 8px 10px; resize: vertical; }
 .code-area pre { pointer-events: none; color: var(--text); overflow: hidden; }
 .code-area textarea { outline: 0; resize: none; background: transparent; color: transparent; caret-color: var(--text); }
 .code-area textarea::selection { background: var(--accent-soft); color: transparent; }
-.flow-side { border-left: 1px solid var(--line); background: var(--panel); display: flex; flex-direction: column; min-height: 0; overflow: auto; }
-.flow-side section { padding: 14px 16px; border-bottom: 1px solid var(--line); display: grid; gap: 10px; }
-.flow-side h4 { margin: 0; font-size: 12px; font-weight: 600; color: var(--faint); display: flex; align-items: center; gap: 8px; }
-.flow-side h4 .sub { font-weight: 400; font-family: var(--mono); margin-left: auto; }
+.script-side { border-left: 1px solid var(--line); background: var(--panel); display: flex; flex-direction: column; min-height: 0; overflow: auto; }
+.script-side section { padding: 14px 16px; border-bottom: 1px solid var(--line); display: grid; gap: 10px; }
+.script-side h4 { margin: 0; font-size: 12px; font-weight: 600; color: var(--faint); display: flex; align-items: center; gap: 8px; }
+.script-side h4 .sub { font-weight: 400; font-family: var(--mono); margin-left: auto; }
 .params-grid { display: grid; grid-template-columns: auto 1fr; gap: 6px 10px; align-items: center; font-size: 13px; }
 .params-grid label { color: var(--muted); font-family: var(--mono); font-size: 12px; }
 .params-grid .input { height: 30px; }
@@ -360,5 +360,5 @@ textarea.input { height: auto; padding: 8px 10px; resize: vertical; }
 .toast.ok svg { color: var(--ok); } .toast.bad svg { color: var(--bad); }
 .spin { animation: spin 1s linear infinite; } @keyframes spin { to { transform: rotate(360deg); } }
 
-@media (max-width: 1100px) { .flow { grid-template-columns: minmax(0, 1fr) 290px; } .tiles { grid-template-columns: repeat(3, 1fr); } }
+@media (max-width: 1100px) { .script { grid-template-columns: minmax(0, 1fr) 290px; } .tiles { grid-template-columns: repeat(3, 1fr); } }
 @media (max-width: 820px) { .sidebar { position: fixed; top: 0; bottom: 0; z-index: 35; box-shadow: var(--shadow); } .sb-right .sidebar { right: 0; } .sb-left .sidebar { left: 0; } }

@@ -1,5 +1,5 @@
-# uiagent-flow: {"title": "Create a Java project", "group": "Projects", "params": {"project": "DemoProject"}, "status": "verified", "description": "Composed from the verified Capability create_java_project."}
-from uiagent.flow import params, step
+# uiagent-script: {"title": "Create a Java project", "group": "Projects", "params": {"project": "DemoProject"}, "status": "verified", "description": "Composed from the verified Capability create_java_project."}
+from uiagent.script import params, step
 from uiagent.session import Session
 
 P = params({"project": "DemoProject"})

@@ -1,10 +1,10 @@
-"""Studio's data: registered apps, settings, the App Model of each app (read-only here) and its Flows.
+"""Studio's data: registered apps, settings, the App Model of each app (read-only here) and its Scripts.
 
 On disk (Studio's own state; App Models stay where uiagent.explore keeps them):
   %LOCALAPPDATA%\\uiagent\\studio\\apps.json      [{id, name, exe, window, process, model_dir, docs_dir}]
   %LOCALAPPDATA%\\uiagent\\studio\\settings.json  {provider, models: {copilot, claude}, copilot_host, tools, sidebar}
-  <model_dir>/flows/<group>/<name>.py            Flows (header line: see uiagent/flow.py)
-  <model_dir>/flows/<group>/<name>.params.json   the Flow's Parameter file (values it runs with)
+  <model_dir>/scripts/<group>/<name>.py            Scripts (header line: see uiagent/script.py)
+  <model_dir>/scripts/<group>/<name>.params.json   the Script's Parameter file (values it runs with)
 """
 from __future__ import annotations
 
@@ -17,7 +17,7 @@ import time
 from pathlib import Path
 from typing import Optional
 
-from .. import flow as F
+from .. import script as SC
 
 try:
     from ..explore.appmodel import models_dir
@@ -122,7 +122,7 @@ def save_app(data: dict) -> dict:
 
 
 def delete_app(app_id: str) -> None:
-    """Forget the app in Studio. Its App Model folder and Flows stay on disk."""
+    """Forget the app in Studio. Its App Model folder and Scripts stay on disk."""
     _write_json(studio_dir() / "apps.json", [a for a in apps() if a["id"] != app_id])
 
 
@@ -196,18 +196,58 @@ def read_page(a: dict, rel: str) -> dict:
     return {"path": rel, "text": p.read_text(encoding="utf-8", errors="replace")}
 
 
-# ------------------------------------------------------------------------ Flows
+# ------------------------------------------------------------------------ Scripts
 
-def _flows_root(a: dict) -> Path:
-    return Path(a["model_dir"]) / "flows"
+def _scripts_root(a: dict) -> Path:
+    root = Path(a["model_dir"]) / "scripts"
+    _migrate_legacy(root)
+    return root
 
 
-def flows(a: dict) -> list:
+# Scripts were called "Flows" before 2026-12: saved under flows/, with these header and import lines.
+_LEGACY_DIR = "flows"
+_LEGACY_LINES = ((re.compile(r"^(#\s*uiagent-)flow:", re.M), r"\1script:"),
+                 (re.compile(r"^(\s*from\s+uiagent\.)flow(\s+import\b)", re.M), r"\1script\2"),
+                 (re.compile(r"^(\s*import\s+uiagent\.)flow\b", re.M), r"\1script"))
+
+
+def _migrate_legacy(root: Path) -> None:
+    """One-time move of <model_dir>/flows/ into scripts/, rewriting old header/import lines. A file already in
+    scripts/ is never overwritten (the legacy copy stays). Best effort: an error leaves the old files in place."""
+    old = root.parent / _LEGACY_DIR
+    if not old.is_dir():
+        return
+    try:
+        for p in sorted(old.rglob("*")):
+            if not p.is_file():
+                continue
+            dest = root / p.relative_to(old)
+            if dest.exists():
+                continue
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            if p.suffix == ".py":
+                text = p.read_text(encoding="utf-8", errors="replace")
+                for rx, repl in _LEGACY_LINES:
+                    text = rx.sub(repl, text)
+                dest.write_text(text, encoding="utf-8")
+                p.unlink()
+            else:
+                p.replace(dest)
+        for d in sorted((d for d in old.rglob("*") if d.is_dir()), key=lambda d: len(d.parts), reverse=True):
+            if not any(d.iterdir()):
+                d.rmdir()
+        if not any(old.iterdir()):
+            old.rmdir()
+    except OSError:
+        pass
+
+
+def scripts(a: dict) -> list:
     out = []
-    root = _flows_root(a)
+    root = _scripts_root(a)
     for p in sorted(root.rglob("*.py")):
         text = p.read_text(encoding="utf-8", errors="replace")
-        meta = F.header(text)
+        meta = SC.header(text)
         rel = p.relative_to(root).as_posix()
         out.append({"path": rel, "title": meta.get("title") or p.stem.replace("_", " "),
                     "group": meta.get("group") or (rel.split("/")[0] if "/" in rel else "Ungrouped"),
@@ -221,49 +261,49 @@ def _param_file(p: Path) -> Path:
     return p.with_name(p.stem + ".params.json")
 
 
-def read_flow(a: dict, rel: str) -> dict:
-    p = _inside(_flows_root(a), rel)
+def read_script(a: dict, rel: str) -> dict:
+    p = _inside(_scripts_root(a), rel)
     text = p.read_text(encoding="utf-8", errors="replace")
-    meta = F.header(text)
+    meta = SC.header(text)
     values = {**(meta.get("params") or {}), **_read_json(_param_file(p), {})}
     return {"path": rel, "code": text, "meta": meta, "param_values": values,
             "param_file": _param_file(p).name if _param_file(p).exists() else None}
 
 
 def save_param_file(a: dict, rel: str, values: dict) -> dict:
-    """The Parameter file next to the Flow: the values it runs with (defaults stay in the header)."""
-    p = _inside(_flows_root(a), rel)
+    """The Parameter file next to the Script: the values it runs with (defaults stay in the header)."""
+    p = _inside(_scripts_root(a), rel)
     _write_json(_param_file(p), {k: v for k, v in values.items()})
-    return read_flow(a, rel)
+    return read_script(a, rel)
 
 
-def save_flow(a: dict, code: str, meta: dict, path: Optional[str] = None,
+def save_script(a: dict, code: str, meta: dict, path: Optional[str] = None,
               param_values: Optional[dict] = None) -> dict:
-    meta = {**F.header(code), **{k: v for k, v in meta.items() if v not in (None, "")}}
-    meta.setdefault("title", "Untitled flow")
+    meta = {**SC.header(code), **{k: v for k, v in meta.items() if v not in (None, "")}}
+    meta.setdefault("title", "Untitled script")
     meta.setdefault("group", "Ungrouped")
     meta.setdefault("status", "draft")
     if not path:
         path = f"{slug(meta['group']).replace('-', '_')}/{slug(meta['title']).replace('-', '_')}.py"
-    p = _inside(_flows_root(a), path)
+    p = _inside(_scripts_root(a), path)
     if p.suffix != ".py":
-        raise ValueError("a Flow is a .py file")
+        raise ValueError("a Script is a .py file")
     p.parent.mkdir(parents=True, exist_ok=True)
-    p.write_text(F.with_header(code.replace("\r\n", "\n"), meta), encoding="utf-8")
+    p.write_text(SC.with_header(code.replace("\r\n", "\n"), meta), encoding="utf-8")
     if param_values is not None:
         _write_json(_param_file(p), param_values)
-    return read_flow(a, path)
+    return read_script(a, path)
 
 
-def delete_flow(a: dict, rel: str) -> None:
-    p = _inside(_flows_root(a), rel)
+def delete_script(a: dict, rel: str) -> None:
+    p = _inside(_scripts_root(a), rel)
     p.unlink(missing_ok=True)
     _param_file(p).unlink(missing_ok=True)
 
 
-def flow_command(a: dict, rel: str, params: dict) -> list:
+def script_command(a: dict, rel: str, params: dict) -> list:
     import sys
-    p = _inside(_flows_root(a), rel)
+    p = _inside(_scripts_root(a), rel)
     cmd = [sys.executable, str(p)]
     for k, v in params.items():
         cmd += ["--param", f"{k}={v}"]
@@ -292,8 +332,8 @@ def pick(kind: str, start: str = "") -> Optional[str]:
 
 # ---------------------------------------------------------- the agent's brief
 
-FLOW_TEMPLATE = '''# uiagent-flow: {"title": "<what it does>", "group": "<area>", "params": {"name": "default"}, "status": "draft"}
-from uiagent.flow import params, step
+SCRIPT_TEMPLATE = '''# uiagent-script: {"title": "<what it does>", "group": "<area>", "params": {"name": "default"}, "status": "draft"}
+from uiagent.script import params, step
 from uiagent.session import Session
 
 P = params({"name": "default"})
@@ -335,19 +375,19 @@ def system_prompt(a: dict, tools) -> str:
 Your working folder is this app's App Model (its knowledge base). Read it progressively: index.md first \
 (purpose, areas, terms, Goals), then only the area guide (areas/*.md) and Screen cards (screens/*.md) the task needs. \
 capabilities/*.json are parameterized step lists; status "verified" means they passed in a Sandbox. \
-flows/ holds Flows the user already saved. graph.json is the crawler's structural graph: search it, don't read it whole. \
+scripts/ holds Scripts the user already saved. graph.json is the crawler's structural graph: search it, don't read it whole. \
 Each item carries a Knowledge status: unknown, seen, described, verified, pruned, unverified.
 {docs}
 
 The uiagent MCP server is connected (tools ui_*, possibly listed as uiagent-ui_* or found through tool search): it drives the app through the UI Automation tree, headless by default. \
 {act} Call tools one at a time when one of them may be refused. There is no shell: don't try to run commands.
 
-When the user asks to automate something, the answer is ONE deterministic Python script (a Flow) that runs with no LLM, \
+When the user asks to automate something, the answer is ONE Script (a deterministic Python file) that runs with no LLM, \
 in a single ```python block, built like this template:
 ```python
-{FLOW_TEMPLATE}
+{SCRIPT_TEMPLATE}
 ```
-Rules for Flows: the first line is the `# uiagent-flow:` header with valid JSON (title, group = the App Model area, \
+Rules for Scripts: the first line is the `# uiagent-script:` header with valid JSON (title, group = the App Model area, \
 params with defaults, status "draft"); every step is a `with step(...)` block; selectors come from the App Model, \
 Capabilities or a snapshot, never invented; prefer composing verified Capabilities; wait for dialogs and verify the \
 outcome by reading the tree; no sleeps, coordinates or screenshots. After the block, list in one short table each step \

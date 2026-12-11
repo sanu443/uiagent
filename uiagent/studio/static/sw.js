@@ -1,5 +1,5 @@
 // Offline shell for the installed app. The API always goes to the network (the local server).
-const CACHE = "uiagent-studio-v2";
+const CACHE = "uiagent-studio-v3";
 const SHELL = ["/", "/app.css", "/app.js", "/md.js", "/icon.svg", "/manifest.webmanifest"];
 self.addEventListener("install", e => e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)).then(() => self.skipWaiting())));
 self.addEventListener("activate", e => e.waitUntil(

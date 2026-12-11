@@ -1,6 +1,6 @@
 // uiagent Studio client. No framework, no build: state in `S`, one render function per region.
-// Layout (ChatGPT-like): main area (Chat, Flow or App Model) + one sidebar: App switcher, New chat,
-// App Model, Flows, Chats. Names follow GLOSSARY.md (App Model, State, Capability, Flow, Parameter file …).
+// Layout (ChatGPT-like): main area (Chat, Script or App Model) + one sidebar: App switcher, New chat,
+// App Model, Scripts, Chats. Names follow GLOSSARY.md (App Model, State, Capability, Script, Parameter file …).
 "use strict";
 
 // ------------------------------------------------------------------ helpers
@@ -104,11 +104,11 @@ const S = {
   settings: {}, apps: [], providers: { copilot: {}, claude: {} },
   models: { copilot: store.get("models.copilot", []), claude: [] },
   tools: [],                                   // uiagent MCP tools {name, description, kind}
-  appId: store.get("appId", null), summary: {}, flows: [],
-  view: "chat",                                // chat | flow | model
+  appId: store.get("appId", null), summary: {}, scripts: [],
+  view: "chat",                                // chat | script | model
   chats: [], chatId: null, pending: null,      // pending: settings of a chat not sent yet
   msgs: [], busy: false, ctrl: null,
-  openFlow: null, kbPage: null, filter: "", toolsOpen: false,
+  openScript: null, kbPage: null, filter: "", toolsOpen: false,
   closedGroups: new Set(store.get("closedGroups", [])),
 };
 const curApp = () => S.apps.find(a => a.id === S.appId);
@@ -129,7 +129,7 @@ async function boot() {
   if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").catch(() => {});
   document.addEventListener("keydown", e => {
     if (e.key === "Escape") { closeModal(); closeMenu(); if (S.toolsOpen) { S.toolsOpen = false; renderComposer(); } }
-    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s" && S.view === "flow") { e.preventDefault(); saveFlow(); }
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s" && S.view === "script") { e.preventDefault(); saveScript(); }
     if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === "o") { e.preventDefault(); newChat(); }
   });
   document.addEventListener("mousedown", e => {
@@ -162,7 +162,7 @@ function applyLayout() {
   app.classList.toggle("sb-collapsed", !!store.get("sbCollapsed", false));
 }
 
-// Deep links: #model, #settings, #add-app, #explore, #flow=<path>, #chat=<id>
+// Deep links: #model, #settings, #add-app, #explore, #script=<path>, #chat=<id>
 async function route() {
   const h = decodeURIComponent(location.hash.slice(1));
   if (!h) return;
@@ -171,7 +171,7 @@ async function route() {
   if (k === "settings") openSettings();
   if (k === "add-app") openAppModal();
   if (k === "explore") { showModel(); openExplore(); }
-  if (k === "flow" && v) await openFlow(v);
+  if (k === "script" && v) await openScript(v);
   if (k === "chat" && v) openChat(v);
 }
 
@@ -194,16 +194,16 @@ async function saveSettings(patch) {
 async function selectApp(id) {
   if (S.busy) stopChat();
   S.appId = id; store.set("appId", id);
-  S.summary = {}; S.flows = []; S.openFlow = null; S.kbPage = null;
+  S.summary = {}; S.scripts = []; S.openScript = null; S.kbPage = null;
   S.chats = id ? store.get(chatsKey(), []) : [];
   S.chatId = null; S.pending = newPending(); S.msgs = []; S.view = "chat";
   render();
   if (!id) return;
-  await Promise.all([loadSummary(), loadFlows()]);
+  await Promise.all([loadSummary(), loadScripts()]);
   render();
 }
 async function loadSummary() { try { S.summary = await api.get(`/api/apps/${S.appId}/model`); } catch (e) { S.summary = { error: e.message }; } }
-async function loadFlows() { try { S.flows = (await api.get(`/api/apps/${S.appId}/flows`)).flows; } catch { S.flows = []; } }
+async function loadScripts() { try { S.scripts = (await api.get(`/api/apps/${S.appId}/scripts`)).scripts; } catch { S.scripts = []; } }
 
 // ------------------------------------------------------------------ render: frame
 function render() { renderSidebar(); renderMain(); }
@@ -219,17 +219,17 @@ function renderSidebar() {
   const pst = p => { const st = S.providers[p] || {}; return `<span title="${esc(PROVIDERS[p].name)}${st.account ? ": " + esc(st.account) : ""}"><span class="dot ${st.signed_in ? "ok" : st.signed_in === false || st.installed === false ? "bad" : ""}"></span>${PROVIDERS[p].short}</span>`; };
   const groups = {};
   const f = S.filter.toLowerCase();
-  for (const fl of S.flows) {
+  for (const fl of S.scripts) {
     if (f && !(fl.title + " " + fl.group).toLowerCase().includes(f)) continue;
     (groups[fl.group] ||= []).push(fl);
   }
-  const flowsHtml = Object.keys(groups).length ? Object.entries(groups).sort().map(([g, items]) => `
+  const scriptsHtml = Object.keys(groups).length ? Object.entries(groups).sort().map(([g, items]) => `
       <div class="group ${S.closedGroups.has(S.appId + "/" + g) ? "closed" : ""}" data-group="${esc(g)}">
         <div class="group-head">${icon("chevron")}<span>${esc(g)}</span><span class="count">${items.length}</span></div>
-        ${items.map(fl => `<div class="item ${S.view === "flow" && S.openFlow?.path === fl.path ? "on" : ""}" data-flow="${esc(fl.path)}" title="${esc(fl.path)} · ${esc(fl.status)}">
+        ${items.map(fl => `<div class="item ${S.view === "script" && S.openScript?.path === fl.path ? "on" : ""}" data-script="${esc(fl.path)}" title="${esc(fl.path)} · ${esc(fl.status)}">
           <span class="dot s-${esc(fl.status)}"></span><span class="t">${esc(fl.title)}</span></div>`).join("")}
       </div>`).join("")
-    : `<div class="side-empty">${S.flows.length ? "No Flow matches." : "No Flows yet. Ask in a chat, then save the Flow the agent writes."}</div>`;
+    : `<div class="side-empty">${S.scripts.length ? "No Script matches." : "No Scripts yet. Ask in a chat, then save the Script the agent writes."}</div>`;
   const chats = [...S.chats].sort((x, y) => y.updated - x.updated);
   const chatsHtml = chats.length ? chats.map(c => `<div class="item ${S.view === "chat" && S.chatId === c.id ? "on" : ""}" data-chat="${esc(c.id)}" title="${esc(c.title)}">
       <span class="t">${esc(c.title)}</span><span class="when">${ago(c.updated)}</span>
@@ -247,9 +247,9 @@ function renderSidebar() {
     <button class="sb-row ${S.view === "model" ? "on" : ""}" id="openModel">${icon("book")}App Model</button>
     <div class="sb-scroll">
       <div class="sb-section">
-        <div class="sb-head">Flows<button class="icon-btn" id="newFlow" title="New Flow">${icon("plus")}</button></div>
-        ${S.flows.length > 6 ? `<div class="search">${icon("search")}<input class="input" id="flowFilter" placeholder="Filter Flows" value="${esc(S.filter)}"></div>` : ""}
-        ${flowsHtml}
+        <div class="sb-head">Scripts<button class="icon-btn" id="newScript" title="New Script">${icon("plus")}</button></div>
+        ${S.scripts.length > 6 ? `<div class="search">${icon("search")}<input class="input" id="scriptFilter" placeholder="Filter Scripts" value="${esc(S.filter)}"></div>` : ""}
+        ${scriptsHtml}
       </div>
       <div class="sb-section">
         <div class="sb-head">Chats</div>
@@ -265,15 +265,15 @@ function renderSidebar() {
   if (!a) return;
   $("#newChat", sb).onclick = newChat;
   $("#openModel", sb).onclick = showModel;
-  $("#newFlow", sb).onclick = () => openFlow(null);
-  const ff = $("#flowFilter", sb);
-  if (ff) ff.oninput = () => { S.filter = ff.value; const pos = ff.selectionStart; renderSidebar(); const n = $("#flowFilter"); n.focus(); n.setSelectionRange(pos, pos); };
+  $("#newScript", sb).onclick = () => openScript(null);
+  const ff = $("#scriptFilter", sb);
+  if (ff) ff.oninput = () => { S.filter = ff.value; const pos = ff.selectionStart; renderSidebar(); const n = $("#scriptFilter"); n.focus(); n.setSelectionRange(pos, pos); };
   $$(".group-head", sb).forEach(el => el.onclick = () => {
     const key = S.appId + "/" + el.parentElement.dataset.group;
     S.closedGroups.has(key) ? S.closedGroups.delete(key) : S.closedGroups.add(key);
     store.set("closedGroups", [...S.closedGroups]); el.parentElement.classList.toggle("closed");
   });
-  $$("[data-flow]", sb).forEach(el => el.onclick = () => openFlow(el.dataset.flow));
+  $$("[data-script]", sb).forEach(el => el.onclick = () => openScript(el.dataset.script));
   $$("[data-chat]", sb).forEach(el => el.onclick = e => {
     if (e.target.closest("[data-delchat]")) return deleteChat(el.dataset.chat);
     openChat(el.dataset.chat);
@@ -310,7 +310,7 @@ function openAppMenu(anchor) {
 function renderMain() {
   const m = $("#main");
   if (!S.appId) { m.innerHTML = `${headBar("")}${onboardingHtml()}`; bindHead(); bindOnboarding(m); return; }
-  if (S.view === "flow") return renderFlowView();
+  if (S.view === "script") return renderScriptView();
   if (S.view === "model") return renderModel();
   m.innerHTML = `<div class="main-head" id="head"></div><div class="view" id="view"></div>`;
   renderHead(); renderChatView();
@@ -326,7 +326,7 @@ function onboardingHtml() {
     ${icon("app", "big")}
     <h2>Automate a Windows app, one verified step at a time</h2>
     <p>Add the app you want to automate. Studio keeps its App Model, lets you chat with GitHub Copilot or Claude
-       about it through the uiagent MCP server, and turns the answers into Flows: Python scripts that run with no LLM.</p>
+       about it through the uiagent MCP server, and turns the answers into Scripts: Python files that run with no LLM.</p>
     <div class="btn-row" style="justify-content:center">
       <button class="btn primary" id="obAdd">${icon("plus")}Add an app</button>
       <button class="btn" id="obSample">${icon("layers")}Load the Eclipse sample</button>
@@ -341,7 +341,7 @@ function pipelineHtml() {
     <div><b>Survey</b>Menus and safe dialogs, read-only. No LLM.<br><em>seen</em></div>
     <div><b>Triage · Describe</b>One call per Episode writes Screen cards.<br><em>described</em></div>
     <div><b>Practice</b>Capabilities run in a Sandbox.<br><em>verified</em></div>
-    <div><b>Flow</b>You chat; the agent composes Capabilities into a Flow.</div>
+    <div><b>Script</b>You chat; the agent composes Capabilities into a Script.</div>
   </div>`;
 }
 async function addSample() {
@@ -415,16 +415,16 @@ function renderChatView() {
     const sugg = [
       ["book", "Summarise the App Model", "Read the App Model's app index and give me a short overview: its areas, its terms and the Goals recorded so far."],
       ["layers", "Which Capabilities are verified?", "Which Capabilities are verified? For each: what it does, its parameters and the app version it was verified on. Then list the gaps you see."],
-      ["code", verified[0] ? `Flow: ${verified[0].title}` : "Write a Flow", verified[0] ? `Write a Flow that does "${verified[0].title}", composed from the verified Capability, with its parameters exposed.` : "Write a Flow that "],
+      ["code", verified[0] ? `Script: ${verified[0].title}` : "Write a Script", verified[0] ? `Write a Script that does "${verified[0].title}", composed from the verified Capability, with its parameters exposed.` : "Write a Script that "],
       ["eye", "What is open in the app?", `Attach to ${a.name} with uiagent and tell me which windows and dialogs are open right now, and which State of the App Model each one matches.`],
     ];
     v.innerHTML = `<div class="chat"><div class="welcome">
         <h1>What should we automate in ${esc(a.name)}?</h1>
-        <p class="lead">Describe a workflow or ask about the app. The agent reads the App Model, checks the live app with the tools you allow, and writes a Flow you can save and run.</p>
+        <p class="lead">Describe a workflow or ask about the app. The agent reads the App Model, checks the live app with the tools you allow, and writes a Script you can save and run.</p>
         <div class="kb-strip">
           <span class="badge">${sum.states ?? 0} States</span>
           <span class="badge s-verified">${verified.length} verified Capabilities</span>
-          <span class="badge">${S.flows.length} ${S.flows.length === 1 ? "Flow" : "Flows"}</span>
+          <span class="badge">${S.scripts.length} ${S.scripts.length === 1 ? "Script" : "Scripts"}</span>
           ${a.docs_dir ? `<span class="badge">docs attached</span>` : `<span class="badge s-unverified">no docs: the agent explores on its own</span>`}
         </div>
         <div class="composer-wrap" id="composerWrap"></div>
@@ -495,20 +495,20 @@ function toolHtml(p) {
     <div class="io">${p.input ? `<label>Input</label><pre>${esc(p.input)}</pre>` : ""}${p.output ? `<label>Output</label><pre>${esc(p.output)}</pre>` : ""}</div></details>`;
 }
 
-function parseFlowHeader(code) {
-  const m = String(code).match(/^\s*#\s*uiagent-flow:\s*(\{.*\})\s*$/m);
+function parseScriptHeader(code) {
+  const m = String(code).match(/^\s*#\s*uiagent-script:\s*(\{.*\})\s*$/m);
   if (!m) return null;
   try { return JSON.parse(m[1]); } catch { return null; }
 }
-const flowSteps = code => [...String(code).matchAll(/with\s+step\(\s*(["'])(.*?)\1/g)].map(x => x[2]);
+const scriptSteps = code => [...String(code).matchAll(/with\s+step\(\s*(["'])(.*?)\1/g)].map(x => x[2]);
 
 function codeBlockHtml(code, lang, idx, open) {
   const cid = CODE.push({ code, lang }) - 1;
   const py = lang === "python" || lang === "py";
-  const meta = py ? parseFlowHeader(code) : null;
+  const meta = py ? parseScriptHeader(code) : null;
   const acts = `<button class="btn ghost sm" data-copy="${cid}">${icon("copy")}Copy</button>` +
-    (meta && !open ? `<button class="btn sm primary" data-saveflow="${cid}">${icon("save")}Save as Flow</button>` : "");
-  return `<div class="codeblock"><div class="bar"><span class="lang">${meta ? "Flow" : esc(lang || "text")}</span>${meta ? `<span class="flowtitle">${esc(meta.title || "")}</span>` : ""}<div class="acts">${acts}</div></div>
+    (meta && !open ? `<button class="btn sm primary" data-savescript="${cid}">${icon("save")}Save as Script</button>` : "");
+  return `<div class="codeblock"><div class="bar"><span class="lang">${meta ? "Script" : esc(lang || "text")}</span>${meta ? `<span class="scripttitle">${esc(meta.title || "")}</span>` : ""}<div class="acts">${acts}</div></div>
     <pre><code>${py ? hlPy(code) : esc(code)}</code></pre></div>`;
 }
 
@@ -529,7 +529,7 @@ function hlPy(code) {
 
 function bindMessageActions(root) {
   $$("[data-copy]", root).forEach(b => b.onclick = () => { navigator.clipboard.writeText(CODE[b.dataset.copy].code); toast("Copied"); });
-  $$("[data-saveflow]", root).forEach(b => b.onclick = () => openSaveFlow(CODE[b.dataset.saveflow].code));
+  $$("[data-savescript]", root).forEach(b => b.onclick = () => openSaveScript(CODE[b.dataset.savescript].code));
   $$("a.doc-link", root).forEach(a => a.onclick = () => { S.kbPage = a.dataset.path.replace(/^\.?\//, ""); showModel(); });
 }
 
@@ -550,7 +550,7 @@ function renderComposer() {
         <button class="send ${S.busy ? "stop" : ""}" id="sendBtn" title="${S.busy ? "Stop" : "Send (Enter)"}">${icon(S.busy ? "stop" : "send")}</button>
       </div>
     </div>
-    <div class="hint-line">${nAct ? "This chat may act on the live app (headless by default). Flows still run only when you press Run." : "Read-only: the agent can look at the app but not click or type."}</div>`;
+    <div class="hint-line">${nAct ? "This chat may act on the live app (headless by default). Scripts still run only when you press Run." : "Read-only: the agent can look at the app but not click or type."}</div>`;
   const t = $("#prompt");
   t.oninput = () => autoGrow(t); autoGrow(t);
   t.onkeydown = e => { if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); sendChat(); } };
@@ -644,45 +644,45 @@ function stopChat() {
   const ctrl = S.ctrl; setTimeout(() => ctrl?.abort(), 1500);
 }
 
-// ---- save a Flow written in the chat
-function openSaveFlow(code) {
-  const meta = parseFlowHeader(code) || {};
-  const params = meta.params || {}, steps = flowSteps(code);
-  const groups = [...new Set(S.flows.map(f => f.group))];
-  const m = modal(`${modalHead("Save as Flow", "save")}
+// ---- save a Script written in the chat
+function openSaveScript(code) {
+  const meta = parseScriptHeader(code) || {};
+  const params = meta.params || {}, steps = scriptSteps(code);
+  const groups = [...new Set(S.scripts.map(f => f.group))];
+  const m = modal(`${modalHead("Save as Script", "save")}
     <div class="modal-body">
       <label class="field"><span>Title</span><input class="input" id="sfTitle" value="${esc(meta.title || "")}"></label>
       <label class="field"><span>Group (App Model area)</span><input class="input" id="sfGroup" value="${esc(meta.group || "")}" list="sfGroups">
         <datalist id="sfGroups">${groups.map(g => `<option value="${esc(g)}">`).join("")}</datalist></label>
-      ${Object.keys(params).length ? `<div class="field"><span>Parameter file (values the Flow runs with)</span><div class="params-grid">${Object.entries(params).map(([k, v]) => `<label>${esc(k)}</label><input class="input" data-pv="${esc(k)}" value="${esc(v)}">`).join("")}</div></div>` : ""}
+      ${Object.keys(params).length ? `<div class="field"><span>Parameter file (values the Script runs with)</span><div class="params-grid">${Object.entries(params).map(([k, v]) => `<label>${esc(k)}</label><input class="input" data-pv="${esc(k)}" value="${esc(v)}">`).join("")}</div></div>` : ""}
       <div class="field"><span>Steps</span><div class="steps-mini">${steps.map((s, i) => `<div><b>${i + 1}</b>${esc(s)}</div>`).join("") || "<div>No <code>with step(...)</code> blocks found.</div>"}</div></div>
-      <div class="hint">Saved as <b>draft</b> in the App Model under <code>flows\\</code>. Set it to verified once it passed.</div>
+      <div class="hint">Saved as <b>draft</b> in the App Model under <code>scripts\\</code>. Set it to verified once it passed.</div>
     </div>
-    <div class="modal-foot"><button class="btn" data-close-modal>Cancel</button><button class="btn primary" id="sfSave">${icon("save")}Save Flow</button></div>`);
+    <div class="modal-foot"><button class="btn" data-close-modal>Cancel</button><button class="btn primary" id="sfSave">${icon("save")}Save Script</button></div>`);
   $("#sfSave", m).onclick = async () => {
     const pv = {}; $$("[data-pv]", m).forEach(i => pv[i.dataset.pv] = i.value);
     try {
-      const f = await api.post(`/api/apps/${S.appId}/flow`, { code, meta: { ...meta, title: $("#sfTitle").value.trim(), group: $("#sfGroup").value.trim(), status: meta.status || "draft" },
+      const f = await api.post(`/api/apps/${S.appId}/script`, { code, meta: { ...meta, title: $("#sfTitle").value.trim(), group: $("#sfGroup").value.trim(), status: meta.status || "draft" },
         param_values: Object.keys(pv).length ? pv : null });
-      closeModal(); await loadFlows(); toast(`Saved Flow "${f.meta.title}"`); openFlow(f.path);
+      closeModal(); await loadScripts(); toast(`Saved Script "${f.meta.title}"`); openScript(f.path);
     } catch (e) { toast(e.message, "bad"); }
   };
 }
 
-// ------------------------------------------------------------------ Flow view
-async function openFlow(path) {
+// ------------------------------------------------------------------ Script view
+async function openScript(path) {
   if (path) {
-    try { const r = await api.get(`/api/apps/${S.appId}/flow?path=${encodeURIComponent(path)}`);
-      S.openFlow = { path, code: r.code, meta: r.meta, values: { ...r.param_values }, paramFile: r.param_file, dirty: false }; }
+    try { const r = await api.get(`/api/apps/${S.appId}/script?path=${encodeURIComponent(path)}`);
+      S.openScript = { path, code: r.code, meta: r.meta, values: { ...r.param_values }, paramFile: r.param_file, dirty: false }; }
     catch (e) { return toast(e.message, "bad"); }
   } else {
     const code = TEMPLATE(curApp());
-    S.openFlow = { path: null, code, meta: parseFlowHeader(code), values: { name: "Demo" }, dirty: true };
+    S.openScript = { path: null, code, meta: parseScriptHeader(code), values: { name: "Demo" }, dirty: true };
   }
-  S.view = "flow"; renderMain(); renderSidebar();
+  S.view = "script"; renderMain(); renderSidebar();
 }
-const TEMPLATE = a => `# uiagent-flow: {"title": "Untitled Flow", "group": "Ungrouped", "params": {"name": "Demo"}, "status": "draft"}
-from uiagent.flow import params, step
+const TEMPLATE = a => `# uiagent-script: {"title": "Untitled Script", "group": "Ungrouped", "params": {"name": "Demo"}, "status": "draft"}
+from uiagent.script import params, step
 from uiagent.session import Session
 
 P = params({"name": "Demo"})
@@ -693,29 +693,29 @@ with step("do something"):
     pass
 `;
 
-function renderFlowView() {
-  const f = S.openFlow; if (!f) { S.view = "chat"; return renderMain(); }
+function renderScriptView() {
+  const f = S.openScript; if (!f) { S.view = "chat"; return renderMain(); }
   const m = $("#main");
   const params = f.meta.params || {};
   const lines = f.code.split("\n").length;
   m.innerHTML = `${headBar(`${icon("code")}
-      <input class="title-in" id="fTitle" value="${esc(f.meta.title || "")}" placeholder="Flow title">
+      <input class="title-in" id="fTitle" value="${esc(f.meta.title || "")}" placeholder="Script title">
       <input class="input group-in" id="fGroup" value="${esc(f.meta.group || "")}" placeholder="Group" list="fGroups" title="Group (App Model area)">
-      <datalist id="fGroups">${[...new Set(S.flows.map(x => x.group))].map(g => `<option value="${esc(g)}">`).join("")}</datalist>
+      <datalist id="fGroups">${[...new Set(S.scripts.map(x => x.group))].map(g => `<option value="${esc(g)}">`).join("")}</datalist>
       <select class="select" id="fStatus" title="Status">${["draft", "verified", "failing"].map(s => `<option ${s === (f.meta.status || "draft") ? "selected" : ""}>${s}</option>`).join("")}</select>
       <button class="btn primary" id="fSave">${icon("save")}Save${f.dirty ? " •" : ""}</button>
-      ${f.path ? `<button class="icon-btn" id="fDelete" title="Delete this Flow">${icon("trash")}</button>` : ""}`, "bordered")}
-    <div class="view"><div class="flow">
-      <div class="flow-main"><div class="editor"><div class="gutter" id="gutter">${Array.from({ length: lines }, (_, i) => i + 1).join("\n")}</div>
+      ${f.path ? `<button class="icon-btn" id="fDelete" title="Delete this Script">${icon("trash")}</button>` : ""}`, "bordered")}
+    <div class="view"><div class="script">
+      <div class="script-main"><div class="editor"><div class="gutter" id="gutter">${Array.from({ length: lines }, (_, i) => i + 1).join("\n")}</div>
         <div class="code-area"><pre id="codeHl" aria-hidden="true">${hlPy(f.code)}\n</pre><textarea id="code" spellcheck="false" wrap="off">${esc(f.code)}</textarea></div></div></div>
-      <aside class="flow-side">
+      <aside class="script-side">
         <section><h4>Parameter file<span class="sub">${esc(f.paramFile || "not saved")}</span></h4>
           ${Object.keys(params).length ? `<div class="params-grid">${Object.keys(params).map(k => `<label title="default: ${esc(params[k])}">${esc(k)}</label><input class="input" data-pv="${esc(k)}" value="${esc(f.values[k] ?? params[k])}">`).join("")}</div>
             <div class="btn-row"><button class="btn sm" id="fSaveParams" ${f.path ? "" : "disabled"}>${icon("save")}Save Parameter file</button><button class="btn sm ghost" id="fResetParams">Defaults</button></div>`
-          : `<div class="side-empty" style="padding:0">This Flow declares no params in its header.</div>`}
+          : `<div class="side-empty" style="padding:0">This Script declares no params in its header.</div>`}
         </section>
         <section>
-          <div class="btn-row"><button class="btn primary" id="fRun" ${f.running ? "disabled" : ""}>${icon(f.running ? "refresh" : "play", f.running ? "spin" : "")}${f.running ? "Running…" : "Run Flow"}</button>
+          <div class="btn-row"><button class="btn primary" id="fRun" ${f.running ? "disabled" : ""}>${icon(f.running ? "refresh" : "play", f.running ? "spin" : "")}${f.running ? "Running…" : "Run Script"}</button>
             <button class="btn ghost" id="fCmd" title="Copy the command line">${icon("copy")}Command</button></div>
           <div class="hint">Runs here with no LLM and acts on the real app (headless by default).</div>
         </section>
@@ -734,18 +734,18 @@ function renderFlowView() {
   $("#fTitle").oninput = e => { f.meta.title = e.target.value; markDirty(); };
   $("#fGroup").oninput = e => { f.meta.group = e.target.value; markDirty(); };
   $("#fStatus").onchange = e => { f.meta.status = e.target.value; markDirty(); };
-  $("#fSave").onclick = saveFlow;
-  const del = $("#fDelete"); if (del) del.onclick = deleteFlow;
+  $("#fSave").onclick = saveScript;
+  const del = $("#fDelete"); if (del) del.onclick = deleteScript;
   $$("[data-pv]").forEach(i => i.oninput = () => f.values[i.dataset.pv] = i.value);
   const sp = $("#fSaveParams"); if (sp) sp.onclick = saveParamFile;
-  const rp = $("#fResetParams"); if (rp) rp.onclick = () => { f.values = { ...params }; renderFlowView(); };
-  $("#fRun").onclick = runFlow;
+  const rp = $("#fResetParams"); if (rp) rp.onclick = () => { f.values = { ...params }; renderScriptView(); };
+  $("#fRun").onclick = runScript;
   $("#fCmd").onclick = () => {
     const ps = Object.entries(f.values || {}).map(([k, v]) => ` --param ${k}=${/\s/.test(v) ? JSON.stringify(String(v)) : v}`).join("");
-    navigator.clipboard.writeText(`py "${(S.summary.model_dir || "") + "\\flows\\" + (f.path || "<save first>").replace(/\//g, "\\")}"${ps}`); toast("Command copied");
+    navigator.clipboard.writeText(`py "${(S.summary.model_dir || "") + "\\scripts\\" + (f.path || "<save first>").replace(/\//g, "\\")}"${ps}`); toast("Command copied");
   };
 }
-function markDirty() { const f = S.openFlow; if (!f.dirty) { f.dirty = true; const b = $("#fSave"); if (b) b.innerHTML = `${icon("save")}Save •`; } }
+function markDirty() { const f = S.openScript; if (!f.dirty) { f.dirty = true; const b = $("#fSave"); if (b) b.innerHTML = `${icon("save")}Save •`; } }
 function runLogHtml(f) {
   const r = f.run;
   if (!r) return `<h4>Last run</h4><div class="side-empty" style="padding:0">Not run in this session.</div>`;
@@ -754,33 +754,33 @@ function runLogHtml(f) {
     <div class="run-steps">${r.steps.map(s => `<div class="run-step ${s.ok ? "" : "fail"}"><span class="dot ${s.ok ? "ok" : "bad"}"></span>${esc(s.name)}<span class="t">${s.seconds.toFixed(2)} s</span></div>`).join("")}</div>
     <pre class="console">${esc(r.lines.join("\n"))}</pre>`;
 }
-async function saveFlow() {
-  const f = S.openFlow; if (!f) return;
+async function saveScript() {
+  const f = S.openScript; if (!f) return;
   try {
-    const r = await api.post(`/api/apps/${S.appId}/flow`, { code: f.code, meta: f.meta, path: f.path });
+    const r = await api.post(`/api/apps/${S.appId}/script`, { code: f.code, meta: f.meta, path: f.path });
     Object.assign(f, { path: r.path, code: r.code, meta: r.meta, dirty: false, paramFile: r.param_file });
-    await loadFlows(); renderFlowView(); renderSidebar(); toast("Flow saved");
+    await loadScripts(); renderScriptView(); renderSidebar(); toast("Script saved");
   } catch (e) { toast(e.message, "bad"); }
 }
 async function saveParamFile() {
-  const f = S.openFlow;
-  try { const r = await api.post(`/api/apps/${S.appId}/flow/params`, { path: f.path, values: f.values }); f.paramFile = r.param_file; renderFlowView(); toast("Parameter file saved"); }
+  const f = S.openScript;
+  try { const r = await api.post(`/api/apps/${S.appId}/script/params`, { path: f.path, values: f.values }); f.paramFile = r.param_file; renderScriptView(); toast("Parameter file saved"); }
   catch (e) { toast(e.message, "bad"); }
 }
-async function deleteFlow() {
-  const f = S.openFlow; if (!f?.path || !confirm(`Delete the Flow "${f.meta.title}"? The file and its Parameter file are removed from the App Model folder.`)) return;
-  try { await api.del(`/api/apps/${S.appId}/flow?path=${encodeURIComponent(f.path)}`); } catch (e) { return toast(e.message, "bad"); }
-  S.openFlow = null; S.view = "chat"; await loadFlows(); render(); toast("Flow deleted");
+async function deleteScript() {
+  const f = S.openScript; if (!f?.path || !confirm(`Delete the Script "${f.meta.title}"? The file and its Parameter file are removed from the App Model folder.`)) return;
+  try { await api.del(`/api/apps/${S.appId}/script?path=${encodeURIComponent(f.path)}`); } catch (e) { return toast(e.message, "bad"); }
+  S.openScript = null; S.view = "chat"; await loadScripts(); render(); toast("Script deleted");
 }
-async function runFlow() {
-  const f = S.openFlow; if (!f) return;
-  if (f.dirty) await saveFlow();
+async function runScript() {
+  const f = S.openScript; if (!f) return;
+  if (f.dirty) await saveScript();
   if (!f.path) return;
   f.running = true; f.run = { steps: [], lines: [], exit: null };
-  renderFlowView();
-  const upd = () => { const el = $("#runLog"); if (el && S.openFlow === f) { el.innerHTML = runLogHtml(f); const c = $(".console", el); if (c) c.scrollTop = c.scrollHeight; } };
+  renderScriptView();
+  const upd = () => { const el = $("#runLog"); if (el && S.openScript === f) { el.innerHTML = runLogHtml(f); const c = $(".console", el); if (c) c.scrollTop = c.scrollHeight; } };
   try {
-    await api.stream(`/api/apps/${S.appId}/flow/run`, { path: f.path, params: f.values }, ev => {
+    await api.stream(`/api/apps/${S.appId}/script/run`, { path: f.path, params: f.values }, ev => {
       if (ev.type === "line") f.run.lines.push(ev.text);
       else if (ev.type === "step") f.run.steps.push(ev);
       else if (ev.type === "exit") { f.run.exit = ev.code; f.run.seconds = ev.seconds; }
@@ -788,7 +788,7 @@ async function runFlow() {
     });
   } catch (e) { f.run.lines.push(String(e.message)); f.run.exit = -1; f.run.seconds = 0; }
   f.running = false;
-  if (S.openFlow === f && S.view === "flow") renderFlowView();
+  if (S.openScript === f && S.view === "script") renderScriptView();
 }
 
 // ------------------------------------------------------------------ App Model view
@@ -851,7 +851,7 @@ async function loadPage() {
     if (ask) ask.onclick = () => {
       const title = $("h1", r)?.textContent || "this Capability", page = S.kbPage;
       newChat();
-      const t = $("#prompt"); t.value = `Write a Flow from the Capability "${title}" (${page}), with its parameters exposed.`; autoGrow(t); t.focus();
+      const t = $("#prompt"); t.value = `Write a Script from the Capability "${title}" (${page}), with its parameters exposed.`; autoGrow(t); t.focus();
     };
   } catch (e) { r.innerHTML = `<div class="err">${esc(e.message)}</div>`; }
 }
@@ -867,7 +867,7 @@ function capabilityHtml(text) {
     ${(c.preconditions || []).length ? `<h3>Preconditions</h3><ul>${c.preconditions.map(p => `<li>${esc(typeof p === "string" ? p : JSON.stringify(p))}</li>`).join("")}</ul>` : ""}
     <h3>Steps</h3></div><ol class="cap-steps">${(c.steps || []).map(step).join("")}</ol>
     ${c.postcondition ? `<div class="prose"><h3>Postcondition</h3><pre class="console">${esc(JSON.stringify(c.postcondition, null, 1))}</pre></div>` : ""}
-    <div class="btn-row" style="margin-top:14px"><button class="btn" id="capAsk">${icon("chat")}New chat: write a Flow from this Capability</button></div>`;
+    <div class="btn-row" style="margin-top:14px"><button class="btn" id="capAsk">${icon("chat")}New chat: write a Script from this Capability</button></div>`;
 }
 
 // ------------------------------------------------------------------ modals
@@ -904,7 +904,7 @@ function openAppModal(a) {
         <small>Seeds the app index; facts from docs stay <i>unverified</i> until observed. Without docs the agent explores on its own.</small></label>
       <label class="field"><span>App Model folder</span><div class="input-row"><input class="input" id="aModel" placeholder="default: %LOCALAPPDATA%\\uiagent\\models\\&lt;app&gt;" value="${esc(a.model_dir || "")}">
         <button class="btn" data-pick="folder" data-for="aModel">${icon("folder")}Browse</button></div>
-        <small>Exploration writes here and Flows are saved under <code>flows\\</code>. It is the agent's working folder.</small></label>
+        <small>Exploration writes here and Scripts are saved under <code>scripts\\</code>. It is the agent's working folder.</small></label>
     </div>
     <div class="modal-foot">${isNew ? "" : `<button class="btn ghost danger left" id="aDelete">${icon("trash")}Remove from Studio</button>`}
       <button class="btn" data-close-modal>Cancel</button><button class="btn primary" id="aSave">${isNew ? "Add app" : "Save"}</button></div>`);
@@ -928,7 +928,7 @@ function openAppModal(a) {
   };
   const del = $("#aDelete");
   if (del) del.onclick = async () => {
-    if (!confirm(`Remove ${a.name} from Studio? Its App Model and Flows stay on disk in ${a.model_dir}.`)) return;
+    if (!confirm(`Remove ${a.name} from Studio? Its App Model and Scripts stay on disk in ${a.model_dir}.`)) return;
     await api.del(`/api/apps/${a.id}`); S.apps = (await api.get("/api/state")).apps; closeModal();
     selectApp(S.apps[0]?.id || null);
   };

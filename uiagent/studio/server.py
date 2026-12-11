@@ -1,4 +1,4 @@
-"""uiagent Studio: a local web app (PWA) for chatting with an agent about one app and managing its Flows.
+"""uiagent Studio: a local web app (PWA) for chatting with an agent about one app and managing its Scripts.
 
     py -m uiagent studio [--port 8770] [--no-window]
 
@@ -16,14 +16,14 @@ bar); Edge can also install it as an app (it is a PWA). API (JSON unless noted):
   POST /api/apps/sample                   register the bundled Eclipse sample App Model
   DELETE /api/apps/<id>                   forget (files stay)
   GET  /api/apps/<id>/model               App Model summary;  GET .../page?path=areas/x.md  one page
-  GET  /api/apps/<id>/flows               list;  GET .../flow?path=  one;  POST .../flow  save;  DELETE .../flow?path=
-  POST /api/apps/<id>/flow/run            {path, params} -> text/event-stream of {type: line|step|exit}
+  GET  /api/apps/<id>/scripts               list;  GET .../script?path=  one;  POST .../script  save;  DELETE .../script?path=
+  POST /api/apps/<id>/script/run            {path, params} -> text/event-stream of {type: line|step|exit}
   GET  /api/tools                         uiagent MCP tools {name, description, kind: read|act}
   POST /api/apps/<id>/chat                {chat_id, provider, model, tools, message, context?} -> event stream;
                                           context (earlier turns) is used only when the chat's CLI conversation
                                           has to start fresh (server restart, model or tools changed)
   POST /api/apps/<id>/chat/cancel         {chat_id};  POST .../chat/reset {chat_id}
-  POST /api/apps/<id>/flow/params         {path, values} save the Flow's Parameter file
+  POST /api/apps/<id>/script/params         {path, values} save the Script's Parameter file
   POST /api/apps/<id>/reveal              open the App Model folder in Explorer
   POST /api/apps/<id>/explore             501 until the Exploration backend is wired (see docs/studio.md)
   POST /api/pick                          {kind: file|folder} native dialog -> {path}
@@ -259,22 +259,22 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json(S.model_summary(a))
             if sub == ["page"]:
                 return self._json(S.read_page(a, q["path"]))
-            if sub == ["flows"]:
-                return self._json({"flows": S.flows(a)})
-            if sub == ["flow"]:
+            if sub == ["scripts"]:
+                return self._json({"scripts": S.scripts(a)})
+            if sub == ["script"]:
                 if method == "GET":
-                    return self._json(S.read_flow(a, q["path"]))
+                    return self._json(S.read_script(a, q["path"]))
                 if method == "DELETE":
-                    S.delete_flow(a, q["path"])
+                    S.delete_script(a, q["path"])
                     return self._json({"ok": True})
                 b = self._body()
-                return self._json(S.save_flow(a, b["code"], b.get("meta") or {}, b.get("path"),
+                return self._json(S.save_script(a, b["code"], b.get("meta") or {}, b.get("path"),
                                               b.get("param_values")))
-            if sub == ["flow", "params"] and method == "POST":
+            if sub == ["script", "params"] and method == "POST":
                 b = self._body()
                 return self._json(S.save_param_file(a, b["path"], b.get("values") or {}))
-            if sub == ["flow", "run"] and method == "POST":
-                return self._run_flow(a, self._body())
+            if sub == ["script", "run"] and method == "POST":
+                return self._run_script(a, self._body())
             if sub == ["chat"] and method == "POST":
                 return self._chat(a, self._body())
             if sub == ["chat", "cancel"] and method == "POST":
@@ -341,8 +341,8 @@ class Handler(BaseHTTPRequestHandler):
             self._sse({"type": "error", "text": str(e)})
             self._sse({"type": "done", "stats": {"seconds": round(time.time() - t0, 1)}})
 
-    def _run_flow(self, a: dict, b: dict):
-        cmd = S.flow_command(a, b["path"], b.get("params") or {})
+    def _run_script(self, a: dict, b: dict):
+        cmd = S.script_command(a, b["path"], b.get("params") or {})
         env = dict(os.environ, PYTHONPATH=str(P.REPO_ROOT), PYTHONIOENCODING="utf-8", PYTHONUNBUFFERED="1")
         self._sse_start()
         self._sse({"type": "line", "text": "> " + subprocess.list2cmdline(cmd[1:])})

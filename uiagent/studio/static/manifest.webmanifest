@@ -1,7 +1,7 @@
 {
   "name": "uiagent Studio",
   "short_name": "uiagent",
-  "description": "Chat with an agent about a Windows app and turn it into deterministic automation flows.",
+  "description": "Chat with an agent about a Windows app and turn it into deterministic automation scripts.",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",

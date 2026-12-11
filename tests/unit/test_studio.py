@@ -1,4 +1,4 @@
-"""uiagent Studio: Flow headers, the app/Flow store, the HTTP API, and how CLI events become chat events.
+"""uiagent Studio: Script headers, the app/Script store, the HTTP API, and how CLI events become chat events.
 
 No GUI and no LLM: the server runs on a free port against temp folders, the providers are fed
 recorded CLI lines.
@@ -13,32 +13,32 @@ from http.server import ThreadingHTTPServer
 
 import pytest
 
-from uiagent import flow as F
+from uiagent import script as SC
 from uiagent.studio import providers as P
 
 
-# ---------------------------------------------------------------------------- Flow header / params
+# ---------------------------------------------------------------------------- Script header / params
 
-def test_flow_header_roundtrip():
+def test_script_header_roundtrip():
     code = "print('hi')\n"
-    out = F.with_header(code, {"title": "Make X", "group": "Projects", "params": {"name": "A"}})
-    assert F.header(out) == {"title": "Make X", "group": "Projects", "params": {"name": "A"}}
-    again = F.with_header(out, {"title": "Make Y"})
-    assert F.header(again) == {"title": "Make Y"} and again.endswith("print('hi')\n")
-    assert F.header("# not a header\n") == {} and F.header('# uiagent-flow: {broken\n') == {}
+    out = SC.with_header(code, {"title": "Make X", "group": "Projects", "params": {"name": "A"}})
+    assert SC.header(out) == {"title": "Make X", "group": "Projects", "params": {"name": "A"}}
+    again = SC.with_header(out, {"title": "Make Y"})
+    assert SC.header(again) == {"title": "Make Y"} and again.endswith("print('hi')\n")
+    assert SC.header("# not a header\n") == {} and SC.header('# uiagent-script: {broken\n') == {}
 
 
-def test_flow_params_env_then_args(monkeypatch):
+def test_script_params_env_then_args(monkeypatch):
     monkeypatch.setenv("UIAGENT_PARAMS", json.dumps({"a": "env", "b": "env"}))
-    assert F.params({"a": "d", "b": "d", "c": "d"}, ["--param", "b=arg", "--param", "x=1=2"]) == \
+    assert SC.params({"a": "d", "b": "d", "c": "d"}, ["--param", "b=arg", "--param", "x=1=2"]) == \
         {"a": "env", "b": "arg", "c": "d", "x": "1=2"}
 
 
-def test_flow_step_reports_and_exits(capsys):
-    with F.step("good"):
+def test_script_step_reports_and_exits(capsys):
+    with SC.step("good"):
         pass
     with pytest.raises(SystemExit) as e:
-        with F.step("bad"):
+        with SC.step("bad"):
             raise RuntimeError("boom")
     out = capsys.readouterr().out.splitlines()
     assert out[0].startswith("::step ok ") and out[0].endswith(" good")
@@ -54,23 +54,23 @@ def dirs(tmp_path, monkeypatch):
     return tmp_path
 
 
-def test_apps_flows_and_path_guard(dirs):
+def test_apps_scripts_and_path_guard(dirs):
     from uiagent.studio import store as S
     a = S.save_app({"name": "My App", "exe": r'"C:\x\myapp.exe"'})
     b = S.save_app({"name": "My App"})
     assert (a["id"], b["id"]) == ("my-app", "my-app-2") and a["process"] == "myapp.exe"
     assert a["model_dir"] == str(dirs / "models" / "my-app")
 
-    f = S.save_flow(a, 'print("x")\n', {"title": "Do Thing", "group": "Area One", "params": {"p": 1}})
+    f = S.save_script(a, 'print("x")\n', {"title": "Do Thing", "group": "Area One", "params": {"p": 1}})
     assert f["path"] == "area_one/do_thing.py" and f["meta"]["status"] == "draft"
-    [listed] = S.flows(a)
+    [listed] = S.scripts(a)
     assert (listed["title"], listed["group"], listed["params"]) == ("Do Thing", "Area One", {"p": 1})
     with pytest.raises(PermissionError):
-        S.read_flow(a, "../../studio/apps.json")
+        S.read_script(a, "../../studio/apps.json")
     with pytest.raises(PermissionError):
         S.read_page(a, "../other/index.md")
-    S.delete_flow(a, f["path"])
-    assert S.flows(a) == []
+    S.delete_script(a, f["path"])
+    assert S.scripts(a) == []
     S.delete_app(b["id"])
     assert [x["id"] for x in S.apps()] == ["my-app"]
 
@@ -82,7 +82,7 @@ def test_sample_summary_counts_statuses(dirs):
     assert s["states"] == 11 and s["state_status"]["verified"] == 1 and s["frontier_status"]["pruned"] == 3
     assert {c["name"] for c in s["capabilities"]} == {"create_java_project", "delete_project"}
     assert {"index.md", "areas/projects.md", "screens/new-java-project.md"} <= {p["path"] for p in s["pages"]}
-    assert S.flows(a)[0]["status"] == "verified"
+    assert S.scripts(a)[0]["status"] == "verified"
 
 
 def test_system_prompt_names_the_selected_tools(dirs):
@@ -91,21 +91,43 @@ def test_system_prompt_names_the_selected_tools(dirs):
     none, read, act = (S.system_prompt(a, t) for t in ([], ["ui_snapshot"], ["ui_snapshot", "ui_act"]))
     assert "No uiagent tool is enabled" in none
     assert "only reading tools: ui_snapshot" in read and "act on the live app with ui_act" in act
-    assert r"C:\docs" in read and "# uiagent-flow:" in read
+    assert r"C:\docs" in read and "# uiagent-script:" in read
 
 
-def test_param_file_next_to_flow(dirs, monkeypatch):
+def test_param_file_next_to_script(dirs, monkeypatch):
     from uiagent.studio import store as S
     a = S.save_app({"name": "P"})
-    f = S.save_flow(a, "x = 1\n", {"title": "T", "group": "G", "params": {"n": "1", "m": "2"}}, param_values={"n": "9"})
+    f = S.save_script(a, "x = 1\n", {"title": "T", "group": "G", "params": {"n": "1", "m": "2"}}, param_values={"n": "9"})
     assert f["param_values"] == {"n": "9", "m": "2"} and f["param_file"] == "t.params.json"
     f = S.save_param_file(a, f["path"], {"n": "5", "m": "6"})
     assert f["param_values"] == {"n": "5", "m": "6"}
-    script = str(dirs / "models" / "p" / "flows" / f["path"])
+    script = str(dirs / "models" / "p" / "scripts" / f["path"])
     monkeypatch.delenv("UIAGENT_PARAMS", raising=False)
-    assert F.params({"n": "1", "m": "2"}, ["--param", "m=7"], script=script) == {"n": "5", "m": "7"}
-    S.delete_flow(a, f["path"])
-    assert not (dirs / "models" / "p" / "flows" / "g" / "t.params.json").exists()
+    assert SC.params({"n": "1", "m": "2"}, ["--param", "m=7"], script=script) == {"n": "5", "m": "7"}
+    S.delete_script(a, f["path"])
+    assert not (dirs / "models" / "p" / "scripts" / "g" / "t.params.json").exists()
+
+
+def test_scripts_saved_before_the_rename_still_list_and_run(dirs, server):
+    # Studio used to call Scripts "Flows": <model_dir>/flows/, a `# uiagent-flow:` header, `from uiagent.flow import`.
+    from uiagent.studio import store as S
+    a = S.save_app({"name": "Old"})
+    legacy = dirs / "models" / "old" / "flows" / "g"
+    legacy.mkdir(parents=True)
+    (legacy / "t.py").write_text(
+        '# uiagent-flow: {"title": "Old one", "group": "G", "params": {"n": "1"}, "status": "verified"}\n'
+        "from uiagent.flow import params, step\nP = params({'n': '1'})\n"
+        "with step('say'):\n    print('n=' + P['n'])\n", encoding="utf-8")
+    (legacy / "t.params.json").write_text('{"n": "4"}', encoding="utf-8")
+
+    [listed] = S.scripts(a)
+    assert (listed["path"], listed["title"], listed["status"]) == ("g/t.py", "Old one", "verified")
+    assert S.read_script(a, "g/t.py")["param_values"] == {"n": "4"}
+    assert not legacy.parent.exists()
+    code, stream = call(server, "POST", f"/api/apps/{a['id']}/script/run", {"path": "g/t.py", "params": {}})
+    events = [json.loads(l[6:]) for l in stream.splitlines() if l.startswith("data: ")]
+    assert any(e.get("text") == "n=4" for e in events) and events[-1]["code"] == 0
+    assert S.scripts(a) == [listed]  # idempotent
 
 
 # ---------------------------------------------------------------------------- HTTP API
@@ -138,14 +160,14 @@ def test_api_guards(server):
     assert call(server, "GET", "/api/apps/missing/model")[0] == 404
 
 
-def test_api_app_flow_run_and_explore_stub(server):
+def test_api_app_script_run_and_explore_stub(server):
     code, a = call(server, "POST", "/api/apps", {"name": "Demo"})
     assert code == 200
-    script = ("from uiagent.flow import params, step\nP = params({'n': '1'})\n"
+    script = ("from uiagent.script import params, step\nP = params({'n': '1'})\n"
               "with step('first'):\n    print('n=' + P['n'])\nwith step('second'):\n    raise ValueError('nope')\n")
-    code, f = call(server, "POST", f"/api/apps/{a['id']}/flow", {"code": script, "meta": {"title": "T", "group": "G"}})
+    code, f = call(server, "POST", f"/api/apps/{a['id']}/script", {"code": script, "meta": {"title": "T", "group": "G"}})
     assert code == 200 and f["meta"]["title"] == "T"
-    code, stream = call(server, "POST", f"/api/apps/{a['id']}/flow/run", {"path": f["path"], "params": {"n": "7"}})
+    code, stream = call(server, "POST", f"/api/apps/{a['id']}/script/run", {"path": f["path"], "params": {"n": "7"}})
     events = [json.loads(l[6:]) for l in stream.splitlines() if l.startswith("data: ")]
     steps = [(e["name"], e["ok"]) for e in events if e["type"] == "step"]
     assert steps == [("first", True), ("second", False)]
