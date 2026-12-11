@@ -194,6 +194,8 @@ def defaults(script: dict) -> dict:
 #   target   the selector of the control it fills, screen the window that control is on (both inferred from the
 #            first step using ${name} when missing)
 #   options  the values a choice / checklist allows (Studio prefers the ones Exploration measured)
+#   source   where a choice's / checklist's options are read from when the form opens: {"list": selector,
+#            "screen"?: window title} (Studio reads them live, read-only; studio/projectprofile.py)
 #   group    the form section it is shown in (the agent decides the layout)
 # Steps for the non-text kinds:
 #   {"do": "check", "target": "... checkbox \"Add sample code\"", "value": "${sample}"}   ticks it when true, else unticks

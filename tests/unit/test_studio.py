@@ -176,7 +176,7 @@ def test_api_app_script_run_and_explore_stub(server):
     assert steps == [("first", True), ("second", False)]
     assert any(e.get("text") == "n=7" for e in events) and events[-1] == {**events[-1], "type": "exit", "code": 1}
     code, r = call(server, "POST", f"/api/apps/{a['id']}/explore", {"mode": "survey"})
-    assert code == 501 and r["planned"]["request"] == {"mode": "survey"}
+    assert code == 200 and r["job"]["status"] == "awaiting_ok"   # a plan only; runs after the OK (test_studio_jobs.py)
     code, r = call(server, "GET", "/api/tools")
     kinds = {t["name"]: t["kind"] for t in r["tools"]}
     assert kinds["ui_snapshot"] == "read" and kinds["ui_act"] == "act"

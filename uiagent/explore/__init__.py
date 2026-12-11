@@ -33,16 +33,22 @@ def load_profile(model: AppModel, profile) -> dict:
 
 
 def explore(app: str, backend, *, agent=None, budget: Optional[Budget] = None, models: Optional[Path] = None,
-            profile=None, goal: Optional[str] = None, scope=None, wait: float = 3.0, probe: bool = True) -> dict:
-    """Run Exploration on `app` through `backend` and update its App Model under `models`.
+            profile=None, goal: Optional[str] = None, scope=None, wait: float = 3.0, probe: bool = True,
+            folder: Optional[Path] = None, skip=None, progress=None) -> dict:
+    """Run Exploration on `app` through `backend` and update its App Model under `models` (or the App Model in
+    `folder` itself, as Studio keeps one folder per app).
+
+    `skip`: words; Frontier items whose label or window title contains one are pruned unclicked (a focused
+    Exploration's skip list). `progress(event)` is called after each Frontier action with `{actions, budget,
+    states, label, seconds}`; returning "stop" ends the run (`stopped: "cancelled"`).
 
     Continues from an existing App Model (known Transitions are not fired again). Returns the run
     report, which is also saved under runs/.
     """
-    model = AppModel(app, models or models_dir())
+    model = AppModel.at(folder, app) if folder else AppModel(app, models or models_dir())
     report = {"continued": model.exists}
     crawler = Crawler(model, backend, budget or Budget(), load_profile(model, profile), agent=agent, goal=goal,
-                      scope=scope, wait=wait, probe=probe)
+                      scope=scope, wait=wait, probe=probe, skip=skip, progress=progress)
     report.update(crawler.run())
     try:   # the version the App Model was learned on; an App Model export records it
         model.graph["app_version"] = backend.app_version() or model.graph.get("app_version", "")

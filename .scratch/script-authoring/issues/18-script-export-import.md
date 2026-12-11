@@ -4,7 +4,12 @@
 
 **Blocked by:** 07, 14
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] Export → import into a clean Studio → run against the fake app gives the same result
-- [ ] Chats are excluded unless requested
+- [x] Export → import into a clean Studio → run against the fake app gives the same result
+- [x] Chats are excluded unless requested
+
+**Done:** `uiagent/studio/exchange.py`; routes `GET .../scripts/<sid>/export` and `POST /api/scripts/import`
+(409 `needs_app` / `needs_project`); CLI `py -m uiagent run-script x.zip`; UI: Revisions → Export, app menu →
+Import a Script…; `not_verified_on_version` on the Script and its published revision. Tests:
+`tests/unit/test_studio_exchange.py`. Docs: docs/studio.md "Export and import".

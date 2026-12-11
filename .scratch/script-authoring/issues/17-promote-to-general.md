@@ -4,6 +4,6 @@
 
 **Blocked by:** 14
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] With a fake provider: after approval the Script is general and has the new Parameters
+- [x] With a fake provider: after approval the Script is general and has the new Parameters

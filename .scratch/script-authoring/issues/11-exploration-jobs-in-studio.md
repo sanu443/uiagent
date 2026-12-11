@@ -4,8 +4,8 @@
 
 **Blocked by:** 01, 02
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] Through the HTTP API with the fake app and stub agent: start, progress events, finish, App Model updated
-- [ ] Nothing is clicked before the user's OK
-- [ ] UI adds nothing on screen unless the user asks for it (details behind an explicit click)
+- [x] Through the HTTP API with the fake app and stub agent: start, progress events, finish, App Model updated
+- [x] Nothing is clicked before the user's OK
+- [x] UI adds nothing on screen unless the user asks for it (details behind an explicit click)

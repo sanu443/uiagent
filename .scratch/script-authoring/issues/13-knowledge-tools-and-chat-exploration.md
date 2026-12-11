@@ -4,8 +4,8 @@
 
 **Blocked by:** 04, 11
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] Tested at the explore() seam: entries written through the tools appear in the Markdown tree with correct Knowledge status
-- [ ] A state-changing action outside a Sandbox is refused until approved
-- [ ] The agent still has no general file write access
+- [x] Tested at the explore() seam: entries written through the tools appear in the Markdown tree with correct Knowledge status
+- [x] A state-changing action outside a Sandbox is refused until approved
+- [x] The agent still has no general file write access

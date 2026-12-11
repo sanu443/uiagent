@@ -397,3 +397,15 @@ textarea.input { height: auto; padding: 8px 10px; resize: vertical; }
 .check-list { display: flex; flex-wrap: wrap; gap: 6px 16px; }
 .steps-list.preview li.danger { color: var(--warn); }
 .steps-list.preview .why { font-size: 12px; color: var(--muted); }
+
+.item.sub { padding-left: 22px; }
+
+/* Exploration jobs (one line, report on click) and in-chat plans / approvals: studio/jobs.py, studio/approvals.py */
+.job-line { position: fixed; left: 50%; bottom: 10px; transform: translateX(-50%); max-width: min(720px, 90vw); display: flex;
+  align-items: center; gap: 8px; padding: 6px 12px; border: 1px solid var(--line); border-radius: 999px; background: var(--panel-2);
+  color: var(--muted); font-size: 12.5px; cursor: pointer; z-index: 40; }
+.job-line span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.job-line:hover { border-color: var(--line-2); color: inherit; }
+.plan { border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; margin: 8px 0; background: var(--panel-2); display: grid; gap: 4px; }
+.plan .sub { color: var(--muted); font-size: 12.5px; }
+.plan .btn-row { margin-top: 6px; }

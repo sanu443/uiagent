@@ -12,9 +12,11 @@ Markdown pages, run reports and Scripts are not exported: the pages are re-rende
 export on their own.
 
 Import merges item by item (States with their Screen cards, Transitions, Frontier items, areas, terms,
-Goals, Capabilities): an item missing locally is added; an item both sides have is replaced only when the
+Goals, Capabilities, online research topics and sources): an item missing locally is added; an item both sides have is replaced only when the
 imported one has a higher Knowledge status (RANK), so a verified item is never downgraded. Ties keep the
-local item. `online/` pages and `profile.json` are added only where the local one is missing. Member names
+local item. The `online/` pages are rendered from knowledge.json's `online` store (explore/online.py), so they
+follow its merge; an `online/` file the store doesn't render, and `profile.json`, are added only where the local one
+is missing. Member names
 are checked before anything is written: an absolute, drive or `..` path rejects the whole file.
 """
 from __future__ import annotations
@@ -181,6 +183,9 @@ def import_model(folder, src) -> dict:
     for key in ("areas", "terms", "goals"):
         for name, info in (tk.get(key) or {}).items():
             n.merge(k[key], name, info)
+    for key in ("topics", "sources"):                        # online research (explore/online.py)
+        for name, info in ((tk.get("online") or {}).get(key) or {}).items():
+            n.merge(k.setdefault("online", {}).setdefault(key, {}), name, info)
     for key, v in tk.items():
         if key not in k or (key == "purpose" and not k[key] and v):
             k[key] = v

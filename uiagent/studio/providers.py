@@ -43,18 +43,21 @@ NEW_CONSOLE = subprocess.CREATE_NEW_CONSOLE if os.name == "nt" else 0
 # uiagent tools that only read the app or the App Model. Every other uiagent tool acts on the app.
 READ_TOOLS = ("ui_windows", "ui_attach", "ui_snapshot", "ui_find", "ui_describe", "ui_menu", "ui_wait",
               "ui_verify", "ui_read", "ui_map", "ui_capability")
+# uiagent tools that write what the agent learned into the App Model (structured entries; never the app).
+LEARN_TOOLS = ("ui_note_screen", "ui_note_capability", "ui_note_online", "ui_note_project")
 _FALLBACK_ACT = ("ui_act", "ui_batch", "ui_goto", "ui_explore", "ui_learn", "ui_park", "ui_policy",
                  "ui_screenshot", "ui_recipe_start", "ui_recipe_save", "ui_recipe_run")
 
 
 def all_tools() -> list:
-    """Every uiagent MCP tool as {name, description, kind: read|act}, from mcp_server.TOOLS (the one source)."""
+    """Every uiagent MCP tool as {name, description, kind: read|learn|act}, from mcp_server.TOOLS (the one source)."""
     try:
         from ..mcp_server import TOOLS
         items = [(t[0], t[1]) for t in TOOLS]
     except Exception:  # pywinauto missing: names only
-        items = [(n, "") for n in READ_TOOLS + _FALLBACK_ACT]
-    return [{"name": n, "description": d, "kind": "read" if n in READ_TOOLS else "act"} for n, d in items]
+        items = [(n, "") for n in READ_TOOLS + LEARN_TOOLS + _FALLBACK_ACT]
+    return [{"name": n, "description": d,
+             "kind": "read" if n in READ_TOOLS else "learn" if n in LEARN_TOOLS else "act"} for n, d in items]
 
 
 def tool_names() -> list:
@@ -68,10 +71,11 @@ def exe(name: str) -> Optional[str]:
     return shutil.which(name)
 
 
-def mcp_server_spec() -> dict:
-    """How to start the uiagent MCP server: this Python, with the repo on PYTHONPATH."""
+def mcp_server_spec(extra_env: Optional[dict] = None) -> dict:
+    """How to start the uiagent MCP server: this Python, with the repo on PYTHONPATH, plus the chat's own
+    variables (App Model folder, safety mode, approvals folder: studio/approvals.py)."""
     return {"command": sys.executable, "args": ["-m", "uiagent", "mcp"],
-            "env": {"PYTHONPATH": str(REPO_ROOT), "PYTHONIOENCODING": "utf-8"}}
+            "env": {"PYTHONPATH": str(REPO_ROOT), "PYTHONIOENCODING": "utf-8", **(extra_env or {})}}
 
 
 class _Proc:
@@ -154,8 +158,9 @@ class CopilotConversation:
     provider = "copilot"
 
     def __init__(self, cwd: str, system: str, model: Optional[str], tools,
-                 host: Optional[str] = None, dirs: Optional[list] = None):
+                 host: Optional[str] = None, dirs: Optional[list] = None, mcp_env: Optional[dict] = None):
         self.cwd, self.system, self.model, self.host = cwd, system, model, host
+        self.mcp_env = dict(mcp_env or {})
         self.tools = set(tools or ())
         self.dirs = [d for d in (dirs or []) if d and os.path.isdir(d)]
         self.proc: Optional[_Proc] = None
@@ -285,7 +290,7 @@ class CopilotConversation:
             "clientCapabilities": {"fs": {"readTextFile": False, "writeTextFile": False}, "terminal": False,
                                    "_meta": {"github.com/copilot": {"interactive": True}}},
         })
-        spec = mcp_server_spec()
+        spec = mcp_server_spec(self.mcp_env)
         res = self._call("session/new", {"cwd": self.cwd, "mcpServers": [{
             "name": "uiagent", "command": spec["command"], "args": spec["args"],
             "env": [{"name": k, "value": v} for k, v in spec["env"].items()]}]})
@@ -346,8 +351,9 @@ class ClaudeConversation:
     provider = "claude"
 
     def __init__(self, cwd: str, system: str, model: Optional[str], tools, host=None,
-                 dirs: Optional[list] = None):
+                 dirs: Optional[list] = None, mcp_env: Optional[dict] = None):
         self.cwd, self.system, self.model = cwd, system, model or "sonnet"
+        self.mcp_env = dict(mcp_env or {})
         self.tools = set(tools or ())
         self.dirs = [d for d in (dirs or []) if d and os.path.isdir(d)]
         self.proc: Optional[_Proc] = None
@@ -360,7 +366,7 @@ class ClaudeConversation:
         path = exe("claude")
         if not path:
             raise RuntimeError("Claude Code is not installed (claude not on PATH)")
-        spec = mcp_server_spec()
+        spec = mcp_server_spec(self.mcp_env)
         mcp = json.dumps({"mcpServers": {"uiagent": {"type": "stdio", **spec}}})
         names = tool_names()
         allowed = ["Read", "Glob", "Grep"] + [f"mcp__uiagent__{t}" for t in names if t in self.tools]

@@ -4,7 +4,7 @@
 
 **Blocked by:** 13, 14
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] With the fake app: Project profile lists the Project's items
-- [ ] The form shows the items the app currently has, not the cached ones
+- [x] With the fake app: Project profile lists the Project's items
+- [x] The form shows the items the app currently has, not the cached ones

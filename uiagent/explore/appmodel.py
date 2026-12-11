@@ -188,6 +188,9 @@ class AppModel:
         for sid in self.graph["states"]:
             if self.has_card(sid):
                 _write(self.dir / "screens" / f"{self.state_name(sid)}.md", self.render_card(sid))
+        from . import knowledge, online
+        online.render(self)              # online/: web research (explore/online.py)
+        knowledge.render_projects(self)  # projects/<p>/profile.md: Project profiles (explore/knowledge.py)
 
     def render_index(self) -> str:
         k, g = self.knowledge, self.graph
@@ -212,6 +215,8 @@ class AppModel:
             out += ["", "## Goals", ""]
             for goal, info in k["goals"].items():
                 out.append(f"- {goal} `{info.get('status', 'unverified')}`")
+        from . import knowledge, online
+        out += online.index_lines(self) + knowledge.index_lines(self)   # online research, Project profiles
         caps = [c for c in self.capabilities.values() if c.get("status") == "verified"]
         out += ["", "## Layers", "",
                 f"- Structural graph: [graph.json](graph.json), {len(g['states'])} States, "

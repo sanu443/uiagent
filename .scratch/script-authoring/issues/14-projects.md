@@ -4,9 +4,9 @@
 
 **Blocked by:** 08
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] Project and general Scripts are listed in the right places
-- [ ] Run on this Project fills the Project path
-- [ ] Other-Project-open case asks first
-- [ ] UI adds nothing on screen unless the user asks for it (details behind an explicit click)
+- [x] Project and general Scripts are listed in the right places
+- [x] Run on this Project fills the Project path
+- [x] Other-Project-open case asks first
+- [x] UI adds nothing on screen unless the user asks for it (details behind an explicit click)

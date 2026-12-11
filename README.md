@@ -116,6 +116,10 @@ Claude Code: `claude mcp add uiagent -- py -m uiagent mcp` (run from the repo fo
 | `ui_park` | move the app's windows off all monitors (they keep working) or bring them back |
 | `ui_capability` | App Model lookup: verified Capabilities (proven step lists with params) for a workflow, or "none" plus the nearest known area |
 | `ui_learn` | fill a missing Capability: explore only that branch for the Goal, practise it in the app's Sandbox, save it verified (needs `UIAGENT_AGENT`) |
+| `ui_note_screen` | write a Screen card (purpose, fields, constraints, dangerous controls) of a screen the App Model knows; the State becomes `described` |
+| `ui_note_capability` | write a Capability (params, steps, postcondition) into the App Model, saved `described` (Practice verifies it) |
+| `ui_note_online` | write a web research topic with its sources (URL, date, short facts), all `unverified` |
+| `ui_note_project` | write entries of a Project profile (what one Project contains), kept apart from the app's knowledge |
 | `ui_policy` | `headless` (default), `keyboard`, `mouse` |
 | `ui_screenshot` | **last resort**: PNG rendered off-screen (PrintWindow) for controls the tree does not expose |
 
@@ -177,7 +181,11 @@ how a request flows through uiagent: [docs/workflow.md](docs/workflow.md).
 
 `uiagent.explore` builds a per-app App Model in `%LOCALAPPDATA%\uiagent\models\<app>\` (or
 `UIAGENT_MODEL_DIR`): a Survey of the menus and dialogs (no LLM), Screen cards written by an agent,
-measured required fields, and Capabilities verified in a Sandbox. `ui_capability` and `ui_learn` use it.
+measured required fields, and Capabilities verified in a Sandbox. `ui_capability` and `ui_learn` use it;
+the `ui_note_*` tools add what an agent learned as structured entries (no file writes). In a Studio chat on a
+real Project (`UIAGENT_SAFETY=ask`), `ui_act` / `ui_batch` / `ui_recipe_run` refuse actions that change the app's
+state (OK, Finish, Save, Delete, Flash …) until the user approves them; on the playground Project
+(`sandbox`) they run ([docs/app-model/knowledge.md](docs/app-model/knowledge.md)).
 Details: [docs/app-model.md](docs/app-model.md); terms: [GLOSSARY.md](GLOSSARY.md).
 
 ## Recipes: explore once, replay many times

@@ -68,8 +68,10 @@ def _tid(src: str, action: dict) -> str:
 class Crawler:
     def __init__(self, model: AppModel, backend, budget: Budget, profile: Optional[dict] = None,
                  agent=None, goal: Optional[str] = None, scope=None, wait: float = 3.0, settle: float = 5.0,
-                 poll: float = 0.25, probe: bool = True):
+                 poll: float = 0.25, probe: bool = True, skip=None, progress=None):
         self.m, self.b, self.budget, self.agent, self.goal = model, backend, budget, agent, goal
+        self.skip = [s.strip().lower() for s in (skip or []) if s and s.strip()]   # the user's "don't explore" list
+        self.progress = progress      # optional callback(event) after each Frontier action; returning "stop" ends the run
         self.prof = profile or {}
         self.scope = scope            # optional predicate(item, model) limiting what may be explored
         self.probe = probe
@@ -118,6 +120,11 @@ class Crawler:
                     self.report["stopped"] = "budget: actions"
                     break
                 self.run_item(item)
+                if self.progress and self.progress({"actions": self.actions, "budget": self.budget.actions,
+                                                    "states": len(g["states"]), "label": self.item_line(item),
+                                                    "seconds": round(self.b.now() - self.t0, 1)}) == "stop":
+                    self.report["stopped"] = "cancelled"
+                    break
             # the action budget counts Frontier actions only: forms are still measured (time still counts)
             if self.probe and self.report["stopped"] in (None, "budget: actions"):
                 self.probe_forms()
@@ -265,7 +272,22 @@ class Crawler:
         for i in new:
             i["triaged_for"] = self.goal
 
+    def prune_skipped(self) -> None:
+        """Frontier items the user asked to skip (a word of the label or of its window's title) are pruned
+        before they are clicked, like a Triage skip."""
+        if not self.skip:
+            return
+        for it in self.m.graph["frontier"].values():
+            if it["status"] != "unknown":
+                continue
+            where = self.m.graph["states"].get(it["state"], {}).get("title", "")
+            hit = next((s for s in self.skip if s in it["label"].lower() or s in where.lower()), None)
+            if hit:
+                it.update(status="pruned", reason=f"skip list: {hit}", goal=self.goal)
+                self.report["items_pruned"] += 1
+
     def next_item(self) -> Optional[dict]:
+        self.prune_skipped()
         self.triage_new()
         cands = [i for i in self.m.graph["frontier"].values()
                  if i["status"] == "unknown" and i["id"] not in self.tried and i["depth"] <= self.budget.depth

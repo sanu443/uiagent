@@ -1,0 +1,172 @@
+"""The agent explores by itself during a chat (ticket 13), at the explore() seam: an App Model learned by explore()
+on the fake app, then the uiagent MCP server as a Studio chat starts it (UIAGENT_APP_MODEL, UIAGENT_SAFETY,
+UIAGENT_APPROVALS). The knowledge writer tools add structured entries that show in the Markdown tree with the
+right Knowledge status; a state-changing action outside a Sandbox is refused until the user approves it; the
+agent gets no general file write.
+"""
+import json
+from pathlib import Path
+
+import pytest
+
+from uiagent.explore import Budget, explore
+from uiagent.explore import gate as G
+from uiagent.mcp_server import TOOLS, Server
+
+from .fakeapp import FakeApp, btn, dialog, edit, main_window
+from .stubagent import StubAgent
+
+
+def learned(folder: Path) -> Path:
+    app = FakeApp(main=main_window(("tree", "Projects", {})),
+                  menus={"File > New Project...": "New Project"},
+                  dialogs={"New Project": dialog("New Project", *edit("Name"), btn("Finish"))})
+    explore("Fake", app, agent=StubAgent(), folder=folder, budget=Budget(actions=3), probe=False)
+    return folder
+
+
+class FakeSession:
+    """The MCP server's Session: records what it was asked to do, resolves selectors to their quoted name."""
+
+    def __init__(self):
+        self.done = []
+
+    def app_name(self):
+        return "Fake"
+
+    def resolve(self, target, timeout=0.0):
+        raise LookupError("no live app in this test")
+
+    def act(self, action, target, value, **kw):
+        self.done.append((action, target, value))
+        return {"ok": True, "method": "invoke", "changes": []}
+
+    def batch(self, steps, stop_on_error=True):
+        self.done.append(("batch", len(steps)))
+        return {"ok": True}
+
+    def record_stop(self):
+        return {"name": "r", "steps": []}
+
+
+@pytest.fixture
+def model(tmp_path, monkeypatch):
+    folder = learned(tmp_path / "model")
+    monkeypatch.setenv("UIAGENT_APP_MODEL", str(folder))
+    monkeypatch.setenv("UIAGENT_SAFETY", "ask")
+    monkeypatch.setenv("UIAGENT_APPROVALS", str(tmp_path / "approvals"))
+    return folder
+
+
+def tool(srv, name, **args):
+    r = srv._tool(name, args)
+    return r["isError"], r["content"][0]["text"]
+
+
+def page(folder: Path, rel: str) -> str:
+    return (folder / rel).read_text(encoding="utf-8")
+
+
+# ------------------------------------------------------------------------------- knowledge writers
+
+def test_written_entries_appear_in_the_markdown_tree_with_their_knowledge_status(model):
+    srv = Server(FakeSession())
+    err, out = tool(srv, "ui_note_screen", screen="New Project", purpose="Creates a project from a name",
+                    area="Projects", fields=[{"name": "Name", "meaning": "the new project's name"}],
+                    danger=["Finish creates the project"])
+    assert not err, out
+    card = next(p for p in (model / "screens").glob("new-project-*.md"))
+    text = card.read_text(encoding="utf-8")
+    assert "Purpose: Creates a project from a name" in text and "status `described`" in text
+    assert "| Name | the new project's name |" in text and "- Finish creates the project" in text
+    assert "Creates a project from a name" in page(model, "areas/projects.md")
+
+    cap = {"name": "Create project", "goal": "create a project", "area": "Projects", "status": "verified",
+           "params": {"name": {"example": "Demo"}},
+           "steps": [{"do": "menu", "value": "File > New Project..."},
+                     {"do": "set_value", "target": "window \"New Project\" >> edit[label=\"Name\"]", "value": "${name}"},
+                     {"do": "click", "target": "window \"New Project\" >> button \"Finish\""}],
+           "postcondition": [{"target": "treeitem \"${name}\"", "state": "exists"}]}
+    err, out = tool(srv, "ui_note_capability", capability=cap)
+    assert not err, out
+    saved = json.loads(page(model, "capabilities/create-project.json"))
+    assert saved["status"] == "described" and saved["source"] == "chat"   # only Practice makes it verified
+    assert "[create-project](../capabilities/create-project.json): create a project `described`" in page(model, "areas/projects.md")
+
+    err, out = tool(srv, "ui_note_online", topic="Projects", summary="Projects hold source folders.",
+                    sources=[{"url": "https://help.example.org/p", "title": "Projects", "date": "2026-01-02",
+                              "facts": ["A project has a src folder."]}])
+    assert not err, out
+    assert "[Projects](topics/projects.md)" in page(model, "online/index.md")
+    note = next((model / "online" / "sources").glob("*.md")).read_text(encoding="utf-8")
+    assert "- A project has a src folder. `unverified`" in note
+
+    err, out = tool(srv, "ui_note_project", project="Demo workspace",
+                    entries=[{"name": "Projects", "kind": "list", "value": ["alpha", "beta"],
+                              "meaning": "projects in the workspace"}])
+    assert not err, out
+    prof = page(model, "projects/demo-workspace/profile.md")
+    assert "alpha, beta" in prof and "`seen`" in prof and "projects in the workspace" in prof
+    assert "](projects/demo-workspace/profile.md)" in page(model, "index.md")
+
+
+def test_a_card_for_a_screen_never_observed_is_refused(model):
+    err, out = tool(Server(FakeSession()), "ui_note_screen", screen="Preferences", purpose="x")
+    assert err and "not in the App Model" in out
+
+
+# ------------------------------------------------------------------------------- safety rails
+
+FINISH = "window \"New Project\" >> button \"Finish\""
+
+
+def test_a_state_changing_action_outside_a_sandbox_is_refused_until_approved(model, tmp_path):
+    s = FakeSession()
+    srv = Server(s)
+    err, out = tool(srv, "ui_act", action="click", target=FINISH)
+    assert err and "needs the user's approval" in out and s.done == []
+    [req] = G.requests(tmp_path / "approvals")
+    assert req["status"] == "pending" and "Finish" in req["text"]
+    assert not tool(srv, "ui_act", action="set_value", target="edit[label=\"Name\"]", value="x")[0]   # typing is fine
+    assert tool(srv, "ui_act", action="menu", value="File > Delete Project")[0]                       # deny list
+    assert tool(srv, "ui_batch", steps=[{"do": "click", "target": FINISH}])[0]
+    assert s.done == [("set_value", "edit[label=\"Name\"]", "x")]
+
+    G.decide(tmp_path / "approvals", req["id"], True)
+    err, out = tool(srv, "ui_act", action="click", target=FINISH)
+    assert not err and s.done[-1] == ("click", FINISH, None)
+    assert tool(srv, "ui_act", action="click", target=FINISH)[0]           # one approval, one action
+
+    G.decide(tmp_path / "approvals", req["id"], False)
+    err, out = tool(srv, "ui_act", action="click", target=FINISH)
+    assert err and "refused" in out
+
+
+def test_a_screen_card_danger_entry_makes_a_control_state_changing(model):
+    srv = Server(FakeSession())
+    tool(srv, "ui_note_screen", screen="New Project", purpose="p", danger=["Name field renames the project"])
+    assert tool(srv, "ui_act", action="click", target="window \"New Project\" >> button \"Name\"")[0]
+
+
+def test_in_a_sandbox_the_agent_acts_freely(model, monkeypatch):
+    monkeypatch.setenv("UIAGENT_SAFETY", "sandbox")
+    s = FakeSession()
+    assert not tool(Server(s), "ui_act", action="click", target=FINISH)[0]
+    assert s.done == [("click", FINISH, None)]
+
+
+# ------------------------------------------------------------------------------- no general file write
+
+def test_the_agent_has_no_general_file_write(model, tmp_path):
+    srv = Server(FakeSession())
+    for name, _, schema in TOOLS:
+        if name.startswith("ui_note_"):
+            assert not {"path", "file", "folder"} & set(schema["properties"]), name
+    err, _ = tool(srv, "ui_note_project", project="../../evil", entries=[{"name": "../x", "value": "1"}])
+    assert not err
+    written = [p for p in tmp_path.rglob("*") if p.is_file() and "evil" in str(p)]
+    assert written and all(model in p.parents for p in written)
+    err, out = tool(srv, "ui_recipe_save", path=str(tmp_path / "elsewhere.json"))
+    assert err and "App Model" in out and not (tmp_path / "elsewhere.json").exists()
+    err, out = tool(srv, "ui_recipe_save", path="mine.json")
+    assert not err and (model / "recipes" / "mine.json").exists()

@@ -89,6 +89,7 @@ What this project is betting on. Updated whenever evidence changes.
 - Choice: Studio drives `copilot --acp` and `claude -p` stream-json instead of calling LLM HTTP APIs (ADR 0002).
 - Evidence (2026-12-11, Copilot CLI 1.0.125, Claude Code 2.1.345): both attached the uiagent MCP server per session (Claude reported it `connected`), answered read-only questions from the sample App Model, ran `ui_windows`, and refused `ui_policy` when only the read tools were allowed (Claude via `--allowedTools`, Copilot via `--deny-tool uiagent(...)`). Copilot's `session/new` returned the 17 models the account allows. Claude Haiku wrote a correct Flow from the `delete_project` Capability in 13 s.
 - Not yet tested: a GHE.com (data residency) account; a github.com account whose org disables MCP in Copilot ("MCP servers in Copilot" policy), where uiagent tools would be missing.
+- Also leaning on it (2026-12-11, script-authoring ticket 12): web research when an app is added runs the CLI's own web search (`claude -p --tools WebSearch,WebFetch`, else `copilot -p --allow-tool web_fetch`) and parses its JSON answer (`explore/research.py`). Tested only with a fake search; the flags and the quality of the answer are not yet checked live.
 - Implication if broken: a CLI update changes its event format or flags; fix in `studio/providers.py` (tests feed recorded lines).
 - Last checked: 2026-12-11
 
@@ -98,5 +99,6 @@ What this project is betting on. Updated whenever evidence changes.
 - Why slower than pass 1: about 9 snapshots per action (wait for the dialog, settle, dismiss and confirm it is gone, replays to reach a State), each a full snapshot of the process.
 - What the first run taught (fixed): Eclipse builds its own dialogs as `#32770` (only a shell file view marks a system dialog); look-alike wizards (Import/Export/New) need the title in the State key; SWT drop-shadow windows must be ignored; data trees are not pages.
 - Evidence (2026-12-11, script-authoring ticket 02, three runs with the real agent): seed + Goal Survey (25 actions) + Practice took 416–479 s and 117–135k tokens each; the probe, which until then never ran in a bounded run (it was skipped after an action-budget stop, now fixed), added about 50 s for 4 forms.
+- Used by (2026-12-11, script-authoring ticket 11): Studio's Exploration estimate (`studio/jobs.py`: 7 s per action + 50 s for the forms, 5000 tokens per action with an agent) comes from these runs; if they shift, update its constants.
 - Implication if broken: Surveys must be run in chunks (`Budget(actions=…)`, the App Model continues), or snapshots scoped to one window.
 - Last checked: 2026-12-11

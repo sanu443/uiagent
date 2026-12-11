@@ -30,14 +30,16 @@ passes the registered exe's file version, `backend.file_version`), else `unknown
 ## Merge rules
 
 Per item, by its key: States (with their Screen cards), Transitions (by `id`), Frontier items, areas,
-terms, Goals and Capabilities (by name).
+terms, Goals, Capabilities (by name) and the online research's topics and sources (knowledge.json `online`,
+[knowledge.md](knowledge.md#online-research)).
 
 - Missing locally: added.
 - Both sides have it: the imported one replaces the local one only if its Knowledge status ranks higher
   (`exchange.RANK`: unknown < pruned = unverified < seen < described < verified). A tie keeps the local
   item, so a verified item is never downgraded. A State and its Screen card travel together.
 - `skipped` / `stuck` lists: union. `purpose`, `home`, `app_version`: the local value unless empty.
-- `online/` pages and `profile.json`: written only where the local file is missing.
+- `online/` pages are re-rendered from the merged `online` store; an `online/` file it doesn't render, and
+  `profile.json`, are written only where the local file is missing.
 
 Then the App Model is saved, which re-renders the Markdown tree.
 

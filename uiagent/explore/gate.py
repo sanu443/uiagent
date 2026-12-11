@@ -1,0 +1,151 @@
+"""Safety rails for an agent acting on the live app outside Exploration (a Studio chat's uiagent tools).
+
+    gate = Gate(mode="ask", approvals=Path(...), model=AppModel(...))
+    gate.check("ui_act", {"action": "click", "target": ...}, label="Finish")   # raises NeedsApproval
+
+Modes (a Studio chat sets UIAGENT_SAFETY for its MCP server, see uiagent/mcp_server.py):
+
+- `sandbox`: the chat works on a Sandbox (a playground Project): every action runs.
+- `ask`: a real Project. An action that changes state is refused until the user approves that exact action
+  (tool, action, control, value). Studio shows the request and writes the decision; one approval allows the action
+  once.
+
+An action **changes state** when it fires a menu entry or presses a control whose name is on the Survey's deny or
+never-press lists (OK, Finish, Apply, Save, Delete, Run …; crawler.py) or on EXTRA (flash, erase, download …), or a
+control the App Model's Screen cards list as dangerous; when it sends keys that commit (Enter, Ctrl/Alt chords,
+Delete); or when it types a line break. Typing into a field, selecting, expanding, closing a dialog and reading
+never do.
+
+Approval requests are files in the approvals folder, `<id>.json` = `{id, tool, action, label, value, text, status:
+pending|approved|denied|used, at}`; `id` is a hash of the action, so asking again for the same action finds the
+same request. `requests(folder)` lists them, `decide(folder, id, approve)` records the user's answer.
+"""
+from __future__ import annotations
+
+import hashlib
+import json
+import os
+import re
+import time
+from pathlib import Path
+from typing import Optional
+
+from .crawler import DENY, NEVER_IN_SURVEY
+
+MODES = ("sandbox", "ask")
+EXTRA = re.compile(r"flash|erase|download|upload|overwrite|program|burn|write|deploy|activate|confirm", re.I)
+PRESSES = {"click", "double_click", "right_click", "invoke", "toggle", "check", "uncheck"}
+COMMIT_KEYS = re.compile(r"enter|return|ctrl|control|alt|del\b|delete|\{enter\}|~", re.I)
+QUOTED = re.compile(r'"((?:[^"\\]|\\.)*)"')
+
+
+class NeedsApproval(RuntimeError):
+    def __init__(self, msg: str, request: Optional[dict] = None):
+        super().__init__(msg)
+        self.request = request
+
+
+def label_from(target) -> str:
+    """The control's name as a selector spells it: the last quoted string (`... >> button "Finish"` -> Finish)."""
+    found = QUOTED.findall(str(target or ""))
+    return found[-1].replace('\\"', '"') if found else str(target or "")
+
+
+class Gate:
+    def __init__(self, mode: str = "ask", approvals: Optional[Path] = None, model=None):
+        if mode not in MODES:
+            raise ValueError(f"safety mode must be one of {MODES}")
+        self.mode, self.approvals, self.model = mode, Path(approvals) if approvals else None, model
+
+    @classmethod
+    def from_env(cls, model=None) -> Optional["Gate"]:
+        """The gate a Studio chat asked for (UIAGENT_SAFETY, UIAGENT_APPROVALS), else None (plain MCP use)."""
+        mode = os.environ.get("UIAGENT_SAFETY", "").lower()
+        if not mode:
+            return None
+        return cls(mode, os.environ.get("UIAGENT_APPROVALS") or None, model)
+
+    # ------------------------------------------------------------------ classification
+    def dangerous_names(self) -> list:
+        if self.model is None:
+            return []
+        return [d.lower() for c in self.model.knowledge.get("cards", {}).values() for d in c.get("danger", [])]
+
+    def changes_state(self, action: str, label: str = "", value=None) -> Optional[str]:
+        """Why this action changes state, or None."""
+        action, label = (action or "").lower(), (label or "").strip()
+        if action == "menu":
+            path = str(value or label)
+            return f"menu {path}" if DENY.search(path) or EXTRA.search(path) else None
+        if action in ("keys",):
+            return f"keys {value}" if COMMIT_KEYS.search(str(value or "")) else None
+        if action == "type":
+            return "typing a line break" if re.search(r"[\r\n]|\{enter\}", str(value or ""), re.I) else None
+        if action not in PRESSES:
+            return None
+        name = label.replace("&", "").rstrip(".…").strip()
+        if NEVER_IN_SURVEY.match(name) or DENY.search(name) or EXTRA.search(name):
+            return f"{action} {name}"
+        low = name.lower()
+        if low and any(re.search(rf"\b{re.escape(low)}\b", d) for d in self.dangerous_names()):
+            return f"{action} {name} (a Screen card lists it as dangerous)"
+        return None
+
+    # ------------------------------------------------------------------ the check
+    def check(self, tool: str, action: str, label: str = "", value=None) -> None:
+        """Pass, or raise NeedsApproval (writing the request for Studio to show)."""
+        if self.mode == "sandbox":
+            return
+        why = self.changes_state(action, label, value)
+        if why is None:
+            return
+        rid = hashlib.sha1(json.dumps([tool, action, label, value], default=str).encode()).hexdigest()[:10]
+        text = f"{tool}: {why}" + (f" = {value!r}" if value not in (None, "") and action != "menu" else "")
+        if self.approvals is None:
+            raise NeedsApproval(f"refused: {text} changes the app's state and this is not a Sandbox. Ask the user.")
+        req = _read(self.approvals / f"{rid}.json")
+        if req and req.get("status") == "approved":
+            req.update(status="used", used=time.strftime("%Y-%m-%d %H:%M:%S"))
+            _write(self.approvals / f"{rid}.json", req)
+            return
+        if req and req.get("status") == "denied":
+            raise NeedsApproval(f"refused: the user said no to {text}. Don't try it again; find another way or ask.")
+        req = {"id": rid, "tool": tool, "action": action, "label": label, "value": value, "text": text,
+               "status": "pending", "at": time.strftime("%Y-%m-%d %H:%M:%S")}
+        _write(self.approvals / f"{rid}.json", req)
+        raise NeedsApproval(f"refused for now: {text} changes the app's state on a real Project and needs the user's "
+                            f"approval (request {rid}). Studio shows it to the user; tell the user what you want to "
+                            "do and why, and try the same action again once they approve.", req)
+
+
+def requests(folder) -> list:
+    """Every approval request in `folder`, oldest first."""
+    folder = Path(folder)
+    out = [r for r in (_read(p) for p in sorted(folder.glob("*.json"))) if r] if folder.is_dir() else []
+    return sorted(out, key=lambda r: r.get("at", ""))
+
+
+def decide(folder, rid: str, approve: bool) -> dict:
+    if not re.fullmatch(r"[0-9a-f]{10}", rid or ""):
+        raise KeyError(f"unknown approval request {rid!r}")
+    p = Path(folder) / f"{rid}.json"
+    req = _read(p)
+    if not req:
+        raise KeyError(f"unknown approval request {rid!r}")
+    req.update(status="approved" if approve else "denied", decided=time.strftime("%Y-%m-%d %H:%M:%S"))
+    _write(p, req)
+    return req
+
+
+def _read(p: Path):
+    try:
+        return json.loads(p.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+
+
+def _write(p: Path, obj) -> None:
+    p.parent.mkdir(parents=True, exist_ok=True)
+    tmp = p.with_suffix(".tmp")
+    tmp.write_text(json.dumps(obj, indent=1, ensure_ascii=False), encoding="utf-8")
+    os.replace(tmp, p)

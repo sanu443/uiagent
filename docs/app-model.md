@@ -35,13 +35,14 @@ Without an agent, steps 1, 4 and 5 are skipped: the Survey and probe still run.
 | The real LLM: prompts, answer validation, HTTP or `claude` CLI transport, configuration | [agent.md](app-model/agent.md) | `llm.py`, `config.py`, `agent.py` |
 | Running on a real app: Backends (pywinauto, .NET bridge), profiles, what Eclipse taught the crawler | [real-apps.md](app-model/real-apps.md) | `backend.py`, `bridge.py`, `profiles/` |
 | Sharing an App Model: export to one zip with the app version, import merged by Knowledge status | [exchange.md](app-model/exchange.md) | `exchange.py` |
+| Knowledge from outside Exploration: web research into `online/`, the agent's `ui_note_*` entries (Screen cards, Capabilities, online notes, Project profiles), the safety gate of a chat acting on the live app | [knowledge.md](app-model/knowledge.md) | `online.py`, `research.py`, `knowledge.py`, `project_explore.py`, `gate.py` |
 
 ## Entry point
 
 ```python
 from uiagent.explore import explore, Budget
 report = explore("eclipse", backend, agent=None, budget=Budget(actions=60, depth=3, seconds=600),
-                 models=None, profile=None, goal=None)
+                 models=None, profile=None, goal=None)   # also folder=, skip=, progress= (below)
 ```
 
 | Argument | Meaning |
@@ -51,6 +52,9 @@ report = explore("eclipse", backend, agent=None, budget=Budget(actions=60, depth
 | `budget` | `actions` (Frontier actions; replays and dismissals don't count), `depth` (nested windows), `seconds`, `episode_actions`, `episodes` / `episode_chains` ([describe.md](app-model/describe.md#episodes-and-describe)) |
 | `models` | folder holding every app's App Model. Default `%LOCALAPPDATA%\uiagent\models`, or `UIAGENT_MODEL_DIR` |
 | `profile` | dict or path; default `<app model>/profile.json`. See [real-apps.md](app-model/real-apps.md#profile) |
+| `folder` | the App Model folder itself (Studio keeps one per app) instead of `models/<app>` |
+| `skip` | words: Frontier items whose label or window title contains one are pruned unclicked (`reason: "skip list: <word>"`), a focused Exploration's skip list |
+| `progress` | `callback(event)` after each Frontier action (`actions`, `budget`, `states`, `label`, `seconds`); returning `"stop"` ends the run with `stopped: "cancelled"` (Studio's job line and Stop) |
 
 A second run on the same app loads the App Model and continues: Frontier items already `seen` and
 known Transitions are not fired again. The run report (`states_found`, `new_states`, `transitions`,
@@ -69,6 +73,10 @@ saved under `runs/`.
   knowledge.json           agent-written meaning: purpose, areas, terms, Goals, cards
   profile.json             optional, hand-written: deny/allow, inputs, Sandbox
   runs/<time>.json         run reports
+  online/                  web research: index.md → topics/<topic>.md → sources/<id>.md, rendered from
+                           knowledge.json `online` (app-model/knowledge.md)
+  projects/<p>/profile.json  a Project profile (the agent's ui_note_project entries and Studio's read-only
+                             Project Exploration) → profile.md
   scripts/<id>/script.json   Scripts (step lists) from Studio (docs/studio.md); older hand-written ones are
                              scripts/<group>/<name>.py. Never rendered or rewritten by explore()
 ```
@@ -135,6 +143,10 @@ virtual clock. Tests read the App Model from `tmp_path`.
   postcondition, pruned items never fired, no system dialog entered, not stuck, template unchanged.
 - `tests/unit/test_explore_exchange.py`: export → import round trip, merge never downgrades, `online/` and
   profile, unsafe zip paths refused ([exchange.md](app-model/exchange.md#tests)).
+- `tests/unit/test_explore_knowledge.py`: `ui_note_*` entries appear in the Markdown tree with their Knowledge status,
+  an unknown screen refused; outside a Sandbox a state-changing action is refused until approved (once), a Screen
+  card's danger entry counts, a Sandbox acts freely; no general file write ([knowledge.md](app-model/knowledge.md)).
+- `tests/unit/test_explore_online.py`: online research merged on import, the better-known item kept.
 - `tests/unit/test_explore_llm.py` (fake transport, no network): fenced JSON parsed, malformed answer retried
   once then `AgentError`, transport failure is an `AgentError`, HTTP request shape and usage sum, CLI JSON
   result and error, transport chosen from the environment.

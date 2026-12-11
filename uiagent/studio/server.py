@@ -12,7 +12,8 @@ bar); Edge can also install it as an app (it is a PWA). API (JSON unless noted):
   POST /api/providers/<p>/token           {token, host?} Copilot: store a fine-grained PAT
   POST /api/providers/<p>/logout
   GET  /api/providers/<p>/models          models the account may use (Copilot: from its policy)
-  POST /api/apps                          create/update {id?, name, exe, process, window, model_dir, docs_dir}
+  POST /api/apps                          create/update {id?, name, exe, process, window, model_dir, docs_dir, research?};
+                                          research: true on a never-explored app starts web research + Survey -> {.., job}
   POST /api/apps/sample                   register the bundled Eclipse sample App Model
   DELETE /api/apps/<id>                   forget (files stay)
   GET  /api/apps/<id>/model               App Model summary;  GET .../page?path=areas/x.md  one page
@@ -27,30 +28,57 @@ bar); Edge can also install it as an app (it is a PWA). API (JSON unless noted):
   GET  .../scripts/<sid>/revisions/<n>    one {script, steps_text, ...};  GET .../compare?a=<n>&b=<m>  {diff: [{op, text}]}
                                           (b defaults to the current draft)
   POST .../scripts/<sid>/rollback         {revision} saves it again as the newest revision
-  POST .../scripts/<sid>/publish          {revision?} (default: the current draft);  GET .../published  that revision
+  POST .../scripts/<sid>/publish          {revision?} (default: the current draft);  GET .../published  that revision.
+                                          400 when that revision is the agent's repair and no run of it passed
+                                          (studio/repair.py; GET .../scripts/<sid> says `needs_passing_run`)
   GET  .../scripts/<sid>/chats            the Script's chats
   GET  .../scripts/<sid>/form?published=1&set=<scope>/<key>   the Parameter form (studio/runs.py): {params (kind,
                                           target, screen, group, options, options_from, required), groups, sets, set,
-                                          values}; published=1: the published revision (404 if none)
-  POST .../scripts/<sid>/preview          {set?, values?, published?} -> {ok, errors {name: msg}, values, steps [{text,
+                                          values}; published=1: the published revision (404 if none); &project=<pid>:
+                                          the Project Parameter filled with that Project's path (studio/projects.py)
+  POST .../scripts/<sid>/preview          {set?, values?, published?, project?} -> {ok, errors {name: msg}, values, steps [{text,
                                           danger?}], danger [{index, text, why}], revision}: no LLM, nothing runs
-  POST /api/apps/<id>/scripts/<sid>/run   {set?, values?, published?, confirm?} -> 400 {errors} on invalid values,
-                                          409 {danger} when a step is dangerous and confirm is not true (nothing runs);
-                                          else starts the app if it isn't running, then text/event-stream of
+  POST /api/apps/<id>/scripts/<sid>/run   {set?, values?, published?, confirm?, project?, switch?: open|restart, test?,
+                                          confirm_real?} -> 409 {no_playground} for a Test run with no playground
+                                          Project until confirm_real (a Test run uses the playground); 400 {errors} on
+                                          invalid values, 409 {danger} when a step is dangerous and confirm is not true;
+                                          409 {project_open {open, target, can_open, warning}} when the app has another
+                                          Project open and no `switch` (nothing runs in these cases); else starts the app
+                                          if it isn't running (opens the Project if asked), then text/event-stream of
                                           status? | start | step {index, text, ok, seconds, expected?, found?, change?}
-                                          | done {ok, failed_step, run}; the run is recorded on this PC
+                                          | done {ok, failed_step, run} | repair {chat} (a failed Test run, put into the
+                                          Script's chat); the run is recorded on this PC
   GET  .../scripts/<sid>/runs             this PC's runs, newest first;  GET .../runs/<rid>  one, with its steps
+  POST .../scripts/<sid>/runs/<rid>/repair  "Repair with agent": a new Script chat whose `pending` is the failure
+                                          (the next chat message, even empty, sends it); 409 {needs_app_model}
+  GET  /api/apps/<id>/projects            the app's Projects [{id, name, path, playground}];  POST {path, name?,
+                                          playground?} import one (studio/projects.py) -> the Project with its `job`:
+                                          the read-only Project Exploration (studio/projectprofile.py)
+  GET  /api/apps/<id>/projects/<pid>      {project, scripts (its own), recent (general Scripts run on it)};
+                                          POST {name?, playground?} change;  DELETE forget (400 while it has Scripts)
+  POST .../projects/<pid>/explore         {job}: its read-only Project Exploration again;  GET .../profile  its Project
+                                          profile {project, explored, entries}. A form's choice/checklist with a
+                                          `source` gets options_from live | cache (+ options_note) (projectprofile.py)
   GET  .../scripts/<sid>/sets             Parameter files [{scope: author|operator, id, name, values, default}]
   POST .../scripts/<sid>/sets             {scope, name, values?, default?, by?} a new one;  POST .../sets/<scope>/<key>
                                           {name?, values?, default?, by?} rename / change / make default;  DELETE it
   GET  /api/apps/<id>/scripts/<sid>/code  {code}: the generated Python ("Show code", export)
+  GET  .../scripts/<sid>/export?revision=<n>|draft&chats=1   the Script as one zip (studio/exchange.py): the published
+                                          revision by default, Author Parameter files, generated Python; chats only
+                                          with chats=1 (header X-App-Version)
+  POST /api/scripts/import?app=&app_path=&project_path=   body: such a zip -> {app, script, title, revision,
+                                          published, project, chats, not_verified_on_version}; 409 {needs_app} when
+                                          no registered app matches (send app_path), 409 {needs_project} for a Project
+                                          Script with no matching Project (send project_path). GET .../scripts/<sid>
+                                          says `not_verified_on_version` {exported_on, this_pc} until a run passes
   POST /api/apps/<id>/scripts/<sid>/values  {values} save the default Parameter file's values
   GET  /api/apps/<id>/published           the Run view's list: published Scripts only {id, title, group, revision}
   GET  .../script?path=  one Python Script;  POST .../script  save;  DELETE .../script?path=
   POST /api/apps/<id>/script/run          {path, params} Python Script -> text/event-stream of {type: line|step|exit}
   GET  /api/tools                         uiagent MCP tools {name, description, kind: read|act}
   GET  /api/apps/<id>/chats               the app's own chats (not a Script's), newest first, without messages
-  POST /api/apps/<id>/chats               {script?, provider?, model?, tools?, title?} a new chat on disk (studio/chats.py)
+  POST /api/apps/<id>/chats               {script?, project?, provider?, model?, tools?, title?} a new chat on disk
+                                          (studio/chats.py); project: "New script" on a Project
   GET  /api/apps/<id>/chats/<cid>         the whole chat {.., messages, summary};  POST {title?, provider?, model?,
                                           tools?} change it;  DELETE remove it
   POST /api/apps/<id>/chat                {chat_id, message, provider?, model?, tools?} -> event stream (providers.py
@@ -60,15 +88,25 @@ bar); Edge can also install it as an app (it is a PWA). API (JSON unless noted):
   POST /api/apps/<id>/chat/cancel         {chat_id};  POST .../chat/reset {chat_id}
   POST /api/apps/<id>/script/params         {path, values} save the Script's Parameter file
   POST /api/apps/<id>/reveal              open the App Model folder in Explorer
-  POST /api/apps/<id>/explore             501 until the Exploration backend is wired (see docs/studio.md)
+  POST /api/apps/<id>/explore             {mode: general|survey, budget?} -> {job}: a plan with its estimate, nothing runs
+  GET  .../jobs, .../jobs/<jid>           jobs (no report) / one with its report;  POST .../jobs/<jid>/start  the OK;
+                                          POST .../jobs/<jid>/cancel;  GET .../jobs/<jid>/events  text/event-stream of
+                                          status | progress | done, each with `line` (studio/jobs.py). A chat answer's
+                                          ```uiagent-explore block becomes such a plan (event explore {job})
+  GET  .../approvals?chat=<cid>           the chat's actions waiting for approval;  POST .../approvals/<rid> {chat,
+                                          approve} the user's answer (studio/approvals.py; chat event approval {request})
   POST /api/pick                          {kind: file|folder} native dialog -> {path}
 
 The Backend a step-list Script runs on comes from the server's `backend_factory(app, script)` when set (tests
 inject the fake app), else `uiagent.script.backend_for` attaches to the app's window/process; either raises
 `uiagent.script.AppNotRunning` when the app isn't running, and then `app_launcher(app)` (default `runs.launch`:
-the app's exe) starts it. Likewise the
+the app's exe) starts it. A run for a Project reads the open Project with `project_probe(app, backend)`, opens
+the target with `project_opener(app, backend, project)` and restarts with `app_restarter(app, project)` (defaults
+in studio/projects.py: window titles, the App Model's open-Project Capability, taskkill + start). Likewise the
 provider conversation comes from `conversation_factory(app, provider, model, tools, system)` and the warm ones
-are kept in `conversations` (a `Conversations`) when set on the server (tests inject a fake provider).
+are kept in `conversations` (a `Conversations`) when set on the server (tests inject a fake provider); a chat's
+`app` carries `mcp_env` (App Model folder, safety mode, approvals folder: studio/approvals.py). Exploration jobs
+take `explore_backend(app)`, `explore_agent(app)`, `web_search(app)` and `jobs` from the server (studio/jobs.py).
 
 Requests that change anything must carry `X-Studio: 1` (browsers can't add it cross-site without a CORS
 preflight, which this server never grants) and a Host of 127.0.0.1/localhost (DNS rebinding).
@@ -93,7 +131,13 @@ from urllib.parse import parse_qs, urlparse
 from .. import script as SC
 from ..explore import exchange as XC
 from ..explore.backend import file_version
+from . import approvals as AP
 from . import chats as CH
+from . import jobs as J
+from . import projectprofile as PP
+from . import projects as PJ
+from . import repair as RP
+from . import exchange as SX
 from . import providers as P
 from . import runs as R
 from . import scripts as SS
@@ -110,7 +154,8 @@ def default_factory(app: dict, provider: str, model, tools, system: str):
     if provider not in P.CONVERSATIONS:
         raise KeyError(f"unknown provider {provider}")
     return P.CONVERSATIONS[provider](app["model_dir"], system, model, tools,
-                                     host=S.settings().get("copilot_host") or None, dirs=[app.get("docs_dir")])
+                                     host=S.settings().get("copilot_host") or None, dirs=[app.get("docs_dir")],
+                                     mcp_env=app.get("mcp_env"))
 
 
 def _alive(conv) -> bool:
@@ -133,7 +178,8 @@ class Conversations:
     def get(self, app: dict, chat_id: str, provider: str, model, tools, factory=None):
         key = (app["id"], chat_id)
         tools = tuple(sorted(tools))
-        cfg = (provider, model, tools, S.settings().get("copilot_host") or None)
+        cfg = (provider, model, tools, S.settings().get("copilot_host") or None,
+               tuple(sorted((app.get("mcp_env") or {}).items())))     # safety mode: studio/approvals.py
         with self._lock:
             cur = self._items.pop(key, None)
             if cur and cur[0] != cfg:
@@ -272,6 +318,8 @@ class Handler(BaseHTTPRequestHandler):
             return self._json(S.save_settings(self._body()))
         if p == ["tools"]:
             return self._json({"tools": P.all_tools()})
+        if p == ["scripts", "import"] and method == "POST":     # a Script export (studio/exchange.py)
+            return self._script_import(q)
         if p == ["pick"] and method == "POST":
             b = self._body()
             return self._json({"path": S.pick(b.get("kind", "file"), b.get("start", ""))})
@@ -304,7 +352,8 @@ class Handler(BaseHTTPRequestHandler):
 
         # --- apps
         if p == ["apps"] and method == "POST":
-            return self._json(S.save_app(self._body()))
+            b = self._body()
+            return self._json(J.after_add(self, S.save_app(b), b))   # a new app: research + Survey (studio/jobs.py)
         if p == ["apps", "sample"] and method == "POST":
             return self._json(S.add_sample())
         if len(p) >= 2 and p[0] == "apps":
@@ -330,6 +379,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json({"scripts": SS.list_scripts(a) + [{**x, "kind": "python"} for x in S.scripts(a)]})
             if sub == ["published"]:
                 return self._json({"scripts": [x for x in SS.list_scripts(a) if x["published"]]})
+            if sub and sub[0] == "projects":
+                return self._project(a, method, sub[1:])
             if len(sub) >= 2 and sub[0] == "scripts":
                 return self._step_script(a, method, sub[1], sub[2:], q)
             if sub == ["script"]:
@@ -373,11 +424,10 @@ class Handler(BaseHTTPRequestHandler):
                 Path(a["model_dir"]).mkdir(parents=True, exist_ok=True)
                 subprocess.Popen(["explorer.exe", a["model_dir"]])
                 return self._json({"ok": True})
-            if sub == ["explore"] and method == "POST":
-                b = self._body()
-                return self._json({"error": "The Exploration backend is not wired into Studio yet.",
-                                   "planned": {"call": "uiagent.explore.explore(app, backend, agent, budget, goal)",
-                                               "request": b}}, 501)
+            if sub and sub[0] == "approvals":        # the user's answer to a gated action (studio/approvals.py)
+                return AP.route(self, a, method, sub, q)
+            if sub and sub[0] in J.ROUTES:           # Exploration and research jobs (studio/jobs.py)
+                return J.route(self, a, method, sub, q)
         raise KeyError("no such API: /" + "/".join(["api"] + p))
 
     def _model_export(self, a: dict):
@@ -394,10 +444,59 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(data)
 
+    def _app_version(self, a: dict) -> str:
+        return (getattr(self.server, "app_version", None) or SX.installed_version)(a)
+
+    def _script_export(self, a: dict, sid: str, q: dict):
+        """One Script as a zip (studio/exchange.py): the published revision unless ?revision=; chats only if ?chats=1."""
+        data, m = SX.export_script(a, sid, q.get("revision"), q.get("chats") == "1", self._app_version(a))
+        self.send_response(200)
+        self.send_header("Content-Type", "application/zip")
+        self.send_header("Content-Disposition", f'attachment; filename="{sid}.uiagent-script.zip"')
+        self.send_header("X-App-Version", m["app_version"])
+        self.send_header("Content-Length", str(len(data)))
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+        self.wfile.write(data)
+
+    def _script_import(self, q: dict):
+        n = int(self.headers.get("Content-Length") or 0)
+        try:
+            return self._json(SX.import_script(self.rfile.read(n) if n else b"", q.get("app") or None,
+                                               q.get("app_path"), q.get("project_path"), self._app_version))
+        except SX.NeedsInput as e:
+            return self._json(e.payload, 409)
+
+    def _repair(self, a: dict, sid: str, rid: str) -> tuple:
+        """"Repair with agent" on a failed run: a new Script chat seeded with the failure (studio/repair.py)."""
+        rec = R.get_run(a, sid, rid)
+        if not RP.has_model(a):
+            return {"error": "Repair needs the App Model of this app, and this PC doesn't have it: ask the Author, "
+                             "or import the App Model first.", "needs_app_model": True}, 409
+        chat = self._new_chat(a, {"script": sid, "title": f"Repair: {rec.get('title') or sid}"})
+        return RP.seed(a, chat, rec), 200
+
+    def _project(self, a: dict, method: str, rest: list):
+        """Projects (studio/projects.py): list / import; one with its Scripts and "Recently used here"; change; forget."""
+        if not rest:
+            if method == "POST":
+                return self._json(PP.after_import(self, a, PJ.save(a, self._body())))   # + Project Exploration
+            return self._json({"projects": PJ.list_projects(a)})
+        if len(rest) == 1:
+            if method == "DELETE":
+                PJ.delete(a, rest[0])
+                return self._json({"ok": True})
+            if method == "POST":
+                return self._json(PJ.save(a, self._body(), rest[0]))
+            return self._json(PJ.page(a, rest[0]))
+        if len(rest) == 2:
+            return PP.route(self, a, method, rest)       # explore / profile (studio/projectprofile.py)
+        raise KeyError("no such API: projects/" + "/".join(rest))
+
     def _step_script(self, a: dict, method: str, sid: str, rest: list, q: dict):
         if not rest:
             if method == "GET":
-                return self._json(SS.get(a, sid))
+                return self._json(SX.view(a, RP.view(a, SS.get(a, sid))))
             if method == "DELETE":
                 SS.get(a, sid)
                 CH.detach_all(a, sid)
@@ -413,20 +512,27 @@ class Handler(BaseHTTPRequestHandler):
         if rest == ["rollback"] and method == "POST":
             return self._json(SS.rollback(a, sid, self._body().get("revision")))
         if rest == ["publish"] and method == "POST":
-            return self._json(SS.publish(a, sid, self._body().get("revision")))
+            n = self._body().get("revision")
+            RP.check_publish(a, sid, n)                 # a repair needs a passing run first (studio/repair.py)
+            return self._json(SS.publish(a, sid, n))
         if rest == ["published"]:
-            return self._json(SS.published(a, sid))
+            return self._json(SX.view(a, {**SS.published(a, sid), "id": sid}))
         if rest == ["chats"]:
             SS.get(a, sid)
             return self._json({"chats": CH.list_chats(a, sid)})
+        if rest == ["export"]:
+            return self._script_export(a, sid, q)
         if rest == ["code"]:
             return self._json({"code": SS.code(a, sid)})
         if rest == ["values"] and method == "POST":
             return self._json(SS.save_values(a, sid, self._body().get("values") or {}))
         if rest == ["form"]:
-            return self._json(R.form(a, sid, q.get("published") == "1", q.get("set") or None))
+            pub, pid = q.get("published") == "1", q.get("project") or None
+            live = PP.for_script(self, a, sid, pub, pid)    # options read from the running app (projectprofile.py)
+            return self._json(PJ.form(a, sid, R.form(a, sid, pub, q.get("set") or None, live), pid))
         if rest == ["preview"] and method == "POST":
-            prep = R.prepare(a, sid, self._body())
+            body = PJ.run_body(a, sid, self._body())[0]
+            prep = R.prepare(a, sid, body, PP.for_script(self, a, sid, bool(body.get("published")), body.get("project")))
             return self._json({k: v for k, v in prep.items() if k != "script"})
         if rest == ["sets"]:
             if method == "POST":
@@ -443,6 +549,8 @@ class Handler(BaseHTTPRequestHandler):
                                           key=rest[2], by=b.get("by")))
         if rest == ["runs"]:
             return self._json({"runs": R.list_runs(a, sid)})
+        if len(rest) == 3 and rest[0] == "runs" and rest[2] == "repair" and method == "POST":
+            return self._json(*self._repair(a, sid, rest[1]))
         if len(rest) == 2 and rest[0] == "runs":
             return self._json(R.get_run(a, sid, rest[1]))
         if rest == ["run"] and method == "POST":
@@ -452,7 +560,14 @@ class Handler(BaseHTTPRequestHandler):
     def _run_steps(self, a: dict, sid: str, body: dict):
         """Run a step-list Script (studio/runs.py): refuse invalid values (400) and unconfirmed dangerous steps
         (409) before anything runs; start or attach to the app; stream the step events; record the run."""
-        prep = R.prepare(a, sid, body)
+        try:
+            body = RP.test_body(a, body)                # a Test run: the playground, else a warning first
+        except PJ.Ask as e:
+            return self._json(e.payload, 409)
+        body, project = PJ.run_body(a, sid, body)       # the Project path filled in (studio/projects.py)
+        prep = R.prepare(a, sid, body, PP.for_script(self, a, sid, bool(body.get("published")),
+                                                     project and project["id"]))
+        prep["project"], prep["test"] = project and project["id"], bool(body.get("test"))
         if prep["errors"]:
             return self._json({"error": "; ".join(prep["errors"].values()), "errors": prep["errors"]}, 400)
         if prep["danger"] and body.get("confirm") is not True:
@@ -464,8 +579,19 @@ class Handler(BaseHTTPRequestHandler):
         attach = getattr(self.server, "backend_factory", None) or (lambda app, s: SC.backend_for(s))
         start = getattr(self.server, "app_launcher", None) or R.launch
         rec = R.Recorder(a, sid, prep)
+        said = None
         try:
             backend, started = R.start_or_attach(a, script, attach, start)
+            if project:                                 # another Project open: ask, then open it or restart
+                backend, said = PJ.ensure_open(
+                    a, project, backend, body.get("switch"),
+                    reattach=lambda: R.start_or_attach(a, script, attach, lambda app: None)[0],
+                    probe=getattr(self.server, "project_probe", None) or PJ.detect,
+                    opener=getattr(self.server, "project_opener", None) or PJ.open_in_app,
+                    restarter=getattr(self.server, "app_restarter", None) or PJ.restart)
+        except PJ.Ask as e:
+            rec.discard()
+            return self._json(e.payload, 409)
         except Exception as e:  # noqa: BLE001 - the run could not start: recorded, then a 400
             rec.finish(f"{type(e).__name__}: {e}")
             raise RuntimeError(str(e)) from None
@@ -473,6 +599,8 @@ class Handler(BaseHTTPRequestHandler):
         self._sse_start()
         if started:
             self._sse({"type": "status", "text": f"Started {a.get('name')}"})
+        if said:
+            self._sse({"type": "status", "text": said})
         gone = False
         for ev in SC.run(script, prep["values"], backend):
             rec.event(ev)
@@ -481,7 +609,11 @@ class Handler(BaseHTTPRequestHandler):
             if not gone and not self._sse(ev):
                 gone = True
                 break
-        rec.finish("the window was closed during the run" if gone else None)
+        done = rec.finish("the window was closed during the run" if gone else None)
+        if body.get("test") and not done["ok"] and not gone:    # a failed Test run goes into the Script chat
+            chat = RP.chat_for(a, sid) or self._new_chat(a, {"script": sid, "title": f"Repair: {done['title']}"})
+            RP.seed(a, chat, done)
+            self._sse({"type": "repair", "chat": chat["id"]})
 
     # ------------------------------------------------------------ long calls
     def _models(self, prov: str, host):
@@ -511,9 +643,17 @@ class Handler(BaseHTTPRequestHandler):
         prov = b.get("provider") or st["provider"]
         if prov not in P.CONVERSATIONS:
             raise KeyError(f"unknown provider {prov}")
-        return CH.create(a, {"provider": prov, "model": b.get("model", (st.get("models") or {}).get(prov)),
-                             "tools": b.get("tools") if b.get("tools") is not None else st["tools"],
+        if b.get("project"):
+            PJ.get(a, b["project"])
+        chat = CH.create(a, {"provider": prov, "model": b.get("model", (st.get("models") or {}).get(prov)),
+                             "tools": b.get("tools") if b.get("tools") is not None
+                             else P.tool_names() if b.get("script") or b.get("for_script")   # Script chats act
+                             else st["tools"],
                              "title": b.get("title")}, b.get("script"))
+        if b.get("project") and not b.get("script"):    # "New script" on a Project: its draft belongs to it
+            chat["project"] = b["project"]
+            CH.save(a, chat)
+        return chat
 
     def _chat(self, a: dict, b: dict):
         """One turn of a chat saved on disk (chats.py). A fresh CLI conversation (first message, Studio restarted,
@@ -524,7 +664,7 @@ class Handler(BaseHTTPRequestHandler):
         prov = chat.get("provider") or S.settings()["provider"]
         if prov not in P.CONVERSATIONS:
             raise KeyError(f"unknown provider {prov}")
-        message = (b.get("message") or "").strip()
+        message = (b.get("message") or "").strip() or RP.take_pending(chat)   # a failure to repair
         if not message:
             raise ValueError("empty message")
         tools = chat.get("tools")
@@ -533,7 +673,7 @@ class Handler(BaseHTTPRequestHandler):
         chat.update(provider=prov, tools=tools)
         model = chat.get("model") or None
         convs = self._convs()
-        conv = convs.get(a, chat["id"], prov, model, tools, self._factory())
+        conv = convs.get(AP.for_chat(a, chat), chat["id"], prov, model, tools, self._factory())   # + safety mode
         earlier = CH.history(chat)
         if not chat["messages"] and chat.get("title") in (None, "", "New chat"):
             chat["title"] = CH.title_from(message)
@@ -553,7 +693,7 @@ class Handler(BaseHTTPRequestHandler):
                 if earlier:
                     sent = ("Earlier in this chat (its transcript; the tools may have changed since):\n"
                             f"{earlier}\n\nNow: {message}")
-            sent = self._with_script(a, chat, conv, sent)
+            sent = PJ.context(a, chat, conv, self._with_script(a, chat, conv, sent))
             for ev in conv.send(sent):
                 CH.add_event(m, ev)
                 if ev.get("type") != "done" and not gone and not self._sse(ev):
@@ -565,6 +705,8 @@ class Handler(BaseHTTPRequestHandler):
             self._sse({"type": "error", "text": str(e)})
         CH.finish(m)
         self._take_script(a, chat, m)
+        J.take_plan(self, a, chat, m)                  # an ```uiagent-explore block: a plan awaiting the OK
+        AP.announce(self, a, chat, m)                  # actions waiting for the user's approval
         CH.save(a, chat)
         self._condense(a, chat, prov, model)
         self._sse({"type": "done", "stats": m.get("stats") or {"seconds": round(time.time() - t0, 1)}})
@@ -591,7 +733,9 @@ class Handler(BaseHTTPRequestHandler):
             if obj is None:
                 return
             created = not chat.get("script")
-            view = SS.save(a, obj, None if created else chat["script"], source="agent", chat=chat["id"])
+            obj = PJ.scoped(a, chat, obj)               # general or a Project's (studio/projects.py)
+            view = SS.save(a, obj, None if created else chat["script"], source="agent", chat=chat["id"],
+                           **RP.revision_extra(chat))
             if created:
                 CH.attach(a, chat, view["id"])
         except (ValueError, KeyError) as e:

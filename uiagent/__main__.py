@@ -7,6 +7,8 @@
   python -m uiagent find --window "Eclipse IDE" 'button "Finish"'
   python -m uiagent menu --window "Eclipse IDE" ["File > New"]
   python -m uiagent run recipes/eclipse_new_java_project.json [--param project=Demo]
+  python -m uiagent run-script create-a-project.uiagent-script.zip [--set NAME] [--param name=Demo] [--json]
+                                                          # an exported Script (Studio: Export), no Studio needed
 """
 from __future__ import annotations
 
@@ -41,6 +43,9 @@ def main(argv=None):
     r.add_argument("recipe")
     r.add_argument("--param", action="append", default=[])
     r.add_argument("--json", action="store_true")
+    rs = sub.add_parser("run-script", help="run an exported Script zip (docs/studio.md, Export and import)")
+    rs.add_argument("zip")
+    rs.add_argument("rest", nargs=argparse.REMAINDER, help="--set NAME, --param name=value, --json")
     st = sub.add_parser("studio")
     st.add_argument("--port", type=int)
     st.add_argument("--no-window", action="store_true")
@@ -49,6 +54,9 @@ def main(argv=None):
     if a.cmd == "studio":
         from .studio.server import main as studio_main
         return studio_main((["--port", str(a.port)] if a.port else []) + (["--no-window"] if a.no_window else []))
+    if a.cmd == "run-script":
+        from .studio.exchange import run_zip
+        return run_zip(a.zip, a.rest)
     if a.cmd == "mcp":
         from .mcp_server import serve
         serve(io.TextIOWrapper(sys.stdin.buffer, encoding="utf-8"),

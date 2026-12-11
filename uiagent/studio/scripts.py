@@ -70,7 +70,8 @@ def list_scripts(a: dict) -> list:
         out.append({"id": f.parent.name, "kind": "steps", "title": s.get("title") or f.parent.name,
                     "group": s.get("group") or "Ungrouped", "status": s.get("status", "draft"),
                     "revision": _head(f.parent), "published": _published(f.parent),
-                    "description": s.get("description", "")})
+                    "description": s.get("description", ""),
+                    "scope": "project" if s.get("project") else "general", "project": s.get("project")})
     return sorted(out, key=lambda x: (x["group"].lower(), x["title"].lower()))
 
 

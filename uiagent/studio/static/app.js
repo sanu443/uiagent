@@ -74,7 +74,7 @@ const api = {
   del: p => api.call("DELETE", p),
   async stream(path, body, onEvent, signal) {
     const r = await fetch(path, { method: "POST", headers: { "Content-Type": "application/json", "X-Studio": "1" }, body: JSON.stringify(body), signal });
-    if (!r.ok) { const d = await r.json().catch(() => ({})); throw new Error(d.error || r.statusText); }
+    if (!r.ok) { const d = await r.json().catch(() => ({})); const e = new Error(d.error || r.statusText); e.status = r.status; e.data = d; throw e; }
     const reader = r.body.getReader(), dec = new TextDecoder();
     let buf = "";
     for (;;) {
@@ -106,6 +106,7 @@ const S = {
   models: { copilot: store.get("models.copilot", []), claude: [] },
   tools: [],                                   // uiagent MCP tools {name, description, kind}
   appId: store.get("appId", null), summary: {}, scripts: [],
+  projects: [], project: null, openProjects: new Set(),  // the app's Projects; project: the open Project page; openProjects: expanded in the sidebar
   view: "chat",                                // chat | steps (step-list Script) | script (Python Script) | model
   mode: store.get("mode", "author"),           // author (Studio) | run (the Run view for Operators: published Scripts only)
   published: [],                               // the Run view's Scripts
@@ -124,10 +125,11 @@ const modelName = (p, id) => (S.models[p] || []).find(m => m.id === id)?.name ||
 const isRead = name => (S.tools.find(t => t.name === name) || {}).kind === "read";
 
 // script: the Script a new chat is about; forScript: "New script" (the agent's first draft makes the Script)
-function newPending(script = null, forScript = false) {
+// project: "New script" on a Project (the draft belongs to it)
+function newPending(script = null, forScript = false, project = null) {
   const s = S.settings;
   return { id: null, provider: s.provider || "copilot", model: (s.models || {})[s.provider || "copilot"] || null,
-    tools: [...(s.tools || [])], script, forScript };
+    tools: script || forScript ? S.tools.map(t => t.name) : [...(s.tools || [])], script, forScript, project };   // Script chats act (ticket 13)
 }
 
 // ------------------------------------------------------------------ boot
@@ -205,17 +207,19 @@ async function selectApp(id) {
   if (S.busy) stopChat();
   S.appId = id; store.set("appId", id);
   S.summary = {}; S.scripts = []; S.published = []; S.openScript = null; S.openSteps = null; S.kbPage = null;
+  S.projects = []; S.project = null;
   S.chats = []; S.chat = null;
   S.chatId = null; S.pending = newPending(); S.msgs = []; S.view = "chat";
   render();
   if (!id) return;
-  await Promise.all([loadSummary(), loadScripts(), loadChats(), loadPublished()]);
+  await Promise.all([loadSummary(), loadScripts(), loadChats(), loadPublished(), loadProjects()]);
   if (isRunView()) S.view = "steps";
   render();
 }
 async function loadSummary() { try { S.summary = await api.get(`/api/apps/${S.appId}/model`); } catch (e) { S.summary = { error: e.message }; } }
 async function loadChats() { try { S.chats = (await api.get(chatsUrl())).chats; } catch { S.chats = []; } }
 async function loadScripts() { try { S.scripts = (await api.get(`/api/apps/${S.appId}/scripts`)).scripts; } catch { S.scripts = []; } }
+async function loadProjects() { try { S.projects = (await api.get(`/api/apps/${S.appId}/projects`)).projects; } catch { S.projects = []; } }
 
 // ------------------------------------------------------------------ render: frame
 function render() { renderSidebar(); renderMain(); }
@@ -235,6 +239,7 @@ function renderSidebarStudio() {
   const groups = {};
   const f = S.filter.toLowerCase();
   for (const fl of S.scripts) {
+    if (fl.project) continue;                  // a Project's Scripts are listed under it
     if (f && !(fl.title + " " + fl.group).toLowerCase().includes(f)) continue;
     (groups[fl.group] ||= []).push(fl);
   }
@@ -245,6 +250,9 @@ function renderSidebarStudio() {
           <span class="dot s-${esc(fl.status)}"></span><span class="t">${esc(fl.title)}</span></div>`).join("")}
       </div>`).join("")
     : `<div class="side-empty">${S.scripts.length ? "No Script matches." : "No Scripts yet. Press + and describe one."}</div>`;
+  const projectsHtml = S.projects.map(p => `<div class="item ${S.view === "project" && S.project?.project.id === p.id ? "on" : ""}" data-project="${esc(p.id)}" title="${esc(p.path)}">
+      <span class="t">${esc(p.name)}</span></div>
+      ${S.openProjects.has(p.id) ? S.scripts.filter(x => x.project === p.id).map(fl => `<div class="item sub ${isOpen(fl) ? "on" : ""}" data-steps="${esc(fl.id)}" title="${esc(fl.title)}"><span class="t">${esc(fl.title)}</span></div>`).join("") : ""}`).join("");
   const chats = S.chats;
   const chatsHtml = chats.length ? chats.map(c => `<div class="item ${S.view === "chat" && S.chatId === c.id ? "on" : ""}" data-chat="${esc(c.id)}" title="${esc(c.title)}">
       <span class="t">${esc(c.title)}</span><span class="when">${when(c.updated)}</span>
@@ -255,7 +263,7 @@ function renderSidebarStudio() {
       <button class="icon-btn" id="sbHide" title="Hide sidebar">${icon(S.settings.sidebar === "left" ? "panelL" : "panel")}</button></div>
     <button class="app-switch" id="appSwitch" title="Switch app">
       ${a ? `<div class="app-avatar" style="background:${avatarColor(a.id)}">${esc(initials(a.name))}</div>
-      <div class="meta"><div class="name">${esc(a.name)}</div><div class="sub">App Model · ${S.summary.states ?? 0} States · ${(S.summary.capabilities || []).filter(c => c.status === "verified").length} verified Capabilities</div>${coverageBar(S.summary)}</div>`
+      <div class="meta"><div class="name">${esc(a.name)}</div><div class="sub">${esc(a.process || "App Model")}</div></div>`
       : `<div class="app-avatar" style="background:var(--panel-3);color:var(--muted)">${icon("plus")}</div><div class="meta"><div class="name">Add an app</div><div class="sub">Nothing to automate yet</div></div>`}
       ${icon("updown")}</button>
     ${a ? `<button class="sb-row" id="newChat">${icon("edit")}New chat<span class="kbd">Ctrl+Shift+O</span></button>
@@ -265,6 +273,10 @@ function renderSidebarStudio() {
         <div class="sb-head">Scripts<button class="icon-btn" id="newScript" title="New Script">${icon("plus")}</button></div>
         ${S.scripts.length > 6 ? `<div class="search">${icon("search")}<input class="input" id="scriptFilter" placeholder="Filter Scripts" value="${esc(S.filter)}"></div>` : ""}
         ${scriptsHtml}
+      </div>
+      <div class="sb-section">
+        <div class="sb-head">Projects<button class="icon-btn" id="newProject" title="Import a Project">${icon("plus")}</button></div>
+        ${projectsHtml}
       </div>
       <div class="sb-section">
         <div class="sb-head">Chats</div>
@@ -281,6 +293,11 @@ function renderSidebarStudio() {
   $("#newChat", sb).onclick = newChat;
   $("#openModel", sb).onclick = showModel;
   $("#newScript", sb).onclick = () => newChat(null, true);
+  $("#newProject", sb).onclick = openProjectModal;
+  $$("[data-project]", sb).forEach(el => el.onclick = () => {
+    const id = el.dataset.project; S.openProjects.has(id) && S.project?.project.id === id ? S.openProjects.delete(id) : S.openProjects.add(id);
+    openProject(id);
+  });
   const ff = $("#scriptFilter", sb);
   if (ff) ff.oninput = () => { S.filter = ff.value; const pos = ff.selectionStart; renderSidebar(); const n = $("#scriptFilter"); n.focus(); n.setSelectionRange(pos, pos); };
   $$(".group-head", sb).forEach(el => el.onclick = () => {
@@ -316,11 +333,12 @@ function openAppMenu(anchor) {
     <div class="mi" data-act="edit">${icon("gear")}App settings…</div>
     <div class="mi" data-act="add">${icon("plus")}Add an app…</div>
     <div class="mi" data-act="run">${icon("play")}Run view (published Scripts only)</div>
+    <div class="mi" data-act="import">${icon("plus")}Import a Script…</div>
     ${S.apps.some(a => a.id === "eclipse-sample") ? "" : `<div class="mi" data-act="sample">${icon("layers")}Load the Eclipse sample</div>`}`);
   $$("[data-app]", m).forEach(el => el.onclick = () => { closeMenu(); if (el.dataset.app !== S.appId) selectApp(el.dataset.app); });
   $$("[data-act]", m).forEach(el => el.onclick = () => {
     closeMenu();
-    ({ edit: () => openAppModal(curApp()), add: () => openAppModal(), sample: addSample, run: () => setMode("run") })[el.dataset.act]();
+    ({ edit: () => openAppModal(curApp()), add: () => openAppModal(), sample: addSample, run: () => setMode("run"), import: importScript })[el.dataset.act]();
   });
 }
 
@@ -335,6 +353,7 @@ function renderMain() {
   if (S.view === "script") return renderScriptView();
   if (S.view === "steps") return renderStepsView();
   if (S.view === "model") return renderModel();
+  if (S.view === "project") return renderProjectView();
   m.innerHTML = `<div class="main-head" id="head"></div><div class="view" id="view"></div>`;
   renderHead(); renderChatView();
 }
@@ -367,6 +386,30 @@ function pipelineHtml() {
     <div><b>Script</b>You chat; the agent composes Capabilities into a Script.</div>
   </div>`;
 }
+// Script exchange (studio/exchange.py): a raw zip body; an unknown app or Project is asked for (409), then sent again.
+function importScript() {
+  const f = Object.assign(document.createElement("input"), { type: "file", accept: ".zip" });
+  f.onchange = async () => {
+    if (!f.files[0]) return;
+    const body = await f.files[0].arrayBuffer(), q = new URLSearchParams();
+    for (;;) {
+      const r = await fetch(`/api/scripts/import?${q}`, { method: "POST", headers: { "X-Studio": "1", "Content-Type": "application/zip" }, body });
+      const d = await r.json().catch(() => ({}));
+      if (r.status === 409 && (d.needs_app || d.needs_project)) {
+        const path = prompt(d.error, d.needs_project ? d.needs_project.path || "" : "");
+        if (!path) return;
+        q.set(d.needs_app ? "app_path" : "project_path", path.trim().replace(/^"|"$/g, ""));
+        continue;
+      }
+      if (!r.ok) return toast(d.error || r.statusText, "bad");
+      S.apps = (await api.get("/api/state")).apps;
+      if (d.app !== S.appId) await selectApp(d.app); else await Promise.all([loadScripts(), loadPublished(), loadProjects()]);
+      toast(`Imported ${d.title}` + (d.not_verified_on_version ? ` (not verified on this version: made on ${d.not_verified_on_version.exported_on})` : ""));
+      return openSteps(d.script);
+    }
+  };
+  f.click();
+}
 async function addSample() {
   try { const a = await api.post("/api/apps/sample"); S.apps = (await api.get("/api/state")).apps; await selectApp(a.id); toast("Eclipse sample added"); }
   catch (e) { toast(e.message, "bad"); }
@@ -382,10 +425,10 @@ async function openChat(id) {
   S.chat = c; S.chatId = id; S.pending = null; S.view = "chat"; S.toolsOpen = false;
   renderSidebar(); renderMain();
 }
-function newChat(script = null, forScript = false) {
+function newChat(script = null, forScript = false, project = null) {
   if (!S.appId) return;
   if (S.busy) stopChat();
-  S.chat = null; S.chatId = null; S.pending = newPending(script, forScript); S.msgs = []; S.view = "chat"; S.toolsOpen = false;
+  S.chat = null; S.chatId = null; S.pending = newPending(script, forScript, project); S.msgs = []; S.view = "chat"; S.toolsOpen = false;
   renderSidebar(); renderMain();
   setTimeout(() => $("#prompt")?.focus(), 0);
 }
@@ -454,12 +497,6 @@ function renderChatView() {
     v.innerHTML = `<div class="chat"><div class="welcome">
         <h1>What should we automate in ${esc(a.name)}?</h1>
         <p class="lead">Describe a workflow or ask about the app. The agent reads the App Model, checks the live app with the tools you allow, and writes a Script you can save and run.</p>
-        <div class="kb-strip">
-          <span class="badge">${sum.states ?? 0} States</span>
-          <span class="badge s-verified">${verified.length} verified Capabilities</span>
-          <span class="badge">${S.scripts.length} ${S.scripts.length === 1 ? "Script" : "Scripts"}</span>
-          ${a.docs_dir ? `<span class="badge">docs attached</span>` : `<span class="badge s-unverified">no docs: the agent explores on its own</span>`}
-        </div>
         <div class="composer-wrap" id="composerWrap"></div>
         <div class="suggestions">${sugg.map(([ic, t, prompt]) => `<button class="suggestion" data-prompt="${esc(prompt)}">${icon(ic)}${esc(t)}</button>`).join("")}</div>
       </div></div>`;
@@ -505,6 +542,8 @@ function msgHtml(m, i) {
     if (p.t === "thought") return `<details class="thought"><summary>${icon("spark")}Thinking</summary><div>${esc(p.text)}</div></details>`;
     if (p.t === "tool") return toolHtml(p);
     if (p.t === "error") return `<div class="err">${esc(p.text)}</div>`;
+    if (p.t === "explore") return planHtml(p.job);           // an Exploration plan waiting for Start (ticket 11)
+    if (p.t === "approval") return approvalHtml(p.request);  // an action waiting for the user's OK (ticket 13)
     return "";
   }).join("");
   const live = !m.done, st = m.stats || {};
@@ -570,6 +609,7 @@ function bindMessageActions(root) {
   $$("[data-savescript]", root).forEach(b => b.onclick = () => openSaveScript(CODE[b.dataset.savescript].code));
   $$("[data-openscript]", root).forEach(b => b.onclick = () => openSteps(b.dataset.openscript));
   $$("a.doc-link", root).forEach(a => a.onclick = () => { S.kbPage = a.dataset.path.replace(/^\.?\//, ""); showModel(); });
+  bindAgentWork(root);
 }
 
 // ---- composer with the tool picker
@@ -577,7 +617,7 @@ function renderComposer() {
   const w = $("#composerWrap"); if (!w) return;
   const c = curChat(), st = S.providers[c.provider] || {};
   const prev = $("#prompt")?.value || "";
-  const nAct = c.tools.filter(t => !isRead(t)).length;
+  const nAct = c.tools.filter(t => (S.tools.find(x => x.name === t) || {}).kind === "act").length;
   let banner = "";
   if (st.installed === false) banner = `<div class="banner">${icon("x")}<span>${PROVIDERS[c.provider].name} is not installed on this PC. ${esc(st.detail || "")}</span></div>`;
   else if (st.signed_in === false) banner = `<div class="banner">${icon("key")}<span>${PROVIDERS[c.provider].name} is not signed in.</span><button class="btn sm primary" id="bannerSignin">Sign in</button></div>`;
@@ -603,12 +643,13 @@ const autoGrow = t => { t.style.height = "auto"; t.style.height = Math.min(t.scr
 function toolsPopHtml(c) {
   const sel = new Set(c.tools);
   const opt = t => `<label class="tool-opt"><input type="checkbox" data-tool="${esc(t.name)}" ${sel.has(t.name) ? "checked" : ""}><b>${esc(t.name)}</b><span>${esc((t.description || "").split(/(?<=\.)\s/)[0])}</span></label>`;
-  const read = S.tools.filter(t => t.kind === "read"), act = S.tools.filter(t => t.kind !== "read");
+  const read = S.tools.filter(t => t.kind === "read"), act = S.tools.filter(t => t.kind === "act"), learn = S.tools.filter(t => t.kind === "learn");
   const preset = sel.size === 0 ? "none" : sel.size === S.tools.length ? "all" : read.every(t => sel.has(t.name)) && sel.size === read.length ? "read" : "custom";
   return `<div class="tools-pop">
     <div class="top"><b>Tools for this chat</b>
       <div class="seg">${[["none", "None"], ["read", "Read only"], ["all", "Read and act"]].map(([k, l]) => `<button data-preset="${k}" class="${preset === k ? "on" : ""}">${l}</button>`).join("")}</div></div>
     <div class="grp">${icon("eye")}Read the live app and the App Model</div>${read.map(opt).join("")}
+    ${learn.length ? `<div class="grp">${icon("book")}Write what it learned into the App Model</div>${learn.map(opt).join("")}` : ""}
     <div class="grp">${icon("pointer")}Act on the live app <span class="badge act">changes the app</span></div>${act.map(opt).join("")}
     <div class="foot">The App Model files are always readable. No shell, no file writes.
       <button class="btn sm" id="toolsDefault">Use for new chats</button></div>
@@ -622,12 +663,13 @@ function bindToolsPop(c) {
   $("#toolsDefault").onclick = async () => { await saveSettings({ tools: curChat().tools }); toast("New chats start with these tools"); };
 }
 
-async function sendChat() {
-  const t = $("#prompt"), text = t.value.trim();
+// auto: the text of a failure the server holds for this chat (repair.py); the request sends an empty message for it
+async function sendChat(auto) {
+  const t = $("#prompt"), text = typeof auto === "string" ? auto : t.value.trim();
   if (!text || S.busy) return;
   let chat = curChat();
   if (!chat.id) {  // the first message creates the chat on disk
-    try { chat = await api.post(chatsUrl(), { provider: chat.provider, model: chat.model, tools: chat.tools, script: chat.script || null }); }
+    try { chat = await api.post(chatsUrl(), { provider: chat.provider, model: chat.model, tools: chat.tools, script: chat.script || null, project: chat.project || null }); }
     catch (e) { return toast(e.message, "bad"); }
     delete chat.messages; chat.title = text.replace(/\s+/g, " ").slice(0, 48); chat.forScript = S.pending?.forScript;
     S.chat = chat; S.chatId = chat.id; S.pending = null;
@@ -643,7 +685,7 @@ async function sendChat() {
   let made = null;
   const add = (type, s) => { const last = m.parts[m.parts.length - 1]; if (last && last.t === type) last.text += s; else m.parts.push({ t: type, text: s }); };
   try {
-    await api.stream(`/api/apps/${S.appId}/chat`, { chat_id: chat.id, provider: chat.provider, model: chat.model, tools: chat.tools, message: text }, ev => {
+    await api.stream(`/api/apps/${S.appId}/chat`, { chat_id: chat.id, provider: chat.provider, model: chat.model, tools: chat.tools, message: typeof auto === "string" ? "" : text }, ev => {
       if (ev.type === "text") { add("text", ev.text); m.status = ""; }
       else if (ev.type === "thought") { add("thought", ev.text); m.status = "thinking"; }
       else if (ev.type === "tool") {
@@ -658,6 +700,9 @@ async function sendChat() {
       else if (ev.type === "mcp") { const bad = (ev.servers || []).filter(s => s.status !== "connected"); if (bad.length) m.parts.push({ t: "error", text: `uiagent MCP server: ${bad.map(s => s.status).join(", ")}` }); if (ev.model) m.model = ev.model; }
       else if (ev.type === "script") { made = ev; m.script = { id: ev.id, revision: ev.revision }; }
       else if (ev.type === "script_error") m.parts.push({ t: "error", text: `The Script in this answer was not saved: ${ev.error}` });
+      else if (ev.type === "explore") m.parts.push({ t: "explore", job: ev.job });
+      else if (ev.type === "explore_error") m.parts.push({ t: "error", text: `The Exploration plan was not started: ${ev.error}` });
+      else if (ev.type === "approval") m.parts.push({ t: "approval", request: ev.request });
       else if (ev.type === "error") m.parts.push({ t: "error", text: ev.text });
       else if (ev.type === "done") m.stats = ev.stats || {};
       renderLastMessage();
@@ -822,11 +867,12 @@ async function runScript() {
 // shows the published revision, opens on the form, and has no Chats, Revisions or code.
 const isRunView = () => S.mode === "run";
 const setScope = () => isRunView() ? "operator" : "author";
-async function openSteps(id) {
+// project: opened from a Project page ("Run on this Project"): the form gets that Project's path
+async function openSteps(id, project = null) {
   const op = isRunView();
   try {
     const r = await api.get(op ? `${scriptUrl(id)}/published` : scriptUrl(id));
-    S.openSteps = { id, op, show: op ? "values" : null, run: null, runOpen: false, set: null, errors: {}, form: null };
+    S.openSteps = { id, op, show: op ? "values" : null, run: null, runOpen: false, set: null, errors: {}, form: null, project };
     applyScriptView(S.openSteps, r);
     await loadForm(S.openSteps);
   } catch (e) { return toast(e.message, "bad"); }
@@ -834,19 +880,20 @@ async function openSteps(id) {
 }
 function applyScriptView(f, r) {
   Object.assign(f, { script: r.script, steps: r.steps_text, revision: r.revision,
-    code: null, chats: null, revs: null, diff: null, runs: null, runDetail: null });
+    code: null, chats: null, revs: null, diff: null, runs: null, runDetail: null, needsRun: !!r.needs_passing_run,
+    notVerified: r.not_verified_on_version || null });
   if (!f.op) f.published = r.published;
 }
 // The form (studio/runs.py): typed Parameters with options and groups, the Parameter files, the chosen set's values.
 async function loadForm(f, set = null) {
-  const q = new URLSearchParams(); if (f.op) q.set("published", "1"); if (set) q.set("set", set);
+  const q = new URLSearchParams(); if (f.op) q.set("published", "1"); if (set) q.set("set", set); if (f.project) q.set("project", f.project);
   const r = await api.get(`${scriptUrl(f.id)}/form?${q}`);
   f.form = r; f.set = r.set; f.values = { ...r.values };
   await checkValues(f);
 }
 // Server-side validation: the preview's errors keep Run disabled until the values can run.
 async function checkValues(f) {
-  try { f.errors = (await api.post(`${scriptUrl(f.id)}/preview`, { values: f.values, set: f.set, published: f.op })).errors || {}; }
+  try { f.errors = (await api.post(`${scriptUrl(f.id)}/preview`, { values: f.values, set: f.set, published: f.op, project: f.project || undefined })).errors || {}; }
   catch (e) { f.errors = { "": e.message }; }
   updErrors(f);
 }
@@ -874,8 +921,10 @@ function renderStepsView() {
       ${f.op ? "" : tab("stChats", "chats", "Chats") + tab("stRevs", "revisions", "Revisions")}
       ${tab("stRuns", "runs", "Runs")}
       ${f.op ? "" : `<button class="btn ghost ${f.show === "code" ? "on" : ""}" id="stCode">${f.show === "code" ? "Hide code" : "Show code"}</button>`}
-      <button class="btn primary" id="stRun" ${f.running || blocked ? "disabled" : ""} title="${blocked ? esc("Fix the values first: " + Object.values(f.errors).join("; ")) : ""}">${icon(f.running ? "refresh" : "play", f.running ? "spin" : "")}${f.running ? "Running…" : "Run"}</button>`, "bordered")}
+      ${!f.op && !f.script.project && S.projects.length ? `<button class="btn ghost" id="stRunOn" title="Run on one of the app's Projects">Run on…</button>` : ""}
+      <button class="btn primary" id="stRun" ${f.running || blocked ? "disabled" : ""} title="${blocked ? esc("Fix the values first: " + Object.values(f.errors).join("; ")) : f.op || f.project ? "" : "Runs in the playground Project when there is one"}">${icon(f.running ? "refresh" : "play", f.running ? "spin" : "")}${f.running ? "Running…" : runLabel(f)}</button>`, "bordered")}
     <div class="view"><div class="steps-page">
+      ${f.notVerified ? `<div class="hint">Not verified on this version: made on ${esc(f.notVerified.exported_on)}, this PC has ${esc(f.notVerified.this_pc)}. Check the first run closely.</div>` : ""}
       ${panel}
       ${f.op ? "" : `<ol class="steps-list">${f.steps.map(s => `<li>${esc(s)}</li>`).join("")}</ol>`}
       <div id="stProgress">${progressHtml(f)}</div>
@@ -893,6 +942,7 @@ function renderStepsView() {
   $$("[data-rb]").forEach(b => b.onclick = () => rollbackTo(+b.dataset.rb));
   $$("[data-pub]").forEach(b => b.onclick = () => publishRevision(b.dataset.pub ? +b.dataset.pub : null));
   on("stRun", () => openRunConfirm(f, f.values, f.set));
+  on("stRunOn", e => openRunOnMenu(f, e.currentTarget));
   on("stCopy", () => { navigator.clipboard.writeText(f.code || ""); toast("Code copied"); });
   bindValues(f);
   bindRuns(f);
@@ -923,7 +973,10 @@ function revisionsHtml(f) {
       <span class="acts">${r.revision !== f.revision ? `<button class="btn sm ghost" data-cmp="${r.revision}">Compare</button><button class="btn sm ghost" data-rb="${r.revision}">Roll back</button>` : ""}${r.published ? "" : `<button class="btn sm ghost" data-pub="${r.revision}">Publish</button>`}</span></div>`).join("");
   const diff = f.diff ? `<div class="diff"><div class="hint">Revision ${f.diff.a} → current (${f.diff.b})</div>${f.diff.diff.map(d => `<div class="${d.op === "+" ? "add" : d.op === "-" ? "del" : ""}">${esc(d.op)} ${esc(d.text)}</div>`).join("")}</div>` : "";
   return `<div class="values-panel">${rows || `<div class="hint">No revisions yet.</div><div class="btn-row"><button class="btn sm" data-pub="">Publish this version</button></div>`}${diff}
-    <div class="hint">Operators run the published revision; later drafts don't change it.</div></div>`;
+    ${f.needsRun ? `<div class="hint">The current draft is the agent's repair: it needs a passing run before it can be published.</div>` : ""}
+    <div class="hint">Operators run the published revision; later drafts don't change it.</div>
+    <div class="btn-row"><a class="btn sm ghost" href="${scriptUrl(f.id)}/export" download title="The published revision (else the draft) as one file that runs on its own: py -m uiagent run-script file.zip">Export</a>
+      <a class="btn sm ghost" href="${scriptUrl(f.id)}/export?chats=1" download title="The same, with this Script's chats">Export with chats</a></div></div>`;
 }
 async function compareRevision(n) {
   const f = S.openSteps;
@@ -1021,7 +1074,8 @@ function runsHtml(f) {
       <span class="acts"><button class="btn sm ghost" data-again="${esc(r.id)}">Run again with these values</button></span></div>
       ${d && d.id === r.id ? `<div class="run-steps"><div class="hint-inline">${Object.entries(d.values || {}).map(([k, v]) => `${esc(k)} = ${esc(Array.isArray(v) ? v.join(", ") : v)}`).join(" · ")}</div>
         ${(d.steps || []).map(s => `<div class="run-step ${s.ok ? "" : "fail"}"><span class="dot ${s.ok ? "ok" : "bad"}"></span>${s.index + 1}. ${esc(s.text)}</div>
-        ${s.ok ? "" : `<div class="run-fail"><div><b>Expected</b> <code>${esc(s.expected)}</code></div><div><b>Found</b> ${esc(s.found)}</div></div>`}`).join("")}</div>` : ""}`).join("")}</div></div>`;
+        ${s.ok ? "" : `<div class="run-fail"><div><b>Expected</b> <code>${esc(s.expected)}</code></div><div><b>Found</b> ${esc(s.found)}</div></div>`}`).join("")}
+        ${d.ok ? "" : `<div class="btn-row"><button class="btn sm" data-repair="${esc(d.id)}">Repair with agent</button></div>`}</div>` : ""}`).join("")}</div></div>`;
 }
 function bindRuns(f) {
   $$("[data-run]").forEach(el => el.onclick = async () => {
@@ -1033,12 +1087,13 @@ function bindRuns(f) {
     try { const r = await api.get(`${scriptUrl(f.id)}/runs/${encodeURIComponent(b.dataset.again)}`); openRunConfirm(f, r.values, null); }
     catch (e) { toast(e.message, "bad"); }
   });
+  $$("[data-repair]").forEach(b => b.onclick = () => repairRun(f, b.dataset.repair));
 }
 // Pressing Run: the steps with the values filled in (from the step list, no LLM); dangerous steps need a tick.
 async function openRunConfirm(f, values, set) {
   if (f.running) return;
   let pre;
-  try { pre = await api.post(`${scriptUrl(f.id)}/preview`, { values, set, published: f.op }); } catch (e) { return toast(e.message, "bad"); }
+  try { pre = await api.post(`${scriptUrl(f.id)}/preview`, { values, set, published: f.op, project: f.project || undefined }); } catch (e) { return toast(e.message, "bad"); }
   const n = pre.danger.length, errs = Object.values(pre.errors || {});
   modal(`${modalHead("Run " + f.script.title, "play")}<div class="modal-body">
       ${errs.length ? `<div class="err">These values can't run: ${errs.map(esc).join("; ")}</div>` : ""}
@@ -1048,7 +1103,8 @@ async function openRunConfirm(f, values, set) {
       <button class="btn primary" id="rcRun" ${errs.length || n ? "disabled" : ""}>${icon("play")}Run</button></div>`);
   const ok = $("#rcOk"), go = $("#rcRun");
   if (ok) ok.onchange = () => { go.disabled = !ok.checked || errs.length > 0; };
-  go.onclick = () => { closeModal(); runSteps(f, { values: pre.values, set, published: f.op, confirm: n ? true : undefined }); };
+  go.onclick = () => { closeModal(); runSteps(f, { values: pre.values, set, published: f.op, confirm: n ? true : undefined,
+    project: f.project || undefined, test: f.op || f.project ? undefined : true }); };
 }
 // One line while running; the per-step list (expected vs found on a failure) only after a click on it.
 function progressHtml(f) {
@@ -1061,10 +1117,14 @@ function progressHtml(f) {
     : `<span class="dot bad"></span>Failed at step ${failed ? failed.index + 1 : "?"}${failed ? ": " + esc(failed.text) : ""}`;
   const details = r.steps.map(s => `<div class="run-step ${s.ok ? "" : "fail"}"><span class="dot ${s.ok ? "ok" : "bad"}"></span>${s.index + 1}. ${esc(s.text)}<span class="t">${s.seconds.toFixed(2)} s</span></div>
       ${s.ok ? "" : `<div class="run-fail"><div><b>Expected</b> <code>${esc(s.expected)}</code></div><div><b>Found</b> ${esc(s.found)}</div></div>`}`).join("");
+  const repair = r.done && !r.done.ok && r.done.run ? `<div class="btn-row"><button class="btn sm" data-repair="${esc(r.done.run)}">Repair with agent</button></div>` : "";
   return `<button class="run-line" id="stLine" title="${r.steps.length ? "Show or hide each step" : ""}">${line}${r.steps.length ? icon("chevron", f.runOpen ? "up" : "") : ""}</button>
-    ${f.runOpen && r.steps.length ? `<div class="run-steps">${details}</div>` : ""}`;
+    ${f.runOpen && r.steps.length ? `<div class="run-steps">${details}${repair}</div>` : ""}`;
 }
-function bindProgress(f) { const l = $("#stLine"); if (l) l.onclick = () => { f.runOpen = !f.runOpen; updProgress(f); }; }
+function bindProgress(f) {
+  const l = $("#stLine"); if (l) l.onclick = () => { f.runOpen = !f.runOpen; updProgress(f); };
+  $$("#stProgress [data-repair]").forEach(b => b.onclick = () => repairRun(f, b.dataset.repair));
+}
 function updProgress(f) { const el = $("#stProgress"); if (el && S.openSteps === f && S.view === "steps") { el.innerHTML = progressHtml(f); bindProgress(f); } }
 async function showStepsCode() {
   const f = S.openSteps; if (!f) return;
@@ -1080,18 +1140,125 @@ async function runSteps(f, body) {
   f.running = true; f.runOpen = false; f.run = { steps: [], texts: f.steps, total: f.steps.length, done: null, status: "" };
   if (f.show === "runs") f.show = null;
   renderStepsView();
+  let repairChat = null;
   try {
     await api.stream(`${scriptUrl(f.id)}/run`, body, ev => {
-      if (ev.type === "status") f.run.status = ev.text;
+      if (ev.type === "repair") repairChat = ev.chat;
+      else if (ev.type === "status") f.run.status = ev.text;
       else if (ev.type === "start") { f.run.total = ev.total; f.run.texts = ev.steps; }
       else if (ev.type === "step") f.run.steps.push(ev);
       else if (ev.type === "done") f.run.done = ev;
       updProgress(f);
     });
-  } catch (e) { f.run.done = { ok: false, error: e.message, seconds: 0 }; }
+  } catch (e) {
+    if (e.status === 409 && (e.data?.project_open || e.data?.no_playground)) {   // the user decides first (projects.py)
+      f.running = false; f.run = null; renderStepsView();
+      if (e.data.project_open) return askProjectSwitch(f, body, e.data.project_open);
+      if (confirm(`${e.data.no_playground.warning}\n\nRun the Test anyway?`)) runSteps(f, { ...body, confirm_real: true });
+      return;
+    }
+    f.run.done = { ok: false, error: e.message, seconds: 0 };
+  }
   if (!f.run.done) f.run.done = { ok: false, error: "the run ended early", seconds: 0 };
   f.running = false; f.runs = null;
+  if (f.run.done.ok && !f.op) f.needsRun = false;
   if (S.openSteps === f && S.view === "steps") renderStepsView();
+  if (repairChat) { toast("The failure went into the Script chat"); openRepair(repairChat); }
+}
+
+const runLabel = f => f.op ? "Run" : f.project ? `Run on ${S.projects.find(p => p.id === f.project)?.name || "the Project"}` : "Test run";
+// "Run on…": a general Script on one of the app's Projects (its Project Parameter gets the path).
+function openRunOnMenu(f, anchor) {
+  const items = S.projects.map(p => `<div class="mi" data-run-on="${esc(p.id)}" title="${esc(p.path)}">${esc(p.name)}${p.playground ? " · playground" : ""}</div>`).join("");
+  const m = openMenu(anchor, items + (f.project ? `<div class="mi" data-run-on="">Test run (no Project chosen)</div>` : ""));
+  $$("[data-run-on]", m).forEach(el => el.onclick = async () => {
+    closeMenu(); f.project = el.dataset.runOn || null;
+    try { await loadForm(f, f.set); } catch (e) { toast(e.message, "bad"); }
+    renderStepsView();
+  });
+}
+// The app has another Project open: open the target in it (the App Model's open-Project Capability), else restart.
+function askProjectSwitch(f, body, info) {
+  const app = curApp()?.name || "The app";
+  modal(`${modalHead("Another Project is open", "folder")}<div class="modal-body">
+      <p>${esc(app)} has <code>${esc(info.open)}</code> open; this run is for <code>${esc(info.target)}</code>.</p>
+      ${info.can_open ? "<p>Studio can open it in the running app.</p>"
+        : `<p class="err">${info.open_failed ? "Opening it in the running app did not work." : "The App Model has no way to open another Project in the running app."} Restarting is the fallback. ${esc(info.warning)}</p>`}
+    </div><div class="modal-foot"><button class="btn ghost" data-close-modal>Cancel</button>
+      ${info.can_open ? `<button class="btn primary" id="psOpen">Open it</button>` : `<button class="btn primary" id="psRestart">Restart with it</button>`}</div>`);
+  const o = $("#psOpen"); if (o) o.onclick = () => { closeModal(); runSteps(f, { ...body, switch: "open" }); };
+  const r = $("#psRestart"); if (r) r.onclick = () => { closeModal(); runSteps(f, { ...body, switch: "restart" }); };
+}
+// A failed run to the agent: a Script chat seeded with the failure (repair.py), sent at once.
+async function repairRun(f, rid) {
+  let chat;
+  try { chat = await api.post(`${scriptUrl(f.id)}/runs/${encodeURIComponent(rid)}/repair`); }
+  catch (e) {
+    if (!e.data?.needs_app_model) return toast(e.message, "bad");
+    return modal(`${modalHead("Repair needs the App Model", "book")}<div class="modal-body"><p>${esc(e.message)}</p></div>
+      <div class="modal-foot"><button class="btn primary" data-close-modal>OK</button></div>`);
+  }
+  if (isRunView()) { S.mode = "author"; store.set("mode", "author"); if (location.hash === "#run") history.replaceState(null, "", "#"); }
+  await openRepair(chat.id);
+}
+async function openRepair(cid) {
+  await openChat(cid);
+  const p = S.chat?.id === cid && S.chat.pending;
+  if (p) { delete S.chat.pending; sendChat(p); }
+}
+
+// ------------------------------------------------------------------ Projects
+// A Project page: its own Scripts, then the general ones already run on it ("Recently used here"), nothing else.
+async function openProject(id) {
+  try { S.project = await api.get(`/api/apps/${S.appId}/projects/${encodeURIComponent(id)}`); } catch (e) { return toast(e.message, "bad"); }
+  S.view = "project"; renderMain(); renderSidebar();
+}
+function renderProjectView() {
+  const pg = S.project; if (!pg) { S.view = "chat"; return renderMain(); }
+  const p = pg.project;
+  const row = (x, here) => `<div class="rev-row"><span class="t" data-pj-open="${esc(x.id)}" style="cursor:pointer">${esc(x.title)}</span>
+      ${here ? `<span class="acts"><button class="btn sm ghost" data-pj-run="${esc(x.id)}">Run on this Project</button></span>` : ""}</div>`;
+  $("#main").innerHTML = `${headBar(`${icon("folder")}<h2>${esc(p.name)}</h2>
+      <button class="btn ghost" id="pjMore" title="Path, playground, forget">More</button>
+      <button class="btn primary" id="pjNew">${icon("plus")}New script</button>`, "bordered")}
+    <div class="view"><div class="steps-page">
+      ${pg.scripts.length ? `<div class="panel-list">${pg.scripts.map(x => row(x, false)).join("")}</div>` : `<div class="hint">No Scripts for this Project yet: New script describes one.</div>`}
+      ${pg.recent.length ? `<div class="form-group-head">Recently used here</div><div class="panel-list">${pg.recent.map(x => row(x, true)).join("")}</div>` : ""}
+    </div></div>`;
+  bindHead();
+  $("#pjNew").onclick = () => newChat(null, true, p.id);
+  $("#pjMore").onclick = e => openProjectMenu(e.currentTarget, p);
+  $$("[data-pj-open]").forEach(el => el.onclick = () => openSteps(el.dataset.pjOpen));
+  $$("[data-pj-run]").forEach(el => el.onclick = () => openSteps(el.dataset.pjRun, p.id));
+}
+function openProjectMenu(anchor, p) {
+  const m = openMenu(anchor, `<div class="mi" style="cursor:default" title="${esc(p.path)}">${esc(p.path)}</div>
+    <div class="mi" data-pj-act="play">${p.playground ? "Not the playground" : "Use as the playground (the Sandbox for Test runs)"}</div>
+    <div class="mi" data-pj-act="forget">Forget this Project</div>`);
+  $$("[data-pj-act]", m).forEach(el => el.onclick = async () => {
+    closeMenu();
+    const url = `/api/apps/${S.appId}/projects/${encodeURIComponent(p.id)}`;
+    try {
+      if (el.dataset.pjAct === "play") { await api.post(url, { playground: !p.playground }); await loadProjects(); return openProject(p.id); }
+      if (!confirm(`Forget the Project "${p.name}"? Its files stay.`)) return;
+      await api.del(url); await loadProjects(); S.project = null; S.view = "chat"; render();
+    } catch (e) { toast(e.message, "bad"); }
+  });
+}
+function openProjectModal() {
+  modal(`${modalHead("Import a Project", "folder")}<div class="modal-body">
+      <label class="field"><span>Path</span><div class="input-row"><input class="input" id="pjPath" placeholder="The project's folder or file">
+        <button class="btn" id="pjBrowse">${icon("folder")}Browse</button></div></label>
+      <label class="field"><span>Name <span class="opt">· optional</span></span><input class="input" id="pjName"></label>
+      <label class="check-line"><input type="checkbox" id="pjPlay">Playground: a throwaway copy the agent and Test runs may change freely</label>
+    </div><div class="modal-foot"><button class="btn ghost" data-close-modal>Cancel</button><button class="btn primary" id="pjSave">Import</button></div>`);
+  $("#pjBrowse").onclick = () => pick("folder", $("#pjPath"));
+  $("#pjSave").onclick = async () => {
+    let p;
+    try { p = await api.post(`/api/apps/${S.appId}/projects`, { path: $("#pjPath").value.trim(), name: $("#pjName").value.trim(), playground: $("#pjPlay").checked }); }
+    catch (e) { return toast(e.message, "bad"); }
+    closeModal(); await loadProjects(); openProject(p.id);
+  };
 }
 
 // ------------------------------------------------------------------ Run view (Operators)
@@ -1131,6 +1298,8 @@ function renderModel() {
   $("#headRight").insertAdjacentHTML("afterbegin", `<button class="btn ghost" id="kbReveal">${icon("folder")}Open folder</button>
     <button class="btn ghost" id="kbRefresh">${icon("refresh")}Refresh</button><button class="btn primary" id="kbExplore">${icon("compass")}Explore…</button>`);
   $("#kbRefresh").onclick = async () => { await loadSummary(); renderModel(); renderSidebar(); };
+  $("#kbRefresh").insertAdjacentHTML("beforebegin", `<button class="btn ghost ${S.kbDetails ? "on" : ""}" id="kbDetails" title="Counts and the Knowledge status">Details</button>`);
+  $("#kbDetails").onclick = () => { S.kbDetails = !S.kbDetails; renderModel(); };   // counts only when asked (ticket 11)
   $("#kbExplore").onclick = openExplore;
   $("#kbReveal").onclick = () => api.post(`/api/apps/${S.appId}/reveal`).catch(e => toast(e.message, "bad"));
   $("#kbReveal").insertAdjacentHTML("afterend", `<a class="btn ghost" id="kbExport" href="/api/apps/${encodeURIComponent(S.appId)}/model/export" download title="The whole App Model as one file, with the app version">Export</a>
@@ -1151,7 +1320,7 @@ function renderModel() {
   if (sum.error) { v.innerHTML = `<div class="empty"><h2>Could not read the App Model</h2><p>${esc(sum.error)}</p></div>`; return; }
   const ss = sum.state_status || {}, fs = sum.frontier_status || {};
   const caps = sum.capabilities || [], pages = sum.pages || [];
-  const top = `<div class="kb-top">
+  const top = !S.kbDetails ? "" : `<div class="kb-top">
       <div class="tiles">
         <div class="tile"><div class="v">${sum.states || 0}</div><div class="k">${icon("layers")}States</div></div>
         <div class="tile"><div class="v">${(ss.described || 0) + (ss.verified || 0)}</div><div class="k"><span class="dot s-described"></span>States described</div></div>
@@ -1266,9 +1435,10 @@ function openAppModal(a) {
   $("#aSave").onclick = async () => {
     try {
       const rec = await api.post("/api/apps", { id: a.id, created: a.created, name: $("#aName").value, exe: $("#aExe").value, process: $("#aProc").value,
-        window: $("#aWin").value, docs_dir: $("#aDocs").value, model_dir: $("#aModel").value });
+        window: $("#aWin").value, docs_dir: $("#aDocs").value, model_dir: $("#aModel").value, research: isNew });
       S.apps = (await api.get("/api/state")).apps; closeModal();
       await selectApp(rec.id); toast(isNew ? `${rec.name} added` : "Saved");
+      if (rec.job) followJob(rec.job);   // a never-explored app: web research, then a Survey (ticket 12)
     } catch (e) { toast(e.message, "bad"); }
   };
   const del = $("#aDelete");
@@ -1349,44 +1519,100 @@ function openSettings() {
   $$("[data-side]", m).forEach(b => b.onclick = async () => { await saveSettings({ sidebar: b.dataset.side }); applyLayout(); render(); rerender(); });
 }
 
+// ------------------------------------------------------------------ Exploration jobs (studio/jobs.py, tickets 11-12)
+// Nothing runs before the user's OK: Explore asks for a plan (an estimate), Start runs it. A running job is one line
+// (#jobLine, bottom of the window); a click opens its report. Focused Explorations are planned in a chat.
 function openExplore() {
   const a = curApp();
-  let mode = "goal";
+  let mode = "general";
   const m = modal(`${modalHead(`Explore ${a.name}`, "compass")}
     <div class="modal-body">
       <div class="mode-cards">
-        <div class="mode-card" data-mode="survey"><b>Survey</b>Menus and safe dialogs, read-only. No LLM, no tokens.</div>
-        <div class="mode-card on" data-mode="goal"><b>Goal</b>Survey plus Triage and Describe, steered by a Goal.</div>
-        <div class="mode-card" data-mode="practice"><b>Practice</b>Proves Capabilities with OK/Finish, only in a Sandbox.</div>
+        <div class="mode-card on" data-mode="general"><b>The whole app</b>Survey, Triage and Describe everywhere it is safe.</div>
+        <div class="mode-card" data-mode="survey"><b>Survey only</b>Menus and safe dialogs, read-only. No LLM, no tokens.</div>
+        <div class="mode-card" data-mode="chat"><b>One area</b>Describe it in a chat; the agent proposes a Goal and what to skip.</div>
       </div>
-      <label class="field"><span>Goal</span><textarea class="input" id="eGoal" rows="3" placeholder="e.g. project management: create and remove projects, add classes and interfaces"></textarea>
-        <small>Plain words in the app's vocabulary. Triage prunes Frontier items unrelated to the Goal before they are clicked; pruned items are recorded so a later Goal can revisit them.</small></label>
-      <div class="two" style="grid-template-columns:repeat(4,1fr)">
-        <label class="field"><span>Actions</span><input class="input" id="eActions" type="number" value="60" min="5"></label>
-        <label class="field"><span>Depth</span><input class="input" id="eDepth" type="number" value="3" min="1"></label>
-        <label class="field"><span>Episode actions</span><input class="input" id="eEp" type="number" value="12" min="1"></label>
-        <label class="field"><span>Time (min)</span><input class="input" id="eMin" type="number" value="10" min="1"></label>
-      </div>
-      <div class="hint" id="eHint">Survey never presses OK, Finish or Apply, never fires delete, remove, exit, install or update, skips system dialogs and stops if a dialog won't close.</div>
+      <details class="field"><summary>Limits</summary><div class="two" style="grid-template-columns:repeat(2,1fr)">
+        <label class="field"><span>Actions</span><input class="input" id="eActions" type="number" placeholder="default" min="5"></label>
+        <label class="field"><span>Time (min)</span><input class="input" id="eMin" type="number" placeholder="default" min="1"></label></div></details>
       <div id="eResult"></div>
     </div>
-    <div class="modal-foot"><button class="btn" data-close-modal>Cancel</button><button class="btn primary" id="eRun">${icon("play")}Start exploration</button></div>`);
-  $$(".mode-card", m).forEach(c => c.onclick = () => {
-    mode = c.dataset.mode; $$(".mode-card", m).forEach(x => x.classList.toggle("on", x === c));
-    $("#eGoal").disabled = mode === "survey";
-    $("#eHint").innerHTML = mode === "practice" ? "Practice presses OK and Finish. It runs only when the app's profile declares a resettable <b>Sandbox</b> (Eclipse: a scratch workspace)." :
-      "Survey never presses OK, Finish or Apply, never fires delete, remove, exit, install or update, skips system dialogs and stops if a dialog won't close.";
-  });
+    <div class="modal-foot"><button class="btn" data-close-modal>Cancel</button><button class="btn primary" id="eRun">Estimate</button></div>`);
+  $$(".mode-card", m).forEach(c => c.onclick = () => { mode = c.dataset.mode; $$(".mode-card", m).forEach(x => x.classList.toggle("on", x === c)); $("#eResult").innerHTML = ""; $("#eRun").textContent = mode === "chat" ? "Open a chat" : "Estimate"; });
   $("#eRun").onclick = async () => {
-    const body = { mode, goal: $("#eGoal").value.trim() || null,
-      budget: { actions: +$("#eActions").value, depth: +$("#eDepth").value, episode_actions: +$("#eEp").value, seconds: 60 * $("#eMin").value } };
-    try { await api.post(`/api/apps/${S.appId}/explore`, body); toast("Exploration started"); closeModal(); }
-    catch (e) {
-      $("#eResult").innerHTML = e.status === 501
-        ? `<div class="banner" style="margin:0">${icon("tool")}<span><b>Not connected yet.</b> Studio doesn't call <code>uiagent.explore</code> yet. This is the request it will send:</span></div><pre class="console" style="margin-top:8px">${esc(JSON.stringify(e.data.planned, null, 1))}</pre>`
-        : `<div class="err">${esc(e.message)}</div>`;
+    if (mode === "chat") {
+      closeModal(); newChat();
+      const t = $("#prompt"); t.value = "Explore only this part of the app: "; autoGrow(t); t.focus(); return;
     }
+    const budget = {}; if (+$("#eActions").value) budget.actions = +$("#eActions").value; if (+$("#eMin").value) budget.seconds = 60 * $("#eMin").value;
+    try {
+      const { job } = await api.post(`/api/apps/${S.appId}/explore`, { mode, budget });
+      $("#eResult").innerHTML = `<div class="hint">${esc(job.estimate.text)} Nothing is clicked until you press Start.</div>`;
+      const run = $("#eRun"); run.innerHTML = `${icon("play")}Start`;
+      run.onclick = async () => { await startJob(job); closeModal(); };
+      $("[data-close-modal]", m.querySelector(".modal-foot")).onclick = () => { api.post(jobUrl(job, "cancel")).catch(() => {}); closeModal(); };
+    } catch (e) { $("#eResult").innerHTML = `<div class="err">${esc(e.message)}</div>`; }
   };
+}
+const jobUrl = (job, rest = "") => `/api/apps/${encodeURIComponent(job.app)}/jobs/${encodeURIComponent(job.id)}${rest ? "/" + rest : ""}`;
+async function startJob(job) {
+  try { const r = await api.post(jobUrl(job, "start")); followJob(r.job); }
+  catch (e) { toast(e.message, "bad"); }
+}
+function followJob(job) {
+  S.job = job; showJobLine(job.line);
+  const es = new EventSource(jobUrl(job, "events"));
+  es.onmessage = e => {
+    const ev = JSON.parse(e.data); S.job.line = ev.line;
+    if (ev.type === "done") {
+      es.close(); S.job.status = ev.ok ? "done" : "failed";
+      if (S.appId === job.app) loadSummary().then(() => { if (S.view === "model") renderModel(); });
+    }
+    showJobLine(ev.line);
+  };
+  es.onerror = () => es.close();
+}
+function showJobLine(text) {
+  let el = $("#jobLine");
+  if (!el) { el = html(`<button class="job-line" id="jobLine" title="Show the report"></button>`); document.body.append(el); el.onclick = openJobReport; }
+  el.innerHTML = `${icon("compass", S.job?.status === "running" ? "spin" : "")}<span>${esc(text)}</span>`;
+}
+async function openJobReport() {
+  const j = S.job; if (!j) return;
+  let full = j; try { full = (await api.get(jobUrl(j))).job; } catch { /* the line is all we have */ }
+  const done = !["running", "awaiting_ok"].includes(full.status);
+  const m = modal(`${modalHead(full.title, "compass")}<div class="modal-body"><p>${esc(full.line)}</p>
+      ${full.report ? `<details><summary>Report</summary><pre class="console">${esc(JSON.stringify(full.report, null, 1))}</pre></details>` : ""}
+      ${full.error ? `<div class="err">${esc(full.error)}</div>` : ""}</div>
+    <div class="modal-foot">${full.status === "running" ? `<button class="btn ghost danger left" id="jStop">Stop</button>` : ""}
+      ${done ? `<button class="btn ghost left" id="jHide">Hide this line</button>` : ""}<button class="btn" data-close-modal>Close</button></div>`);
+  const st = $("#jStop", m); if (st) st.onclick = () => { api.post(jobUrl(full, "cancel")).catch(e => toast(e.message, "bad")); closeModal(); };
+  const hd = $("#jHide", m); if (hd) hd.onclick = () => { const l = $("#jobLine"); if (l) l.outerHTML = ""; S.job = null; closeModal(); };
+}
+// A focused plan in a chat (the agent's uiagent-explore block) and an action waiting for approval.
+function planHtml(job) {
+  return `<div class="plan" data-plan="${esc(job.id)}" data-app="${esc(job.app)}"><div><b>Exploration plan</b>: ${esc(job.goal || "")}</div>
+    ${job.skip?.length ? `<div class="sub">Skip: ${job.skip.map(esc).join(", ")}</div>` : ""}<div class="sub">${esc(job.estimate?.text || "")}</div>
+    <div class="btn-row"><button class="btn sm primary" data-plan-start>${icon("play")}Start</button><button class="btn sm ghost" data-plan-cancel>Cancel</button></div></div>`;
+}
+function approvalHtml(r) {
+  return `<div class="plan" data-approval="${esc(r.id)}"><div>${icon("hand")}<b>Needs your OK</b>: ${esc(r.text)}</div>
+    <div class="btn-row"><button class="btn sm primary" data-approve="1">Approve once</button><button class="btn sm ghost" data-approve="0">Don't</button></div></div>`;
+}
+function bindAgentWork(root) {
+  const hideButtons = el => { const r = el.querySelector(".btn-row"); if (r) r.outerHTML = ""; };
+  $$("[data-plan]", root).forEach(el => {
+    const job = { id: el.dataset.plan, app: el.dataset.app };
+    $("[data-plan-start]", el).onclick = async () => { hideButtons(el); await startJob(job); };
+    $("[data-plan-cancel]", el).onclick = async () => { hideButtons(el); await api.post(jobUrl(job, "cancel")).catch(e => toast(e.message, "bad")); };
+  });
+  $$("[data-approval]", root).forEach(el => $$("[data-approve]", el).forEach(b => b.onclick = async () => {
+    const yes = b.dataset.approve === "1";
+    try { await api.post(`/api/apps/${S.appId}/approvals/${encodeURIComponent(el.dataset.approval)}`, { chat: S.chatId, approve: yes }); }
+    catch (e) { return toast(e.message, "bad"); }
+    hideButtons(el);
+    const t = $("#prompt"); if (t && yes) { t.value = "Approved. Go on."; sendChat(); }
+  }));
 }
 
 boot();

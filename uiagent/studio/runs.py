@@ -1,11 +1,13 @@
 """Run controller: what happens between pressing Run and the step events (spec: "Run controller").
 
-- `form(a, sid, published, ref)`: the Parameter form: each Parameter with its kind, target, screen, layout group
-  and options (a choice / checklist offers the values Exploration measured for its control when the App Model
-  has them: graph.json `states[*].fields[<label>]`, `options` else `accepted`; else the Script's own), whether it
+- `form(a, sid, published, ref, live)`: the Parameter form: each Parameter with its kind, target, screen, layout
+  group and options (a choice / checklist with a `source` offers the items read from the running app, else the
+  cached Project profile's, as `live` says (studio/projectprofile.py); else the values Exploration measured for its
+  control when the App Model has them: graph.json `states[*].fields[<label>]`, `options` else `accepted`; else the
+  Script's own), whether it
   is required (the Script says, else what the Required-field probe measured, else by kind), the groups in order,
   the Parameter files and the values of the chosen one.
-- `prepare(a, sid, body)`: the values a run would use (Parameter defaults < the chosen set, else the default set
+- `prepare(a, sid, body, live)`: the values a run would use (Parameter defaults < the chosen set, else the default set
   < the values sent with the run, not saved), what is wrong with them (`problems`), the plain-language preview
   with the values filled in (from the step list; no LLM) and the dangerous steps (`danger`).
 - `danger(a, steps)`: steps the App Model marks dangerous: a step carrying its own `danger`, or an action on a
@@ -57,14 +59,20 @@ def _measured(graph: dict, p: dict) -> dict:
     return {}
 
 
-def resolve(a: dict, script: dict) -> list:
-    """The Script's Parameters as the form shows them: options (measured first), required, source of options."""
+def resolve(a: dict, script: dict, live: Optional[dict] = None) -> list:
+    """The Script's Parameters as the form shows them: options (read live first, then measured), required, source
+    of options. `live` is {name: {options?, from, note?}} (studio/projectprofile.py)."""
     graph, _ = _model(a)
     out = []
     for p in SC.normalize(script)["params"]:
         q = dict(p)
         m = _measured(graph, p)
-        if p["kind"] in ("choice", "checklist") and (m.get("options") or m.get("accepted")):
+        got = (live or {}).get(p["name"]) or {}
+        if got.get("note"):
+            q["options_note"] = got["note"]
+        if "options" in got:
+            q["options"], q["options_from"] = got["options"], got["from"]
+        elif p["kind"] in ("choice", "checklist") and (m.get("options") or m.get("accepted")):
             q["options"], q["options_from"] = [str(x) for x in m.get("options") or m["accepted"]], "measured"
         elif p.get("options"):
             q["options_from"] = "script"
@@ -84,9 +92,9 @@ def _script(a: dict, sid: str, published: bool) -> tuple:
     return view["script"], view["revision"]
 
 
-def form(a: dict, sid: str, published: bool = False, ref: Optional[str] = None) -> dict:
+def form(a: dict, sid: str, published: bool = False, ref: Optional[str] = None, live: Optional[dict] = None) -> dict:
     script, rev = _script(a, sid, published)
-    params = resolve(a, script)
+    params = resolve(a, script, live)
     groups = list(dict.fromkeys(p.get("group") or "" for p in params))
     all_sets = SS.sets(a, sid)
     chosen = ref or next((f"{x['scope']}/{x['id']}" for x in all_sets if x["default"]), None)
@@ -116,13 +124,13 @@ def danger(a: dict, steps: list) -> list:
     return out
 
 
-def prepare(a: dict, sid: str, body: dict) -> dict:
+def prepare(a: dict, sid: str, body: dict, live: Optional[dict] = None) -> dict:
     """What a run with this request would do: {script, revision, values, errors, steps: [{text, danger?}], danger}."""
     published = bool(body.get("published"))
     script, rev = _script(a, sid, published)
     ref = body.get("set") or None
     vals = SC.coerce(script, {**SS.set_values(a, sid, ref), **(body.get("values") or {})})
-    errors = SC.problems(resolve(a, script), vals)
+    errors = SC.problems(resolve(a, script, live), vals)
     steps = SC.concrete(script, vals)
     bad = danger(a, steps)
     marks = {d["index"]: d["why"] for d in bad}
@@ -180,7 +188,8 @@ class Recorder:
             rid = f"{stamp}-{ms:04d}" if ms > 999 else f"{stamp}-{ms:03d}"
         self.rec = {"id": rid, "at": time.strftime("%Y-%m-%d %H:%M:%S"), "script": sid,
                     "title": prep["script"]["title"], "revision": prep["revision"], "published": prep["published"],
-                    "set": prep["set"], "values": prep["values"], "started_app": False,
+                    "set": prep["set"], "values": prep["values"], "project": prep.get("project"),
+                    "test": bool(prep.get("test")), "started_app": False,
                     "ok": False, "failed_step": None, "seconds": 0, "steps": []}
         _write_json(_runs_dir(a, sid) / f"{rid}.json", {**self.rec, "error": "still running"})
 
@@ -190,6 +199,10 @@ class Recorder:
                                       if k in ev})
         elif ev["type"] == "done":
             self.rec.update(ok=ev["ok"], failed_step=ev["failed_step"], seconds=ev["seconds"])
+
+    def discard(self) -> None:
+        """Not a run after all (the user is asked something first): remove the record."""
+        (_runs_dir(self.a, self.sid) / f"{self.rec['id']}.json").unlink(missing_ok=True)
 
     def finish(self, error: Optional[str] = None) -> dict:
         if error:

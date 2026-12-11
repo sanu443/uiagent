@@ -352,9 +352,9 @@ SCRIPT_EXAMPLE = """{"title": "Create a Java project", "group": "Projects",
 
 
 def system_prompt(a: dict, tools) -> str:
-    from .providers import READ_TOOLS
+    from .providers import LEARN_TOOLS, READ_TOOLS
     tools = sorted(tools or ())
-    acting = [t for t in tools if t not in READ_TOOLS]
+    acting = [t for t in tools if t not in READ_TOOLS + LEARN_TOOLS]
     docs = (f"The user's own documentation for this app is in {a['docs_dir']}; read it when the App Model "
             "does not answer the question, and say which facts came from the docs (unverified)."
             if a.get("docs_dir") else
@@ -400,9 +400,28 @@ it belongs in: you decide the form's layout), "required"?, "options"?}}; "kind" 
 of "options"; the step that uses it carries "each": name and runs once per ticked item with ${{name}} = that item), \
 file or folder (a path that must exist). A checkbox Parameter is used as {{"do": "check", "target": ..., "value": \
 "${{name}}"}} (ticked when true, else unticked). Mark a step "danger": "why" when the Screen card lists its control \
-as dangerous. \
+as dangerous. When a checklist's or choice's items depend on the Project (data blocks, files, targets listed in the \
+app), give it "source": {{"list": "<selector of the list or tree control that shows them>", "screen": "<its window \
+title>"}} instead of fixed "options": Studio reads the items from the running app when the form opens (the Project \
+profile is only the fallback when the app isn't running). \
+Projects: a Script is general (works on any Project of the app) or specific to one Project ("scope": "project", \
+"project": its id; Studio sets both). The Project path is always a Parameter marked "project": true (kind folder or \
+file); keep it, Studio fills it in for the Project a run is for. When the user asks to make a Project Script general, \
+don't change it yet: list the project-specific values in it (names, paths, items of that Project) and propose which \
+become Parameters, ask, and only after the user agrees send the whole Script with "scope": "general" and those new \
+Parameters. A repair chat starts with a failed run (the step, expected vs found): fix the cause, don't just loosen the check. \
 Selectors come from verified Capabilities, Screen cards or a snapshot, never invented; prefer composing verified \
 Capabilities; wait for dialogs and end with a "postcondition" read from the tree; no sleeps, coordinates or screenshots. \
 When you change a Script, send the whole revised Script again in one block. After the block, say in one short list \
 where each selector came from (Capability, Screen card, live snapshot, docs, guess) so the user sees what is unverified. \
-Answer questions about the app briefly and cite the App Model page you used."""
+Answer questions about the app briefly and cite the App Model page you used.
+
+{_brief_extra(a)}"""
+
+
+def _brief_extra(a: dict) -> str:
+    """The parts of the brief owned elsewhere: Exploration plans (studio/jobs.py), the chat's safety mode and the
+    knowledge tools (studio/approvals.py)."""
+    from .approvals import brief
+    from .jobs import BRIEF
+    return BRIEF + "\n\n" + brief(a)

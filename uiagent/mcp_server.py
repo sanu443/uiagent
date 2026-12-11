@@ -38,6 +38,15 @@ App Model (what uiagent has learned and proven about this app, see docs/app-mode
   (proven step lists with params) to compose, or "none" plus the nearest known area.
 - ui_learn(goal) fills such a gap: explores only that branch, practises the workflow in the
   app's Sandbox and saves it as verified. It needs a configured agent and Sandbox; it is slow.
+- Write down what you learn on the live app, as structured entries (the App Model renders its pages;
+  you never write files): ui_note_screen (a Screen card of a known screen), ui_note_capability (a step
+  list you worked out: saved "described", Practice verifies it), ui_note_online (facts from the web,
+  "unverified"), ui_note_project (what one Project contains: its items, names, paths).
+
+Safety (in Studio): on a real Project, an action that changes the app's state (OK, Finish, Apply,
+Save, Delete, Run, Flash, a menu entry like those, Enter/Ctrl keys, a Screen card's dangerous control)
+is refused until the user approves that exact action; then try it again. Opening dialogs, typing into
+fields, Cancel and reading are always fine. In a Sandbox (a playground Project) everything runs.
 
 Slow path: ui_snapshot -> ui_act -> ui_verify, one step at a time.
 - Targets are refs from the last snapshot (e.g. "e42", stable across snapshots) or
@@ -129,6 +138,26 @@ TOOLS = [
                  "practise it in the app's Sandbox (declared in its profile) and save it verified. Needs "
                  "UIAGENT_AGENT. Slow (minutes). Does nothing if ui_capability already finds one.",
      _schema({"goal": S, "actions": {"type": "integer"}}, ["goal"])),
+    ("ui_note_screen", "Write a Screen card into the App Model: what a screen the App Model already knows is for, "
+                       "its fields, constraints and dangerous controls. screen = its window title (or card name). "
+                       "The State becomes 'described'. Refused for a screen the crawler never recorded.",
+     _schema({"screen": S, "purpose": S, "area": S,
+              "fields": {"type": "array", "items": {"type": "object", "properties": {"name": S, "meaning": S}}},
+              "constraints": {"type": "array", "items": S}, "danger": {"type": "array", "items": S}}, ["screen"])),
+    ("ui_note_capability", "Write a Capability (a parameterized step list for one workflow) into the App Model: "
+                           "{name, goal, area, params {name: {example}}, preconditions, steps [{do, target, value}], "
+                           "postcondition [{target, state}]}. Saved 'described'; only Practice (ui_learn) verifies.",
+     _schema({"capability": {"type": "object"}}, ["capability"])),
+    ("ui_note_online", "Write what the web says about the app into the App Model's online research: a topic with a "
+                       "short summary and its sources {url, title, date, facts: [short facts in your words]}. "
+                       "Everything is 'unverified'. No page text.",
+     _schema({"topic": S, "summary": S, "sources": {"type": "array", "items": {"type": "object", "properties": {
+         "url": S, "title": S, "date": S, "facts": {"type": "array", "items": S}}}}}, ["topic"])),
+    ("ui_note_project", "Write what one Project contains into its Project profile (kept apart from the app's "
+                        "knowledge): entries {name, kind: text|list|path, value, meaning}. A cache: Scripts read "
+                        "live values before acting.",
+     _schema({"project": S, "entries": {"type": "array", "items": {"type": "object", "properties": {
+         "name": S, "kind": S, "value": {}, "meaning": S}}}}, ["project", "entries"])),
     ("ui_policy", "Set the input policy: headless (default, never touches mouse/keyboard/focus), "
                   "keyboard (may focus the window and send keys), mouse (may also click on an "
                   "element's tree-derived centre).",
@@ -136,13 +165,86 @@ TOOLS = [
 ]
 
 
+NOTE_TOOLS = ("ui_note_screen", "ui_note_capability", "ui_note_online", "ui_note_project")
+GATED = ("ui_act", "ui_batch", "ui_recipe_run")
+
+
 class Server:
+    """Studio starts this server per chat with UIAGENT_APP_MODEL (the App Model folder the note tools write to),
+    UIAGENT_SAFETY (sandbox | ask: explore/gate.py) and UIAGENT_APPROVALS (where approval requests go). Without
+    them the note tools use the attached app's App Model and no action is gated."""
+
     def __init__(self, session: Session | None = None):
         self.s = session or Session()
+
+    # ---- App Model and safety (Studio chats) -------------------------------------
+    def _folder(self):
+        import os
+        return os.environ.get("UIAGENT_APP_MODEL") or None
+
+    def _model(self):
+        from .explore.appmodel import AppModel
+        folder = self._folder()
+        return AppModel.at(folder) if folder else AppModel(self.s.app_name())
+
+    def _label(self, target) -> str:
+        import re
+        from .explore.gate import label_from
+        if not re.fullmatch(r"e\d+", str(target or "")):
+            return label_from(target)
+        try:                                   # a ref ("e42"): its name from the live tree
+            return self.s.resolve(target).name or label_from(target)
+        except Exception:  # noqa: BLE001 - fall back to the selector text
+            return label_from(target)
+
+    def _guard(self, name: str, a: dict) -> None:
+        """Refuse a state-changing action outside a Sandbox until the user approved it (explore/gate.py); keep
+        recipe files inside the App Model (the agent has no general file write)."""
+        import os
+        from pathlib import Path
+        if name == "ui_recipe_save" and self._folder():
+            root = (Path(self._folder()) / "recipes").resolve()
+            p = (root / a["path"]).resolve()
+            if root not in p.parents:
+                raise PermissionError("recipes are saved inside the App Model (recipes/): give a file name only")
+            a["path"] = str(p)
+            return
+        if name not in GATED or not os.environ.get("UIAGENT_SAFETY"):
+            return
+        from .explore.gate import Gate
+        gate = Gate.from_env(self._model())
+        if name == "ui_act":
+            steps = [{"do": a.get("action"), "target": a.get("target"), "value": a.get("value")}]
+        elif name == "ui_batch":
+            steps = a.get("steps") or []
+        else:
+            rec = a.get("recipe")
+            try:
+                rec = json.loads(rec) if str(rec).lstrip().startswith("{") else json.loads(Path(rec).read_text("utf-8"))
+            except (OSError, ValueError):
+                raise PermissionError("in a Studio chat a recipe must be readable to be checked before it runs")
+            steps = rec.get("steps") or []
+        for st in steps:
+            do = st.get("do") or st.get("action")
+            if do in ("wait", "expect", "sleep", None):
+                continue
+            gate.check(name, do, self._label(st.get("target")) if do != "menu" else "", st.get("value"))
 
     # ---- tool implementations -------------------------------------------------
     def call(self, name: str, a: dict):
         s = self.s
+        self._guard(name, a)
+        if name in NOTE_TOOLS:
+            from .explore import knowledge as K
+            m = self._model()
+            if name == "ui_note_screen":
+                return K.note_screen(m, a["screen"], a.get("purpose", ""), a.get("area", ""), a.get("fields"),
+                                     a.get("constraints"), a.get("danger"))
+            if name == "ui_note_capability":
+                return K.note_capability(m, a["capability"])
+            if name == "ui_note_online":
+                return K.note_online(m, a["topic"], a.get("summary", ""), a.get("sources"))
+            return K.note_project(m, a["project"], a.get("entries"))
         if name == "ui_windows":
             return s.windows(a.get("filter"))
         if name == "ui_attach":
@@ -245,7 +347,7 @@ class Server:
             out = self.call(name, args)
         except Exception as e:  # noqa: BLE001 - tool errors go back to the model, not the transport
             text = f"{type(e).__name__}: {e}"
-            if not isinstance(e, (LookupError, ValueError, RuntimeError)):
+            if not isinstance(e, (LookupError, ValueError, RuntimeError, PermissionError)):
                 text += "\n" + traceback.format_exc(limit=3)
             return {"content": [{"type": "text", "text": text}], "isError": True}
         if isinstance(out, dict) and "__image__" in out:

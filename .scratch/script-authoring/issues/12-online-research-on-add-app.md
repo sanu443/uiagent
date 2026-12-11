@@ -4,8 +4,8 @@
 
 **Blocked by:** 11
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] With a fake web search: the tree is written, index links topics, topics link sources
-- [ ] No raw article dumps; every fact is marked unverified
-- [ ] UI adds nothing on screen unless the user asks for it (details behind an explicit click)
+- [x] With a fake web search: the tree is written, index links topics, topics link sources
+- [x] No raw article dumps; every fact is marked unverified
+- [x] UI adds nothing on screen unless the user asks for it (details behind an explicit click)

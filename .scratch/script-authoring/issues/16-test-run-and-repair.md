@@ -4,8 +4,8 @@
 
 **Blocked by:** 05, 08
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] Failure context (step, expected vs found) appears in the chat
-- [ ] Without an App Model, Repair explains why it can't
-- [ ] UI adds nothing on screen unless the user asks for it (details behind an explicit click)
+- [x] Failure context (step, expected vs found) appears in the chat
+- [x] Without an App Model, Repair explains why it can't
+- [x] UI adds nothing on screen unless the user asks for it (details behind an explicit click)
