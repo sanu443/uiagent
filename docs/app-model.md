@@ -89,11 +89,11 @@ Items come from the main window's native menu (leaves ending in `...`, plus the 
 
 | Priority | Kind | Action | Item id (dedup) |
 |---|---|---|---|
-| 0 | `menu` | fire the menu path from the main window | `menu|<path>` |
-| 1 | `tab`, `page` (tree item with SelectionItem) | select: read-only view change | `<dialog State>|tab|<label>`, one per dialog |
-| 2 | `button` ending in `...` | invoke: opens a nested dialog (depth + 1) | `<State>|button|<label>` |
-| 3 | `input` (edit/combobox with Value) | set the profile's value for that window, else `uiagent1` | `<State>|input|<label>` |
-| 4 | `next` | invoke Next; if it is disabled, fill the page's empty inputs first, else record `needs input` | `<State>|next|<label>` |
+| 0 | `menu` | fire the menu path from the main window | `menu\|<path>` |
+| 1 | `tab`, `page` (tree item with SelectionItem) | select: read-only view change | `<dialog State>\|tab\|<label>`, one per dialog |
+| 2 | `button` ending in `...` | invoke: opens a nested dialog (depth + 1) | `<State>\|button\|<label>` |
+| 3 | `input` (edit/combobox with Value) | set the profile's value for that window, else `uiagent1` | `<State>\|input\|<label>` |
+| 4 | `next` | invoke Next; if it is disabled, fill the page's empty inputs first, else record `needs input` | `<State>\|next\|<label>` |
 
 So every menu dialog is recorded before any input or Next is touched (a unit test checks the action
 log). A Next that changes the page gives a new State of the same dialog; its `via` holds the input
@@ -120,6 +120,44 @@ Constants at the top of `crawler.py`; extend them per app with the [profile](#pr
 
 The filters match **English** labels (see [limitations.md](limitations.md#gui-map), M8).
 
+## Episodes and Describe
+
+With an `agent`, the crawler groups its steps into **Episodes**: from the moment a dialog opens (or
+is reached again by replay) until everything is dismissed back to the main window. An Episode longer
+than `budget.episode_actions` is split; the next part starts with the current State's controls.
+
+At the end of an Episode, `Crawler.on_episode` makes **one** `agent.describe` call, only if the
+Episode shows a State that is still `seen`. Its input (`agent.py` documents every call type):
+
+```json
+{"app": "eclipse",
+ "states": {"<sid>": {"title": "New Java Project", "controls": [{"role": "edit", "label": "Project name", "actions": ["set_value"]}]}},
+ "steps": [{"state": "<sid>", "title": "Eclipse SDK", "action": "menu File > New > Java Project...", "change": "opened window 'New Java Project'", "to": "<sid>"}]}
+```
+
+Each State's controls appear once; steps carry only action + change, never trees. The answer is
+checked (`agent.check_describe`); a malformed answer goes to the report's `agent_errors` and nothing
+is written. `AppModel.apply_describe` keeps only cards for States the Episode showed, writes them to
+`knowledge.json`, and moves those States `seen → described`. Prose never enters `graph.json`.
+The report adds `describe_calls`, `states_described` and `tokens` (as the agent reports them).
+
+### Screen card (`screens/<state>.md`)
+
+Rendered from `knowledge.cards[sid]` (purpose, area, field meanings, constraints, danger) and from
+the graph (title, status, `via`, measured `fields`):
+
+- header: link to its area guide, the State id in `graph.json`, its status;
+- **Purpose**;
+- **How to reach it**: the `via` Transitions by name (`` `Eclipse SDK › menu File > New > Java Project...` ``);
+- **Fields** table: meaning (agent) next to required / accepted / rejected (measured by the probe);
+- **Constraints**, **Dangerous controls**, **Capabilities using it** (links by name).
+
+### Area guide (`areas/<area>.md`)
+
+One per area named by the seed or by Describe (`Unsorted` collects the rest): when to open it, a
+summary, its Screens (link + purpose + status), its Capabilities (link + status) and its Frontier
+(`unknown` and `pruned` items, with reason and Goal).
+
 ## Profile
 
 | Key | Effect |
@@ -143,3 +181,5 @@ virtual clock. Tests read the App Model from `tmp_path`.
   system file dialog closed untouched, stuck dialog stops the run, "Loading…" never recorded.
 - Same file, ticket 04 section: wizard pages joined by Next, preference tree pages, tabs, menus before
   inputs/Next, unreached items stay `unknown`.
+- `tests/unit/test_explore_describe.py` (stub agent `stubagent.py`): one Describe call per Episode,
+  input shape, Episode cap, cards and area guides, prose kept out of the graph, unknown States ignored.

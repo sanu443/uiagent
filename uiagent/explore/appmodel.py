@@ -106,6 +106,32 @@ class AppModel:
             names.append(c.get("area") or "Unsorted")
         return list(dict.fromkeys(names))
 
+    # ------------------------------------------------------------ meaning
+    def apply_describe(self, sids: list, ans: dict) -> int:
+        """Write a Describe answer: cards for the Episode's States only, area summaries. Returns
+        how many States became `described`."""
+        n = 0
+        for c in ans.get("cards", []):
+            sid = c["state"]
+            if sid not in sids or sid not in self.graph["states"]:
+                continue   # an answer about a State the Episode didn't show is not trusted
+            self.knowledge["cards"][sid] = {
+                "purpose": c.get("purpose", ""), "area": c.get("area") or "Unsorted",
+                "fields": [{"name": f["name"], "meaning": f.get("meaning", "")} for f in c.get("fields", [])],
+                "constraints": list(c.get("constraints", [])), "danger": list(c.get("danger", [])),
+                "updated": time.strftime("%Y-%m-%d")}
+            st = self.graph["states"][sid]
+            if st.get("status") in (None, "unknown", "seen"):
+                st["status"] = "described"
+                n += 1
+        for a in ans.get("areas", []):
+            info = self.knowledge["areas"].setdefault(a["name"], {})
+            if a.get("summary"):
+                info["summary"] = a["summary"]
+            if info.get("status") in (None, "unverified"):
+                info["status"] = "described"
+        return n
+
     # ------------------------------------------------------------ storage
     def save(self) -> None:
         self.dir.mkdir(parents=True, exist_ok=True)

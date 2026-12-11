@@ -16,6 +16,7 @@ from dataclasses import dataclass
 from typing import Optional
 
 from ..model import Node
+from .agent import check_describe
 from .appmodel import AppModel, action_text
 from .backend import (controls_summary, find_control, fingerprint, interactive, is_transient, label_of,
                       own_controls, window_title)
@@ -73,7 +74,8 @@ class Crawler:
         self.trail: dict = {}         # hwnd -> transition ids that lead to the window's current State
         self.main_hwnd = 0
         self.report = {"app": model.app, "goal": goal, "states_found": 0, "new_states": 0, "transitions": 0,
-                       "actions": 0, "replays": 0, "skipped": [], "stopped": None, "stuck": None}
+                       "actions": 0, "replays": 0, "skipped": [], "stopped": None, "stuck": None,
+                       "describe_calls": 0, "states_described": 0, "tokens": 0, "agent_errors": []}
         self.episode: Optional[dict] = None
         self.episodes: list = []
         self.t0 = 0.0
@@ -280,8 +282,7 @@ class Crawler:
                 self.report["skipped"].append({"label": item.get("label"), "why": f"system dialog {window_title(w)!r}"})
                 outcome, change = "system_dialog", f"opened system dialog {window_title(w)!r} (closed untouched)"
                 continue
-            if self.episode is None:
-                self.episode = {"states": {}, "steps": []}
+            self.start_episode()
             via = trail + [tid]
             dst, _ = self.record_state(w, via=via, dialog=None, depth=src_state["depth"] + 1)
             self.windows[w.hwnd] = dst
@@ -370,7 +371,14 @@ class Crawler:
                                       "change": change, **({"to": dst} if dst else {})})
         if len(self.episode["steps"]) >= self.budget.episode_actions:
             self.close_episode()
+            self.start_episode(dst or src)
+
+    def start_episode(self, sid: Optional[str] = None) -> None:
+        if self.episode is None:
             self.episode = {"states": {}, "steps": []}
+        st = self.m.graph["states"].get(sid)
+        if st is not None and sid != self.m.graph.get("home"):
+            self.episode["states"].setdefault(sid, {"title": st["title"], "controls": st["controls"]})
 
     def close_episode(self) -> None:
         ep, self.episode = self.episode, None
@@ -379,7 +387,18 @@ class Crawler:
             self.on_episode(ep)
 
     def on_episode(self, ep: dict) -> None:
-        """Hook: Describe (ticket 06) is plugged in by explore()."""
+        """Describe: one agent call per Episode that shows at least one not yet described State."""
+        g = self.m.graph
+        if self.agent is None or not any(g["states"].get(s, {}).get("status") == "seen" for s in ep["states"]):
+            return
+        try:
+            ans = check_describe(self.agent.describe({"app": self.m.app, **ep}))
+        except Exception as e:  # noqa: BLE001 - a bad answer is reported, never written
+            self.report["agent_errors"].append(f"describe: {e}")
+            return
+        self.report["describe_calls"] += 1
+        self.report["tokens"] += int(ans.get("tokens") or 0)
+        self.report["states_described"] += self.m.apply_describe(list(ep["states"]), ans)
 
     # ================================================================ moving around
     def reach(self, item: dict):
@@ -409,6 +428,7 @@ class Crawler:
         win = next((w for w in root.children if win is not None and w.hwnd == win.hwnd), None)
         if win is None or (item["kind"] in ("next", "input") and fingerprint(win) != item["state"]):
             return None, None
+        self.start_episode(fingerprint(win))
         return win, root
 
     def replay(self, t: dict) -> Optional[Node]:

@@ -39,11 +39,12 @@ It is built on pywinauto.
 | `uiagent/capture.py` | Last-resort screenshot through PrintWindow, PNG via zlib |
 | `uiagent/__main__.py` | CLI: `mcp`, `windows`, `snapshot`, `find`, `menu`, `run` |
 | `uiagent/explore/__init__.py` | `explore()`: the Exploration entry point (backend, agent, budget, App Model folder, profile, Goal) |
-| `uiagent/explore/appmodel.py` | `AppModel`: the stores (`graph.json`, `knowledge.json`, `capabilities/`) and the Markdown tree rendered from them |
+| `uiagent/explore/agent.py` | The injected `Agent` protocol (seed, triage, describe, propose/fix capability), answer validators, `AgentError` |
+| `uiagent/explore/appmodel.py` | `AppModel`: the stores (`graph.json`, `knowledge.json`, `capabilities/`), `apply_describe`, and the Markdown tree rendered from them |
 | `uiagent/explore/backend.py` | `Backend` protocol, `PywinautoBackend`, pure tree helpers (`fingerprint`, `label_of`, `own_controls`) |
 | `uiagent/explore/crawler.py` | `Crawler` (Survey): Frontier order, reach/act/observe/settle, safety rails, Episodes. `Budget` |
 | `recipes/*.json` | Example recipes (WinForms demo app, Eclipse) |
-| `tests/unit/` | Pure logic and the MCP protocol on fake trees (`fakes.py`). No GUI. `fakeapp.py`: scripted fake app behind the Exploration Backend; `test_explore_*.py` test at the `explore()` seam |
+| `tests/unit/` | Pure logic and the MCP protocol on fake trees (`fakes.py`). No GUI. `fakeapp.py`: scripted fake app behind the Exploration Backend; `stubagent.py`: canned Agent answers; `test_explore_*.py` test at the `explore()` seam |
 | `tests/integration/` | Real apps: `test_demo_app.py` (WinForms fixture in `tests/fixtures/demo_app.ps1`), `test_eclipse.py` (`UIAGENT_ECLIPSE`) |
 
 ## Run and test
