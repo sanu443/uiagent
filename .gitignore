@@ -5,3 +5,5 @@ __pycache__/
 *.egg-info/
 build/
 dist/
+.eclipse-explore-ws/
+uiagent/explore/uia_bridge/bridge.exe

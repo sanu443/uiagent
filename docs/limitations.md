@@ -72,5 +72,8 @@ known cost or gap; **risk** = may misbehave, not proven either way. Evidence for
   any desktop windows (`ui_windows` returns `[]`), as in a non-interactive agent shell. It is an
   environment issue, not a protocol bug.
 - Integration tests (demo app, Eclipse) need an interactive desktop. They were not re-run for this review.
+- Native UIA client returning empty trees (ASSUMPTIONS A9): Exploration works around it with the
+  .NET bridge backend (`UIAGENT_BACKEND=bridge`, [app-model.md](app-model.md#backends)); the Session-based
+  MCP tools (`ui_snapshot`, `ui_act` …) still use the native client.
 - The GUI-map and speed features (`guimap.py`, `ui_map/explore/goto/batch/park`) are **uncommitted**
   in the working tree.

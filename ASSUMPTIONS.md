@@ -57,6 +57,7 @@ What this project is betting on. Updated whenever evidence changes.
 - Status: broken (found 2026-12-11)
 - Evidence: after the reboot of 2026-12-11 05:25 (updates KB5137299, KB5135566, KB5135565 installed 2026-12-09), `IUIAutomation.GetRootElement().FindAll(children)` returns 0 elements, in STA and MTA, from the agent shell and from an Explorer-launched process. `ElementFromHandle` works but sees only the window itself (Notepad: 1 descendant). Win32 `EnumWindows` sees 219 windows. The managed client (`System.Windows.Automation` from PowerShell) still sees 6 top-level windows and 13 Notepad descendants. Integration tests passed on 2026-12-09, before the reboot.
 - Implication if broken: every snapshot is empty, so nothing in uiagent works on this PC, and the exploration prototype can't run.
+- Workaround in Exploration (2026-12-11): `uiagent.explore.bridge.BridgeBackend` reads the tree through the managed client (`uiagent/explore/uia_bridge/bridge.cs`, built by the .NET Framework's csc.exe on first use; no Python package). Select it with `UIAGENT_BACKEND=bridge`. The Survey of Eclipse ran end to end through it (A14).
 - Last checked: 2026-12-11
 
 ## A10: One Describe call per Episode is enough to write good Screen cards
@@ -75,4 +76,12 @@ What this project is betting on. Updated whenever evidence changes.
 - Status: untested
 - Why we believe it: Eclipse starts on any folder with `-data <dir>`, and deleting that folder resets it. EXAM and vFlash are open: without a Sandbox their Capabilities can only be verified up to the screen before Finish (ADR 0001).
 - Implication if broken: Practice can't verify Capabilities on Eclipse without touching real work.
+- Last checked: 2026-12-11
+
+## A14: A Survey of a real app is cheap enough to run unattended
+- Status: shaky (2026-12-11)
+- Evidence: Eclipse 2026-12 through the bridge backend, profile `profiles/eclipse.json`, no agent: 60 actions → 38 States, 60 Transitions, 10 replays, **415 s**, 535 snapshots at 504 ms average (pass-1 prototype: 60 actions / 136 s / 41 States). New Java Project, New Java Class and Preferences (with 10 of its pages) were recorded; nothing denied fired; 49 data-tree items (Show View, New wizard list) were pruned after two no-change selects. A 40-action run (the integration test) took 290 s for 28 States.
+- Why slower than pass 1: about 9 snapshots per action (wait for the dialog, settle, dismiss and confirm it is gone, replays to reach a State), each a full snapshot of the process.
+- What the first run taught (fixed): Eclipse builds its own dialogs as `#32770` (only a shell file view marks a system dialog); look-alike wizards (Import/Export/New) need the title in the State key; SWT drop-shadow windows must be ignored; data trees are not pages.
+- Implication if broken: Surveys must be run in chunks (`Budget(actions=…)`, the App Model continues), or snapshots scoped to one window.
 - Last checked: 2026-12-11

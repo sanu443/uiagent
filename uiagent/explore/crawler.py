@@ -29,7 +29,10 @@ DENY = re.compile(r"delete|remove|exit|quit|restart|switch workspace|install|upd
 NEVER_IN_SURVEY = re.compile(r"^(ok|finish|apply|apply and close|yes|save|done|create)$", re.I)
 SYSTEM_TITLES = re.compile(r"^(open|open file|save as|save|browse for folder|select folder|choose folder|"
                            r"print|page setup|font|color|colour|select an archive.*|destination selection)$", re.I)
-SYSTEM_CLASSES = {"#32770"}
+# OS file/folder pickers: a #32770 dialog hosting the shell's file view. The class alone is not enough:
+# SWT (Eclipse) builds its own dialogs as #32770 too.
+SHELL_VIEW_CLASSES = {"DUIViewWndClassName", "DirectUIHWND", "SHELLDLL_DefView", "ShellTabWindowClass",
+                      "Breadcrumb Parent", "NamespaceTreeControl"}
 NEXT = re.compile(r"^next\s*>?$", re.I)
 DISMISS = ("cancel", "close", "no")
 # Selecting a tab or a tree page, or typing into a field, only changes the view: the deny list
@@ -37,6 +40,7 @@ DISMISS = ("cancel", "close", "no")
 ACTING_KINDS = {"menu", "button", "next"}
 PRIORITY = {"menu": 0, "tab": 1, "page": 1, "button": 2, "input": 3, "next": 4}
 SAMPLE = "uiagent1"
+READ_WAIT = 1.5                # seconds a tab, page or input gets to show a change
 
 
 @dataclass
@@ -71,6 +75,7 @@ class Crawler:
         self.system = re.compile(SYSTEM_TITLES.pattern + ("|" + sys_extra if sys_extra else ""), re.I)
         self.actions = 0
         self.tried: set = set()
+        self.noop: dict = {}          # (dialog, kind) -> selects in a row that changed nothing
         self.windows: dict = {}       # hwnd -> sid of the State the window opened in (its dialog)
         self.trail: dict = {}         # hwnd -> transition ids that lead to the window's current State
         self.main_hwnd = 0
@@ -145,13 +150,15 @@ class Crawler:
 
     # ================================================================ frontier
     def add_item(self, sid: str, kind: str, label: str, role: str, depth: int, key: Optional[str] = None,
-                 **extra) -> None:
+                 shown: bool = False, **extra) -> None:
         f = self.m.graph["frontier"]
         iid = key or f"{sid}|{kind}|{label}"
         if iid in f:
             return
         it = {"id": iid, "state": sid, "kind": kind, "label": label, "role": role, "depth": depth,
               "status": "unknown", "order": len(f), **extra}
+        if shown:      # the tab or page on screen now is this State itself: nothing to click
+            it.update(status="seen", outcome="shown when the dialog opened")
         if kind in ACTING_KINDS and self.denied(label):
             it.update(status="pruned", reason="deny list", goal=None)
             self.report["skipped"].append({"label": label, "why": "deny list"})
@@ -175,12 +182,12 @@ class Crawler:
             if c.role == "treeitem" and "select" in c.patterns and not c.offscreen and lab:
                 if pages < self.prof.get("max_tree_pages", 12):
                     pages += 1
-                    self.add_item(sid, "page", lab, c.role, depth, key=f"{dlg}|page|{lab}")
+                    self.add_item(sid, "page", lab, c.role, depth, key=f"{dlg}|page|{lab}", shown=bool(c.selected))
                 continue
             if not interactive(c):
                 continue
             if c.role == "tabitem":
-                self.add_item(sid, "tab", lab, c.role, depth, key=f"{dlg}|tab|{lab}")
+                self.add_item(sid, "tab", lab, c.role, depth, key=f"{dlg}|tab|{lab}", shown=bool(c.selected))
             elif c.role == "button" and NEXT.match(lab):
                 self.add_item(sid, "next", lab, c.role, depth)
             elif c.role in ("button", "splitbutton") and lab.endswith(("...", "…")):
@@ -324,13 +331,14 @@ class Crawler:
             self.record_state(win, via=list(self.trail.get(src_hwnd, [])), dialog=self.windows.get(src_hwnd),
                               depth=g["states"].get(self.windows.get(src_hwnd), {}).get("depth", 1))
         before_hwnds = {w.hwnd for w in before.children}
+        wait = self.wait if item.get("kind") in ("menu", "button", "next") else min(self.wait, READ_WAIT)
         if action["do"] == "menu":
             self.b.invoke_menu(win, action["path"])
         else:
             self.act(node, action["do"], action.get("value"))
         self.actions += 1
         t_start = self.b.now()
-        after = self.observe(before, src_hwnd)
+        after = self.observe(before, src_hwnd, wait)
         secs = self.b.now() - t_start
         tid = _tid(src, action)
         new = [w for w in after.children if w.hwnd not in before_hwnds]
@@ -373,13 +381,28 @@ class Crawler:
         self.record_transition(tid, src, action, outcome, dst, secs)
         if item.get("id") in g["frontier"]:
             item.update(status="seen", outcome=outcome)
+            if item["kind"] in ("tab", "page"):
+                self.data_list_check(item, outcome)
         if self.episode is not None and (src_hwnd != self.main_hwnd or dst):
             self.add_episode_step(src, action, change, dst)
 
-    def observe(self, before: Node, src_hwnd: int) -> Node:
+    def data_list_check(self, item: dict, outcome: str) -> None:
+        """Two selects in a row that change nothing: the tree (or tab strip) of this dialog is a data
+        list, not pages. Its other items are pruned instead of clicked one by one."""
+        dlg = self.m.graph["states"].get(item["state"], {}).get("dialog")
+        key = (dlg, item["kind"])
+        self.noop[key] = self.noop.get(key, 0) + 1 if outcome == "no_change" else 0
+        if self.noop[key] < 2:
+            return
+        for it in self.m.graph["frontier"].values():
+            if it["status"] == "unknown" and it["kind"] == item["kind"] \
+                    and self.m.graph["states"].get(it["state"], {}).get("dialog") == dlg:
+                it.update(status="pruned", reason="a data list, not pages: selecting changed nothing", goal=None)
+
+    def observe(self, before: Node, src_hwnd: int, wait: Optional[float] = None) -> Node:
         """Poll until the tree differs from `before` (or `wait` passes), then settle."""
         sig0 = signature(before)
-        end = self.b.now() + self.wait
+        end = self.b.now() + (self.wait if wait is None else wait)
         while True:
             root = self.b.snapshot()
             if signature(root) != sig0 or self.b.now() >= end:
@@ -569,7 +592,9 @@ class Crawler:
             self.b.sleep(self.poll)
 
     def is_system(self, w: Node) -> bool:
-        return w.cls in SYSTEM_CLASSES or bool(self.system.match(window_title(w)))
+        if self.system.match(window_title(w)):
+            return True
+        return w.cls == "#32770" and any(n.cls in SHELL_VIEW_CLASSES for n in w.walk())
 
     def close_system(self, w: Node) -> None:
         """Close an OS dialog by its window, never by anything inside it."""

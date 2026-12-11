@@ -129,13 +129,14 @@ def test_deny_listed_menu_items_are_reported_and_never_fired(tmp_path):
 
 def test_system_file_dialog_is_closed_untouched_and_not_recorded(tmp_path):
     app = FakeApp(main=main_window(), menus={"File > Open File...": "Open"},
-                  dialogs={"Open": ("window", "Open", {"cls": "#32770"}, [
+                  dialogs={"Open": ("window", "Pick a file", {"cls": "#32770"}, [
+                      ("pane", "", {"cls": "DUIViewWndClassName"}),
                       ("tree", "Navigation", {}, [("treeitem", "Documents", {"patterns": ("select",)})]),
                       *edit("File name"), btn("Open"), btn("Cancel")])})
     rep = explore("fake", app, models=tmp_path)
     acts_in_open = [e for e in app.log if e.get("window") == "Open"]
     assert [e["action"] for e in acts_in_open] == ["close"]          # only the window's own close
-    assert "Open" not in titles(graph(tmp_path))
+    assert "Pick a file" not in titles(graph(tmp_path))
     assert any("system dialog" in s["why"] for s in rep["skipped"])
     assert app.open_names() == ["Main"]
 
@@ -162,6 +163,14 @@ def test_loading_screen_is_not_recorded_only_the_settled_state(tmp_path):
     search = next(s for s in g["states"].values() if s["title"] == "Search")
     assert any(c["label"] == "Find" for c in search["controls"])
     assert not any("Loading" in json.dumps(s) for s in g["states"].values())
+
+
+def test_toolkit_dialogs_with_the_system_dialog_class_are_explored(tmp_path):
+    """SWT builds its own dialogs as #32770: only a shell file view makes one a system dialog."""
+    app = FakeApp(main=main_window(), menus={"File > New...": "New Java Project"},
+                  dialogs={"New Java Project": dialog("New Java Project", *edit("Project name"), cls="#32770")})
+    explore("fake", app, models=tmp_path)
+    assert "New Java Project" in titles(graph(tmp_path))
 
 
 def test_survey_never_presses_ok_finish_apply(tmp_path):
@@ -255,3 +264,55 @@ def test_unreached_items_stay_in_the_frontier_as_unknown(tmp_path):
     unknown = [i for i in g["frontier"].values() if i["status"] == "unknown"]
     assert {i["kind"] for i in unknown} >= {"input", "next"}
     assert rep["frontier_left"] == len(unknown)
+
+
+# ------------------------------------------------------------------ ticket 05: lessons from the Eclipse run
+def test_dialogs_with_the_same_layout_but_different_titles_are_different_states(tmp_path):
+    wiz = lambda t: dialog(t, ("edit", "", {"aid": "filter", "patterns": ("value",)}), btn("Next >"))  # noqa: E731
+    app = FakeApp(main=main_window(), menus={"File > Find File...": "Find File", "File > Find Text...": "Find Text"},
+                  dialogs={"Find File": wiz("Find File"), "Find Text": wiz("Find Text")})
+    explore("fake", app, models=tmp_path)
+    assert titles(graph(tmp_path)) == ["Find File", "Find Text", "Main"]
+
+
+def test_data_in_a_title_does_not_split_a_state(tmp_path):
+    from uiagent.explore.backend import fingerprint
+    from .fakes import tree
+    a = tree(dialog("Properties for Alpha", ("checkbox", "Read only", {"patterns": ("toggle",)})))
+    b = tree(dialog("Properties for Beta", ("checkbox", "Read only", {"patterns": ("toggle",)})))
+    c = tree(dialog("Customize Perspective - Java", ("checkbox", "x", {"patterns": ("toggle",)})))
+    d = tree(dialog("Customize Perspective - Debug", ("checkbox", "x", {"patterns": ("toggle",)})))
+    assert fingerprint(a) == fingerprint(b) and fingerprint(c) == fingerprint(d)
+
+
+def test_a_tree_that_is_a_data_list_is_pruned_after_two_no_change_selects(tmp_path):
+    views = [("treeitem", n, {"patterns": ("select",)}) for n in ("Ant", "Debug", "Git", "Java", "Maven", "Team")]
+    app = FakeApp(main=main_window(), menus={"Window > Show View...": "Show View"},
+                  dialogs={"Show View": dialog("Show View", ("tree", "", {}, views), btn("Open"))})
+    explore("fake", app, models=tmp_path)
+    selected = [e["target"] for e in app.log if e.get("action") == "select"]
+    assert len(selected) == 2
+    pruned = [i for i in graph(tmp_path)["frontier"].values() if i["kind"] == "page" and i["status"] == "pruned"]
+    assert len(pruned) == 4 and all("data list" in i["reason"] for i in pruned)
+
+
+def test_the_page_already_shown_is_not_clicked(tmp_path):
+    def pref(sel):
+        return dialog("Preferences", ("tree", "", {}, [
+            ("treeitem", n, {"patterns": ("select",), "selected": n == sel}) for n in ("General", "Java")]),
+            ("checkbox", f"{sel} option", {"patterns": ("toggle",)}))
+    app = FakeApp(main=main_window(), menus={"Window > Preferences...": "Preferences"},
+                  dialogs={"Preferences": pref("General")},
+                  rules={("Preferences", n): page(pref(n)) for n in ("General", "Java")})
+    explore("fake", app, models=tmp_path)
+    assert [e["target"] for e in app.log if e.get("action") == "select"] == ["Java"]
+
+
+def test_decoration_windows_are_dropped_from_real_snapshots():
+    from uiagent.explore.backend import flatten
+    from uiagent.model import Node
+    from .fakes import tree
+    root = Node(role="app", name="eclipse.exe")
+    root.add(tree(("window", "", {"cls": "SWT_WindowShadow0", "hwnd": 7})))
+    root.add(tree(main_window(btn("Save"))))
+    assert [w.name for w in flatten(root).children] == ["Main"]

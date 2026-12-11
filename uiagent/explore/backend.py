@@ -71,10 +71,20 @@ def interactive(n: Node) -> bool:
     return bool(n.patterns) and n.role not in DATA_ROLES and not n.offscreen and bool(label_of(n) or stable_aid(n))
 
 
+def title_key(win: Node) -> str:
+    """The stable part of a window title: data after " for ", " - ", ":" and digits are dropped
+    ("Properties for Foo" → "properties", "Customize Perspective - Java" → "customize perspective")."""
+    t = window_title(win).lower()
+    t = re.split(r"\s+for\s+|\s+-(\s+|$)|:", t)[0]
+    return re.sub(r"[\d\s]+", " ", t).strip()
+
+
 def fingerprint(win: Node) -> str:
-    """State id: window class + hash of its controls' roles and stable names. Values, enabled flags
-    and numeric AutomationIds are left out, so revisiting the same page gives the same id."""
+    """State id: window class + hash of the title's stable part and of its controls' roles and stable
+    names. Values, enabled flags and numeric AutomationIds are left out, so revisiting the same page
+    gives the same id; the title keeps look-alike dialogs (Import vs Export wizard) apart."""
     keys = sorted({f"{c.role}|{stable_aid(c) or label_of(c)}" for c in own_controls(win) if interactive(c)})
+    keys.insert(0, "title|" + title_key(win))
     return (win.cls or "window") + ":" + hashlib.sha1("\n".join(keys).encode()).hexdigest()[:10]
 
 
@@ -99,11 +109,22 @@ def find_control(win: Node, role: str, label: str) -> Optional[Node]:
     return None
 
 
+def is_decoration(w: Node) -> bool:
+    """A top-level window that is no screen: untitled and with nothing to act on (SWT drop shadows,
+    tooltips). It can't be dismissed and must never become a State."""
+    return not (w.name or w.title) and not any(interactive(c) for c in own_controls(w))
+
+
 def flatten(root: Node) -> Node:
     """Make every top-level window a direct child of root (UIA nests owned dialogs)."""
     from ..guimap import is_toplevel
-    tops = [n for n in root.descendants() if is_toplevel(n)]
+    tops, seen = [], set()
+    for n in root.descendants():
+        if is_toplevel(n) and not (n.hwnd and n.hwnd in seen):   # UIA may list an owned dialog twice
+            seen.add(n.hwnd)
+            tops.append(n)
     flat = Node(role="app", name=root.name, pid=root.pid)
+    tops = [w for w in tops if not is_decoration(w)]
     for w in tops:
         if w.parent is not None and w.parent is not root:
             w.parent.children.remove(w)

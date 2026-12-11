@@ -67,6 +67,11 @@ the top-level windows), `menu_items(window)`, `invoke_menu(window, path)`, `act(
 | Backend | Use |
 |---|---|
 | `PywinautoBackend(pid)` | native UIA client; broken on PCs hit by A9 |
+| `BridgeBackend(pid)` (`explore/bridge.py`) | managed UIA client in a small .NET process (`explore/uia_bridge/bridge.cs`, one JSON line per command). Built with the .NET Framework's own `csc.exe` on first use (`uia_bridge/build.ps1`; no install, no Python package). Menus still use the Win32 HMENU. The A9 workaround |
+
+`explore/config.py` picks one for the MCP tools: `UIAGENT_BACKEND=pywinauto` (default) or `bridge`. Real
+backends pass their tree through `backend.flatten`: owned dialogs become top-level windows (once each,
+by handle) and decoration windows (untitled, nothing to act on: SWT drop shadows, tooltips) are dropped.
 
 ## Knowledge seed (docs → index)
 
@@ -269,6 +274,19 @@ attached app (`Session.app_name()`: process name without `.exe`); `ui_learn(goal
 `fill_gap` with the configured backend and agent (`explore/config.py`: `UIAGENT_BACKEND`,
 `UIAGENT_AGENT`) and the profile's Sandbox.
 
+### What real apps taught the crawler (Eclipse, 2026-12-11)
+
+- **State key includes the title's stable part** (`backend.title_key`: text after ` for `, ` - `, `:`
+  and digits dropped), so look-alike wizards (Import, Export, New) are different States while
+  "Properties for A" and "Properties for B" stay one.
+- **System dialogs** are recognised by title or by a `#32770` window hosting the shell file view;
+  Eclipse's own dialogs are `#32770` too.
+- **Data trees are not pages**: after two selects in a row change nothing in one dialog's tree (or tab
+  strip), its other items are pruned (`reason: a data list, not pages…`). The item already selected
+  when the dialog opened is recorded `seen` without a click.
+- Tabs, pages and inputs get `READ_WAIT` (1.5 s) to show a change; menus, buttons and Next get `wait` (3 s).
+- Measured cost and results: ASSUMPTIONS A14. The Eclipse profile is `profiles/eclipse.json`.
+
 ## Profile
 
 | Key | Effect |
@@ -307,3 +325,5 @@ virtual clock. Tests read the App Model from `tmp_path`.
   area guide and cards, Sandbox from the profile.
 - `tests/unit/test_explore_lookup.py`: none + nearest area, gap exploration touches only the gap's
   branch and writes back a verified Capability, repeated lookup explores nothing, `ui_capability` tool.
+- `tests/integration/test_explore_eclipse.py` (`UIAGENT_EXPLORE=1`, bridge backend): a Survey of Eclipse
+  records New Java Project, New Java Class and Preferences, fires nothing denied, leaves no dialog open.

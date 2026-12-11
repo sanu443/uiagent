@@ -41,7 +41,9 @@ It is built on pywinauto.
 | `uiagent/explore/__init__.py` | `explore()`: the Exploration entry point (backend, agent, budget, App Model folder, profile, Goal) |
 | `uiagent/explore/agent.py` | The injected `Agent` protocol (seed, triage, describe, propose/fix capability), answer validators, `AgentError` |
 | `uiagent/explore/appmodel.py` | `AppModel`: the stores (`graph.json`, `knowledge.json`, `capabilities/`), `apply_describe`, and the Markdown tree rendered from them |
-| `uiagent/explore/backend.py` | `Backend` protocol, `PywinautoBackend`, pure tree helpers (`fingerprint`, `label_of`, `own_controls`) |
+| `uiagent/explore/backend.py` | `Backend` protocol, `PywinautoBackend`, pure tree helpers (`fingerprint`, `title_key`, `label_of`, `own_controls`, `flatten`) |
+| `uiagent/explore/bridge.py` | `BridgeBackend`: the Backend on the managed UIA client through `uia_bridge/bridge.exe` (A9 workaround); builds it on first use |
+| `uiagent/explore/uia_bridge/` | `bridge.cs` (C# 5, stdin/stdout JSON) and `build.ps1` (csc.exe from .NET Framework 4). `bridge.exe` is built, not committed |
 | `uiagent/explore/lookup.py` | `lookup()` (verified Capability or nearest area) and `fill_gap()` (scoped Exploration + Practice) |
 | `uiagent/explore/config.py` | `make_backend(pid)` / `make_agent()` from `UIAGENT_BACKEND` / `UIAGENT_AGENT` |
 | `uiagent/explore/practice.py` | `practice()`: propose → Sandbox reset → `Runner` → postcondition → verified Capability, fix loop. `CommandSandbox`, `PracticeRefused` |
@@ -49,8 +51,9 @@ It is built on pywinauto.
 | `uiagent/explore/seed.py` | `seed()`: docs → app index (purpose, areas, terms, Goals), all `unverified`; merges without touching observed items |
 | `uiagent/explore/crawler.py` | `Crawler` (Survey): Frontier order, Goal + Triage pruning, reach/act/observe/settle, safety rails, Episodes and Describe. `Budget` |
 | `recipes/*.json` | Example recipes (WinForms demo app, Eclipse) |
+| `profiles/*.json` | Exploration profiles per app (deny/allow, extra menu entries, inputs, Sandbox): `eclipse.json` |
 | `tests/unit/` | Pure logic and the MCP protocol on fake trees (`fakes.py`). No GUI. `fakeapp.py`: scripted fake app behind the Exploration Backend; `stubagent.py`: canned Agent answers; `test_explore_*.py` test at the `explore()` seam |
-| `tests/integration/` | Real apps: `test_demo_app.py` (WinForms fixture in `tests/fixtures/demo_app.ps1`), `test_eclipse.py` (`UIAGENT_ECLIPSE`) |
+| `tests/integration/` | Real apps: `test_demo_app.py` (WinForms fixture in `tests/fixtures/demo_app.ps1`), `test_eclipse.py` (`UIAGENT_ECLIPSE`), `test_explore_eclipse.py` (Exploration through the bridge, `UIAGENT_EXPLORE=1`) |
 
 ## Run and test
 

@@ -1,0 +1,30 @@
+{
+ "_note": "Exploration profile for Eclipse (docs/app-model.md#profile). Lessons from the pass-1 prototype: the dialogs that matter have no '...' in their menu entry; Import/Export wizards are read-only until Finish; OS dialogs must never be browsed.",
+ "extra_menu": [
+  "File > New > Java Project",
+  "File > New > Class",
+  "File > New > Interface",
+  "File > New > Package",
+  "Window > Preferences",
+  "Help > About Eclipse IDE",
+  "File > Properties"
+ ],
+ "allow": "File > Import\\.\\.\\.|File > Export\\.\\.\\.|Find/Replace",
+ "deny": "switch workspace|open projects from file system|marketplace|new window|new editor",
+ "system_windows": "Open File|Browse For Folder|Select an archive.*|Destination Selection|Save As",
+ "inputs": [
+  {
+   "window": "^New Java Project$",
+   "values": {
+    "Project name": "ExploreDemo"
+   }
+  },
+  {
+   "window": "^New Java Class$",
+   "values": {
+    "Name": "ExploreDemo"
+   }
+  }
+ ],
+ "max_tree_pages": 12
+}

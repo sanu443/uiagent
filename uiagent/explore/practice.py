@@ -84,10 +84,19 @@ class Runner:
     def __init__(self, backend, timeout: float = 10.0, poll: float = 0.25):
         self.b, self.timeout, self.poll = backend, timeout, poll
         self.seen_states: list = []
+        self.main_hwnd = None
+
+    def main(self, root):
+        if self.main_hwnd is None:
+            self.main_hwnd = next((w.hwnd for w in root.children if self.b.menu_items(w)), root.children[0].hwnd)
+        return next((w for w in root.children if w.hwnd == self.main_hwnd), root.children[0])
 
     def snap(self):
         root = self.b.snapshot()
-        for w in root.children[1:]:
+        main = self.main(root)
+        for w in root.children:
+            if w is main:
+                continue
             sid = fingerprint(w)
             if sid not in self.seen_states:
                 self.seen_states.append(sid)
@@ -119,8 +128,7 @@ class Runner:
         do = step.get("do")
         before = self.snap()
         if do == "menu":
-            main = next((w for w in before.children if self.b.menu_items(w)), before.children[0])
-            self.b.invoke_menu(main, step.get("value") or step.get("path"))
+            self.b.invoke_menu(self.main(before), step.get("value") or step.get("path"))
         elif do == "wait":
             if not self.wait(step["target"], step.get("state", "exists"), step.get("timeout")):
                 raise StepFailed(f"timed out waiting for {step['target']} to be {step.get('state', 'exists')}",
