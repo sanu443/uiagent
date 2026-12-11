@@ -10,13 +10,13 @@ Stories: 22, 23, 24, 25.
 
 **Blocked by:** 06
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] Sandbox declared in the app's profile (how to start on a throwaway location, how to reset); Practice refuses without one
-- [ ] Capability format is machine-readable (params, preconditions, steps, postcondition, verified_on, status) so the runner and later Flows can use it
-- [ ] Fake app: stub proposes a Capability whose postcondition holds → saved `verified` after a Sandbox reset
-- [ ] Stub proposes a broken Capability, then a fixed one after receiving the change report → verified on retry; the Fix call received the change report
-- [ ] Retry limit reached → Capability saved as not verified, with the last failure
-- [ ] Capability linked by name from its area guide and the Screen cards it touches (not copied)
-- [ ] Run report adds Capabilities verified
-- [ ] App Model guide documents the Capability format, Practice mode and Sandbox profile
+- [x] Sandbox declared in the app's profile (how to start on a throwaway location, how to reset); Practice refuses without one
+- [x] Capability format is machine-readable (params, preconditions, steps, postcondition, verified_on, status) so the runner and later Flows can use it
+- [x] Fake app: stub proposes a Capability whose postcondition holds → saved `verified` after a Sandbox reset
+- [x] Stub proposes a broken Capability, then a fixed one after receiving the change report → verified on retry; the Fix call received the change report
+- [x] Retry limit reached → Capability saved as not verified, with the last failure
+- [x] Capability linked by name from its area guide and the Screen cards it touches (not copied)
+- [x] Run report adds Capabilities verified
+- [x] App Model guide documents the Capability format, Practice mode and Sandbox profile

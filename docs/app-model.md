@@ -209,6 +209,48 @@ One per area named by the seed or by Describe (`Unsorted` collects the rest): wh
 summary, its Screens (link + purpose + status), its Capabilities (link + status) and its Frontier
 (`unknown` and `pruned` items, with reason and Goal).
 
+## Practice: verified Capabilities
+
+```python
+from uiagent.explore import practice
+report = practice("eclipse", backend, agent, "create a Java project", sandbox=None, retries=2)
+```
+
+`explore/practice.py`. **Refuses to run** (`PracticeRefused`) without a Sandbox: pass any object with
+`reset()`, or declare one in the profile (`CommandSandbox`).
+
+1. `agent.propose_capability(goal, context)`: `context` = every State (title, purpose, controls,
+   measured fields, how to reach it by Transition name) and the verified Capabilities.
+2. Each attempt: `sandbox.reset()`, then the `Runner` executes the steps (params substituted from each
+   param's `example`) and checks the postcondition by polling the tree. Practice is the only mode that
+   may press OK/Finish.
+3. Pass → `status: verified`, `verified_on: {app_version, date}`. Fail → the failure (`step`,
+   `error`, `change`: windows opened/closed and what changed in the rest, plus the windows open now)
+   goes to `agent.fix_capability`, up to `retries` times. Out of retries → saved with
+   `status: described` and `last_failure`.
+4. The Capability records the States it went through (`screens`); its area is the agent's, else the
+   first touched card's. The area guide and those Screen cards link it by name. A verified Goal gets
+   `status: verified` and the Capability's name in the index.
+
+Report: `capabilities_verified`, `attempts`, `tokens`, `capability`, `status`, `last_failure`.
+
+### Capability format (`capabilities/<name>.json`)
+
+`name`, `goal`, `area`, `params` (`{name: {example, description}}`), `preconditions` (text),
+`steps` (recipe step format: `menu` with `value`, `click`, `set_value`, `select`, `toggle`, `check`,
+`uncheck`, `expand`, `close`, `wait` with `state` exists/gone and `timeout`; targets are uiagent
+selectors), `postcondition` (`[{target, state}]`), `status`, `verified_on`, `screens`, `attempts`,
+`last_failure`. `agent.check_capability` validates the shape before anything runs.
+
+### Sandbox in the profile
+
+```json
+{"sandbox": {"reset": ["powershell", "-File", "reset-workspace.ps1"], "start": ["eclipse.exe", "-data", "C:\\scratch\\ws"], "wait": 20}}
+```
+
+`reset` runs to completion, `start` is launched, then `wait` seconds pass. The backend must then
+point at the restarted app (for a restarted process, give a Sandbox object that does both).
+
 ## Profile
 
 | Key | Effect |
@@ -219,6 +261,7 @@ summary, its Screens (link + purpose + status), its Capabilities (link + status)
 | `inputs` | `[{"window": regex, "values": {field: value}}]` used when the Survey fills inputs |
 | `system_windows` | extra regex of window titles to treat as system dialogs |
 | `max_tree_pages` | tree pages per dialog (default 12) |
+| `sandbox` | how to reset the app to a throwaway state; required by Practice ([above](#sandbox-in-the-profile)) |
 | `probe_values` | values the Required-field probe tries per field (default `bad/name?`, `has space`) |
 
 ## Tests
@@ -241,3 +284,6 @@ virtual clock. Tests read the App Model from `tmp_path`.
   text, no gate pressed and the form cancelled, measured flags kept apart from prose, works with no agent.
 - `tests/unit/test_explore_triage.py`: no Triage without a Goal, one call per new Frontier, skipped branch
   never clicked and listed as pruned in the area guide, rank order, a later Goal reopens a pruned item.
+- `tests/unit/test_explore_practice.py`: refuses without a Sandbox, verified after reset, fixed from the
+  change report on retry, retry limit keeps it unverified with the last failure, linked by name from the
+  area guide and cards, Sandbox from the profile.

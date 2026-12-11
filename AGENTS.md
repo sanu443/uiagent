@@ -42,6 +42,7 @@ It is built on pywinauto.
 | `uiagent/explore/agent.py` | The injected `Agent` protocol (seed, triage, describe, propose/fix capability), answer validators, `AgentError` |
 | `uiagent/explore/appmodel.py` | `AppModel`: the stores (`graph.json`, `knowledge.json`, `capabilities/`), `apply_describe`, and the Markdown tree rendered from them |
 | `uiagent/explore/backend.py` | `Backend` protocol, `PywinautoBackend`, pure tree helpers (`fingerprint`, `label_of`, `own_controls`) |
+| `uiagent/explore/practice.py` | `practice()`: propose → Sandbox reset → `Runner` → postcondition → verified Capability, fix loop. `CommandSandbox`, `PracticeRefused` |
 | `uiagent/explore/probe.py` | `Probe`: Required-field probe; measures required/accepted/rejected per form field, never presses a gate |
 | `uiagent/explore/seed.py` | `seed()`: docs → app index (purpose, areas, terms, Goals), all `unverified`; merges without touching observed items |
 | `uiagent/explore/crawler.py` | `Crawler` (Survey): Frontier order, Goal + Triage pruning, reach/act/observe/settle, safety rails, Episodes and Describe. `Budget` |

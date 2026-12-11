@@ -1,0 +1,234 @@
+"""Practice: turn a Goal into a verified Capability, inside a resettable Sandbox.
+
+The agent proposes a Capability; the deterministic runner resets the Sandbox, runs the steps
+(OK/Finish allowed: this is the only mode that may press them), and checks the postcondition in the
+tree. A pass saves it `verified` with `verified_on`; a failure goes back to the agent with its change
+report, up to `retries` times. Without a Sandbox, Practice refuses to run.
+
+Capability format (capabilities/<name>.json), steps in the recipe step format:
+
+    {"name": "create-java-project", "goal": "...", "area": "Projects",
+     "params": {"project": {"example": "Demo1", "description": "..."}},
+     "preconditions": ["main window open, no dialog"],
+     "steps": [{"do": "menu", "value": "File > New > Java Project..."},
+               {"do": "wait", "target": "window \\"New Java Project\\""},
+               {"do": "set_value", "target": "window \\"New Java Project\\" >> edit[label=\\"Project name\\"]", "value": "${project}"},
+               {"do": "click", "target": "window \\"New Java Project\\" >> button \\"Finish\\""},
+               {"do": "wait", "target": "window \\"New Java Project\\"", "state": "gone"}],
+     "postcondition": [{"target": "treeitem \\"${project}\\"", "state": "exists"}],
+     "status": "verified", "verified_on": {"app_version": "4.38", "date": "2026-12-11"},
+     "screens": ["<sid>", ...], "attempts": 1, "last_failure": null}
+
+Step `do`: menu (value = path), click, set_value, select, toggle, check, uncheck, expand, close, wait
+(state exists | gone, timeout).
+"""
+from __future__ import annotations
+
+import re
+import subprocess
+import time
+from pathlib import Path
+from typing import Optional
+
+from ..selector import select
+from .agent import check_capability
+from .appmodel import AppModel, models_dir
+from .backend import fingerprint, window_title
+from .crawler import change_lines
+
+ACTIONS = {"click": "invoke", "invoke": "invoke", "set_value": "set_value", "select": "select",
+           "toggle": "toggle", "check": "toggle", "uncheck": "toggle", "expand": "expand", "close": "close"}
+
+
+class PracticeRefused(RuntimeError):
+    pass
+
+
+class StepFailed(RuntimeError):
+    def __init__(self, msg, change):
+        super().__init__(msg)
+        self.change = change
+
+
+class CommandSandbox:
+    """Sandbox from a profile: {"sandbox": {"reset": [cmd...], "start": [cmd...], "wait": seconds}}."""
+
+    def __init__(self, spec: dict):
+        self.spec = spec
+
+    def reset(self) -> None:
+        for key in ("reset", "start"):
+            cmd = self.spec.get(key)
+            if cmd:
+                if key == "start":
+                    subprocess.Popen(cmd)
+                else:
+                    subprocess.run(cmd, check=True, timeout=self.spec.get("timeout", 120))
+        if self.spec.get("wait"):
+            time.sleep(float(self.spec["wait"]))
+
+
+def subst(x, params: dict):
+    if isinstance(x, str):
+        return re.sub(r"\$\{(\w+)\}", lambda m: str(params.get(m.group(1), m.group(0))), x)
+    if isinstance(x, list):
+        return [subst(v, params) for v in x]
+    if isinstance(x, dict):
+        return {k: subst(v, params) for k, v in x.items()}
+    return x
+
+
+class Runner:
+    """Deterministic runner of Capability steps on a Backend (Practice mode)."""
+
+    def __init__(self, backend, timeout: float = 10.0, poll: float = 0.25):
+        self.b, self.timeout, self.poll = backend, timeout, poll
+        self.seen_states: list = []
+
+    def snap(self):
+        root = self.b.snapshot()
+        for w in root.children[1:]:
+            sid = fingerprint(w)
+            if sid not in self.seen_states:
+                self.seen_states.append(sid)
+        return root
+
+    def find(self, sel: str, timeout: Optional[float] = None):
+        end = self.b.now() + (self.timeout if timeout is None else timeout)
+        while True:
+            root = self.snap()
+            hits = select(root, sel)
+            if hits:
+                return hits[0], root
+            if self.b.now() >= end:
+                return None, root
+            self.b.sleep(self.poll)
+
+    def wait(self, sel: str, state: str = "exists", timeout: Optional[float] = None) -> bool:
+        end = self.b.now() + (self.timeout if timeout is None else timeout)
+        while True:
+            root = self.snap()
+            hits = select(root, sel)
+            if (state == "gone") != bool(hits):
+                return True
+            if self.b.now() >= end:
+                return False
+            self.b.sleep(self.poll)
+
+    def run_step(self, step: dict) -> None:
+        do = step.get("do")
+        before = self.snap()
+        if do == "menu":
+            main = next((w for w in before.children if self.b.menu_items(w)), before.children[0])
+            self.b.invoke_menu(main, step.get("value") or step.get("path"))
+        elif do == "wait":
+            if not self.wait(step["target"], step.get("state", "exists"), step.get("timeout")):
+                raise StepFailed(f"timed out waiting for {step['target']} to be {step.get('state', 'exists')}",
+                                 report(before, self.snap()))
+            return
+        elif do in ACTIONS:
+            node, root = self.find(step["target"], step.get("timeout"))
+            if node is None:
+                raise StepFailed(f"target not found: {step['target']}", report(before, root))
+            if do in ("check", "uncheck") and (node.toggle == "on") == (do == "check"):
+                return
+            self.b.act(node, ACTIONS[do], step.get("value"))
+        else:
+            raise StepFailed(f"unknown step {do!r}", [])
+        self.b.sleep(self.poll)
+
+    def check(self, post: list) -> Optional[str]:
+        for cond in post:
+            if not self.wait(cond["target"], cond.get("state", "exists"), cond.get("timeout")):
+                return f"postcondition failed: {cond['target']} is not {cond.get('state', 'exists')}"
+        return None
+
+
+def report(before, after) -> list:
+    """Change report: windows opened/closed and what changed inside the ones that stayed."""
+    b = {w.hwnd: w for w in before.children}
+    a = {w.hwnd: w for w in after.children}
+    out = [f"+ window {window_title(w)!r}" for h, w in a.items() if h not in b]
+    out += [f"- window {window_title(w)!r}" for h, w in b.items() if h not in a]
+    for h in a.keys() & b.keys():
+        out += [f"{window_title(a[h])}: {line}" for line in change_lines(b[h], a[h])]
+    out.append("open windows now: " + ", ".join(repr(window_title(w)) for w in after.children))
+    return out
+
+
+def context_of(model: AppModel) -> dict:
+    """What the agent knows to write a Capability: screens (meaning + controls) and Transitions."""
+    g, k = model.graph, model.knowledge
+    screens = []
+    for sid, st in g["states"].items():
+        card = k["cards"].get(sid, {})
+        screens.append({"state": sid, "title": st["title"], "purpose": card.get("purpose", ""),
+                        "controls": st.get("controls", [])[:60], "fields": st.get("fields", {}),
+                        "reach": [model.transition_name(t) for t in model._transitions(st.get("via", []))]})
+    return {"app": model.app, "screens": screens,
+            "verified": [c["name"] for c in model.capabilities.values() if c.get("status") == "verified"]}
+
+
+def practice(app: str, backend, agent, goal: str, *, sandbox=None, models: Optional[Path] = None, profile=None,
+             retries: int = 2, timeout: float = 10.0) -> dict:
+    """Propose, practise and (on a pass) save a verified Capability for `goal`."""
+    from . import load_profile
+    model = AppModel(app, models or models_dir())
+    prof = load_profile(model, profile)
+    rep = {"app": app, "goal": goal, "capabilities_verified": 0, "attempts": 0, "tokens": 0, "sandbox": "given"}
+    if sandbox is None:
+        if not prof.get("sandbox"):
+            raise PracticeRefused(f"no Sandbox declared for {app!r}: Practice refuses to run "
+                                  "(declare one in the profile: {\"sandbox\": {\"reset\": [...]}})")
+        sandbox, rep["sandbox"] = CommandSandbox(prof["sandbox"]), "profile"
+    cap = check_capability(agent.propose_capability(goal, context_of(model)))
+    rep["tokens"] += int(cap.get("tokens") or 0)
+    failure = None
+    for attempt in range(retries + 1):
+        rep["attempts"] = attempt + 1
+        sandbox.reset()
+        runner = Runner(backend, timeout=timeout)
+        params = {k: (v.get("example") if isinstance(v, dict) else v) for k, v in cap.get("params", {}).items()}
+        failure = run_capability(runner, cap, params)
+        if failure is None:
+            break
+        if attempt < retries:
+            fixed = check_capability(agent.fix_capability(cap, failure))
+            rep["tokens"] += int(fixed.get("tokens") or 0)
+            cap = fixed
+    cap = {k: v for k, v in cap.items() if k != "tokens"}
+    cap.setdefault("goal", goal)
+    known = [s for s in runner.seen_states if s in model.graph["states"]]
+    cap["screens"] = known
+    if not cap.get("area"):
+        cap["area"] = next((model.area_of_state(s) for s in known if s in model.knowledge["cards"]), "Unsorted")
+    cap["attempts"] = rep["attempts"]
+    if failure is None:
+        cap.update(status="verified", last_failure=None,
+                   verified_on={"app_version": backend.app_version(), "date": time.strftime("%Y-%m-%d")})
+        rep["capabilities_verified"] = 1
+    else:
+        cap.update(status="described", last_failure=failure)
+    model.capabilities[cap["name"]] = cap
+    goal_info = model.knowledge["goals"].setdefault(goal, {"status": "unverified"})
+    if failure is None:
+        goal_info.update(status="verified", capability=cap["name"])
+    model.save()
+    rep.update(capability=cap["name"], status=cap["status"], last_failure=failure)
+    return rep
+
+
+def run_capability(runner: Runner, cap: dict, params: dict) -> Optional[dict]:
+    steps = subst(cap["steps"], params)
+    for i, step in enumerate(steps):
+        try:
+            runner.run_step(step)
+        except StepFailed as e:
+            return {"step": i, "step_text": step, "error": str(e), "change": e.change}
+        except Exception as e:  # noqa: BLE001 - any backend error is a failed attempt
+            return {"step": i, "step_text": step, "error": f"{type(e).__name__}: {e}", "change": []}
+    before = runner.snap()
+    err = runner.check(subst(cap["postcondition"], params))
+    if err:
+        return {"step": len(steps), "step_text": "postcondition", "error": err, "change": report(before, runner.snap())}
+    return None
