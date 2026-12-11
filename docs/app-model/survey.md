@@ -77,7 +77,8 @@ without an agent) the Survey behaves as above.
 ## Required-field probe
 
 `explore/probe.py`, run by the crawler after the Frontier loop (`explore(..., probe=True)`, the
-default) for every form State not probed yet: a State with value inputs and a **gate** button (Next,
+default), also when the loop ended on the action budget (it counts Frontier actions only) but not after
+a time-budget or stuck stop, for every form State not probed yet: a State with value inputs and a **gate** button (Next,
 Finish, OK, Create, Save, Apply, Done). Works with or without an agent.
 
 1. Reach the State fresh (dismiss, replay `via`), fill every empty input with its profile value or

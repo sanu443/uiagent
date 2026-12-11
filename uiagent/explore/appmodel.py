@@ -110,6 +110,22 @@ class AppModel:
             names.append(c.get("area") or "Unsorted")
         return list(dict.fromkeys(names))
 
+    def known_areas(self) -> list:
+        """The areas so far (seeded or described), for the agent to reuse: `[{name, about}]`."""
+        k = self.knowledge["areas"]
+        return [{"name": a, "about": k.get(a, {}).get("summary") or k.get(a, {}).get("open_when", "")}
+                for a in self.areas() if a != "Unsorted"]
+
+    def area_name(self, name: str) -> str:
+        """The known area `name` refers to: one whose page slug is the same ("Project creation" is
+        "Project Creation"), else `name` itself. Two spellings of one area would share one page."""
+        if not name:
+            return "Unsorted"
+        want = slug(name)
+        known = list(self.knowledge["areas"]) + [c.get("area") for c in self.knowledge["cards"].values()] \
+            + [c.get("area") for c in self.capabilities.values()]
+        return next((a for a in known if a and slug(a) == want), name)
+
     # ------------------------------------------------------------ meaning
     def apply_describe(self, sids: list, ans: dict) -> int:
         """Write a Describe answer: cards for the Episode's States only, area summaries. Returns
@@ -120,7 +136,7 @@ class AppModel:
             if sid not in sids or sid not in self.graph["states"]:
                 continue   # an answer about a State the Episode didn't show is not trusted
             self.knowledge["cards"][sid] = {
-                "purpose": c.get("purpose", ""), "area": c.get("area") or "Unsorted",
+                "purpose": c.get("purpose", ""), "area": self.area_name(c.get("area")),
                 "fields": [{"name": f["name"], "meaning": f.get("meaning", "")} for f in c.get("fields", [])],
                 "constraints": list(c.get("constraints", [])), "danger": list(c.get("danger", [])),
                 "updated": time.strftime("%Y-%m-%d")}
@@ -129,7 +145,7 @@ class AppModel:
                 st["status"] = "described"
                 n += 1
         for a in ans.get("areas", []):
-            info = self.knowledge["areas"].setdefault(a["name"], {})
+            info = self.knowledge["areas"].setdefault(self.area_name(a["name"]), {})
             if a.get("summary"):
                 info["summary"] = a["summary"]
             if info.get("status") in (None, "unverified"):

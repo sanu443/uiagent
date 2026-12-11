@@ -110,6 +110,18 @@ def test_capability_is_linked_by_name_from_area_guide_and_cards(tmp_path):
     assert "set_value" not in card                                         # linked, not copied
 
 
+def test_capability_area_spelled_another_way_lands_in_the_cards_area(tmp_path):
+    """Eclipse run (script-authoring ticket 02): cards said "Project Creation", Practice "Project creation"."""
+    app = make_app()
+    explore("fake", app, agent=StubAgent(), models=tmp_path, probe=False)
+    practice("fake", app, StubAgent(propose=lambda g, c: {**good_cap(), "area": "projects"}), GOAL,
+             sandbox=Sandbox(app), models=tmp_path)
+    area = tmp_path.joinpath("fake", "areas", "projects.md").read_text(encoding="utf-8")
+    assert "[create-project](../capabilities/create-project.json)" in area
+    assert "New Project" in area                                           # the cards stayed on the page
+    assert cap_file(tmp_path)["area"] == "Projects"
+
+
 def test_practice_reads_the_sandbox_from_the_profile(tmp_path):
     app = make_app()
     prof = {"sandbox": {"reset": ["cmd", "/c", "exit 0"]}}

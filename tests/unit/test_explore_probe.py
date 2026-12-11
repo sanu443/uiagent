@@ -91,3 +91,13 @@ def test_an_input_that_refuses_a_value_ends_that_form_probe_not_the_run(tmp_path
     assert rep["stuck"] is None and rep["stopped"] is None
     assert any("Unsupported Pattern" in s["why"] for s in rep["skipped"])
     assert [w.name for w in app.snapshot().children] == ["Main"]      # the form was dismissed
+
+
+def test_probe_still_runs_when_the_frontier_stopped_on_the_action_budget(tmp_path):
+    """Eclipse run (script-authoring ticket 02): every bounded run ends on "budget: actions", and the
+    probe was skipped each time. The action budget counts Frontier actions; it doesn't cancel the probe."""
+    from uiagent.explore import Budget
+    rep = explore("fake", form_app(), models=tmp_path, budget=Budget(actions=1))
+    assert rep["stopped"] == "budget: actions"
+    assert rep["forms_probed"] == 1
+    assert fields(tmp_path)["Name"]["required"] is True

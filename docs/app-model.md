@@ -114,7 +114,8 @@ virtual clock. Tests read the App Model from `tmp_path`.
 - `tests/unit/test_explore_seed.py`: docs read (HTML stripped), index gains areas/terms/Goals marked
   `unverified`, area stubs, re-seed keeps observed items, malformed answer not written.
 - `tests/unit/test_explore_probe.py`: field that enables Next is required, rejected value with error
-  text, no gate pressed and the form cancelled, measured flags kept apart from prose, works with no agent.
+  text, no gate pressed and the form cancelled, measured flags kept apart from prose, works with no agent,
+  still runs after the action budget ran out.
 - `tests/unit/test_explore_triage.py`: no Triage without a Goal, one call per new Frontier, skipped branch
   never clicked and listed as pruned in the area guide, rank order, a later Goal reopens a pruned item.
 - `tests/unit/test_explore_practice.py`: refuses without a Sandbox, verified after reset, fixed from the

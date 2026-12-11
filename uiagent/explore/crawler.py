@@ -118,7 +118,8 @@ class Crawler:
                     self.report["stopped"] = "budget: actions"
                     break
                 self.run_item(item)
-            if self.probe and not self.report["stopped"]:
+            # the action budget counts Frontier actions only: forms are still measured (time still counts)
+            if self.probe and self.report["stopped"] in (None, "budget: actions"):
                 self.probe_forms()
         except Stop as e:
             stuck = True
@@ -513,7 +514,7 @@ class Crawler:
         if self.agent is None or not any(g["states"].get(s, {}).get("status") == "seen" for s in ep["states"]):
             return
         try:
-            ans = check_describe(self.agent.describe({"app": self.m.app, **ep}))
+            ans = check_describe(self.agent.describe({"app": self.m.app, "areas": self.m.known_areas(), **ep}))
         except Exception as e:  # noqa: BLE001 - a bad answer is reported, never written
             self.report["agent_errors"].append(f"describe: {e}")
             return

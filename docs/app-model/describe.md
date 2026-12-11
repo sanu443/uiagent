@@ -45,11 +45,14 @@ Episode shows a State that is still `seen`. Its input (`agent.py` documents ever
 
 ```json
 {"app": "eclipse",
+ "areas": [{"name": "New Java Project wizard", "about": "To create a new Java project"}],
  "states": {"<sid>": {"title": "New Java Project", "controls": [{"role": "edit", "label": "Project name", "actions": ["set_value"]}]}},
  "steps": [{"state": "<sid>", "title": "Eclipse SDK", "action": "menu File > New > Java Project...", "change": "opened window 'New Java Project'", "to": "<sid>"}]}
 ```
 
-Each State's controls appear once; steps carry only action + change, never trees. The answer is
+Each State's controls appear once; steps carry only action + change, never trees. `areas` lists the
+areas known so far (seeded or described, `AppModel.known_areas`); the prompt tells the agent to reuse
+one of those names when a screen belongs to it. The answer is
 checked (`agent.check_describe`); a malformed answer goes to the report's `agent_errors` and nothing
 is written. `AppModel.apply_describe` keeps only cards for States the Episode showed, writes them to
 `knowledge.json`, and moves those States `seen → described`. Prose never enters `graph.json`.
@@ -68,6 +71,8 @@ the graph (title, status, `via`, measured `fields`):
 
 ### Area guide (`areas/<area>.md`)
 
-One per area named by the seed or by Describe (`Unsorted` collects the rest): when to open it, a
+One per area named by the seed or by Describe (`Unsorted` collects the rest). A name that differs from a
+known one only in case or punctuation (same page slug) is the known area (`AppModel.area_name`, used
+for cards, area summaries and Capabilities), so two spellings never overwrite one page. When to open it, a
 summary, its Screens (link + purpose + status), its Capabilities (link + status) and its Frontier
 (`unknown` and `pruned` items, with reason and Goal).

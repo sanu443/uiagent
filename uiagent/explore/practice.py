@@ -285,7 +285,7 @@ def context_of(model: AppModel) -> dict:
         screens.append({"state": sid, "title": st["title"], "purpose": card.get("purpose", ""),
                         "controls": st.get("controls", [])[:60], "fields": st.get("fields", {}),
                         "reach": [model.transition_name(t) for t in model._transitions(st.get("via", []))]})
-    return {"app": model.app, "screens": screens,
+    return {"app": model.app, "areas": model.known_areas(), "screens": screens,
             "verified": [c["name"] for c in model.capabilities.values() if c.get("status") == "verified"]}
 
 
@@ -327,6 +327,7 @@ def practice(app: str, backend, agent, goal: str, *, sandbox=None, models: Optio
     cap["screens"] = known
     if not cap.get("area"):
         cap["area"] = next((model.area_of_state(s) for s in known if s in model.knowledge["cards"]), "Unsorted")
+    cap["area"] = model.area_name(cap["area"])
     cap["attempts"] = rep["attempts"]
     if failure is None:
         cap.update(status="verified", last_failure=None,

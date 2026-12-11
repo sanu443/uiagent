@@ -53,13 +53,15 @@ Items (JSON):
     "describe": """An Episode: the screens (States) the crawler saw in "{app}" and the steps between them.
 Write a Screen card for each State: what the screen is for, which area of the app it belongs to, what each
 input field means, constraints you can see, and dangerous actions (ones that create, delete, or change data).
-Then name each area you used, with a one-line summary.
+Then name each area you used, with a one-line summary. "areas" lists the areas already known: when a screen
+belongs to one of them, use its name exactly; make a new area only when none fits.
 Answer shape: {{"cards": [{{"state": state id, "purpose": str, "area": str, "fields": [{{"name": str, "meaning": str}}], "constraints": [str], "danger": [str]}}], "areas": [{{"name": str, "summary": str}}]}}
 
 Episode (JSON):
 {episode}""",
     "propose": """Goal: {goal}
 Write a Capability: replayable steps that reach the Goal in this app, using only the screens and transitions known below.
+Its "area" is a name from "areas" below when one fits.
 Answer shape: {{"name": kebab-case str, "goal": str, "area": str, "params": {{name: {{"example": str, "description": str}}}},
  "preconditions": [str], "steps": [{{"do": str, "target"?: selector, "value"?: str, "state"?: "exists"|"gone"}}],
  "postcondition": [{{"target": selector, "state": "exists"|"gone"}}]}}

@@ -57,3 +57,9 @@ by handle) and decoration windows (untitled, nothing to act on: tooltips; or a `
   13 States, 12 Triage calls pruning 82 items, 11 Describe calls, 233k tokens, 538 s), then Practice in
   the Sandbox verified `create-java-project` on the first attempt (21k tokens). Report and Capability:
   `.scratch/semantic-exploration/runs/2026-12-11-*`.
+- End to end with the docs seed (script-authoring ticket 02, three runs): seed from 8 JDT getting-started
+  pages, then the same Goal run; `create-java-project` verified on the first attempt each time, 12 Screen
+  cards, 0 agent errors, 117–135k tokens and 7–8 min per run. It surfaced three bugs, now fixed (areas
+  not reused from the seed, area names differing in case, the probe skipped after an action-budget stop),
+  and two open points (docs/limitations.md E1, E2). Report:
+  `.scratch/semantic-exploration/runs/2026-12-11-ticket02-eclipse-end-to-end.json`.

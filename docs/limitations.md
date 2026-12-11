@@ -58,6 +58,15 @@ known cost or gap; **risk** = may misbehave, not proven either way. Evidence for
 | M10 | risk | The map is rewritten on every `ui_snapshot`. Two servers on the same app don't corrupt it (writes are atomic) but can lose each other's updates |
 | M11 | risk | A shared map can leak data: window titles can hold file or project names |
 
+## App Model (Exploration)
+
+Found by the end-to-end Eclipse runs (2026-12-11, `.scratch/semantic-exploration/runs/2026-12-11-ticket02-eclipse-end-to-end.json`).
+
+| # | Kind | Issue |
+|---|---|---|
+| E1 | limit | **The Required-field probe reads any new text as an error.** Eclipse's informational line under Module name ("module name will be …") was recorded as rejections of `""`, `bad/name?` and `has space`. The card's Rejected column can list values the form accepts ([app-model/survey.md](app-model/survey.md#required-field-probe)) |
+| E2 | risk | **One dialog can become two States when its window class changes between visits.** Once on Eclipse, New Project was `SWT_Window0` on first open and `#32770` on a later replay (same title, same controls). The State id starts with the class, so it got two Screen cards, in two areas. Not reproduced in two later runs. Changing the State id would orphan every saved App Model |
+
 ## Safety
 
 - Only `explore` and the App Model Survey filter destructive commands. `ui_act`, `ui_batch` and `ui_goto` do whatever the

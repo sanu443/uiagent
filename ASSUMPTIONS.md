@@ -65,6 +65,7 @@ What this project is betting on. Updated whenever evidence changes.
 - Status: holding
 - Why we believe it: an Episode (one dialog chain) shows each State's controls once plus every step as "action + change", which is what a human needs to say what a dialog is for. AutoDroid labels offline-explored screens the same way.
 - Evidence (2026-12-11, ticket 14, Eclipse): one call per chain, per three chains and per 25 actions all wrote a card for every State they showed, none malformed. The same screens got the same meaning; bigger batches write shorter purposes. Default set to three chains per call (half the tokens of one chain per call); measurement in ADR 0001 "Episode size".
+- What didn't hold (2026-12-11, script-authoring ticket 02, seed + Survey + Practice on Eclipse): cards were good, but the agent named areas on its own: none of the 12 seeded areas was reused (21 area pages), and "Project Creation" vs "Project creation" overwrote one page. Fixed: Describe and Propose are shown the known areas, and names with the same page slug are one area. Two re-runs: 17 area pages, cards and the Capability in seeded areas. Report: `.scratch/semantic-exploration/runs/2026-12-11-ticket02-eclipse-end-to-end.json`.
 - Implication if broken: Screen cards stay vague; split Episodes smaller or add a per-State call.
 - Last checked: 2026-12-11
 
@@ -96,5 +97,6 @@ What this project is betting on. Updated whenever evidence changes.
 - Evidence: Eclipse 2026-12 through the bridge backend, profile `profiles/eclipse.json`, no agent: 60 actions → 38 States, 60 Transitions, 10 replays, **415 s**, 535 snapshots at 504 ms average (pass-1 prototype: 60 actions / 136 s / 41 States). New Java Project, New Java Class and Preferences (with 10 of its pages) were recorded; nothing denied fired; 49 data-tree items (Show View, New wizard list) were pruned after two no-change selects. A 40-action run (the integration test) took 290 s for 28 States.
 - Why slower than pass 1: about 9 snapshots per action (wait for the dialog, settle, dismiss and confirm it is gone, replays to reach a State), each a full snapshot of the process.
 - What the first run taught (fixed): Eclipse builds its own dialogs as `#32770` (only a shell file view marks a system dialog); look-alike wizards (Import/Export/New) need the title in the State key; SWT drop-shadow windows must be ignored; data trees are not pages.
+- Evidence (2026-12-11, script-authoring ticket 02, three runs with the real agent): seed + Goal Survey (25 actions) + Practice took 416–479 s and 117–135k tokens each; the probe, which until then never ran in a bounded run (it was skipped after an action-budget stop, now fixed), added about 50 s for 4 forms.
 - Implication if broken: Surveys must be run in chunks (`Budget(actions=…)`, the App Model continues), or snapshots scoped to one window.
 - Last checked: 2026-12-11

@@ -127,3 +127,33 @@ def test_default_batching_is_three_dialog_chains_per_call(tmp_path):
     agent = StubAgent()
     explore("fake", three_chains(), agent=agent, models=tmp_path)
     assert [len(ep["states"]) for ep in describe_calls(agent)] == [3]
+
+
+# ---- Area names (script-authoring ticket 02, Eclipse run) ---------------------------------------
+
+def test_area_names_differing_only_in_case_are_one_area(tmp_path):
+    names = iter(["Project Creation", "Project creation", "PROJECT CREATION"])
+
+    def describe(ep):
+        area = next(names)
+        return {"cards": [{"state": sid, "purpose": "p", "area": area} for sid in ep["states"]],
+                "areas": [{"name": area, "summary": "make projects"}]}
+    explore("fake", three_chains(), agent=StubAgent(describe=describe), models=tmp_path,
+            budget=Budget(episodes="chain"))
+    index = tmp_path.joinpath("fake", "index.md").read_text(encoding="utf-8")
+    assert index.lower().count("](areas/project-creation.md)") == 1
+    area = tmp_path.joinpath("fake", "areas", "project-creation.md").read_text(encoding="utf-8")
+    assert all(t in area for t in ("New Project", "About", "Settings"))
+
+
+def test_describe_is_shown_the_known_areas_so_it_can_reuse_them(tmp_path):
+    from uiagent.explore import seed
+    docs = tmp_path / "docs.md"
+    docs.write_text("Projects: create them with File > New Project.", encoding="utf-8")
+    seeded = {"purpose": "an app", "areas": [{"name": "Project wizards", "open_when": "to create a project"}],
+              "terms": [], "goals": []}
+    seed("fake", docs, StubAgent(seed=lambda app, d: seeded), models=tmp_path)
+    agent = StubAgent()
+    explore("fake", three_chains(), agent=agent, models=tmp_path)
+    ep = describe_calls(agent)[0]
+    assert {"name": "Project wizards", "about": "to create a project"} in ep["areas"]

@@ -1,0 +1,194 @@
+{
+ "ticket": ".scratch/script-authoring/issues/02-validate-exploration-on-eclipse.md",
+ "date": "2026-12-11",
+ "setup": {
+  "app": "Eclipse SDK 2026-12 (C:/Users/Administrator/tools/eclipse)",
+  "backend": "BridgeBackend",
+  "agent": "LlmAgent over CliTransport (UIAGENT_AGENT=cli, Claude Code 2.1.345, CLI default model)",
+  "goal": "create a Java project",
+  "seed_docs": "8 getting-started pages from org.eclipse.jdt.doc.user_4.42.0 (overview, qs-2..qs-6, OpenJavaEditor, OrganizingSources, junit), 18.9k chars",
+  "budget": "Budget(actions=25, depth=2, seconds=900); practice retries=2, timeout=20",
+  "profile": "profiles/eclipse.json",
+  "sandbox": "WorkspaceSandbox: %LOCALAPPDATA%/uiagent/sandbox/eclipse-ws from eclipse-template; only the Eclipse the run started was stopped; template unchanged (.metadata only)",
+  "models": "fresh App Model folder per run (scratch, not kept)",
+  "order": "seed -> sandbox.reset (Eclipse on the scratch workspace) -> explore (Survey + Triage + Describe + probe) -> practice"
+ },
+ "acceptance": {
+  "described_screen_cards": "10 / 12 / 12 per run",
+  "verified_capability": "create-java-project, verified on the first attempt in all three runs, postcondition window \"Eclipse SDK\" >> treeitem \"${project_name}\"",
+  "agent_errors": 0,
+  "stuck": null,
+  "denied_items_fired": 0,
+  "system_dialog_entered": 0
+ },
+ "runs": {
+  "run1_before_fixes": {
+   "seed": {
+    "docs_chars": 18852,
+    "areas": 12,
+    "terms": 17,
+    "goals": 14,
+    "tokens": 13829,
+    "error": null
+   },
+   "exploration": {
+    "states_found": 12,
+    "new_states": 12,
+    "transitions": 25,
+    "actions": 25,
+    "replays": 14,
+    "triage_calls": 10,
+    "items_pruned": 89,
+    "describe_calls": 5,
+    "states_described": 11,
+    "tokens": 88582,
+    "agent_errors": [],
+    "stopped": "budget: actions",
+    "stuck": null,
+    "frontier_left": 16,
+    "elapsed_s": 314.99,
+    "skipped_deny_list": 56,
+    "forms_probed": 0
+   },
+   "practice": {
+    "capability": "create-java-project",
+    "status": "verified",
+    "attempts": 1,
+    "tokens": 15029,
+    "last_failure": null,
+    "wall_s": 49.2
+   },
+   "wall_s": 416.3,
+   "app_model": {
+    "area_pages": 21,
+    "screen_cards": 10,
+    "card_areas_reusing_seeded": 0,
+    "capability_area": "Project creation (cards: 'Project Creation': same page slug, one page overwrote the other)"
+   }
+  },
+  "run2_area_fixes": {
+   "seed": {
+    "docs_chars": 18852,
+    "areas": 13,
+    "terms": 16,
+    "goals": 12,
+    "tokens": 13817,
+    "error": null
+   },
+   "exploration": {
+    "states_found": 13,
+    "new_states": 13,
+    "transitions": 24,
+    "actions": 25,
+    "replays": 20,
+    "triage_calls": 12,
+    "items_pruned": 67,
+    "describe_calls": 5,
+    "states_described": 12,
+    "tokens": 107237,
+    "agent_errors": [],
+    "stopped": "budget: actions",
+    "stuck": null,
+    "frontier_left": 7,
+    "elapsed_s": 331.13,
+    "skipped_deny_list": 58,
+    "forms_probed": 0
+   },
+   "practice": {
+    "capability": "create-java-project",
+    "status": "verified",
+    "attempts": 1,
+    "tokens": 13488,
+    "last_failure": null,
+    "wall_s": 44.9
+   },
+   "wall_s": 421.0,
+   "app_model": {
+    "area_pages": 17,
+    "screen_cards": 12,
+    "card_areas_reusing_seeded": 3,
+    "capability_area": "New Project / New Java Project wizard (seeded area, same as its cards)"
+   }
+  },
+  "run3_probe_fix": {
+   "seed": {
+    "docs_chars": 18852,
+    "areas": 12,
+    "terms": 16,
+    "goals": 14,
+    "tokens": 13727,
+    "error": null
+   },
+   "exploration": {
+    "states_found": 13,
+    "new_states": 13,
+    "transitions": 25,
+    "actions": 25,
+    "replays": 22,
+    "triage_calls": 11,
+    "items_pruned": 89,
+    "describe_calls": 5,
+    "states_described": 12,
+    "tokens": 98952,
+    "agent_errors": [],
+    "stopped": "budget: actions",
+    "stuck": null,
+    "frontier_left": 15,
+    "elapsed_s": 381.31,
+    "skipped_deny_list": 56,
+    "forms_probed": 4,
+    "probe_actions": 13
+   },
+   "practice": {
+    "capability": "create-java-project",
+    "status": "verified",
+    "attempts": 1,
+    "tokens": 17815,
+    "last_failure": null,
+    "wall_s": 53.2
+   },
+   "wall_s": 479.0,
+   "app_model": {
+    "area_pages": 17,
+    "screen_cards": 12,
+    "card_areas_reusing_seeded": 5,
+    "capability_area": "New Java Project wizard (seeded area)"
+   }
+  }
+ },
+ "findings": [
+  {
+   "what": "Area names differing only in case ('Project Creation' from Describe, 'Project creation' from Practice) shared one page slug: the index listed both and one page overwrote the other, so the cards vanished from their area guide.",
+   "fixed": "AppModel.area_name matches a known area by slug; used by apply_describe (cards, area summaries) and practice (Capability area).",
+   "tests": [
+    "tests/unit/test_explore_describe.py::test_area_names_differing_only_in_case_are_one_area",
+    "tests/unit/test_explore_practice.py::test_capability_area_spelled_another_way_lands_in_the_cards_area"
+   ]
+  },
+  {
+   "what": "Describe never saw the seeded areas, so it invented parallel ones: 12 seeded areas stayed empty `unverified` next to 9 described ones (21 area pages, none of the cards in a seeded area).",
+   "fixed": "Describe input carries `areas` (AppModel.known_areas) and the prompt says to reuse a name that fits; Propose gets them too. Run 2/3: 17 area pages, cards and the Capability in seeded areas.",
+   "tests": [
+    "tests/unit/test_explore_describe.py::test_describe_is_shown_the_known_areas_so_it_can_reuse_them"
+   ]
+  },
+  {
+   "what": "The Required-field probe never ran: run() skipped it whenever `stopped` was set, and every bounded run stops on 'budget: actions' (also true of the ticket 13 run).",
+   "fixed": "probe_forms runs after an action-budget stop (the time budget still bounds it). Run 3: 4 forms probed, 13 probe actions, Project name measured required, 'bad/name?' rejected.",
+   "tests": [
+    "tests/unit/test_explore_probe.py::test_probe_still_runs_when_the_frontier_stopped_on_the_action_budget"
+   ]
+  },
+  {
+   "what": "Probe reads any new text as an error: Eclipse's informational line under Module name ('module name will be ...') was recorded as rejections of '', 'bad/name?' and 'has space'.",
+   "fixed": null,
+   "recorded": "docs/limitations.md (Exploration table)"
+  },
+  {
+   "what": "Run 1 recorded the New Project wizard twice: class SWT_Window0 on first open, #32770 on a later replay, same title and controls. The State id includes the class, so it got two cards in two areas. Not seen in runs 2 and 3.",
+   "fixed": null,
+   "recorded": "docs/limitations.md (Exploration table). Changing the State id would orphan every saved App Model."
+  }
+ ],
+ "cost": "per run 416-479 s wall (Survey 315-381 s, Practice 45-53 s incl. one ~40 s Sandbox reset), 117-135k tokens (seed ~14k, Survey 89-107k, Practice 13-18k)"
+}

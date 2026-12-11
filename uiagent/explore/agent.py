@@ -6,7 +6,7 @@ Call types (inputs and answers are plain dicts; an answer may carry `tokens`, th
 |---|---|---|
 | `seed(app, docs)` | docs text | `{"purpose", "areas": [{"name", "open_when"}], "terms": [{"term", "meaning"}], "goals": [str]}` |
 | `triage(goal, items)` | Goal + `[{"id", "label"}]` | `{"rank": [id], "skip": [{"id", "reason"}]}` |
-| `describe(episode)` | `{"app", "states": {sid: {"title", "controls"}}, "steps": [{"state", "title", "action", "change", "to"?}]}` | `{"cards": [{"state", "purpose", "area", "fields": [{"name", "meaning"}], "constraints": [str], "danger": [str]}], "areas": [{"name", "summary"}]}` |
+| `describe(episode)` | `{"app", "areas": [{"name", "about"}], "states": {sid: {"title", "controls"}}, "steps": [{"state", "title", "action", "change", "to"?}]}` | `{"cards": [{"state", "purpose", "area", "fields": [{"name", "meaning"}], "constraints": [str], "danger": [str]}], "areas": [{"name", "summary"}]}` |
 | `propose_capability(goal, context)` | Goal + known screens/transitions | a Capability (see practice.py) |
 | `fix_capability(capability, failure)` | the Capability + failure (step, error, change report) | a corrected Capability |
 
