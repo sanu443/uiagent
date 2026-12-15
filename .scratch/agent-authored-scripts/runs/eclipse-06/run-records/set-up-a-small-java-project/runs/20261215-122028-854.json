@@ -1,0 +1,348 @@
+{
+ "id": "20261215-122028-854",
+ "at": "2026-12-15 12:20:28",
+ "script": "set-up-a-small-java-project",
+ "title": "Set up a small Java project",
+ "revision": 3,
+ "published": false,
+ "set": null,
+ "values": {
+  "project_path": "C:\\Users\\Administrator\\AppData\\Local\\uiagent\\sandbox\\uia06play",
+  "project_name": "ScriptDemo",
+  "greeting": "Hello from ScriptDemo!"
+ },
+ "project": "playground",
+ "test": true,
+ "started_app": true,
+ "ok": false,
+ "failed_step": 53,
+ "seconds": 129.525,
+ "steps": [
+  {
+   "index": 0,
+   "text": "Choose File > New > Java Project",
+   "ok": true,
+   "seconds": 1.906
+  },
+  {
+   "index": 1,
+   "text": "Wait for New Java Project",
+   "ok": true,
+   "seconds": 3.22
+  },
+  {
+   "index": 2,
+   "text": "Untick Create module-info.java file",
+   "ok": true,
+   "seconds": 2.208
+  },
+  {
+   "index": 3,
+   "text": "Type ScriptDemo into Project name:",
+   "ok": true,
+   "seconds": 4.633
+  },
+  {
+   "index": 4,
+   "text": "Click Finish",
+   "ok": true,
+   "seconds": 2.875
+  },
+  {
+   "index": 5,
+   "text": "Wait for New Java Project to close",
+   "ok": true,
+   "seconds": 2.415
+  },
+  {
+   "index": 6,
+   "text": "Expand ScriptDemo",
+   "ok": true,
+   "seconds": 2.099
+  },
+  {
+   "index": 7,
+   "text": "Click src",
+   "ok": true,
+   "seconds": 2.193
+  },
+  {
+   "index": 8,
+   "text": "Choose File > New > Package",
+   "ok": true,
+   "seconds": 1.2
+  },
+  {
+   "index": 9,
+   "text": "Wait for New Java Package",
+   "ok": true,
+   "seconds": 2.704
+  },
+  {
+   "index": 10,
+   "text": "Type app into Name:",
+   "ok": true,
+   "seconds": 2.941
+  },
+  {
+   "index": 11,
+   "text": "Click Finish",
+   "ok": true,
+   "seconds": 2.694
+  },
+  {
+   "index": 12,
+   "text": "Wait for New Java Package to close",
+   "ok": true,
+   "seconds": 2.131
+  },
+  {
+   "index": 13,
+   "text": "Click src",
+   "ok": true,
+   "seconds": 2.066
+  },
+  {
+   "index": 14,
+   "text": "Choose File > New > Package",
+   "ok": true,
+   "seconds": 1.348
+  },
+  {
+   "index": 15,
+   "text": "Wait for New Java Package",
+   "ok": true,
+   "seconds": 2.142
+  },
+  {
+   "index": 16,
+   "text": "Type app.util into Name:",
+   "ok": true,
+   "seconds": 2.044
+  },
+  {
+   "index": 17,
+   "text": "Click Finish",
+   "ok": true,
+   "seconds": 1.903
+  },
+  {
+   "index": 18,
+   "text": "Wait for New Java Package to close",
+   "ok": true,
+   "seconds": 2.024
+  },
+  {
+   "index": 19,
+   "text": "Click app",
+   "ok": true,
+   "seconds": 1.926
+  },
+  {
+   "index": 20,
+   "text": "Choose File > New > Class",
+   "ok": true,
+   "seconds": 1.065
+  },
+  {
+   "index": 21,
+   "text": "Wait for New Java Class",
+   "ok": true,
+   "seconds": 1.981
+  },
+  {
+   "index": 22,
+   "text": "Type app into Package:",
+   "ok": true,
+   "seconds": 2.748
+  },
+  {
+   "index": 23,
+   "text": "Type Main into Name:",
+   "ok": true,
+   "seconds": 2.778
+  },
+  {
+   "index": 24,
+   "text": "Tick public static void main(String[] args)",
+   "ok": true,
+   "seconds": 2.765
+  },
+  {
+   "index": 25,
+   "text": "Click Finish",
+   "ok": true,
+   "seconds": 2.768
+  },
+  {
+   "index": 26,
+   "text": "Wait for New Java Class to close",
+   "ok": true,
+   "seconds": 2.846
+  },
+  {
+   "index": 27,
+   "text": "Type package app;\n\npublic class Main {\n    public static void main(String[] args) {\n        System.out.println(\"Hello from ScriptDemo!\");\n    }\n}\n into edit",
+   "ok": true,
+   "seconds": 2.767
+  },
+  {
+   "index": 28,
+   "text": "Click Save (Ctrl+S)",
+   "ok": true,
+   "seconds": 2.053
+  },
+  {
+   "index": 29,
+   "text": "Click app.util",
+   "ok": true,
+   "seconds": 12.001
+  },
+  {
+   "index": 30,
+   "text": "Choose File > New > Class",
+   "ok": true,
+   "seconds": 1.014
+  },
+  {
+   "index": 31,
+   "text": "Wait for New Java Class",
+   "ok": true,
+   "seconds": 1.926
+  },
+  {
+   "index": 32,
+   "text": "Type app.util into Package:",
+   "ok": true,
+   "seconds": 2.168
+  },
+  {
+   "index": 33,
+   "text": "Type Text into Name:",
+   "ok": true,
+   "seconds": 2.232
+  },
+  {
+   "index": 34,
+   "text": "Click Finish",
+   "ok": true,
+   "seconds": 2.671
+  },
+  {
+   "index": 35,
+   "text": "Wait for New Java Class to close",
+   "ok": true,
+   "seconds": 1.605
+  },
+  {
+   "index": 36,
+   "text": "Type package app.util;\n\npublic class Text {\n    public static String value() {\n        return \"Text\";\n    }\n}\n into edit",
+   "ok": true,
+   "seconds": 1.625
+  },
+  {
+   "index": 37,
+   "text": "Click Save (Ctrl+S)",
+   "ok": true,
+   "seconds": 1.674
+  },
+  {
+   "index": 38,
+   "text": "Click ScriptDemo",
+   "ok": true,
+   "seconds": 1.719
+  },
+  {
+   "index": 39,
+   "text": "Choose File > New > Folder",
+   "ok": true,
+   "seconds": 1.379
+  },
+  {
+   "index": 40,
+   "text": "Wait for New Folder",
+   "ok": true,
+   "seconds": 2.86
+  },
+  {
+   "index": 41,
+   "text": "Type ScriptDemo into Enter or select the parent folder:",
+   "ok": true,
+   "seconds": 2.234
+  },
+  {
+   "index": 42,
+   "text": "Type docs into Folder name:",
+   "ok": true,
+   "seconds": 2.805
+  },
+  {
+   "index": 43,
+   "text": "Click Finish",
+   "ok": true,
+   "seconds": 1.94
+  },
+  {
+   "index": 44,
+   "text": "Wait for New Folder to close",
+   "ok": true,
+   "seconds": 1.485
+  },
+  {
+   "index": 45,
+   "text": "Click docs",
+   "ok": true,
+   "seconds": 1.764
+  },
+  {
+   "index": 46,
+   "text": "Choose File > New > File",
+   "ok": true,
+   "seconds": 1.799
+  },
+  {
+   "index": 47,
+   "text": "Wait for Create New File",
+   "ok": true,
+   "seconds": 2.467
+  },
+  {
+   "index": 48,
+   "text": "Type ScriptDemo/docs into Enter or select the parent folder:",
+   "ok": true,
+   "seconds": 2.842
+  },
+  {
+   "index": 49,
+   "text": "Type README.txt into File name:",
+   "ok": true,
+   "seconds": 2.608
+  },
+  {
+   "index": 50,
+   "text": "Click Finish",
+   "ok": true,
+   "seconds": 2.2
+  },
+  {
+   "index": 51,
+   "text": "Wait for Create New File to close",
+   "ok": true,
+   "seconds": 2.789
+  },
+  {
+   "index": 52,
+   "text": "Type This project was created by the Eclipse setup script.\n into edit",
+   "ok": true,
+   "seconds": 3.018
+  },
+  {
+   "index": 53,
+   "text": "Click Save (Ctrl+S)",
+   "ok": false,
+   "seconds": 0.251,
+   "expected": "button \"Save (Ctrl+S)\" exists (to click it)",
+   "found": "IndexError: list index out of range"
+  }
+ ]
+}

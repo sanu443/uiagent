@@ -1,0 +1,186 @@
+{
+ "id": "20261215-122507-155",
+ "at": "2026-12-15 12:25:07",
+ "script": "set-up-a-small-java-project",
+ "title": "Set up a small Java project",
+ "revision": 3,
+ "published": false,
+ "set": null,
+ "values": {
+  "project_path": "C:\\Users\\Administrator\\AppData\\Local\\uiagent\\sandbox\\uia06play",
+  "project_name": "ScriptDemo",
+  "greeting": "Hello from ScriptDemo!"
+ },
+ "project": "playground",
+ "test": true,
+ "started_app": true,
+ "ok": false,
+ "failed_step": 26,
+ "seconds": 52.739,
+ "steps": [
+  {
+   "index": 0,
+   "text": "Choose File > New > Java Project",
+   "ok": true,
+   "seconds": 3.317
+  },
+  {
+   "index": 1,
+   "text": "Wait for New Java Project",
+   "ok": true,
+   "seconds": 2.888
+  },
+  {
+   "index": 2,
+   "text": "Untick Create module-info.java file",
+   "ok": true,
+   "seconds": 1.903
+  },
+  {
+   "index": 3,
+   "text": "Type ScriptDemo into Project name:",
+   "ok": true,
+   "seconds": 3.85
+  },
+  {
+   "index": 4,
+   "text": "Click Finish",
+   "ok": true,
+   "seconds": 2.251
+  },
+  {
+   "index": 5,
+   "text": "Wait for New Java Project to close",
+   "ok": true,
+   "seconds": 1.899
+  },
+  {
+   "index": 6,
+   "text": "Expand ScriptDemo",
+   "ok": true,
+   "seconds": 1.662
+  },
+  {
+   "index": 7,
+   "text": "Click src",
+   "ok": true,
+   "seconds": 1.546
+  },
+  {
+   "index": 8,
+   "text": "Choose File > New > Package",
+   "ok": true,
+   "seconds": 0.946
+  },
+  {
+   "index": 9,
+   "text": "Wait for New Java Package",
+   "ok": true,
+   "seconds": 1.48
+  },
+  {
+   "index": 10,
+   "text": "Type app into Name:",
+   "ok": true,
+   "seconds": 1.649
+  },
+  {
+   "index": 11,
+   "text": "Click Finish",
+   "ok": true,
+   "seconds": 1.639
+  },
+  {
+   "index": 12,
+   "text": "Wait for New Java Package to close",
+   "ok": true,
+   "seconds": 1.307
+  },
+  {
+   "index": 13,
+   "text": "Click src",
+   "ok": true,
+   "seconds": 1.452
+  },
+  {
+   "index": 14,
+   "text": "Choose File > New > Package",
+   "ok": true,
+   "seconds": 0.891
+  },
+  {
+   "index": 15,
+   "text": "Wait for New Java Package",
+   "ok": true,
+   "seconds": 1.776
+  },
+  {
+   "index": 16,
+   "text": "Type app.util into Name:",
+   "ok": true,
+   "seconds": 2.651
+  },
+  {
+   "index": 17,
+   "text": "Click Finish",
+   "ok": true,
+   "seconds": 2.754
+  },
+  {
+   "index": 18,
+   "text": "Wait for New Java Package to close",
+   "ok": true,
+   "seconds": 1.58
+  },
+  {
+   "index": 19,
+   "text": "Click app",
+   "ok": true,
+   "seconds": 1.706
+  },
+  {
+   "index": 20,
+   "text": "Choose File > New > Class",
+   "ok": true,
+   "seconds": 0.985
+  },
+  {
+   "index": 21,
+   "text": "Wait for New Java Class",
+   "ok": true,
+   "seconds": 1.834
+  },
+  {
+   "index": 22,
+   "text": "Type app into Package:",
+   "ok": true,
+   "seconds": 2.836
+  },
+  {
+   "index": 23,
+   "text": "Type Main into Name:",
+   "ok": true,
+   "seconds": 2.648
+  },
+  {
+   "index": 24,
+   "text": "Tick public static void main(String[] args)",
+   "ok": true,
+   "seconds": 2.599
+  },
+  {
+   "index": 25,
+   "text": "Click Finish",
+   "ok": true,
+   "seconds": 2.509
+  },
+  {
+   "index": 26,
+   "text": "Wait for New Java Class to close",
+   "ok": false,
+   "seconds": 0.175,
+   "expected": "window \"New Java Class\" gone",
+   "found": "COMError: (-2147467259, 'Unspecified error', (None, None, None, 0, None))"
+  }
+ ]
+}

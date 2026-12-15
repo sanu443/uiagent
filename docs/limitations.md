@@ -56,6 +56,18 @@ known cost or gap; **risk** = may misbehave, not proven either way. Evidence for
 - Physical input (`keyboard`/`mouse`) needs an unlocked, interactive session and takes focus from the
   user. Headless runs with the session locked are untested (A6).
 
+**Agent-authored Scripts in Studio** (Eclipse, ticket 06, 2026-12-15; report in
+`.scratch/agent-authored-scripts/runs/eclipse-06.md`)
+- A Test run does not reset the Sandbox. "Fresh start" (app closed, playground recopied from its template) is done
+  outside Studio; Studio then starts the app on the playground only when the App Model has a `profile.json` with an
+  `open_project` command, which no route or agent tool writes (set by hand; `workspace/apps/eclipse/profile.json`).
+- Chats of one app share its App Model, its Scripts and the per-process GUI map: the second chat (Claude) found the
+  first one's (Copilot's) draft and Screen cards. A provider comparison on the same app is not blind.
+- A run record has no method per step (pattern, native menu, context menu, keys); finding it needs instrumenting the
+  actions. The Backend used by Scripts is always `headless`, so a Script step never falls back to physical input.
+- The agent writes whole source files through the editor's ValuePattern (Eclipse StyledText): fine for a fixed
+  text, but a Parameter value with `"` or `\` lands unescaped in the Java string.
+
 **Memory**
 - Refs live only for one MCP session. The map and recipes are what persist.
 - Recipes and map selectors break when the app's UI text changes: new version, other UI language,
@@ -93,7 +105,13 @@ Found by the end-to-end Eclipse runs (2026-12-11, `.scratch/semantic-exploration
   `ui_goto` do whatever the model asks inside the attached app, with no confirmation step. In a Studio chat on a real
   Project the gate ([app-model/knowledge.md](app-model/knowledge.md#safety-in-a-chat)) asks the user first, but it
   decides by English names, like the Survey.
-- Studio decides which Project the app has open from window titles (`studio/projects.py` `detect` / `shows`). An app
+- A Studio chat's `ui_attach` always uses the app's registered window pattern and process (`UIAGENT_APP_WINDOW` /
+  `UIAGENT_APP_PROCESS`), so its agent can't reach another program or another instance of the same one, such as
+  the user's own Eclipse beside the playground's. That holds only if the pattern is specific: register a
+  playground app with a pattern only its instance matches (`^uia06play - ` for a workspace folder of that name);
+  a loose one ("Eclipse") still matches every instance.
+- Studio decides which Project the app has open from window titles (`studio/projects.py` `detect` / `shows`; a
+  window's UIA Name or its Win32 caption, since SWT's UIA Name is the product, "Eclipse SDK"). An app
   that never names its Project in a title makes every Project run ask ("may have another Project open") until the user
   answers "It is open, run", unless the App Model's profile has an `open_project` start command or an open-Project
   Capability. A chat counts as a Sandbox only while the app shows the playground Project the same way.

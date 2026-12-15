@@ -1,0 +1,345 @@
+{
+ "title": "Set up a small Java project",
+ "group": "Projects",
+ "scope": "project",
+ "project": "playground",
+ "params": [
+  {
+   "name": "project_path",
+   "label": "Project location",
+   "kind": "folder",
+   "default": "C:\\Users\\Administrator\\AppData\\Local\\uiagent\\sandbox\\uia06play",
+   "project": true,
+   "target": "window \"New Java Project\" >> edit \"Location:\"",
+   "screen": "New Java Project",
+   "group": "Project"
+  },
+  {
+   "name": "project_name",
+   "label": "Project name",
+   "kind": "text",
+   "default": "ScriptDemo",
+   "required": true,
+   "target": "window \"New Java Project\" >> edit \"Project name:\"",
+   "screen": "New Java Project",
+   "group": "Project"
+  },
+  {
+   "name": "greeting",
+   "label": "Greeting text",
+   "kind": "text",
+   "default": "Hello from ScriptDemo!",
+   "required": true,
+   "target": "window \"Eclipse SDK\" >> pane \"Main.java\" >> edit",
+   "screen": "Main.java",
+   "group": "Source"
+  }
+ ],
+ "steps": [
+  {
+   "do": "menu",
+   "value": "File > New > Java Project",
+   "say": "Open the New Java Project wizard"
+  },
+  {
+   "do": "wait",
+   "target": "window \"New Java Project\""
+  },
+  {
+   "do": "uncheck",
+   "target": "window \"New Java Project\" >> checkbox \"Create module-info.java file\""
+  },
+  {
+   "do": "set_value",
+   "target": "window \"New Java Project\" >> edit \"Project name:\"",
+   "value": "${project_name}",
+   "expect": [
+    {
+     "target": "window \"New Java Project\" >> button \"Finish\"",
+     "state": "enabled"
+    }
+   ]
+  },
+  {
+   "do": "click",
+   "target": "window \"New Java Project\" >> button \"Finish\""
+  },
+  {
+   "do": "wait",
+   "target": "window \"New Java Project\"",
+   "state": "gone"
+  },
+  {
+   "do": "expand",
+   "target": "tab \"Package Explorer\" >> treeitem \"${project_name}\""
+  },
+  {
+   "do": "expect",
+   "checks": [
+    {
+     "target": "tab \"Package Explorer\" >> treeitem \"src\"",
+     "state": "exists"
+    }
+   ]
+  },
+  {
+   "do": "click",
+   "target": "tab \"Package Explorer\" >> treeitem \"src\""
+  },
+  {
+   "do": "menu",
+   "value": "File > New > Package",
+   "say": "Create package app"
+  },
+  {
+   "do": "wait",
+   "target": "window \"New Java Package\""
+  },
+  {
+   "do": "set_value",
+   "target": "window \"New Java Package\" >> edit \"Source folder:\"",
+   "value": "${project_name}/src"
+  },
+  {
+   "do": "set_value",
+   "target": "window \"New Java Package\" >> edit \"Name:\"",
+   "value": "app",
+   "expect": [
+    {
+     "target": "window \"New Java Package\" >> button \"Finish\"",
+     "state": "enabled"
+    }
+   ]
+  },
+  {
+   "do": "click",
+   "target": "window \"New Java Package\" >> button \"Finish\""
+  },
+  {
+   "do": "wait",
+   "target": "window \"New Java Package\"",
+   "state": "gone"
+  },
+  {
+   "do": "menu",
+   "value": "File > New > Package",
+   "say": "Create package app.util"
+  },
+  {
+   "do": "wait",
+   "target": "window \"New Java Package\""
+  },
+  {
+   "do": "set_value",
+   "target": "window \"New Java Package\" >> edit \"Source folder:\"",
+   "value": "${project_name}/src"
+  },
+  {
+   "do": "set_value",
+   "target": "window \"New Java Package\" >> edit \"Name:\"",
+   "value": "app.util",
+   "expect": [
+    {
+     "target": "window \"New Java Package\" >> button \"Finish\"",
+     "state": "enabled"
+    }
+   ]
+  },
+  {
+   "do": "click",
+   "target": "window \"New Java Package\" >> button \"Finish\""
+  },
+  {
+   "do": "wait",
+   "target": "window \"New Java Package\"",
+   "state": "gone"
+  },
+  {
+   "do": "menu",
+   "value": "File > New > Class",
+   "say": "Create class app.Main with a main method"
+  },
+  {
+   "do": "wait",
+   "target": "window \"New Java Class\""
+  },
+  {
+   "do": "set_value",
+   "target": "window \"New Java Class\" >> edit \"Source folder:\"",
+   "value": "${project_name}/src"
+  },
+  {
+   "do": "set_value",
+   "target": "window \"New Java Class\" >> edit \"Package:\"",
+   "value": "app"
+  },
+  {
+   "do": "set_value",
+   "target": "window \"New Java Class\" >> edit \"Name:\"",
+   "value": "Main"
+  },
+  {
+   "do": "check",
+   "target": "window \"New Java Class\" >> checkbox \"public static void main(String[] args)\"",
+   "value": true
+  },
+  {
+   "do": "click",
+   "target": "window \"New Java Class\" >> button \"Finish\""
+  },
+  {
+   "do": "wait",
+   "target": "window \"New Java Class\"",
+   "state": "gone"
+  },
+  {
+   "do": "set_value",
+   "target": "window \"Eclipse SDK\" >> pane \"Main.java\" >> edit",
+   "value": "package app;\n\npublic class Main {\n    public static void main(String[] args) {\n        System.out.println(\"${greeting}\");\n    }\n}\n",
+   "say": "Write the greeting into Main.java"
+  },
+  {
+   "do": "click",
+   "target": "button \"Save (Ctrl+S)\""
+  },
+  {
+   "do": "menu",
+   "value": "File > New > Class",
+   "say": "Create class app.util.Text with a static method"
+  },
+  {
+   "do": "wait",
+   "target": "window \"New Java Class\""
+  },
+  {
+   "do": "set_value",
+   "target": "window \"New Java Class\" >> edit \"Source folder:\"",
+   "value": "${project_name}/src"
+  },
+  {
+   "do": "set_value",
+   "target": "window \"New Java Class\" >> edit \"Package:\"",
+   "value": "app.util"
+  },
+  {
+   "do": "set_value",
+   "target": "window \"New Java Class\" >> edit \"Name:\"",
+   "value": "Text"
+  },
+  {
+   "do": "click",
+   "target": "window \"New Java Class\" >> button \"Finish\""
+  },
+  {
+   "do": "wait",
+   "target": "window \"New Java Class\"",
+   "state": "gone"
+  },
+  {
+   "do": "set_value",
+   "target": "window \"Eclipse SDK\" >> pane \"Text.java\" >> edit",
+   "value": "package app.util;\n\npublic class Text {\n    public static String shout(String s) {\n        return s.toUpperCase();\n    }\n}\n"
+  },
+  {
+   "do": "click",
+   "target": "button \"Save (Ctrl+S)\""
+  },
+  {
+   "do": "menu",
+   "value": "File > New > Folder",
+   "say": "Create the plain folder docs"
+  },
+  {
+   "do": "wait",
+   "target": "window \"New Folder\""
+  },
+  {
+   "do": "set_value",
+   "target": "window \"New Folder\" >> edit \"Enter or select the parent folder:\"",
+   "value": "${project_name}"
+  },
+  {
+   "do": "set_value",
+   "target": "window \"New Folder\" >> edit \"Folder name:\"",
+   "value": "docs",
+   "expect": [
+    {
+     "target": "window \"New Folder\" >> button \"Finish\"",
+     "state": "enabled"
+    }
+   ]
+  },
+  {
+   "do": "click",
+   "target": "window \"New Folder\" >> button \"Finish\""
+  },
+  {
+   "do": "wait",
+   "target": "window \"New Folder\"",
+   "state": "gone"
+  },
+  {
+   "do": "menu",
+   "value": "File > New > File",
+   "say": "Create docs/README.txt"
+  },
+  {
+   "do": "wait",
+   "target": "window \"Create New File\""
+  },
+  {
+   "do": "set_value",
+   "target": "window \"Create New File\" >> edit \"Enter or select the parent folder:\"",
+   "value": "${project_name}/docs"
+  },
+  {
+   "do": "set_value",
+   "target": "window \"Create New File\" >> edit \"File name:\"",
+   "value": "README.txt",
+   "expect": [
+    {
+     "target": "window \"Create New File\" >> button \"Finish\"",
+     "state": "enabled"
+    }
+   ]
+  },
+  {
+   "do": "click",
+   "target": "window \"Create New File\" >> button \"Finish\""
+  },
+  {
+   "do": "wait",
+   "target": "window \"Create New File\"",
+   "state": "gone"
+  },
+  {
+   "do": "set_value",
+   "target": "window \"Eclipse SDK\" >> pane \"README.txt\" >> edit",
+   "value": "Hello, this is the ${project_name} project."
+  },
+  {
+   "do": "click",
+   "target": "button \"Save (Ctrl+S)\""
+  }
+ ],
+ "postcondition": [
+  {
+   "target": "tab \"Package Explorer\" >> treeitem \"${project_name}\"",
+   "state": "exists"
+  },
+  {
+   "target": "tab \"Package Explorer\" >> treeitem \"src\" >> treeitem \"app\" >> treeitem \"Main.java\"",
+   "state": "exists"
+  },
+  {
+   "target": "tab \"Package Explorer\" >> treeitem \"src\" >> treeitem \"app.util\" >> treeitem \"Text.java\"",
+   "state": "exists"
+  },
+  {
+   "target": "tab \"Package Explorer\" >> treeitem \"docs\" >> treeitem \"README.txt\"",
+   "state": "exists"
+  }
+ ],
+ "status": "draft",
+ "app": {}
+}

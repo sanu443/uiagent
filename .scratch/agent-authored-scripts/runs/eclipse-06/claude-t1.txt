@@ -1,0 +1,133 @@
+Here are the steps I plan to script:
+
+1. Open File > New > Java Project. Name it with the project parameter (default ScriptDemo), then Finish.
+2. Make sure the source folder is `src`, which is Eclipse's default.
+3. Create package `app` and package `app.util` in `src`.
+4. Create class `app.Main` with a `main` method that prints the greeting parameter.
+5. Create class `app.util.Text` with one static method.
+6. Create a plain folder `docs` in the project, then a file `README.txt` in it with one line of text.
+
+I'll check these against the live app now.
+  [tool failed] Read {} -> File does not exist. Note: your current working directory is C:\Users\Administrator\AppData\Local\uiagent\studio-eclipse\models\eclipse-play.
+  [tool done] ui_attach {}
+  [tool done] ui_map {}
+  [tool done] Glob {}
+  [tool done] ui_map {}
+  [tool done] ui_map {}
+  [tool done] ui_map {}
+  [tool done] ui_map {}
+  [tool done] ui_map {}
+  [tool done] Read {}
+  [tool done] ui_snapshot {}
+An earlier draft of this Script exists. I'll test it live, one step at a time.
+  [tool done] ui_act {}
+  [tool done] ui_batch {}
+  [tool done] ui_snapshot {}
+  [tool done] ui_batch {}
+  [tool done] ui_batch {}
+  [tool done] ui_batch {}
+Main.java is created. Next I'll write the greeting into the editor and save.
+  [tool done] ui_batch {}
+  [tool done] ui_batch {}
+  [tool done] ui_batch {}
+  [tool done] ui_find {}
+I ran the whole workflow in the playground, and every step passed. It created the project `ScriptDemo` with the packages, both classes, the `docs` folder and `README.txt`. No editor tab was left unsaved. Because of that run, `ScriptDemo` now exists in your workspace. To test the Script, run it with another project name or delete `ScriptDemo` first.
+
+```uiagent-script
+{"title": "Set up a small Java project", "group": "Projects", "scope": "project", "project": "playground",
+ "params": [
+  {"name": "project_path", "label": "Project location", "kind": "folder", "default": "C:\\Users\\Administrator\\AppData\\Local\\uiagent\\sandbox\\uia06play", "project": true,
+   "target": "window \"New Java Project\" >> edit \"Location:\"", "screen": "New Java Project", "group": "Project"},
+  {"name": "project_name", "label": "Project name", "kind": "text", "default": "ScriptDemo", "required": true,
+   "target": "window \"New Java Project\" >> edit \"Project name:\"", "screen": "New Java Project", "group": "Project"},
+  {"name": "greeting", "label": "Greeting text", "kind": "text", "default": "Hello from ScriptDemo!", "required": true,
+   "target": "window \"Eclipse SDK\" >> pane \"Main.java\" >> edit", "screen": "Main.java", "group": "Source"}
+ ],
+ "steps": [
+  {"do": "menu", "value": "File > New > Java Project", "say": "Open the New Java Project wizard"},
+  {"do": "wait", "target": "window \"New Java Project\""},
+  {"do": "uncheck", "target": "window \"New Java Project\" >> checkbox \"Create module-info.java file\""},
+  {"do": "set_value", "target": "window \"New Java Project\" >> edit \"Project name:\"", "value": "${project_name}",
+   "expect": [{"target": "window \"New Java Project\" >> button \"Finish\"", "state": "enabled"}]},
+  {"do": "click", "target": "window \"New Java Project\" >> button \"Finish\""},
+  {"do": "wait", "target": "window \"New Java Project\"", "state": "gone"},
+  {"do": "expand", "target": "tab \"Package Explorer\" >> treeitem \"${project_name}\""},
+  {"do": "expect", "checks": [{"target": "tab \"Package Explorer\" >> treeitem \"src\"", "state": "exists"}]},
+  {"do": "click", "target": "tab \"Package Explorer\" >> treeitem \"src\""},
+
+  {"do": "menu", "value": "File > New > Package", "say": "Create package app"},
+  {"do": "wait", "target": "window \"New Java Package\""},
+  {"do": "set_value", "target": "window \"New Java Package\" >> edit \"Source folder:\"", "value": "${project_name}/src"},
+  {"do": "set_value", "target": "window \"New Java Package\" >> edit \"Name:\"", "value": "app",
+   "expect": [{"target": "window \"New Java Package\" >> button \"Finish\"", "state": "enabled"}]},
+  {"do": "click", "target": "window \"New Java Package\" >> button \"Finish\""},
+  {"do": "wait", "target": "window \"New Java Package\"", "state": "gone"},
+
+  {"do": "menu", "value": "File > New > Package", "say": "Create package app.util"},
+  {"do": "wait", "target": "window \"New Java Package\""},
+  {"do": "set_value", "target": "window \"New Java Package\" >> edit \"Source folder:\"", "value": "${project_name}/src"},
+  {"do": "set_value", "target": "window \"New Java Package\" >> edit \"Name:\"", "value": "app.util",
+   "expect": [{"target": "window \"New Java Package\" >> button \"Finish\"", "state": "enabled"}]},
+  {"do": "click", "target": "window \"New Java Package\" >> button \"Finish\""},
+  {"do": "wait", "target": "window \"New Java Package\"", "state": "gone"},
+
+  {"do": "menu", "value": "File > New > Class", "say": "Create class app.Main with a main method"},
+  {"do": "wait", "target": "window \"New Java Class\""},
+  {"do": "set_value", "target": "window \"New Java Class\" >> edit \"Source folder:\"", "value": "${project_name}/src"},
+  {"do": "set_value", "target": "window \"New Java Class\" >> edit \"Package:\"", "value": "app"},
+  {"do": "set_value", "target": "window \"New Java Class\" >> edit \"Name:\"", "value": "Main"},
+  {"do": "check", "target": "window \"New Java Class\" >> checkbox \"public static void main(String[] args)\"", "value": true},
+  {"do": "click", "target": "window \"New Java Class\" >> button \"Finish\""},
+  {"do": "wait", "target": "window \"New Java Class\"", "state": "gone"},
+  {"do": "set_value", "target": "window \"Eclipse SDK\" >> pane \"Main.java\" >> edit",
+   "value": "package app;\n\npublic class Main {\n    public static void main(String[] args) {\n        System.out.println(\"${greeting}\");\n    }\n}\n",
+   "say": "Write the greeting into Main.java"},
+  {"do": "click", "target": "button \"Save (Ctrl+S)\""},
+
+  {"do": "menu", "value": "File > New > Class", "say": "Create class app.util.Text with a static method"},
+  {"do": "wait", "target": "window \"New Java Class\""},
+  {"do": "set_value", "target": "window \"New Java Class\" >> edit \"Source folder:\"", "value": "${project_name}/src"},
+  {"do": "set_value", "target": "window \"New Java Class\" >> edit \"Package:\"", "value": "app.util"},
+  {"do": "set_value", "target": "window \"New Java Class\" >> edit \"Name:\"", "value": "Text"},
+  {"do": "click", "target": "window \"New Java Class\" >> button \"Finish\""},
+  {"do": "wait", "target": "window \"New Java Class\"", "state": "gone"},
+  {"do": "set_value", "target": "window \"Eclipse SDK\" >> pane \"Text.java\" >> edit",
+   "value": "package app.util;\n\npublic class Text {\n    public static String shout(String s) {\n        return s.toUpperCase();\n    }\n}\n"},
+  {"do": "click", "target": "button \"Save (Ctrl+S)\""},
+
+  {"do": "menu", "value": "File > New > Folder", "say": "Create the plain folder docs"},
+  {"do": "wait", "target": "window \"New Folder\""},
+  {"do": "set_value", "target": "window \"New Folder\" >> edit \"Enter or select the parent folder:\"", "value": "${project_name}"},
+  {"do": "set_value", "target": "window \"New Folder\" >> edit \"Folder name:\"", "value": "docs",
+   "expect": [{"target": "window \"New Folder\" >> button \"Finish\"", "state": "enabled"}]},
+  {"do": "click", "target": "window \"New Folder\" >> button \"Finish\""},
+  {"do": "wait", "target": "window \"New Folder\"", "state": "gone"},
+
+  {"do": "menu", "value": "File > New > File", "say": "Create docs/README.txt"},
+  {"do": "wait", "target": "window \"Create New File\""},
+  {"do": "set_value", "target": "window \"Create New File\" >> edit \"Enter or select the parent folder:\"", "value": "${project_name}/docs"},
+  {"do": "set_value", "target": "window \"Create New File\" >> edit \"File name:\"", "value": "README.txt",
+   "expect": [{"target": "window \"Create New File\" >> button \"Finish\"", "state": "enabled"}]},
+  {"do": "click", "target": "window \"Create New File\" >> button \"Finish\""},
+  {"do": "wait", "target": "window \"Create New File\"", "state": "gone"},
+  {"do": "set_value", "target": "window \"Eclipse SDK\" >> pane \"README.txt\" >> edit", "value": "Hello, this is the ${project_name} project."},
+  {"do": "click", "target": "button \"Save (Ctrl+S)\""}
+ ],
+ "postcondition": [
+  {"target": "tab \"Package Explorer\" >> treeitem \"${project_name}\"", "state": "exists"},
+  {"target": "tab \"Package Explorer\" >> treeitem \"src\" >> treeitem \"app\" >> treeitem \"Main.java\"", "state": "exists"},
+  {"target": "tab \"Package Explorer\" >> treeitem \"src\" >> treeitem \"app.util\" >> treeitem \"Text.java\"", "state": "exists"},
+  {"target": "tab \"Package Explorer\" >> treeitem \"docs\" >> treeitem \"README.txt\"", "state": "exists"}
+ ]}
+```
+
+Where each selector came from:
+- **Live run (all passed):** every dialog control, the menu paths, the `Package Explorer` tree items and the `Save (Ctrl+S)` button. The `Main.java`, `Text.java` and `README.txt` editor panes also come from this run. I ran it with the default values, so `${project_name}` and `${greeting}` substitution is untested.
+- **Screen cards (`ui_map`):** New Java Project, New Java Package, New Java Class, New Folder and Create New File.
+- **Earlier draft:** the layout of the steps. I changed it to give each wizard an explicit `${project_name}/src` source folder and parent folder.
+- **Guess:** the `project_path` target, which is a disabled field. No step uses it, because the project goes into the default workspace location.
+- **Greeting limit:** a double quote or backslash in the greeting would break the Java string.
+- **`README.txt` text:** it is "Hello, this is the ${project_name} project." and only the project name changes it. Tell me if you want that line to be a parameter too.
+- **`Text.shout`:** I chose this as the static method.
+== Script draft saved: set-up-a-small-java-project-2 revision 1 (Set up a small Java project)
+-- turn done in 154.4 s

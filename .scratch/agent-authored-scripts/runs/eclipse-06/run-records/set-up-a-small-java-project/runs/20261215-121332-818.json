@@ -1,0 +1,42 @@
+{
+ "id": "20261215-121332-818",
+ "at": "2026-12-15 12:13:32",
+ "script": "set-up-a-small-java-project",
+ "title": "Set up a small Java project",
+ "revision": 1,
+ "published": false,
+ "set": null,
+ "values": {
+  "project_path": "C:\\Users\\Administrator\\AppData\\Local\\uiagent\\sandbox\\uia06play",
+  "project_name": "ScriptDemo",
+  "greeting": "Hello from ScriptDemo!"
+ },
+ "project": "playground",
+ "test": true,
+ "started_app": true,
+ "ok": false,
+ "failed_step": 2,
+ "seconds": 8.842,
+ "steps": [
+  {
+   "index": 0,
+   "text": "Choose File > New > Java Project",
+   "ok": true,
+   "seconds": 1.76
+  },
+  {
+   "index": 1,
+   "text": "Wait for New Java Project",
+   "ok": true,
+   "seconds": 3.751
+  },
+  {
+   "index": 2,
+   "text": "Type C:\\Users\\Administrator\\AppData\\Local\\uiagent\\sandbox\\uia06play into Location:",
+   "ok": false,
+   "seconds": 3.329,
+   "expected": "window \"New Java Project\" >> edit \"Location:\" exists (to set_value it)",
+   "found": "AttributeError: 'EditWrapper' object has no attribute 'iface_legacy_iaccessible'"
+  }
+ ]
+}

@@ -1,0 +1,7 @@
+{
+  "id": "eclipse",
+  "name": "Eclipse",
+  "exe": "C:\\Users\\Administrator\\tools\\eclipse\\eclipse.exe",
+  "process": "eclipse.exe",
+  "window": " - Eclipse IDE$"
+}

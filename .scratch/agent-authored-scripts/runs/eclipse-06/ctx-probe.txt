@@ -1,0 +1,9 @@
+{"type": "start", "title": "probe", "total": 6, "values": {}, "steps": ["Right-click ScriptDemo and choose New > Folder", "Wait for New Folder", "Type notes into Folder name:", "Click Finish", "Wait for New Folder to close", "Check that notes exists"]}
+{"type": "step", "index": 0, "text": "Right-click ScriptDemo and choose New > Folder", "ok": true, "seconds": 4.545}
+{"type": "step", "index": 1, "text": "Wait for New Folder", "ok": true, "seconds": 1.629}
+{"type": "step", "index": 2, "text": "Type notes into Folder name:", "ok": true, "seconds": 1.781}
+{"type": "step", "index": 3, "text": "Click Finish", "ok": true, "seconds": 1.855}
+{"type": "step", "index": 4, "text": "Wait for New Folder to close", "ok": true, "seconds": 1.354}
+{"type": "step", "index": 5, "text": "Check that notes exists", "ok": true, "seconds": 1.32}
+{"type": "done", "ok": true, "failed_step": null, "seconds": 12.486}
+pid 3508 seconds 12.49

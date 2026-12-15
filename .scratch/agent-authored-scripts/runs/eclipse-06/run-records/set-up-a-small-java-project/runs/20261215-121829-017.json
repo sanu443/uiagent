@@ -1,0 +1,54 @@
+{
+ "id": "20261215-121829-017",
+ "at": "2026-12-15 12:18:29",
+ "script": "set-up-a-small-java-project",
+ "title": "Set up a small Java project",
+ "revision": 2,
+ "published": false,
+ "set": null,
+ "values": {
+  "project_path": "C:\\Users\\Administrator\\AppData\\Local\\uiagent\\sandbox\\uia06play",
+  "project_name": "ScriptDemo",
+  "greeting": "Hello from ScriptDemo!"
+ },
+ "project": "playground",
+ "test": true,
+ "started_app": true,
+ "ok": false,
+ "failed_step": 4,
+ "seconds": 26.314,
+ "steps": [
+  {
+   "index": 0,
+   "text": "Choose File > New > Java Project",
+   "ok": true,
+   "seconds": 1.81
+  },
+  {
+   "index": 1,
+   "text": "Wait for New Java Project",
+   "ok": true,
+   "seconds": 3.305
+  },
+  {
+   "index": 2,
+   "text": "Untick Use default location",
+   "ok": true,
+   "seconds": 5.501
+  },
+  {
+   "index": 3,
+   "text": "Type C:\\Users\\Administrator\\AppData\\Local\\uiagent\\sandbox\\uia06play into Location:",
+   "ok": true,
+   "seconds": 2.489
+  },
+  {
+   "index": 4,
+   "text": "Type ScriptDemo into Project name:",
+   "ok": false,
+   "seconds": 13.208,
+   "expected": "window \"New Java Project\" >> button \"Finish\" enabled",
+   "found": "it is disabled"
+  }
+ ]
+}

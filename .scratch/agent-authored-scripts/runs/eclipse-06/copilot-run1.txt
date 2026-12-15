@@ -1,0 +1,9 @@
+   Started Eclipse (playground)
+Test run: 59 steps
+ok     1. Choose File > New > Java Project  (1.76 s)
+ok     2. Wait for New Java Project  (3.75 s)
+FAIL   3. Type C:\Users\Administrator\AppData\Local\uiagent\sandbox\uia06play into Location:  (3.33 s)
+        expected: window "New Java Project" >> edit "Location:" exists (to set_value it)
+        found:    AttributeError: 'EditWrapper' object has no attribute 'iface_legacy_iaccessible'
+FAILED at step 2 in 8.8 s  (run 20261215-121332-818)
+-- the failure was put into Script chat 4e9b627935c8: `say ""` sends it to the agent

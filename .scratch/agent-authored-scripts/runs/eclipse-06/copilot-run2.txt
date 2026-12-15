@@ -1,0 +1,11 @@
+   Started Eclipse (playground)
+Test run: 60 steps
+ok     1. Choose File > New > Java Project  (1.81 s)
+ok     2. Wait for New Java Project  (3.31 s)
+ok     3. Untick Use default location  (5.50 s)
+ok     4. Type C:\Users\Administrator\AppData\Local\uiagent\sandbox\uia06play into Location:  (2.49 s)
+FAIL   5. Type ScriptDemo into Project name:  (13.21 s)
+        expected: window "New Java Project" >> button "Finish" enabled
+        found:    it is disabled
+FAILED at step 4 in 26.3 s  (run 20261215-121829-017)
+-- the failure was put into Script chat 4e9b627935c8: `say ""` sends it to the agent

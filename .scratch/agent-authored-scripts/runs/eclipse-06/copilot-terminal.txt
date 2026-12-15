@@ -1,0 +1,73 @@
+::step ok 1.60 Choose File > New > Java Project
+::step ok 2.13 Wait for New Java Project
+::step ok 4.04 Untick Create module-info.java file
+::step ok 5.66 Type TermDemo into Project name:
+::step ok 3.42 Click Finish
+::step ok 2.66 Wait for New Java Project to close
+::step ok 3.25 Expand TermDemo
+::step ok 2.99 Click src
+::step ok 0.95 Choose File > New > Package
+::step ok 1.42 Wait for New Java Package
+::step ok 3.67 Type app into Name:
+::step ok 3.43 Click Finish
+::step ok 1.41 Wait for New Java Package to close
+::step ok 2.98 Click src
+::step ok 0.94 Choose File > New > Package
+::step ok 1.43 Wait for New Java Package
+::step ok 3.78 Type app.util into Name:
+::step ok 3.22 Click Finish
+::step ok 1.45 Wait for New Java Package to close
+::step ok 3.00 Click app
+::step ok 0.91 Choose File > New > Class
+::step ok 1.74 Wait for New Java Class
+::step ok 3.96 Type app into Package:
+::step ok 4.00 Type Main into Name:
+::step ok 3.98 Tick public static void main(String[] args)
+::step ok 3.43 Click Finish
+::step ok 3.04 Wait for New Java Class to close
+::step ok 3.69 Type package app;
+
+public class Main {
+    public static void main(String[] args) {
+        System.out.println("Hi from the terminal");
+    }
+}
+ into edit
+::step ok 3.22 Click Save (Ctrl+S)
+::step ok 3.24 Click app.util
+::step ok 1.05 Choose File > New > Class
+::step ok 1.87 Wait for New Java Class
+::step ok 4.13 Type app.util into Package:
+::step ok 4.17 Type Text into Name:
+::step ok 3.58 Click Finish
+::step ok 2.15 Wait for New Java Class to close
+::step ok 4.02 Type package app.util;
+
+public class Text {
+    public static String value() {
+        return "Text";
+    }
+}
+ into edit
+::step ok 3.45 Click Save (Ctrl+S)
+::step ok 3.24 Click TermDemo
+::step ok 1.03 Choose File > New > Folder
+::step ok 1.69 Wait for New Folder
+::step ok 3.87 Type TermDemo into Enter or select the parent folder:
+::step ok 3.93 Type docs into Folder name:
+::step ok 3.37 Click Finish
+::step ok 1.61 Wait for New Folder to close
+::step ok 3.12 Click docs
+::step ok 1.01 Choose File > New > File
+::step ok 1.63 Wait for Create New File
+::step ok 3.92 Type TermDemo/docs into Enter or select the parent folder:
+::step ok 3.90 Type README.txt into File name:
+::step ok 3.37 Click Finish
+::step ok 2.76 Wait for Create New File to close
+::step ok 3.69 Type This project was created by the Eclipse setup script.
+ into edit
+::step ok 3.14 Click Save (Ctrl+S)
+::step ok 1.43 Check that TermDemo exists
+::step ok 1.36 Check that Main.java exists
+::step ok 1.36 Check that Text.java exists
+::step ok 1.34 Check that README.txt exists

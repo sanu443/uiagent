@@ -1,0 +1,11 @@
+the Package Explorer shows no ScriptDemo
+the Package Explorer shows no ScriptDemo/src
+the Package Explorer shows no ScriptDemo/src/app
+the Package Explorer shows no ScriptDemo/src/app/Main.java
+the Package Explorer shows no ScriptDemo/src/app.util
+the Package Explorer shows no ScriptDemo/src/app.util/Text.java
+the Package Explorer shows no ScriptDemo/docs
+the Package Explorer shows no ScriptDemo/docs/README.txt
+docs/README.txt is not on disk
+src/app/Main.java is not on disk
+src/app/util/Text.java is not on disk

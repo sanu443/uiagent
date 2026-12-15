@@ -1,0 +1,67 @@
+Set up a small Java project  [set-up-a-small-java-project-2, revision 1, published revision 1]
+Parameters: project_path='C:\\Users\\Administrator\\AppData\\Local\\uiagent\\sandbox\\uia06play', project_name='ScriptDemo', greeting='Hello from ScriptDemo!'
+  1. Open the New Java Project wizard
+  2. Wait for New Java Project
+  3. Untick Create module-info.java file
+  4. Type {project_name} into Project name:
+  5. Click Finish
+  6. Wait for New Java Project to close
+  7. Expand {project_name}
+  8. Check that src exists
+  9. Click src
+ 10. Create package app
+ 11. Wait for New Java Package
+ 12. Type {project_name}/src into Source folder:
+ 13. Type app into Name:
+ 14. Click Finish
+ 15. Wait for New Java Package to close
+ 16. Create package app.util
+ 17. Wait for New Java Package
+ 18. Type {project_name}/src into Source folder:
+ 19. Type app.util into Name:
+ 20. Click Finish
+ 21. Wait for New Java Package to close
+ 22. Create class app.Main with a main method
+ 23. Wait for New Java Class
+ 24. Type {project_name}/src into Source folder:
+ 25. Type app into Package:
+ 26. Type Main into Name:
+ 27. Tick public static void main(String[] args) if True, else untick it
+ 28. Click Finish
+ 29. Wait for New Java Class to close
+ 30. Write the greeting into Main.java
+ 31. Click Save (Ctrl+S)
+ 32. Create class app.util.Text with a static method
+ 33. Wait for New Java Class
+ 34. Type {project_name}/src into Source folder:
+ 35. Type app.util into Package:
+ 36. Type Text into Name:
+ 37. Click Finish
+ 38. Wait for New Java Class to close
+ 39. Type package app.util;
+
+public class Text {
+    public static String shout(String s) {
+        return s.toUpperCase();
+    }
+}
+ into edit
+ 40. Click Save (Ctrl+S)
+ 41. Create the plain folder docs
+ 42. Wait for New Folder
+ 43. Type {project_name} into Enter or select the parent folder:
+ 44. Type docs into Folder name:
+ 45. Click Finish
+ 46. Wait for New Folder to close
+ 47. Create docs/README.txt
+ 48. Wait for Create New File
+ 49. Type {project_name}/docs into Enter or select the parent folder:
+ 50. Type README.txt into File name:
+ 51. Click Finish
+ 52. Wait for Create New File to close
+ 53. Type Hello, this is the {project_name} project. into edit
+ 54. Click Save (Ctrl+S)
+ 55. Check that {project_name} exists
+ 56. Check that Main.java exists
+ 57. Check that Text.java exists
+ 58. Check that README.txt exists

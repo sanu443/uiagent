@@ -1,0 +1,22 @@
+{
+ "id": "20261215-122822-643",
+ "at": "2026-12-15 12:28:22",
+ "script": "set-up-a-small-java-project",
+ "title": "Set up a small Java project",
+ "revision": 3,
+ "published": false,
+ "set": null,
+ "values": {
+  "project_path": "C:\\Users\\Administrator\\AppData\\Local\\uiagent\\sandbox\\uia06play",
+  "project_name": "ScriptDemo",
+  "greeting": "Hello from ScriptDemo!"
+ },
+ "project": "playground",
+ "test": true,
+ "started_app": false,
+ "ok": false,
+ "failed_step": null,
+ "seconds": 0,
+ "steps": [],
+ "error": "OSError: [WinError -2147221008] CoInitialize has not been called"
+}
