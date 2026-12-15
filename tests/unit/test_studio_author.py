@@ -1,0 +1,128 @@
+"""The headless Author client (uiagent/studio/author.py) against Studio's HTTP API, with the fake provider and the
+fake app the Scripts run on (scriptapp.py). Ticket 01 of agent-authored-scripts: a chat that yields a Script draft,
+an Approval round trip, a Test run with a failing step, Publish. The client remembers the chat between calls."""
+import pytest
+
+from uiagent.explore import gate as G
+from uiagent.studio import author
+
+from .fakeprovider import FakeProvider
+from .test_studio import dirs  # noqa: F401 - fixture
+from .test_studio_chats import answer
+from .test_studio_params import TWO
+from .test_studio_projects import PC, Proj, project_app
+from .test_studio_repair import BROKEN
+
+
+@pytest.fixture
+def studio(dirs):  # noqa: F811
+    s = Proj(FakeProvider(), PC())
+    yield s
+    s.httpd.shutdown()
+
+
+@pytest.fixture
+def ask(studio, dirs, capsys):  # noqa: F811
+    """Run one client command as Claude Code would (`py -m uiagent author ...`): (exit code, printed text)."""
+    state = dirs / "author.json"
+
+    def run(*args):
+        code = author.main(["--url", studio.base, "--state", str(state), *args])
+        return code, capsys.readouterr().out
+    return run
+
+
+def fake_app(studio, dirs):  # noqa: F811
+    """A registered app with an App Model and a playground Project that the running (fake) app shows."""
+    a = studio("POST", "/api/apps", {"name": "Fake", "exe": r"C:\fake\fake.exe"})[1]
+    from pathlib import Path
+    (Path(a["model_dir"]) / "index.md").write_text("# Fake\n")
+    (dirs / "work" / "play").mkdir(parents=True)
+    p = studio("POST", f"/api/apps/{a['id']}/projects", {"path": str(dirs / "work" / "play"), "playground": True})[1]
+    studio.pc.app = project_app(p["path"])
+    return a, p
+
+
+def test_a_chat_yields_a_script_draft_that_the_client_shows(studio, dirs, ask):  # noqa: F811
+    a, p = fake_app(studio, dirs)
+    code, out = ask("new", a["id"], "--playground", "--provider", "copilot")
+    assert code == 0 and "chat" in out
+    [listed] = studio("GET", f"/api/apps/{a['id']}/chats")[1]["chats"]
+    chat = studio("GET", f"/api/apps/{a['id']}/chats/{listed['id']}")[1]
+    assert chat["provider"] == "copilot" and chat["project"] == p["id"] and "ui_act" in chat["tools"]
+
+    studio.fake.turns.append([{"type": "tool", "id": "t1", "name": "ui_snapshot", "input": {"window": "Fake"},
+                               "status": "done"}, {"type": "text", "text": answer(TWO)}])
+    code, out = ask("say", "Make a project called Demo")
+    assert code == 0
+    assert "ui_snapshot" in out and "Here is the Script." in out               # tool line, streamed answer
+    assert "Script draft" in out and "revision 1" in out
+    assert studio.fake.chat_convs[-1].sent[-1].endswith("Make a project called Demo")
+
+    code, out = ask("script")                                                  # the remembered draft
+    assert code == 0 and TWO["title"] in out and "1." in out and "not published" in out
+
+
+def test_an_approval_round_trip(studio, dirs, ask):  # noqa: F811
+    a, p = fake_app(studio, dirs)
+    studio.pc.app = project_app(str(dirs / "work" / "real"))      # a real Project is open: the chat must ask
+    opened = []
+    factory = studio.httpd.conversation_factory
+    studio.httpd.conversation_factory = lambda app, *rest: (opened.append(app), factory(app, *rest))[1]
+    ask("new", a["id"], "--provider", "claude")
+    studio.fake.turns += ["Looking at the app.", "I need to press Finish."]
+    ask("say", "make a project")
+    env = opened[-1]["mcp_env"]
+    assert env["UIAGENT_SAFETY"] == "ask"
+    with pytest.raises(G.NeedsApproval):                          # the chat's MCP server refuses and files a request
+        G.Gate("ask", env["UIAGENT_APPROVALS"]).check("ui_act", "click", "Finish")
+
+    code, out = ask("say", "go on")
+    assert code == 0 and "Approval needed" in out and "Finish" in out
+    code, out = ask("approvals")
+    assert "Finish" in out
+    code, out = ask("approve")                                    # the only pending one
+    assert code == 0 and "approved" in out
+    G.Gate("ask", env["UIAGENT_APPROVALS"]).check("ui_act", "click", "Finish")       # now it runs, once
+    assert "no pending" in ask("approvals")[1]
+
+
+def test_a_failing_test_run_shows_expected_and_found_and_goes_into_the_chat(studio, dirs, ask):  # noqa: F811
+    a, p = fake_app(studio, dirs)
+    ask("new", a["id"], "--playground", "--provider", "claude")
+    studio.fake.turns.append(answer(BROKEN))
+    ask("say", "Make a project")
+    code, out = ask("test-run", "--param", "name=T1")
+    assert code == 1
+    assert "FAIL   5. Click Create" in out or "FAIL" in out and 'button "Create"' in out
+    assert "expected:" in out and "found:" in out and "FAILED at step" in out
+    assert "put into Script chat" in out
+
+    studio.fake.turns.append(answer(TWO, "The button is Finish."))
+    code, out = ask("say", "")                                    # sends the failure on, as the page does
+    sent = studio.fake.chat_convs[-1].sent[-1]
+    assert 'button "Create"' in sent and "revision 2" in out
+    code, out = ask("publish")                                    # a repair needs a passing run first
+    assert code == 1 and "passing run" in out
+    studio.pc.app = project_app(p["path"])                        # the failed run left the wizard open
+    code, out = ask("test-run", "--param", "name=T2")
+    assert code == 0 and "PASSED" in out
+
+
+def test_publish_and_the_script_shows_published(studio, dirs, ask):  # noqa: F811
+    a, p = fake_app(studio, dirs)
+    ask("new", a["id"], "--playground")
+    studio.fake.turns.append(answer(TWO))
+    ask("say", "Make a project")
+    assert ask("test-run")[0] == 0
+    code, out = ask("publish")
+    assert code == 0 and "published revision 1" in out
+    assert "published revision 1" in ask("script")[1]
+    assert "main(SCRIPT)" in ask("script", "--code")[1]
+    published = studio("GET", f"/api/apps/{a['id']}/published")[1]["scripts"]
+    assert [x["title"] for x in published] == [TWO["title"]]
+
+
+def test_studio_not_running_is_said_plainly(dirs, capsys):  # noqa: F811
+    code = author.main(["--url", "http://127.0.0.1:9", "--state", str(dirs / "s.json"), "apps"])
+    assert code == 1 and "not reachable" in capsys.readouterr().out

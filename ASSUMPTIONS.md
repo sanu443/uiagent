@@ -11,13 +11,15 @@ What this project is betting on. Updated whenever evidence changes.
   - microsoft/UFO, 10.3k stars: full agent that needs its own LLM endpoint.
   - pywinauto already implements headless Win32 menus (WM_INITMENUPOPUP + WM_COMMAND), UIA pattern actions, ComboBox selection and keyboard input.
 - Implication if broken: the agent layer (snapshot, refs, selectors, recipes, MCP) is ~1.5k lines and only touches pywinauto through wrappers, so it could be moved onto another base.
-- Last checked: 2026-12-09
+- Power Automate Desktop: ruled out by Mihai on 2026-12-15 ("not gonna be the right solution for us"). It is installed on this PC (Store package `Microsoft.PowerAutomateDesktop`) but was not tested. uiagent stays our own tool; ideas may be borrowed from Microsoft UFO² (`../ufo-eval/`).
+- Last checked: 2026-12-15
 
 ## A2: UIA patterns can drive every control headlessly
 - Status: broken, mitigated
 - Evidence: Eclipse's native menu bar ignores ExpandCollapse.Expand and blocks on Invoke without showing a menu. agent-desktop refuses the same action. Reading the HMENU (pywinauto Menu) and *posting* WM_COMMAND opened File > New > Java Project and Help > About without Eclipse taking the foreground.
 - Implication: classic menus go through the native channel (`menu` action). Owner-drawn or ribbon menus still need UIA elements or keyboard policy.
-- Last checked: 2026-12-09
+- Excel (Microsoft 365, 2026-12-15, native client, `headless` policy): the start screen's "Blank workbook" opened by Invoke, ribbon tabs switched by `select`, ribbon buttons and grid cells (`dataitem#A1`) are in the tree, and `set_value` wrote cells (read back by value). Typing into a cell needs `keyboard`. After `set_value` Excel stays in "Enter" cell mode and the ribbon's Sort buttons stay disabled. No headless way to commit the entry yet ([limitations.md](docs/limitations.md), `workspace/documentation/excel/notes.md`).
+- Last checked: 2026-12-15
 
 ## A3: UIA runtime ids identify an element across snapshots
 - Status: shaky, mitigated
@@ -60,7 +62,8 @@ What this project is betting on. Updated whenever evidence changes.
 - Workaround in Exploration (2026-12-11): `uiagent.explore.bridge.BridgeBackend` reads the tree through the managed client (`uiagent/explore/uia_bridge/bridge.cs`, built by the .NET Framework's csc.exe on first use; no Python package). Select it with `UIAGENT_BACKEND=bridge`. The Survey of Eclipse ran end to end through it (A14).
 - Update 2026-12-11 ~09:25: not reproducing. `py -m uiagent snapshot --process eclipse.exe` returned Eclipse's full tree, `find` matched controls, and a Flow attached and fired `File > New > Java Project` through the pywinauto backend. Cause of the earlier failure unknown; keep the .NET bridge plan until it holds across a reboot.
 - Update 2026-12-14: broken again for top-level listing (`Desktop(backend="uia").windows()` and `py -m uiagent windows` return nothing; the handshake unit test fails on it), while a pid-scoped tree works (Notepad read in full through `PywinautoBackend`). Windows Settings' page and Edge's page content stay empty through every client, managed one included (limitations.md B6).
-- Last checked: 2026-12-14
+- Update 2026-12-15: working again from the agent shell: `py -m uiagent windows` lists top-level windows (Notepad, Eclipse, Excel), and `snapshot --process` read Notepad's and Excel's full trees through the native client. The unit suite passed 269/269 (handshake test deselected, not re-run).
+- Last checked: 2026-12-15
 
 ## A10: One Describe call per Episode is enough to write good Screen cards
 - Status: holding

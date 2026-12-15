@@ -488,6 +488,31 @@ object with `start`, `send(text)` (yields provider events), `cancel`, `close`, `
 **Careful:** running a Script acts on the real app. A Script on the sample App Model drives whatever Eclipse
 is open on this PC.
 
+## Driving Studio headlessly (the Author client)
+
+`studio/author.py` (`py -m uiagent author …`) lets an agent such as Claude Code play the Author with no browser,
+one person-like turn per call, through the same routes the page uses. It is how the agent-authored-scripts
+spec proves the whole path end to end. Start Studio without a window, then:
+
+```powershell
+py -m uiagent studio --no-window --port 8771          # or any running Studio
+$env:UIAGENT_STUDIO_URL = "http://127.0.0.1:8771"     # default http://127.0.0.1:8770
+py -m uiagent author apps                             # registered apps;  projects APP  (* = playground)
+py -m uiagent author new eclipse --playground --provider copilot   # a Script chat on the Sandbox Project
+py -m uiagent author say "Make a Java project called ScriptDemo"   # streamed answer, tool lines, draft / approval
+py -m uiagent author approve                          # or deny; `approvals` lists the pending ones
+py -m uiagent author script                           # steps in plain words, revision, published; --code: Python
+py -m uiagent author test-run --param name=Demo       # each step, expected vs found on a failure
+py -m uiagent author say ""                           # a failed Test run waits in the chat: this sends it on
+py -m uiagent author publish
+```
+
+The client remembers the app, chat and Script in `author.json` in the Studio folder (`--state` to change it), so
+each call continues the same conversation; `use CHAT --app APP` resumes an older chat. Exit codes: 0 done, 1
+failed (a failed Test run, an HTTP error), 2 Studio asks the Author first (dangerous steps → `--confirm`, no
+playground or a real Project → `--real`, another Project open → `--switch open|restart|here`). The rule for a
+fair test: say only what a person would say (the task, answers, corrections); never paste selectors or a Script.
+
 ## Exploration jobs and web research
 
 Tickets 11-12 (`studio/jobs.py`; the routes are in its docstring and `server.py`'s). An Exploration runs
@@ -633,11 +658,20 @@ decision through the API (header guard, unknown ids 404) letting the action run 
 Project is `sandbox` only while the app shows it (another Project or the app not running → `ask`); a Script chat of a
 playground Project Script inherits its Project; the brief has the agent explore a gap itself.
 
+`tests/unit/test_studio_author.py`: the headless Author client against the HTTP API (fake provider + fake app): a
+chat on the playground yields a draft the client shows (tool line, streamed text, `script`), an Approval round
+trip, a failing Test run with expected/found put into the chat and sent on by `say ""`, the repair needing a
+passing run before Publish, Publish and the Run view list; Studio not running is said plainly. A live smoke check
+with the Copilot provider on Eclipse (read-only question) passed on 2026-12-15.
+
 `tests/unit/test_studio_appmodel.py`: App Model export from one app and import into another through the
 HTTP API (zip download with `X-App-Version`, header guard, the copy equals the original, a non-zip refused).
 The merge rules themselves are tested in `test_explore_exchange.py`.
 
 ## Next steps
+
+Direction and order (agent-authored Scripts proved without the browser, then Demonstrations):
+[roadmap.md](roadmap.md).
 
 The agreed target for Script authoring and running (roles, Projects, Script chats on disk, typed
 Parameters, import/export) is [.scratch/script-authoring/spec.md](../.scratch/script-authoring/spec.md);

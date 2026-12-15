@@ -27,6 +27,7 @@ architecture to fit one app: record the limit instead.
 | App | Status |
 |---|---|
 | `windows-settings` | Blocked on this PC: Settings is a UWP app and its page content is not visible to UI Automation from here (see `documentation/windows-settings/notes.md`). `display/read_main_display.py` is written but unverified |
+| `excel` | Notes only (`documentation/excel/notes.md`): ribbon, cells and the start screen work headlessly; cell edit mode blocks Sort. No app folder or Scripts yet |
 
 Eclipse has no app folder here yet: its verified workflows are the repo's `recipes/eclipse_*.json` and the
 Studio sample (`uiagent/studio/sample/eclipse/`).

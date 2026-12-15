@@ -34,6 +34,9 @@ known cost or gap; **risk** = may misbehave, not proven either way. Evidence for
   but the model has to ask for more.
 - Headless menus need a native Win32 menu bar (Win32, MFC, WinForms `MainMenu`, SWT). Ribbon,
   owner-drawn, Electron and WPF menus go through their UIA elements, and may need `keyboard` policy.
+- Grid cells (Excel, checked 2026-12-15) take a value headlessly through `set_value`, but the app stays in
+  cell-edit mode afterwards, and commands that need a committed cell (Excel's ribbon Sort) stay disabled. Typing
+  into a cell needs `keyboard`. Details: `workspace/documentation/excel/notes.md`.
 - Physical input (`keyboard`/`mouse`) needs an unlocked, interactive session and takes focus from the
   user. Headless runs with the session locked are untested (A6).
 
