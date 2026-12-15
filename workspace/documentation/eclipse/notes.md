@@ -45,3 +45,14 @@ UIA client (`UIAGENT_BACKEND` unset), headless only: no keyboard, no mouse, no f
 - Transient reads: while an editor opens the snapshot can come back with no window, and while a dialog closes UIA can
   raise COMError ("Unspecified error"). The Script runner retries both up to the step timeout (fixed 2026-12-15).
 - Run time: 58 steps in 110-135 s (about 2 s a step; each step snapshots the whole app at least twice).
+
+## Scripts
+
+- `forta-stiinta` (step list, written by Claude Code, verified 2026-12-15): in the open workspace, a Java project
+  (`project_name`, default `FortaStiinta`, no module-info), then class `<package>.<class_name>` (defaults `app.Main`)
+  with a main method whose body prints `message` (default `Forta Stiinta`), saved. 20 steps, about 40 s. Uses only the
+  selectors in the table above (New Java Project / Class wizards, the StyledText editor `pane "<Class>.java" >> edit`,
+  toolbar Save). Passed twice on a fresh copy of the template workspace: once right after Eclipse started, once with
+  the first run's editor still open (second project name); the saved file compiled and printed `Forta Stiinta`.
+  Limits: the Java project must not exist yet (the wizard's Finish stays disabled); `message` is not escaped
+  (no `"` or `\`).

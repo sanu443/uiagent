@@ -227,6 +227,17 @@ def test_mcp_config_turns_the_log_on(tmp_path):
     c = mcp_config(str(tmp_path), strict=True)["mcpServers"]["uiagent"]
     assert c["type"] == "local" and c["args"][-1] == "mcp" and c["tools"] == ["*"]
     assert c["env"]["UIAGENT_LOG"] == str(tmp_path) and c["env"]["UIAGENT_LOG_STRICT"] == "1"
+    assert c["env"]["PYTHONPATH"] == str(ROOT)        # from source; the frozen exe leaves PYTHONPATH out
+
+
+def test_mcp_config_frozen_exe_sets_no_pythonpath(monkeypatch):
+    # The exe carries its code; REPO_ROOT would be PyInstaller's temp unpack folder, gone when a client starts it.
+    from uiagent import frozen
+    from uiagent.headless import mcp_config
+    monkeypatch.setattr(frozen, "FROZEN", True)
+    monkeypatch.setattr(frozen.sys, "executable", r"C:\bin\uiagent.exe")
+    c = mcp_config()["mcpServers"]["uiagent"]
+    assert "PYTHONPATH" not in c["env"] and c["command"].endswith("uiagent.exe") and c["args"] == ["mcp"]
 
 
 # ---- names-only mode, secrets, the local redact file, --params-file, --version (the release loop: AGENT_MANUAL.md)

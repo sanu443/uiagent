@@ -72,12 +72,16 @@ def exe(name: str) -> Optional[str]:
 
 
 def mcp_server_spec(extra_env: Optional[dict] = None) -> dict:
-    """How to start the uiagent MCP server: this Python, with the repo on PYTHONPATH, plus the chat's own
-    variables (App Model folder, safety mode, approvals folder: studio/approvals.py)."""
-    from ..frozen import self_command
+    """How to start the uiagent MCP server: this Python (or the exe), plus the chat's own variables (App Model
+    folder, safety mode, approvals folder: studio/approvals.py). From source the repo goes on PYTHONPATH; the
+    frozen exe carries its code, so PYTHONPATH is left out (REPO_ROOT would be PyInstaller's temp unpack folder,
+    which is gone by the time a client starts the server)."""
+    from ..frozen import FROZEN, self_command
     cmd = self_command("mcp")
-    return {"command": cmd[0], "args": cmd[1:],
-            "env": {"PYTHONPATH": str(REPO_ROOT), "PYTHONIOENCODING": "utf-8", **(extra_env or {})}}
+    env = {"PYTHONIOENCODING": "utf-8", **(extra_env or {})}
+    if not FROZEN:
+        env = {"PYTHONPATH": str(REPO_ROOT), **env}
+    return {"command": cmd[0], "args": cmd[1:], "env": env}
 
 
 class _Proc:

@@ -33,6 +33,37 @@ uiagent.exe studio   [--port N] [--no-window]
 
 `--window` takes a regular expression matched against window titles (`--process NAME.exe` also works).
 
+## QUICKSTART (exact commands, work PC)
+
+Copy-paste into PowerShell. Downloads the newest exe and this manual, prints the commit, then runs one test.
+Nothing here needs sign-in, `gh` or git; `curl.exe` is built into Windows.
+
+```powershell
+# 1. Download the exe and the manual into %LOCALAPPDATA%\uiagent\bin (overwrites the old ones).
+foreach ($f in 'uiagent.exe','AGENT_MANUAL.md') {
+  curl.exe -fL --retry 3 --create-dirs -o "$env:LOCALAPPDATA\uiagent\bin\$f" "https://github.com/sanu443/uiagent/releases/download/test-latest/$f"
+}
+
+# 2. Which build is this? Put this commit in the report.
+$u = "$env:LOCALAPPDATA\uiagent\bin\uiagent.exe"
+& $u --version
+
+# 3a. Run a deterministic Script (no LLM). <app>/<script> is e.g. vflash/open-project.
+$p = "$env:LOCALAPPDATA\uiagent\local\params.json"
+$opt = @(); if (Test-Path $p) { $opt = @('--params-file', $p) }
+& $u test <app>/<script> --start --names-only --goal "<ONE-SENTENCE GOAL>" @opt
+"exit=$LASTEXITCODE"      # 0 passed; 1 a step failed; 2 Script or app not found
+
+# 3b. OR let GitHub Copilot drive the app through uiagent's tools, then build the report.
+& $u mcp-config --names-only --out "$env:TEMP\uiagent-mcp.json"
+copilot -p "<AGENT TASK, see 'The task to give the agent' below>" --additional-mcp-config "@$env:TEMP\uiagent-mcp.json" --disable-builtin-mcps --allow-tool uiagent
+& $u report --goal "<ONE-SENTENCE GOAL>"
+```
+
+If the exe will not overwrite ("being used by another process"), an old uiagent server is still running; close
+it and retry. If a download gives 404, the release is mid-replace: wait two minutes and retry. Read the rest of
+this manual before filling in `<app>/<script>` and the goal.
+
 ## GET IT
 
 Every release has fixed download URLs. The release `test-latest` always holds the newest test build.

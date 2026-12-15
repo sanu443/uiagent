@@ -42,9 +42,13 @@ Read %LOCALAPPDATA%\uiagent\bin\AGENT_MANUAL.md completely. It says how to opera
 in, and how the report works. Follow it; where it and this prompt disagree, this prompt wins.
 
 STEP 3 (Mode script): RUN THE SCRIPT
-Make sure the app is closed or at its start screen, with no dialogs open. Then:
-  $u = "$env:LOCALAPPDATA\uiagent\bin\uiagent.exe"; $p = "$env:LOCALAPPDATA\uiagent\local\params.json"
-  & $u test <Script> --start --names-only --goal "<Test goal>" $(if (Test-Path $p) { '--params-file', $p })
+Make sure the app is closed or at its start screen, with no dialogs open. Then run exactly this (it adds
+--params-file only when that file exists):
+  $u = "$env:LOCALAPPDATA\uiagent\bin\uiagent.exe"
+  $p = "$env:LOCALAPPDATA\uiagent\local\params.json"
+  $opt = @(); if (Test-Path $p) { $opt = @('--params-file', $p) }
+  & $u test <Script> --start --names-only --goal "<Test goal>" @opt
+  "exit=$LASTEXITCODE"
 Exit code 0: reply only "PASSED, commit <--version line>" and stop.
 Exit code 1 or 2: it printed the failure report ("# Failure report" and after). Go to STEP 4.
 

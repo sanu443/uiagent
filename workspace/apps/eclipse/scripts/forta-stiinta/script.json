@@ -1,0 +1,174 @@
+{
+ "title": "Java file that prints Forta Stiinta",
+ "group": "Projects",
+ "scope": "project",
+ "project": "playground",
+ "description": "Opens the Eclipse workspace (the Project), creates a Java project in it, and inside it a class with a main method that prints the message. Saves the file.",
+ "params": [
+  {
+   "name": "project_path",
+   "label": "Workspace (Project)",
+   "kind": "folder",
+   "default": "C:\\Users\\Administrator\\AppData\\Local\\uiagent\\sandbox\\eclipse-ws",
+   "project": true,
+   "group": "Project"
+  },
+  {
+   "name": "project_name",
+   "label": "Java project name",
+   "kind": "text",
+   "default": "FortaStiinta",
+   "required": true,
+   "target": "window \"New Java Project\" >> edit \"Project name:\"",
+   "screen": "New Java Project",
+   "group": "Project"
+  },
+  {
+   "name": "package",
+   "label": "Package",
+   "kind": "text",
+   "default": "app",
+   "required": true,
+   "target": "window \"New Java Class\" >> edit \"Package:\"",
+   "screen": "New Java Class",
+   "group": "Source"
+  },
+  {
+   "name": "class_name",
+   "label": "Class name",
+   "kind": "text",
+   "default": "Main",
+   "required": true,
+   "target": "window \"New Java Class\" >> edit \"Name:\"",
+   "screen": "New Java Class",
+   "group": "Source"
+  },
+  {
+   "name": "message",
+   "label": "Text to print",
+   "kind": "text",
+   "default": "Forta Stiinta",
+   "required": true,
+   "group": "Source"
+  }
+ ],
+ "steps": [
+  {
+   "do": "menu",
+   "value": "File > New > Java Project",
+   "say": "Open the New Java Project wizard"
+  },
+  {
+   "do": "wait",
+   "target": "window \"New Java Project\""
+  },
+  {
+   "do": "uncheck",
+   "target": "window \"New Java Project\" >> checkbox \"Create module-info.java file\""
+  },
+  {
+   "do": "set_value",
+   "target": "window \"New Java Project\" >> edit \"Project name:\"",
+   "value": "${project_name}",
+   "expect": [
+    {
+     "target": "window \"New Java Project\" >> button \"Finish\"",
+     "state": "enabled"
+    }
+   ]
+  },
+  {
+   "do": "click",
+   "target": "window \"New Java Project\" >> button \"Finish\""
+  },
+  {
+   "do": "wait",
+   "target": "window \"New Java Project\"",
+   "state": "gone"
+  },
+  {
+   "do": "expand",
+   "target": "tab \"Package Explorer\" >> treeitem \"${project_name}\"",
+   "say": "Open the project in the Package Explorer"
+  },
+  {
+   "do": "expect",
+   "checks": [
+    {
+     "target": "tab \"Package Explorer\" >> treeitem \"src\"",
+     "state": "exists"
+    }
+   ]
+  },
+  {
+   "do": "menu",
+   "value": "File > New > Class",
+   "say": "Open the New Java Class wizard"
+  },
+  {
+   "do": "wait",
+   "target": "window \"New Java Class\""
+  },
+  {
+   "do": "set_value",
+   "target": "window \"New Java Class\" >> edit \"Source folder:\"",
+   "value": "${project_name}/src"
+  },
+  {
+   "do": "set_value",
+   "target": "window \"New Java Class\" >> edit \"Package:\"",
+   "value": "${package}"
+  },
+  {
+   "do": "set_value",
+   "target": "window \"New Java Class\" >> edit \"Name:\"",
+   "value": "${class_name}",
+   "expect": [
+    {
+     "target": "window \"New Java Class\" >> button \"Finish\"",
+     "state": "enabled"
+    }
+   ]
+  },
+  {
+   "do": "check",
+   "target": "window \"New Java Class\" >> checkbox \"public static void main(String[] args)\"",
+   "value": true
+  },
+  {
+   "do": "click",
+   "target": "window \"New Java Class\" >> button \"Finish\""
+  },
+  {
+   "do": "wait",
+   "target": "window \"New Java Class\"",
+   "state": "gone"
+  },
+  {
+   "do": "set_value",
+   "target": "window \"Eclipse SDK\" >> pane \"${class_name}.java\" >> edit",
+   "value": "package ${package};\n\npublic class ${class_name} {\n    public static void main(String[] args) {\n        System.out.println(\"${message}\");\n    }\n}\n",
+   "say": "Write the code that prints the message"
+  },
+  {
+   "do": "click",
+   "target": "button \"Save (Ctrl+S)\"",
+   "say": "Save the file"
+  }
+ ],
+ "postcondition": [
+  {
+   "target": "tab \"Package Explorer\" >> treeitem \"${project_name}\"",
+   "state": "exists"
+  },
+  {
+   "target": "tab \"Package Explorer\" >> treeitem \"src\" >> treeitem \"${package}\" >> treeitem \"${class_name}.java\"",
+   "state": "exists"
+  }
+ ],
+ "status": "verified",
+ "app": {
+  "process": "eclipse.exe",
+  "window": " - Eclipse IDE$"
+ }
+}
