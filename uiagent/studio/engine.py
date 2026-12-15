@@ -3,11 +3,12 @@
 On disk, in the data folder:
   engine.lock   locked by the engine for as long as it lives (Windows frees it when the process dies), so two
                 commands started together, or a command and Studio, never serve the same folder twice
-  engine.json   {url, pid, data_dir, started_by, version}: where it is; may be stale, so `running` asks the address
+  engine.json   {url, pid, data_dir, started_by, version, desktop}: where it is; may be stale, so `running` asks the address
   engine.log    the output of the last engine that a command started
 
 Commands use `ensure()` (through studio/client.py). `uiagent studio --auto` is the process it starts: no window, and a
-free port when the usual one is taken.
+free port when the usual one is taken. `ensure(background=True)` starts it on the hidden desktop: the apps, provider
+CLIs and MCP servers it starts are then there too (docs/background.md); a provider's login console is not.
 
 Routes (`route`, called by server.py):
   GET  /api/engine            the record plus `windows`: how many Studio pages are open. As an EventSource it stays
@@ -21,7 +22,6 @@ import json
 import os
 import select
 import socket
-import subprocess
 import sys
 import threading
 import time
@@ -85,10 +85,11 @@ def bind(port: int, handler, auto: bool) -> Server:
 
 def announce(httpd, auto: bool) -> dict:
     """Write down where this engine is."""
+    from ..background import here
     from ..frozen import version_line
     httpd.engine = {"url": f"http://127.0.0.1:{httpd.server_address[1]}", "pid": os.getpid(),
                     "data_dir": str(studio_dir().resolve()), "started_by": "command" if auto else "user",
-                    "version": version_line()}
+                    "version": version_line(), "desktop": here()}
     _write_json(studio_dir() / "engine.json", httpd.engine)
     return httpd.engine
 
@@ -155,17 +156,30 @@ def _say(text: str) -> None:
     print(text, file=sys.stderr, flush=True)
 
 
-def ensure(say: Callable[[str], None] = _say) -> dict:
-    """The running engine of this data folder, started without a window if there is none."""
+def _on_hidden(info: dict) -> dict:
+    from ..background import USER_DESKTOP, name
+    on = info.get("desktop") or USER_DESKTOP
+    if on != name():
+        raise EngineError(f"the Studio engine on {info['url']} runs on "
+                          f"{'your desktop' if on == USER_DESKTOP else f'the desktop {on!r}'}, not in the background, "
+                          "and there is one engine per data folder: stop it first (uiagent engine stop)")
+    return info
+
+
+def ensure(say: Callable[[str], None] = _say, background: bool = False) -> dict:
+    """The running engine of this data folder, started without a window if there is none. `background`: the one on the
+    hidden desktop; EngineError when it already runs on another."""
     info = running()
     if info:
-        return info
+        return _on_hidden(info) if background else info
     log = studio_dir() / "engine.log"
-    proc = _spawn(log)
+    proc = _spawn(log, background)
     end = time.time() + START_TIMEOUT
     while time.time() < end:
         info = running()
         if info:
+            if background:
+                _on_hidden(info)
             say(f"started the Studio engine without a window on {info['url']} (uiagent engine stop ends it)")
             return info
         if proc.poll():                             # 0: another command's engine came first, wait for that one
@@ -175,24 +189,7 @@ def ensure(say: Callable[[str], None] = _say) -> dict:
     raise EngineError(f"the Studio engine did not start (log: {log}): {tail}")
 
 
-def _spawn(log: Path) -> subprocess.Popen:
+def _spawn(log: Path, background: bool):
     """Start the engine so that it outlives this command and holds none of its pipes or folders."""
-    from ..frozen import FROZEN, self_command
-    env = dict(os.environ)
-    for k in ("UIAGENT_STUDIO_DIR", "UIAGENT_DOCS_ROOT", "UIAGENT_MODEL_DIR", "UIAGENT_WORKSPACE"):
-        if env.get(k):
-            env[k] = os.path.abspath(env[k])        # it runs in another working folder
-    if FROZEN:
-        env["PYINSTALLER_RESET_ENVIRONMENT"] = "1"  # unpack its own files: this command's are deleted when it ends
-    else:
-        env["PYTHONPATH"] = os.pathsep.join(filter(None, [str(Path(__file__).resolve().parents[2]),
-                                                          env.get("PYTHONPATH")]))
-    flags = subprocess.CREATE_NO_WINDOW | subprocess.CREATE_NEW_PROCESS_GROUP
-    with open(log, "wb") as out:
-        def start(extra: int):
-            return subprocess.Popen(self_command("studio", "--auto"), cwd=studio_dir(), env=env, stdout=out, stderr=out,
-                                    stdin=subprocess.DEVNULL, creationflags=flags | extra)
-        try:                                        # a caller that kills its whole job must not take the engine along
-            return start(subprocess.CREATE_BREAKAWAY_FROM_JOB)
-        except PermissionError:                     # the job forbids leaving it
-            return start(0)
+    from .. import background as B
+    return B.detach(["studio", "--auto"], B.name() if background else B.here(), log=log, cwd=studio_dir())
