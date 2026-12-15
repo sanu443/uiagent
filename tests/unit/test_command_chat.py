@@ -116,3 +116,13 @@ def test_a_chat_is_deleted_and_an_unknown_one_is_said(cli, studio, app):
     for command in ("show", "delete", "cancel", "reset"):
         code, data = cli.json("chat", command, app, cid)
         assert code == 1 and cid in data["error"], command
+
+
+def test_a_turn_that_ends_in_an_error_fails_and_keeps_what_was_said(cli, studio, app):
+    cid = new(cli, app)
+    turn = [{"type": "text", "text": "Half an"}, {"type": "error", "text": "the CLI stopped"}]
+    studio.fake.turns += [turn, turn]
+    code, out, err = cli("chat", "say", app, cid, "hello")
+    assert code == 1 and "Half an" in out and "the CLI stopped" in err
+    code, data = cli.json("chat", "say", app, cid, "again")
+    assert code == 1 and data["text"] == "Half an" and "the CLI stopped" in data["error"]
