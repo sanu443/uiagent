@@ -34,6 +34,12 @@ def default_log_dir() -> Path:
     return Path(base) / "uiagent" / "logs"
 
 
+def log_target() -> str:
+    """`UIAGENT_LOG` when it names a file or folder, else the default folder (also when it says off)."""
+    env = os.environ.get("UIAGENT_LOG", "").strip()
+    return env if env and env.lower() not in L.OFF else str(default_log_dir())
+
+
 def _workspace(arg: Optional[str]) -> Path:
     return Path(arg or os.environ.get("UIAGENT_WORKSPACE") or REPO / "workspace")
 
@@ -110,7 +116,7 @@ def test_main(argv) -> int:
     a = ap.parse_args(argv)
 
     san = L.Sanitizer.from_env(strict=a.strict or None, redact_file=a.redact)
-    log = L.RunLog.from_env("test", a.log or os.environ.get("UIAGENT_LOG") or str(default_log_dir()), san)
+    log = L.RunLog.from_env("test", a.log or log_target(), san)        # a test run always logs, even with =off
     try:
         kind, path, app = resolve(a.target, a.workspace)
     except FileNotFoundError as e:

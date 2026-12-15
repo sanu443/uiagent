@@ -18,7 +18,9 @@ HOW THE TEST RAN ON THE WORK PC (one of two ways; the report shows which)
 - Script run: `py -m uiagent test vflash/<script> --start --strict --goal "..."` runs a deterministic Script
   from workspace/apps/vflash/ step by step. The report names the failed GUI step ("GUI step N of M").
 - Agent run: Copilot CLI drove vFlash itself through uiagent's MCP tools (`uiagent mcp-config`). The report
-  then has an "MCP tool calls" section with the last calls (tool, arguments, ok/FAIL, first line of the result).
+  then has an "MCP tool calls" section with the last calls (tool, arguments, ok/FAIL, first line of the result)
+  and usually "The agent's own notes" (its plan, attempts and findings, written with `ui_log`); "Failed
+  stage: agent run" means the agent gave up, and "Actual (the agent's verdict)" says where it got stuck.
 Both write a sanitized run log; `uiagent report` turned it into the report below.
 
 HOW TO READ THE REPORT

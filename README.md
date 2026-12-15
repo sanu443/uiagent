@@ -134,6 +134,7 @@ Claude Code: `claude mcp add uiagent -- py -m uiagent mcp` (run from the repo fo
 | `ui_note_capability` | write a Capability (params, steps, postcondition) into the App Model, saved `described` (Practice verifies it) |
 | `ui_note_online` | write a web research topic with its sources (URL, date, short facts), all `unverified` |
 | `ui_note_project` | write entries of a Project profile (what one Project contains), kept apart from the app's knowledge |
+| `ui_log` | the agent's own run notes into the sanitized run log: `plan`, `step`, `finding`, and a final `result` (ok or not, and why); nothing happens in the app |
 | `ui_policy` | `headless` (default), `keyboard`, `mouse` |
 | `ui_screenshot` | **last resort**: PNG rendered off-screen (PrintWindow) for controls the tree does not expose |
 
@@ -251,8 +252,10 @@ py -m uiagent mcp-config --strict --out uiagent-mcp.json   # copilot -p "..." --
 
 `test` runs one Script headlessly and writes a sanitized run log (paths, user and host names, IPs, IDs and, with
 `--strict`, UI text that may be data are replaced); on failure it prints a short failure report that is safe to
-read out. `report` rebuilds that report from the newest log, `mcp-config` switches the same log on for an agent
-driving the app over MCP ([docs/headless.md](docs/headless.md)).
+read out. `report` rebuilds that report from the newest log. The MCP server writes the same log by default (one
+file per server under `%LOCALAPPDATA%\uiagent\logs`, `UIAGENT_LOG=off` to stop it), with the agent's own notes
+and verdict from `ui_log`; `mcp-config` gives Copilot CLI that server with strict mode and a redact file
+([docs/headless.md](docs/headless.md)).
 
 `run-script` runs a Script exported from Studio (one zip) without Studio: `--set NAME` picks one of its Parameter
 files, `--param k=v` (repeatable) overrides one value, `--json` prints the step events as JSON lines

@@ -63,6 +63,12 @@ def test_strict_hides_ui_text_but_keeps_generic_labels():
     assert san().value({"title": "Customer Alpha"}) == {"title": "Customer Alpha"}   # standard keeps it
 
 
+def test_strict_hides_every_title_of_a_window_list_with_an_empty_one():
+    # a "no window matches" error lists the open windows; an empty title must not shift the quote pairs
+    out = san(strict=True).text("Open windows: ['', 'Customer Alpha - Tool', 'Untitled - Notepad']")
+    assert out == "Open windows: ['', '<UI TEXT>', '<UI TEXT>']", out
+
+
 def test_redact_file_terms_and_placeholders(tmp_path, monkeypatch):
     f = tmp_path / "redact.txt"
     f.write_text("# comment\nFalcon\nBMW-ish => VEHICLE\nAcme => <CUSTOMER>\n", encoding="utf-8")
@@ -157,6 +163,63 @@ def test_mcp_calls_are_logged_sanitized(tmp_path):
     assert ev[2]["ok"] is False and ev[2]["args"] == {"selector": 'button "<PROJECT>"'}
     text = L.report(log.path)
     assert "MCP tool call 2 of 2: ui_find" in text and "element not found" in text and "Falcon" not in text
+
+
+class _Attached(_Session):
+    """An attached app whose tree reads as one window with one button."""
+
+    def snap(self):
+        from uiagent.model import Node
+        return Node(role="window", name="Main", children=[Node(role="button", name="Start")])
+
+
+def _call(srv, i, name, **args):
+    return srv.handle({"jsonrpc": "2.0", "id": i, "method": "tools/call", "params": {"name": name, "arguments": args}})
+
+
+def test_agent_verdict_notes_and_failure_screen_make_the_report(tmp_path):
+    log = L.RunLog(tmp_path / "a.jsonl", san(terms=["Falcon"]), "mcp")
+    srv = Server(session=_Attached(), log=log)
+    _call(srv, 1, "ui_log", kind="plan", text="Open the Falcon project, then press Start")
+    _call(srv, 2, "ui_find", selector='button "Flash"')
+    _call(srv, 3, "ui_log", kind="finding", text="there is no Flash button, only Start")
+    r = _call(srv, 4, "ui_log", kind="result", ok=False, text="stuck: the flash button never appeared")
+    assert r["result"]["content"][0]["text"] == "logged"
+    ev = L.read(log.path)
+    assert [e["kind"] for e in ev] == ["agent.plan", "mcp.call", "agent.finding", "agent.result"]
+    assert 'button "Start"' in ev[1]["screen"] and 'button "Start"' in ev[3]["screen"]
+    text = L.report(log.path, goal="Flash the unit")
+    assert "- Failed stage: agent run, after 1 tool calls (1 failed); last failed tool call 1 of 1: ui_find" in text
+    assert "- Actual (the agent's verdict): stuck: the flash button never appeared" in text
+    assert "## The agent's own notes (2;" in text and "- plan: Open the <PROJECT> project" in text
+    assert "## Controls on screen at the failure" in text and 'button "Start"' in text and "Falcon" not in text
+
+
+def test_agent_success_verdict_is_a_pass(tmp_path):
+    log = L.RunLog(tmp_path / "p.jsonl", san(), "mcp")
+    srv = Server(session=_Attached(), log=log)
+    _call(srv, 1, "ui_find", selector='button "Nope"')              # a miss on the way does not fail the run
+    _call(srv, 2, "ui_log", kind="result", ok=True, text="done")
+    text = L.report(log.path)
+    assert "- Result: PASSED" in text and "- The agent's verdict: done (1 tool calls, 1 failed)" in text
+
+
+def test_mcp_server_logs_by_default_and_off_turns_it_off(tmp_path):
+    msgs = "\n".join(json.dumps(m) for m in [
+        {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"clientInfo": {"name": "pytest"}}},
+        {"jsonrpc": "2.0", "id": 2, "method": "tools/call",
+         "params": {"name": "ui_log", "arguments": {"kind": "plan", "text": "try it"}}}]) + "\n"
+    for value, want in (("", True), ("off", False)):
+        home = tmp_path / (value or "default")
+        env = dict(os.environ, PYTHONPATH=str(ROOT), LOCALAPPDATA=str(home), UIAGENT_LOG=value)
+        p = subprocess.run([sys.executable, "-m", "uiagent", "mcp"], cwd=ROOT, env=env, input=msgs,
+                           capture_output=True, text=True, encoding="utf-8", timeout=60)
+        logs = list((home / "uiagent" / "logs").glob("*-mcp-*.jsonl"))
+        assert bool(logs) is want, (value, p.stdout + p.stderr)
+        if want:
+            assert [e["kind"] for e in L.read(logs[0])] == ["mcp.init", "agent.plan"]
+        else:
+            assert "not logged" in p.stdout
 
 
 def test_mcp_config_turns_the_log_on(tmp_path):

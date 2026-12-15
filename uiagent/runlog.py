@@ -22,8 +22,10 @@ The log (`UIAGENT_LOG`: a .jsonl file, or a folder that gets one file per run) h
   {"t": "12:03:04.512", "s": 1.234, "src": "test" | "mcp" | "py", "kind": ..., ...fields}
 Kinds: `run.start` (what ran, sanitize mode), `script.start` / `script.step` / `script.done` (step events of
 uiagent/script.py, a failed step also carries `screen`: the app's controls at the failure), `py.step` (a
-Python Script's `step()`), `mcp.init` / `mcp.call` (one per MCP tool call: tool, args, ok, seconds, result),
-`run.error`. `report(path)` turns a log into the Markdown failure report; `leaks(text)` lists what still looks
+Python Script's `step()`), `mcp.init` / `mcp.call` (one per MCP tool call: tool, args, ok, seconds, result;
+a failed call on the app also carries `screen`), `agent.plan` / `agent.step` / `agent.finding` / `agent.result`
+(what an agent driving the app over MCP wrote with `ui_log`: its intent and its verdict), `run.error`.
+`uiagent mcp` logs by default (`UIAGENT_LOG` unset: %LOCALAPPDATA%\\uiagent\\logs; `UIAGENT_LOG=off`: no log). `report(path)` turns a log into the Markdown failure report; `leaks(text)` lists what still looks
 private (the self-check).
 """
 from __future__ import annotations
@@ -40,7 +42,8 @@ import time
 from pathlib import Path
 from typing import Iterable, Optional
 
-MAX_TEXT = 4000            # one string in the log, longer ones are cut (`… N more chars`)
+OFF = {"off", "0", "no", "none", "false"}   # UIAGENT_LOG values that switch the log off
+MAX_TEXT = 4000           # one string in the log, longer ones are cut (`… N more chars`)
 
 # Labels that say nothing about the user's data: kept in strict mode.
 GENERIC_UI = {s.lower() for s in """
@@ -77,7 +80,7 @@ _MAC = re.compile(r"\b(?:[0-9a-f]{2}[:-]){5}[0-9a-f]{2}\b", re.I)
 _VERSION = re.compile(r"\b[vV]?\d+(?:\.\d+){2,}\b")
 _DIGITS = re.compile(r"\b\d{5,}\b")
 _SERIAL = re.compile(r"\b(?=[A-Za-z0-9_-]*\d{3})(?=[A-Za-z0-9_-]*[A-Za-z])[A-Za-z0-9_-]{6,}\b")
-_QUOTED = re.compile(r"(\"|')((?:(?!\1).){1,300}?)\1")
+_QUOTED = re.compile(r"(\"|')((?:(?!\1).){0,300}?)\1")   # {0,}: an empty '' keeps the pairs in step
 _PLACEHOLDER = re.compile(r"^<[A-Z ]+>$")
 UI_FIELDS = {"title", "name", "value", "window", "label", "help"}
 RAW_FIELDS = {"commit", "kind", "src", "t"}   # written by uiagent itself: a git hash is not a serial number
@@ -230,9 +233,9 @@ class RunLog:
     def from_env(cls, src: str, path: Optional[str] = None, sanitizer: Optional[Sanitizer] = None
                  ) -> Optional["RunLog"]:
         """The log named by `path` or `UIAGENT_LOG` (a .jsonl file, else a folder: one new file per run), or
-        None when neither is set."""
+        None when neither is set or it says off (`UIAGENT_LOG=off`)."""
         target = path or os.environ.get("UIAGENT_LOG")
-        if not target:
+        if not target or str(target).strip().lower() in OFF:
             return None
         p = Path(os.path.expandvars(os.path.expanduser(target)))
         if p.suffix.lower() not in (".jsonl", ".log", ".json"):
@@ -329,6 +332,8 @@ def report(path, *, goal: str = "", commit_line: str = "", tree_lines: int = 60)
     err = _first(ev, "run.error") or (_first(ev, "script.done", lambda e: e.get("error")) or {})
     calls = [e for e in ev if e.get("kind") == "mcp.call"]
     bad = [e for e in calls if not e.get("ok")]
+    notes = [e for e in ev if str(e.get("kind", "")).startswith("agent.")]
+    verdict = next((e for e in reversed(notes) if e.get("kind") == "agent.result"), None)
     screen, windows = "", ""
     if fail:
         total = (_first(ev, "script.start") or {}).get("total") or "?"
@@ -346,22 +351,41 @@ def report(path, *, goal: str = "", commit_line: str = "", tree_lines: int = 60)
         lines += [f"- Failed stage: {err.get('stage') or 'launch'}", "- Expected: the app is running and attached",
                   f"- Actual: {msg}", f"- Error type: {_error_type(msg)}", f"- Sanitized error message: {msg}"]
         change = []
-    elif bad:
+    elif verdict and not verdict.get("ok"):          # an agent over MCP said it could not reach the goal
+        last = bad[-1] if bad else {}
+        msg = str(last.get("error") or "")
+        where = (f"; last failed tool call {calls.index(last) + 1} of {len(calls)}: {last.get('tool')} "
+                 f"{json.dumps(last.get('args') or {}, ensure_ascii=False)}") if last else ""
+        lines += [f"- Failed stage: agent run, after {len(calls)} tool calls ({len(bad)} failed){where}",
+                  "- Expected: the agent reaches the test goal",
+                  f"- Actual (the agent's verdict): {verdict.get('text')}",
+                  f"- Error type: {_error_type(msg) if msg else 'goal not reached'}",
+                  f"- Sanitized error message: {msg[:600] or '(no tool call failed)'}"]
+        screen = verdict.get("screen") or last.get("screen") or ""
+        change = []
+    elif bad and not verdict:
         last = bad[-1]
         msg = str(last.get("error") or last.get("result") or "")
         lines += [f"- Failed stage: MCP tool call {calls.index(last) + 1} of {len(calls)}: {last.get('tool')} "
-                  f"{json.dumps(last.get('args') or {}, ensure_ascii=False)}",
+                  f"{json.dumps(last.get('args') or {}, ensure_ascii=False)} (the agent wrote no verdict)",
                   f"- Expected: {last.get('tool')} succeeds", f"- Actual: {msg.splitlines()[0] if msg else ''}",
                   f"- Error type: {_error_type(msg)}", f"- Sanitized error message: {msg[:600]}"]
+        screen = last.get("screen") or ""
         change = []
     else:
-        ok = done.get("ok") if done else (bool(calls) and not bad)
+        ok = done.get("ok") if done else (verdict.get("ok") if verdict else (bool(calls) and not bad))
         lines.append("- Result: PASSED" if ok else "- Result: no failure found in the log")
+        if ok and verdict:
+            lines.append(f"- The agent's verdict: {verdict.get('text')} ({len(calls)} tool calls, {len(bad)} failed)")
         return "\n".join(lines) + "\n"
     lines += ["- Likely cause: <two or three sentences: your best explanation>",
               "- What the screen looked like: " + (windows or "<one or two sentences, generic terms>")]
     if change:
         lines += ["", "## What changed during the failed step (sanitized)", *[f"- {c}" for c in change[:20]]]
+    steps = [e for e in notes if e.get("kind") != "agent.result"]
+    if steps:
+        lines += ["", f"## The agent's own notes ({len(steps)}; last 15, sanitized)"]
+        lines += [f"- {e.get('kind', '')[6:]}: {str(e.get('text') or '')[:300]}" for e in steps[-15:]]
     if calls:
         ids = Sanitizer(identity=[])           # pids and window handles in results: <ID>, not a self-check hit
         lines += ["", f"## MCP tool calls ({len(calls)}, {len(bad)} failed; last 15, sanitized)"]

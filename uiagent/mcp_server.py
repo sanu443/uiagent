@@ -46,6 +46,11 @@ App Model (what uiagent has learned and proven about this app, see docs/app-mode
   list you worked out: saved "described", Practice verifies it), ui_note_online (facts from the web,
   "unverified"), ui_note_project (what one Project contains: its items, names, paths).
 
+Log your run with ui_log (it does nothing to the app): a failed run is fixed later from this log alone.
+kind="plan" once at the start (the task, your approach), kind="step" before each new attempt (what and
+why), kind="finding" for what you learn about the app, and always end with kind="result": ok=true when
+the task is done, ok=false when you stop without it, with where you got stuck and what you expected.
+
 Safety (in Studio): on a real Project, an action that changes the app's state (OK, Finish, Apply,
 Save, Delete, Run, Flash, a menu entry like those, Enter/Ctrl keys, a Screen card's dangerous control,
 and every ui_goto and ui_learn call, since those act on the app by themselves) is refused until the user
@@ -183,6 +188,14 @@ TOOLS = [
                         "live values before acting.",
      _schema({"project": S, "entries": {"type": "array", "items": {"type": "object", "properties": {
          "name": S, "kind": S, "value": {}, "meaning": S}}}}, ["project", "entries"])),
+    ("ui_log", "Write to this run's log (sanitized, kept on this PC; it does nothing to the app), so a run that "
+               "fails can be understood and fixed later. kind=plan: once at the start, the task and how you will "
+               "approach it. step: what you try next and why. finding: something you learned about the app (a "
+               "dialog that appears, a control that ignores an action). result: once at the end, ok=true when the "
+               "task is done, ok=false when you stop without it, text = why: where you got stuck and what you "
+               "expected to see instead.",
+     _schema({"kind": {"type": "string", "enum": ["plan", "step", "finding", "result"]}, "text": S, "ok": B},
+             ["kind", "text"])),
     ("ui_policy", "Set the input policy: headless (default, never touches mouse/keyboard/focus), "
                   "keyboard (may focus the window and send keys), mouse (may also click on an "
                   "element's tree-derived centre). Refused above this PC's cap (env UIAGENT_MAX_POLICY).",
@@ -192,7 +205,7 @@ TOOLS = [
 
 NOTE_TOOLS = ("ui_note_screen", "ui_note_capability", "ui_note_online", "ui_note_project")
 GATED = ("ui_act", "ui_batch", "ui_recipe_run", "ui_goto", "ui_learn")
-UNATTACHED = NOTE_TOOLS + ("ui_windows", "ui_attach", "ui_policy", "ui_recipe_start", "ui_recipe_save")
+UNATTACHED = NOTE_TOOLS + ("ui_windows", "ui_attach", "ui_policy", "ui_recipe_start", "ui_recipe_save", "ui_log")
 
 
 class Server:
@@ -379,10 +392,28 @@ class Server:
                 raise RuntimeError("no agent configured: set UIAGENT_AGENT (see docs/app-model/agent.md)")
             return fill_gap(s.app_name(), a["goal"], make_backend(s.pid), agent,
                             budget=Budget(actions=a.get("actions", 30)))
+        if name == "ui_log":
+            if not self.log:
+                return "not logged: this server runs with the run log off (UIAGENT_LOG=off)"
+            fields = {"text": a["text"]}
+            if a["kind"] == "result":
+                fields["ok"] = bool(a.get("ok"))
+                if not fields["ok"]:
+                    fields["screen"] = self._screen()
+            self.log.event("agent." + a["kind"], **fields)
+            return "logged"
         if name == "ui_policy":
             s.policy = A.check_cap(a["policy"])
             return f"policy = {s.policy}"
         raise KeyError(f"unknown tool {name}")
+
+    def _screen(self, max_nodes: int = 120) -> str:
+        """The attached app's interactive controls now (for the log at a failure), or "" when unreadable."""
+        try:
+            from .model import render
+            return render(self.s.snap(), interactive_only=True, max_nodes=max_nodes, with_ref=False)
+        except Exception:  # noqa: BLE001 - a diagnostic must never fail the call
+            return ""
 
     # ---- JSON-RPC ---------------------------------------------------------------
     def handle(self, msg: dict):
@@ -423,12 +454,13 @@ class Server:
         except Exception as e:  # noqa: BLE001 - tool errors go back to the model, not the transport
             text = f"{type(e).__name__}: {e}"
             if self.log:
+                extra = {} if name in UNATTACHED else {"screen": self._screen()}   # what the app showed instead
                 self.log.event("mcp.call", tool=name, args=args, ok=False, seconds=round(time.perf_counter() - t, 3),
-                               error=text)
+                               error=text, **extra)
             if not isinstance(e, (LookupError, ValueError, RuntimeError, PermissionError)):
                 text += "\n" + traceback.format_exc(limit=3)
             return {"content": [{"type": "text", "text": text}], "isError": True}
-        if self.log:
+        if self.log and name != "ui_log":                  # ui_log wrote its own agent.* event
             shown = "<image>" if isinstance(out, dict) and "__image__" in out else out
             self.log.event("mcp.call", tool=name, args=args, ok=True, seconds=round(time.perf_counter() - t, 3),
                            result=shown)
@@ -439,11 +471,22 @@ class Server:
         return {"content": [{"type": "text", "text": text}], "isError": False}
 
 
+def default_log():
+    """The run log of `uiagent mcp`: on by default. UIAGENT_LOG names the file or folder; unset, the default folder
+    (%LOCALAPPDATA%\\uiagent\\logs); "off" (or 0/no/none/false), no log (None)."""
+    import os
+    from .headless import log_target
+    from .runlog import OFF, RunLog
+    if os.environ.get("UIAGENT_LOG", "").strip().lower() in OFF:
+        return None
+    return RunLog.from_env("mcp", log_target())
+
+
 def serve(stdin=None, stdout=None):
     stdin = stdin or sys.stdin
     out = stdout or sys.stdout
     sys.stdout = sys.stderr  # stray prints must never corrupt the protocol stream
-    srv = Server()
+    srv = Server(log=default_log())
     for line in stdin:
         line = line.strip()
         if not line:

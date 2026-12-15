@@ -42,7 +42,7 @@ NEW_CONSOLE = subprocess.CREATE_NEW_CONSOLE if os.name == "nt" else 0
 
 # uiagent tools that only read the app or the App Model. Every other uiagent tool acts on the app.
 READ_TOOLS = ("ui_windows", "ui_attach", "ui_snapshot", "ui_find", "ui_describe", "ui_menu", "ui_wait",
-              "ui_verify", "ui_read", "ui_map", "ui_capability")
+              "ui_verify", "ui_read", "ui_map", "ui_capability", "ui_log")   # ui_log: the run log, not the app
 # uiagent tools that write what the agent learned into the App Model (structured entries; never the app).
 LEARN_TOOLS = ("ui_note_screen", "ui_note_capability", "ui_note_online", "ui_note_project")
 _FALLBACK_ACT = ("ui_act", "ui_batch", "ui_goto", "ui_explore", "ui_learn", "ui_park", "ui_policy",

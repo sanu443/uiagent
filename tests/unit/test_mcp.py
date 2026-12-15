@@ -1,4 +1,5 @@
 import json
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -83,6 +84,7 @@ def test_stdio_server_process_handshake():
         {"jsonrpc": "2.0", "id": 3, "method": "tools/call", "params": {"name": "ui_windows", "arguments": {}}},
     ]
     p = subprocess.run([sys.executable, "-m", "uiagent", "mcp"], cwd=ROOT,
+                       env=dict(os.environ, UIAGENT_LOG="off"),   # the server logs by default (test_runlog.py)
                        input="\n".join(json.dumps(m) for m in msgs) + "\n",
                        capture_output=True, text=True, encoding="utf-8", timeout=60)
     lines = [json.loads(x) for x in p.stdout.splitlines() if x.strip()]

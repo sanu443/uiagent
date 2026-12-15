@@ -123,3 +123,15 @@ What this project is betting on. Updated whenever evidence changes.
 - Implication if broken: a leak means a wider strict mode (hide every quoted text but an allowlist), at the cost
   of reports Claude can't act on; a report too thin to act on means more diagnostics, never raw logs.
 - Last checked: 2026-12-15
+
+## A16: An agent asked to log its run with `ui_log` does so, ending with an honest verdict
+- Status: untested with a real model (built 2026-12-15)
+- Bet: the MCP `INSTRUCTIONS` and the Copilot test prompt (`docs/prompts/copilot-test.md`) are enough for Copilot
+  and Claude to call `ui_log` with a plan, their attempts and a final `result`, and the `ok=false` verdict says
+  where they got stuck. That turns an agent run that "just gave up" into a report Claude can act on
+  (docs/headless.md).
+- Evidence: unit tests on scripted calls only (`tests/unit/test_runlog.py`); no real agent run yet.
+- Implication if broken: without a verdict the report falls back to the last failed tool call, or to "no failure
+  found" when no call failed; then the work-side prompt should make the verdict a required last step, or the
+  outer Copilot writes it from the inner run's final answer.
+- Last checked: 2026-12-15

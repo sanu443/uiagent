@@ -17,8 +17,9 @@ home: Claude fixes the code, pushes ─► GitHub ─► work: git reset --hard 
 home ◄── the person pastes the report ◄── uiagent report (or the report `test` prints) ◄─┘
 ```
 
-The home-side prompt, pasted into Claude Code with the report: [prompts/claude-fix.md](prompts/claude-fix.md).
-The work-side Copilot prompt is the user's own; it calls the commands below.
+The two reusable prompts: [prompts/copilot-test.md](prompts/copilot-test.md) (work side: Copilot CLI pulls, runs
+one test in `script` or `agent` mode, prints `PASSED` or the report) and [prompts/claude-fix.md](prompts/claude-fix.md)
+(home side: pasted into Claude Code with the report).
 
 ## Two ways to run, one log
 
@@ -29,6 +30,11 @@ The work-side Copilot prompt is the user's own; it calls the commands below.
 
 Both write the same kind of log (`UIAGENT_LOG`, default `%LOCALAPPDATA%\uiagent\logs\`, outside the repo so a
 `git reset --hard` or a commit never touches it). `py -m uiagent report` turns the newest log into the report.
+
+The log is **on by default**: `uiagent test` always writes one, and `uiagent mcp` (also the server every Studio
+chat starts) writes one per server process when `UIAGENT_LOG` is unset. `UIAGENT_LOG=off` (or `0`, `no`, `none`,
+`false`) switches the MCP server's log off; `uiagent test` still logs, to the default folder. The default log is
+in standard mode; strict mode needs `--strict` or `UIAGENT_LOG_STRICT=1` (`mcp-config --strict` sets it).
 
 ### `uiagent test`
 
@@ -47,15 +53,27 @@ interactive controls at that moment (`runlog.screen_of`). A Python Script runs a
 
 Prints the `mcpServers` entry for Copilot CLI (`type: local`, this Python or exe, `UIAGENT_LOG`, and
 `UIAGENT_LOG_STRICT` / `UIAGENT_REDACT_FILE` when asked). The MCP server (`mcp_server.Server`) logs `mcp.init`
-and one `mcp.call` per tool call: tool, arguments, ok, seconds, and the result or error. Studio chats log too
-when `UIAGENT_LOG` is set in Studio's environment.
+and one `mcp.call` per tool call: tool, arguments, ok, seconds, and the result or error. A failed call on the app
+(any tool but `ui_windows`, `ui_attach`, `ui_policy`, the recipe recorder, `ui_note_*` and `ui_log`) also carries
+`screen`: the app's interactive controls right after the failure.
+
+**What the agent was trying.** A tool call log shows what the agent did, not why, and an agent that gives up
+may not have a failed call at all. So the MCP `INSTRUCTIONS` ask the agent to write its own run notes with the
+`ui_log` tool, which never touches the app: `plan` (once, its approach), `step` (before each attempt), `finding`
+(what it learned about the app), and `result` (once at the end: `ok` and why; a failed result carries `screen`
+too). They are logged as `agent.<kind>` events, sanitized like everything else. In Studio `ui_log` is a read
+tool (`studio/providers.py` `READ_TOOLS`).
 
 ### `uiagent report [log or folder] [--goal] [--commit]`
 
 The report has the test loop's template fields (commit, goal, failed stage, expected, actual, error type,
 sanitized error message, likely cause, screen), filled from the log where it can, and `<…>` where a person or
-agent must write (likely cause). Then, when the log has them: what changed during the failed step, the last 15
-MCP calls, and up to 60 lines of the controls on screen. A **self-check** on stderr lists lines that still look
+agent must write (likely cause). Then, when the log has them: what changed during the failed step, the agent's
+own notes (last 15), the last 15 MCP calls, and up to 60 lines of the controls on screen.
+
+Which failure it reports, first match wins: a failed Script step; a load or launch error; the agent's
+`result` with `ok=false` (its verdict, the last failed call, the screen it logged); a failed MCP call when the
+agent wrote no verdict. An agent's `ok=true` verdict is a pass even when some calls failed on the way. A **self-check** on stderr lists lines that still look
 private (a path separator, `@`, a dotted or long number, a name this PC or the redact file knows).
 
 ## What the sanitizer hides
@@ -88,4 +106,12 @@ git commit hash and message in the report are uiagent's own (`RAW_FIELDS`).
 One JSON object per line: `{"t": "12:03:04.512", "s": 1.234, "src": "test"|"mcp"|"py", "kind": …, …}`. Kinds:
 `run.start` (target, goal, commit, strict), `run.started_app`, `script.start` (`script_title`, total, steps),
 `script.step` (index, text, ok, seconds; a failure adds expected, found, change, screen), `script.done`,
-`py.step`, `run.done`, `run.error` (stage: load / launch / run), `mcp.init`, `mcp.call`.
+`py.step`, `run.done`, `run.error` (stage: load / launch / run), `mcp.init`, `mcp.call` (a failed one on the app
+adds `screen`), `agent.plan` / `agent.step` / `agent.finding` (`text`), `agent.result` (`text`, `ok`, and
+`screen` when not ok).
+
+## Tests
+
+`tests/unit/test_runlog.py`: the sanitizer, the failure report and self-check, `uiagent test` on the fake Script
+app (pass, fail, missing), the MCP call log, the agent's notes and verdict in the report (failed and passed), the
+server logging by default and `UIAGENT_LOG=off`, `mcp-config`.
