@@ -27,3 +27,13 @@ def test_without_a_cap_every_policy_is_allowed(monkeypatch):
     monkeypatch.delenv("UIAGENT_MAX_POLICY", raising=False)
     s = Session()
     assert not Server(s)._tool("ui_policy", {"policy": "mouse"})["isError"] and s.policy == "mouse"
+
+
+def test_the_agent_is_told_to_prefer_click_and_that_double_and_right_click_are_physical():
+    # an agent double-clicked a list item (Excel's "Blank workbook") that a headless click (Invoke) opens
+    from uiagent.mcp_server import INSTRUCTIONS, TOOLS
+    act = next(d for n, d, _ in TOOLS if n == "ui_act")
+    for text in (INSTRUCTIONS, act):
+        assert "prefer click" in text.lower()
+        assert "double_click" in text and "right_click" in text and "physical" in text
+        assert "context_menu" in text

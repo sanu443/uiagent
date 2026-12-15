@@ -51,6 +51,10 @@ approves that exact action; then try it again. Opening dialogs, typing into
 fields, Cancel and reading are always fine. In a Sandbox (a playground Project) everything runs.
 
 Slow path: ui_snapshot -> ui_act -> ui_verify, one step at a time.
+- Prefer click: it opens, presses and picks through UIA (Invoke, Toggle, SelectionItem, ExpandCollapse), with
+  no mouse, also for list items and tiles you would double-click by hand (a start screen's "Blank workbook").
+  double_click and right_click are always physical mouse input (refused under "headless"); for a right-click
+  menu use act(action="context_menu") instead.
 - Targets are refs from the last snapshot (e.g. "e42", stable across snapshots) or
   selectors. Every snapshot line minus its [ref] is a valid selector:
   button "Finish" | edit[label="Project name"] | window "New" >> button "OK" |
@@ -105,8 +109,10 @@ TOOLS = [
     ("ui_act", "Perform an action and return what changed in the tree. Actions: "
                + ", ".join(sorted(ACTIONS)) + ". value is the text for set_value/type, the key spec for keys "
                "('f12', 'down enter'; chords like 'ctrl+s' need policy keyboard; under headless type/keys post "
-               "window messages to the control's window),the menu path for menu, the item path for context_menu (the target's "
-               "right-click menu, opened without the mouse). expect: checks verified after the action.",
+               "window messages to the control's window), the menu path for menu, the item path for context_menu (the target's "
+               "right-click menu, opened without the mouse). expect: checks verified after the action. Prefer click "
+               "(headless through UIA, also for items you would double-click by hand); double_click and right_click are "
+               "physical mouse input, refused under headless; for a right-click menu use context_menu.",
      _schema({"action": {"type": "string", "enum": sorted(ACTIONS)}, "target": S, "value": S,
               "expect": {"type": "array", "items": CHECK},
               "policy": {"type": "string", "enum": ["headless", "keyboard", "mouse"]},
