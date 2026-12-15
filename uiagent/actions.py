@@ -12,6 +12,7 @@ Input policy, from least to most intrusive:
 """
 from __future__ import annotations
 
+import os
 import threading
 import time
 
@@ -29,6 +30,15 @@ class ActionError(RuntimeError):
 
 def allows(policy: str, level: str) -> bool:
     return POLICIES.index(policy) >= POLICIES.index(level)
+
+
+def check_cap(policy: str) -> str:
+    """`policy`, unless it is above this PC's cap (env UIAGENT_MAX_POLICY): then ActionError, nothing touched."""
+    cap = os.environ.get("UIAGENT_MAX_POLICY", "").strip().lower()
+    if cap in POLICIES and policy in POLICIES and not allows(cap, policy):
+        raise ActionError(f"input policy {policy!r} is not allowed on this PC (UIAGENT_MAX_POLICY={cap}): "
+                          "use a headless way (UIA patterns; type/keys post window messages)")
+    return policy
 
 
 def _need(policy: str, level: str, what: str):

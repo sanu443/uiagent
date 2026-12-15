@@ -24,6 +24,7 @@ the transcript (part `approval`), where the page shows Approve / Don't.
 """
 from __future__ import annotations
 
+import os
 from pathlib import Path
 
 from ..explore import gate as G
@@ -76,7 +77,8 @@ def folder(a: dict, chat_id: str) -> Path:
 def mcp_env(a: dict, chat: dict, shows=None) -> dict:
     return {"UIAGENT_APP_MODEL": a["model_dir"], "UIAGENT_SAFETY": safety_mode(a, chat, shows),
             "UIAGENT_APPROVALS": str(folder(a, chat["id"])),
-            "UIAGENT_APP_WINDOW": a.get("window") or "", "UIAGENT_APP_PROCESS": a.get("process") or ""}
+            "UIAGENT_APP_WINDOW": a.get("window") or "", "UIAGENT_APP_PROCESS": a.get("process") or "",
+            **({"UIAGENT_MAX_POLICY": os.environ["UIAGENT_MAX_POLICY"]} if os.environ.get("UIAGENT_MAX_POLICY") else {})}
 
 
 def shows_on(h, a: dict):

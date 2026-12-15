@@ -184,6 +184,9 @@ Attributes: `name id class value role help label text title accel`.
 
 Every result says which method was used (`invoke`, `value`, `toggle`, `native_menu:wm_command`, `wm_char`, `input:keyboard`, ...).
 
+To forbid physical input on a PC, set `UIAGENT_MAX_POLICY` (e.g. `headless`): `ui_policy` and any action above it
+are refused before anything is touched. Studio passes it on to each chat's MCP server.
+
 A pattern call can succeed while the app ignores it (Excel's cells and its Save As file name box take `set_value`
 but keep their old data): use `type`, which posts the keystrokes as window messages, and check the value with
 `expect` ([docs/limitations.md](docs/limitations.md)).

@@ -129,3 +129,12 @@ def test_a_chats_tools_are_pinned_to_the_apps_own_windows(studio):
     say(studio, a, chat, "look")
     env = studio.opened[-1]["mcp_env"]
     assert env["UIAGENT_APP_WINDOW"] == "^play - Fake$" and env["UIAGENT_APP_PROCESS"] == "fake.exe"
+
+
+def test_a_chats_mcp_server_gets_studios_input_policy_cap(studio, monkeypatch):
+    monkeypatch.setenv("UIAGENT_MAX_POLICY", "headless")
+    a = studio("POST", "/api/apps", {"name": "Fake"})[1]
+    chat = studio("POST", f"/api/apps/{a['id']}/chats", {"provider": "claude", "for_script": True})[1]
+    studio.fake.turns = ["Looking at the app."]
+    say(studio, a, chat, "make a project")
+    assert studio.opened[-1]["mcp_env"]["UIAGENT_MAX_POLICY"] == "headless"

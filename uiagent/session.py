@@ -310,6 +310,7 @@ class Session:
         policy = policy or self.policy
         if policy not in A.POLICIES:
             raise ValueError(f"policy must be one of {A.POLICIES}")
+        A.check_cap(policy)
         t_start = time.time()
         menu_hwnd = None
         node = None

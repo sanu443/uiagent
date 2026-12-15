@@ -14,6 +14,7 @@ import sys
 import traceback
 
 from . import __version__
+from . import actions as A
 from . import recipe as R
 from .session import ACTIONS, Session
 
@@ -176,7 +177,7 @@ TOOLS = [
          "name": S, "kind": S, "value": {}, "meaning": S}}}}, ["project", "entries"])),
     ("ui_policy", "Set the input policy: headless (default, never touches mouse/keyboard/focus), "
                   "keyboard (may focus the window and send keys), mouse (may also click on an "
-                  "element's tree-derived centre).",
+                  "element's tree-derived centre). Refused above this PC's cap (env UIAGENT_MAX_POLICY).",
      _schema({"policy": {"type": "string", "enum": ["headless", "keyboard", "mouse"]}}, ["policy"])),
 ]
 
@@ -333,7 +334,7 @@ class Server:
             return fill_gap(s.app_name(), a["goal"], make_backend(s.pid), agent,
                             budget=Budget(actions=a.get("actions", 30)))
         if name == "ui_policy":
-            s.policy = a["policy"]
+            s.policy = A.check_cap(a["policy"])
             return f"policy = {s.policy}"
         raise KeyError(f"unknown tool {name}")
 
