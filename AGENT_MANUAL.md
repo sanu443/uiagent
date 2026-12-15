@@ -252,7 +252,7 @@ uiagent.exe script revisions editor new-tab           # also: compare editor new
 uiagent.exe params create editor new-tab "Small" --param name=A --default   # a Parameter file; --scope operator: this PC
 uiagent.exe params change editor new-tab author/small --param name=B        # what you leave out stays
 uiagent.exe chat new editor --for-script --provider claude      # then chat say, show, change, reset, delete
-uiagent.exe chat cancel editor CHAT                   # from another terminal: stop the answer in progress
+uiagent.exe chat cancel editor CHAT                   # from another terminal: stop the answer in progress (its `say` may then exit 1)
 ```
 
 `operator` runs the **published** revision of a Script (`--draft`: the current draft):

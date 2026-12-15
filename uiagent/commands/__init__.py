@@ -36,7 +36,7 @@ DONE, FAILED, QUESTION = 0, 1, 2
 class Failed(Exception):
     """The command could not do it: exit 1."""
 
-    def __init__(self, text: str, **data):
+    def __init__(self, text: str, /, **data):
         super().__init__(text)
         self.data = data
 
@@ -44,7 +44,7 @@ class Failed(Exception):
 class Question(Exception):
     """Nothing was done; the user (or agent) decides first: exit 2. `answer`: the flag that answers it."""
 
-    def __init__(self, text: str, answer: Optional[str] = None, **data):
+    def __init__(self, text: str, answer: Optional[str] = None, /, **data):
         super().__init__(text)
         self.answer, self.data = answer, data
 
