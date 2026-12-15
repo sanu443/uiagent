@@ -551,7 +551,7 @@ this Studio. `--url` / `UIAGENT_STUDIO_URL` names another server; such an addres
 | Group | Commands |
 |---|---|
 | `app` | `list`, `find NAME`, `add NAME` or `add [NAME] --exe PATH` (`--research`: web research and a Survey, as the page does), `change APP`, `forget APP`, `sample` |
-| `engine` | `status`, `start`, `stop [--force]` |
+| `engine` | `status`, `start [--background]` (on the hidden desktop: [background.md](background.md)), `stop [--force]` |
 | `project` | `list APP`, `import APP PATH` (`--name`, `--playground`, `--follow`), `show`, `change` (`--name`, `--[no-]playground`), `explore` (read it again), `forget APP PROJECT` |
 | `explore` | `plan APP [--mode general, survey or research]` (`--actions`, `--minutes`, `--depth`, `--yes`), `start`, `follow`, `cancel`, `show APP JOB`, `list APP` |
 | `model` | `show APP`, `page APP PATH`, `export APP [--out FILE]`, `import APP FILE` |

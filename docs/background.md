@@ -16,10 +16,16 @@ on it ends. Its name is `uiagent`; `UIAGENT_DESKTOP` gives another one, for runs
 Windows gives mouse and keyboard only to the desktop on screen, so nothing there can move the cursor or take the focus.
 The `keyboard` / `mouse` input policies can't work there.
 
+`run` waits for its child. `detach` doesn't: the process it starts (the Studio engine, a session host) outlives its
+starter. It gets no console and none of the starter's handles except the desktop's own (else the desktop could vanish
+before the new process has a window on it), leaves the starter's job, and the exe unpacks a copy of its own. It is not
+one of the apps `save` records.
+
 | Command | With `--background` |
 |---|---|
 | `uiagent test X --start` | app and run on the hidden desktop |
 | `windows`, `snapshot`, `find`, `describe`, `menu` | look at the hidden desktop instead of the user's |
+| `uiagent engine start` | the Studio engine there, and with it every app, provider CLI and MCP server it starts. One engine per data folder: an engine already running on another desktop must be stopped first (exit 1) |
 | `uiagent background list` / `close [PID…] [--force]` | the apps left running there |
 
 ## The already-open rule
@@ -58,5 +64,6 @@ open after a run, so the next one attaches quickly; `uiagent test` prints an `::
 `tests/unit/test_background.py` (the rule, the record, the commands, with faked desktops).
 `tests/integration/test_background.py` (`UIAGENT_BACKGROUND=1`, about 80 s; `UIAGENT_EXE=<path>` runs the built exe):
 the Notepad++ Script twice and the Eclipse Script once while the foreground window and cursor are watched, the reading
-commands, the question on a copy open on a second hidden desktop, and that the hidden desktop has no mouse.
+commands, the question on a copy open on a second hidden desktop, that the hidden desktop has no mouse, a detached process after its
+starter is gone, and the engine there with its login console on the user's desktop.
 `tests/integration/test_explore_background.py` (same variables, about 3 min): a Survey of Notepad++ by an engine there.

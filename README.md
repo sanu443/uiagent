@@ -259,6 +259,16 @@ py -m uiagent mcp-config --strict --out uiagent-mcp.json   # copilot -p "..." --
 
 With `--background` the app runs on a hidden desktop, out of your way ([docs/background.md](docs/background.md)).
 
+Every MCP tool is also a command, `uiagent call <tool>`, with the same arguments. The attachment and the refs stay
+between commands, in a named session ([docs/terminal.md](docs/terminal.md)):
+
+```powershell
+py -m uiagent call ui_attach --window "Eclipse IDE"            # --session NAME for more than one app
+py -m uiagent call ui_snapshot --interactive-only
+py -m uiagent call ui_act --action click --target e12
+py -m uiagent session detach
+```
+
 `test` runs one Script headlessly and writes a sanitized run log (paths, user and host names, IPs, IDs and, with
 `--strict`, UI text that may be data are replaced); on failure it prints a short failure report that is safe to
 read out. `report` rebuilds that report from the newest log. The MCP server writes the same log by default (one

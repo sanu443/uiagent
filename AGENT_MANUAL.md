@@ -24,6 +24,8 @@ uiagent.exe menu     --window REGEX ["File > Open"]
 uiagent.exe test     SCRIPT [--param K=V]... [--params-file F] [--start] [--names-only | --strict]
                      [--redact F] [--goal TEXT] [--timeout S] [--log PATH] [--json]
                      [--background [--use-open | --new-instance]]
+uiagent.exe call     TOOL [--ARGUMENT VALUE]... [--args JSON | @FILE | -] [--session NAME] [--background] [--json]
+uiagent.exe session  list | detach [NAME]
 uiagent.exe background list | close [PID]... [--force] [--json]
 uiagent.exe report   [LOG] [--goal TEXT]
 uiagent.exe mcp-config [--names-only | --strict] [--redact F] [--log PATH] [--out FILE]
@@ -36,7 +38,7 @@ uiagent.exe app      list | find NAME | add NAME | add [NAME] --exe PATH | chang
 uiagent.exe project  list APP | import APP PATH ... | show | change | explore | forget APP PROJECT
 uiagent.exe explore  plan APP [--mode general|survey|research] [--yes] | start | follow | cancel | show APP JOB | list APP
 uiagent.exe model    show APP | page APP PATH | export APP [--out FILE] | import APP FILE
-uiagent.exe engine   status | start | stop [--force]
+uiagent.exe engine   status | start [--background] | stop [--force]
 uiagent.exe provider status [P] [--deep] | login P [--host H] | token copilot [--env NAME] [--host H] | logout P | models P
 uiagent.exe settings show | set KEY=VALUE... | tools
 uiagent.exe chat     list APP | new APP ... | show | say APP CHAT TEXT | change | cancel | reset | delete
@@ -110,7 +112,7 @@ If `curl.exe` is blocked, the same with PowerShell:
 With GitHub CLI: `gh release download test-latest -R sanu443/uiagent -p uiagent.exe -p AGENT_MANUAL.md -D "$env:LOCALAPPDATA\uiagent\bin" --clobber`.
 
 A download overwrites the old exe. It fails if the old exe is still running (an MCP server that a Copilot
-session started, a Studio window, the engine: `uiagent.exe engine stop`): close that first (`Get-Process uiagent | Stop-Process` only if you
+session started, a Studio window, the engine: `uiagent.exe engine stop`, a session: `uiagent.exe session detach`): close that first (`Get-Process uiagent | Stop-Process` only if you
 started it).
 
 Do not build from source on the test PC. The exe is the thing under test.
@@ -236,6 +238,7 @@ uiagent.exe provider status                           # installed? signed in?
 uiagent.exe provider login claude                     # opens a console on the user's desktop; the user finishes there
 uiagent.exe provider token copilot --env MY_TOKEN     # or pipe it in; never as an argument. It is not shown or logged
 uiagent.exe engine status
+uiagent.exe engine start --background                 # on the hidden desktop, with every app it starts
 uiagent.exe engine stop                               # exit 2 while a Studio window uses it, or the user started it
 ```
 
@@ -275,6 +278,38 @@ uiagent.exe chat cancel editor CHAT                   # from another terminal: s
 The GUI (opens in a window; `--no-window` only serves `http://127.0.0.1:8770`). Running the exe with no
 arguments also opens it. Not needed for headless tests. If an engine
 is already running, the window opens on that one.
+
+## CALL (drive an app step by step, without MCP)
+
+Every MCP tool (see "The MCP tools" below) is a command with the same name, arguments and result. The attachment and the
+`[e12]` refs last from one command to the next.
+
+```powershell
+& $u call ui_attach --window "Notepad" --background      # or --process X.exe, --pid N; --launch "C:\...\app.exe" starts it
+& $u call ui_snapshot --interactive-only                 # [e12] button "OK" ...
+& $u call ui_act --action click --target e12             # prints what changed
+& $u call ui_act --action type --target e7 --value "some text"
+& $u call ui_wait --target e12 --state enabled --timeout 20
+& $u call ui_verify --args "@checks.json"                # {"checks": [{"target": "e7", "value": "some text"}]}
+& $u session detach                                      # when you are done; the app stays open
+```
+
+- `call --help` lists the tools, `call TOOL --help` their arguments: `max_nodes` is `--max-nodes`, a switch is
+  `--interactive-only` / `--no-interactive-only`. Selectors and JSON contain quotes that PowerShell may remove: put the
+  arguments in a file as one JSON object and give `--args "@FILE"`, or pipe it in with `--args -`. A value that starts
+  with `-` needs `=`: `--value=-5`.
+- **Exit codes: 0 done; 1 the tool failed, a check does not hold (its result is still printed), or the session is over;
+  2 a question with the flag that answers it.** `--json`: `{"ok": true, "result": ...}` or `{"ok": false, "error": ...}`.
+- `ui_screenshot` writes a PNG (`--out FILE`) and prints its path.
+- `--session NAME` (default `default`): one name per app to work on several at once. `session list` shows them.
+- `--background`: the app is (or with `--launch` is started) on the hidden desktop, see BACKGROUND. It counts at
+  `ui_attach`; later commands only need the session's name. Open on the user's desktop already: exit 2; ask the user.
+- The session ends by itself when the app closes or after 120 minutes without a command (`ui_attach --idle MINUTES`). The
+  next command then exits 1 and says why: attach again and take a new snapshot, old refs are gone.
+- A command that does not come back (the app does not answer): stop it, then `session detach` ends the session.
+- The input policy is headless, as over MCP; `ui_policy` can't go above `UIAGENT_MAX_POLICY`. The calls are in the run
+  log, so `call ui_log` and `report` work too.
+- A running session keeps the exe in use: detach all before you replace it.
 
 ## BACKGROUND (the app never shows on the user's screen)
 
@@ -408,7 +443,7 @@ progress and log the result as ok=false.
 
 ## TYPICAL FLOWS
 
-1. **Look before acting.** `windows`, then `snapshot --window REGEX --interactive`. Read-only.
+1. **Look before acting.** `windows`, then `snapshot --window REGEX --interactive`. Read-only. To go on step by step: CALL.
 2. **Run a Script.** `test <script> --start --names-only --params-file "%LOCALAPPDATA%\uiagent\local\params.json" --goal "…"`.
    Exit 0 = passed. Else the report is already printed.
 3. **Let Copilot try a goal.** COPILOT, Way 1 or 2, then `report`.
@@ -462,6 +497,7 @@ For a failure before uiagent ran (download, antivirus, sign-in), write the same 
 | `no window matches` / `window not found` | Wrong title regex: run `windows`. The app may show a splash or a login dialog first: wait, then attach again |
 | tree is empty or `access denied` reading the app | The app runs elevated (as administrator) and uiagent does not. Run uiagent at the same level, or report it |
 | `ui_act` says ok but nothing changed | The control ignores the UIA pattern. Try `type` (posted keystrokes); with permission `ui_policy keyboard` |
+| `session 'default' ended: ...` or `no session 'default'` | Its app closed, it was unused too long, or nothing was attached: `call ui_attach` again |
 | `PolicyRefused` | The action needs a higher input policy than `UIAGENT_MAX_POLICY` allows on this PC |
 | step times out on a slow operation | `--timeout` higher; report the time the app really needed |
 | Copilot: tools from `uiagent` missing | MCP not allowed by policy, wrong path in the config, or the server failed: run `uiagent.exe --version` in the same shell |
