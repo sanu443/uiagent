@@ -412,7 +412,9 @@ Test run. Run, ▶ and the Operator's Run view run normally (no `test`).
   stream ends with `repair {chat}`, and the UI opens that chat and sends it; a chat message that is empty sends
   the pending text (`repair.take_pending`).
 - **Repair with agent** (a failed run's details, in the progress line or Runs; also in the Run view):
-  `POST .../runs/<rid>/repair` makes a new Script chat seeded the same way. When this PC has no App Model (no
+  `POST .../runs/<rid>/repair` makes a new Script chat seeded the same way, with the provider, model and background
+  setting of the Script's last chat (`repair.like_last_chat`; `{provider}` in the body, `script repair --provider`,
+  chooses another one; without an earlier chat: the settings). When this PC has no App Model (no
   `index.md`, `graph.json`, `knowledge.json` or Capability), 409 `{needs_app_model: true}` with the reason, and no chat.
 - **Stays a draft**: a revision the agent makes in such a chat carries `repair`. Until a run of that revision passes
   on this PC, `GET .../scripts/<sid>` says `needs_passing_run: true` (shown in Revisions) and Publish of it is
@@ -560,7 +562,7 @@ this Studio. `--url` / `UIAGENT_STUDIO_URL` names another server; such an addres
 | `provider` | `status [claude or copilot] [--deep]`, `login P`, `token copilot [--env NAME]`, `logout P`, `models P` |
 | `settings` | `show`, `set KEY=VALUE ...`, `tools` |
 | `chat` | `list APP [--script S]`, `new APP` (`--[no-]explore`: [explore first?](app-model/explore-first.md)), `show`, `say ... TEXT`, `change` (title, provider, model, tools), `cancel`, `reset`, `delete` |
-| `script` | `list APP`, `show [--revision N] [--out F]`, `code`, `save APP FILE [--id S]`, `delete`, `revisions`, `compare A [B]`, `rollback N`, `publish [--revision N]`, `test-run`, `repair RUN` |
+| `script` | `list APP`, `show [--revision N] [--out F]`, `code`, `save APP FILE [--id S]`, `delete`, `revisions`, `compare A [B]`, `rollback N`, `publish [--revision N]`, `test-run`, `repair RUN [--provider P]` |
 | `params` | `list`, `create NAME [--scope operator]`, `change SCOPE/ID`, `delete SCOPE/ID`: Parameter files |
 | `operator` | `list APP`, `show`, `preview`, `run`, `history [RUN]`, `export`, `import ZIP`: the Run view, for the published revision (`--draft`: the current one) |
 | `python` | `list APP`, `show PATH`, `save FILE [--path P]`, `params PATH`, `run PATH`, `delete PATH`: Python Scripts |

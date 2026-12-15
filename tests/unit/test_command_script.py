@@ -163,6 +163,27 @@ def test_a_failed_test_run_is_repaired_and_needs_a_passing_run_before_publish(cl
     assert cli.json("script", "publish", app, sid)[1]["published"] == 2
 
 
+def test_a_repair_chat_is_set_up_like_the_scripts_last_chat_unless_told_otherwise(cli, studio, app, saved):
+    """The settings' provider (Copilot here) must not take over a Script that Claude wrote."""
+    sid = saved(BROKEN)
+    run = cli.json("script", "test-run", app, sid)[1]["done"]["run"]
+
+    def repaired(*args):
+        code, data = cli.json("script", "repair", app, sid, run, *args)
+        assert code == 0, data
+        return data["chat"]["provider"], data["chat"]["model"], bool(data["chat"].get("background"))
+
+    assert repaired() == ("copilot", None, False)                          # no one talked about it yet: the settings
+    for c in cli.json("chat", "list", app, "--script", sid)[1]["chats"]:     # (the failed Test run made one too)
+        assert cli("chat", "delete", app, c["id"])[0] == 0
+    assert cli("chat", "new", app, "--script", sid, "--provider", "claude", "--model", "sonnet", "--background",
+               "--no-explore")[0] == 0
+    assert repaired() == ("claude", "sonnet", True)
+    assert repaired("--provider", "claude") == ("claude", "sonnet", True)
+    assert repaired("--provider", "copilot") == ("copilot", None, True)      # sonnet is Claude's
+    assert "copilot" in cli("script", "repair", app, sid, run)[1]            # it says who will get the failure
+
+
 def test_repair_without_an_app_model_says_why(cli, studio, app, saved, dirs):  # noqa: F811
     sid = saved(BROKEN)
     run = cli.json("script", "test-run", app, sid)[1]["done"]["run"]

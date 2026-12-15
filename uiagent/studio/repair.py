@@ -81,6 +81,16 @@ def chat_for(a: dict, sid: str) -> Optional[dict]:
     return CH.get(a, items[0]["id"]) if items else None
 
 
+def like_last_chat(a: dict, sid: str, provider: Optional[str] = None) -> dict:
+    """How a repair chat starts: provider, model and background of the Script's last chat, so that whoever wrote the
+    Script repairs it. With another `provider` the model is that provider's setting."""
+    last = chat_for(a, sid) or {}
+    cfg = {"provider": provider or last.get("provider"), "background": last.get("background")}
+    if last.get("provider") == cfg["provider"] and last:
+        cfg["model"] = last.get("model")
+    return cfg
+
+
 def run_passed(a: dict, sid: str, rec: dict) -> None:
     """A run passed: when it ran a repair revision, its chat's repair is done, so the chat's later revisions are
     ordinary drafts again (not held back from Publish)."""
