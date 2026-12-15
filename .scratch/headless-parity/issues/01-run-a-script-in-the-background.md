@@ -6,7 +6,7 @@ Shared decisions and probe evidence: [spec](../spec.md).
 
 **Blocked by:** None (can start immediately)
 
-**Status:** ready-for-agent
+**Status:** done (2026-12-15)
 
 - [x] The Notepad++ Script passes in the background twice in a row, and an existing or small new Eclipse Script passes once
 - [x] During those runs the foreground window never belongs to the test app and uiagent never moves the cursor (checked by an integration test)
