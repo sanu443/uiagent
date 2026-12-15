@@ -73,11 +73,13 @@ class Group:
     def __init__(self, parser: Parser):
         self._sub = parser.add_subparsers(dest="command", required=True, metavar="COMMAND")
 
-    def command(self, name: str, run: Callable, help: str) -> argparse.ArgumentParser:
+    def command(self, name: str, run: Callable, help: str, engine: bool = True) -> argparse.ArgumentParser:
+        """`engine=False`: the command never talks to Studio's engine, so it takes no --url."""
         p = self._sub.add_parser(name, help=help, description=help)
         p.add_argument("--json", action="store_true", help="print the result as one JSON object")
-        p.add_argument("--url", default=os.environ.get("UIAGENT_STUDIO_URL"),
-                       help="use the engine at this address only (default: this PC's, started when needed)")
+        if engine:
+            p.add_argument("--url", default=os.environ.get("UIAGENT_STUDIO_URL"),
+                           help="use the engine at this address only (default: this PC's, started when needed)")
         p.set_defaults(run=run)
         return p
 
@@ -96,7 +98,7 @@ def parser(name: str) -> Parser:
 
 def main(argv: list) -> int:
     a = parser(argv[0]).parse_args(argv[1:])
-    ctx = Context(a.url, a.json)
+    ctx = Context(getattr(a, "url", None), a.json)
     return finish(lambda: a.run(ctx, a), a.json)
 
 
