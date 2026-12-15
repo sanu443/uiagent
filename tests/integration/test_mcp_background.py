@@ -17,7 +17,7 @@ from uiagent import background as B
 from uiagent.mcp_server import TOOLS
 
 from .conftest import DEMO, ROOT
-from .test_background import DESKTOP, EXE, Watch, cli, hidden, need_closed, npp_session, until  # noqa: F401 - hidden: autouse
+from .test_background import DESKTOP, EXE, Watch, cli, hidden, need_closed, npp_session, npp_settings, until  # noqa: F401 - hidden: autouse
 
 pytestmark = pytest.mark.skipif(not os.environ.get("UIAGENT_BACKGROUND"), reason="set UIAGENT_BACKGROUND=1")
 UIAGENT = [EXE] if EXE else [sys.executable, "-m", "uiagent"]
@@ -168,7 +168,7 @@ def npp(tmp_path):
     need_closed("notepad++.exe")
     before = npp_session()
     d = tmp_path / "apps" / "notepad-plus-plus"
-    (d / "settings").mkdir(parents=True)
+    npp_settings(d / "settings")
     app = json.loads((ROOT / "workspace" / "apps" / "notepad-plus-plus" / "app.json").read_text(encoding="utf-8"))
     (d / "npp.cmd").write_text(f'@start "" "{app["exe"]}" -multiInst -nosession "-settingsDir={d / "settings"}"\n')
     app = {**app, "exe": str(d / "npp.cmd")}

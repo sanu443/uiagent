@@ -173,6 +173,15 @@ def test_the_studio_engine_on_the_hidden_desktop(tmp_path):
         engine("stop", "--force", env=env)
 
 
+def npp_settings(folder):
+    """A new Notepad++ settings folder that doesn't look for updates: its "Update Available" dialog, some seconds after the
+    start, disables the main window, and `background close` then closes only the dialog."""
+    folder.mkdir(parents=True)
+    (folder / "config.xml").write_text('<?xml version="1.0" encoding="UTF-8" ?>\n<NotepadPlus><GUIConfigs>'
+                                       '<GUIConfig name="noUpdate">yes</GUIConfig></GUIConfigs></NotepadPlus>\n',
+                                       encoding="utf-8")
+
+
 @pytest.fixture
 def notepad(tmp_path):
     """A workspace whose Notepad++ is a second instance with its own settings folder (`--new-instance` starts it), never
@@ -181,7 +190,7 @@ def notepad(tmp_path):
     before = npp_session()
     npp = tmp_path / "apps" / "notepad-plus-plus"
     shutil.copytree(ROOT / "workspace" / "apps" / npp.name, npp)
-    (tmp_path / "settings").mkdir()
+    npp_settings(tmp_path / "settings")
     (npp / "profile.json").write_text(json.dumps({"new_instance": [
         "${app_exe}", "-multiInst", "-nosession", f"-settingsDir={tmp_path / 'settings'}"]}), encoding="utf-8")
     yield tmp_path

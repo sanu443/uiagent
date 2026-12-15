@@ -50,10 +50,20 @@ Shared decisions and probe evidence: [spec](../spec.md).
 
 - Unit tests on the fake Script app: `test_command_operator.py`, `test_command_python.py`, `test_background.py`.
   `parity_missing/06-script-running.txt` is gone.
-- Real apps, `tests/integration/test_operator.py` (`UIAGENT_BACKGROUND=1`), from source and with the built exe, 4 passed each: on Notepad++ the whole
+- Real apps, `tests/integration/test_operator.py` (`UIAGENT_BACKGROUND=1`), from source and with the built exe: on Notepad++ the whole
   flow (publish, Operator Parameter file, preview, two runs, history, export, import into a clean data folder with its own
   engine, run there), then the already-open question and `--new-instance`; the Eclipse wizard Script; a Python Script
   that leaves an app open. Foreground window and cursor were watched in the Notepad++ flow and the Eclipse run.
+- On the code merged with ticket 04, together with `test_background.py`, `test_mcp_background.py` (without the Claude chats) and
+  `test_explore_background.py`: 14 passed, 2 skipped, from source and with the exe.
+- Notepad++ is a separate instance with its own `-settingsDir`; the user's tabs and notes are compared before and after.
+  Before that, this ticket's runs used the user's normal session and left test backups in it, which were deleted by hand.
+
+### Found, not fixed
+
+- `background close` sends `WM_CLOSE` once, to enabled windows only. When a dialog has the main window disabled (Notepad++'s
+  "Update Available", from `GUP.exe`), only the dialog closes: exit 2, and a second `close` is needed. The tests failed on
+  it; their settings folders now turn the update check off (`npp_settings`), the command is unchanged.
 
 ### Not verified
 
