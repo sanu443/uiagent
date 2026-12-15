@@ -75,3 +75,14 @@ def test_a_batch_that_ran_is_not_reported_as_failed_either(monkeypatch):
     fake_app(monkeypatch, before + [COMError("Unspecified error")])
     r = s.batch(steps)
     assert r["ok"] and any("could not be read" in c for c in r["changes"])
+
+
+def test_waiting_goes_on_through_a_read_that_fails_while_a_dialog_closes(monkeypatch):
+    """A chat's ui_batch failed here right after it pressed No in Notepad++'s Save question (headless-parity ticket 09)."""
+    s = Session(learn=False)
+    s.pid = 1
+    fake_app(monkeypatch, [COMError("Unspecified error"), ok_tree()])
+    assert s.wait_for('window "Save"', "gone", timeout=5)["ok"]
+    fake_app(monkeypatch, [COMError("Unspecified error")])
+    r = s.wait_for('window "Save"', "gone", timeout=0.3)         # never readable: no proof that it is gone
+    assert not r["ok"] and "could not be read" in r["results"][0]
