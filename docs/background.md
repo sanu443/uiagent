@@ -1,7 +1,8 @@
 # Background mode: apps on a hidden desktop
 
 Read this before changing or reusing `--background`. The code is `uiagent/background.py` (its docstring is the
-interface); `headless.py` (`uiagent test`) and `__main__.py` (the reading commands) are its callers. Why it exists:
+interface); `headless.py` (`uiagent test`), `__main__.py` (the reading commands, `mcp`), `registered.py` (the MCP tool `ui_start`) and
+`studio/engine.py` are its callers. Why it exists:
 headless actions never take the mouse or focus, but the app's own windows still open on the user's screen.
 
 ## How it works
@@ -13,7 +14,7 @@ environment) and that process starts and drives the app the normal way. The desk
 on it ends. Its name is `uiagent`; `UIAGENT_DESKTOP` gives another one, for runs that must not meet.
 
 Windows gives mouse and keyboard only to the desktop on screen, so nothing there can move the cursor or take the focus.
-The `keyboard` / `mouse` input policies can't work there.
+The `keyboard` / `mouse` input policies can't work there: `actions.check_cap` refuses them.
 
 `run` waits for its child. `detach` doesn't: the process it starts (the Studio engine, a session host) outlives its
 starter. It gets no console and none of the starter's handles except the desktop's own (else the desktop could vanish
@@ -25,6 +26,7 @@ one of the apps `save` records.
 | `uiagent test X --start` | app and run on the hidden desktop |
 | `windows`, `snapshot`, `find`, `describe`, `menu` | look at the hidden desktop instead of the user's |
 | `uiagent engine start` | the Studio engine there, and with it every app, provider CLI and MCP server it starts. One engine per data folder: an engine already running on another desktop must be stopped first (exit 1) |
+| `uiagent mcp`, `uiagent mcp-config` | an MCP server there; the config entry that starts one |
 | `uiagent background list` / `close [PID…] [--force]` | the apps left running there |
 
 ## The already-open rule
@@ -41,6 +43,22 @@ The app is recognised by its process or exe name; by window title only when neit
 the hidden desktop is attached to, as without `--background`. An app started through a URI (`ms-settings:`) is refused:
 the shell would open it on the user's desktop.
 
+## An agent in the background (MCP)
+
+`uiagent mcp --background`, or `UIAGENT_MCP_BACKGROUND=1`, is `run` like any command: the process the client started
+passes stdio through to the server on the hidden desktop, and that one ends when the client closes or kills it.
+
+- `ui_start` (`registered.py`) finds an app by id or name (Studio's apps, then the workspace's), attaches when it runs
+  there, else starts it under the already-open rule. `AlreadyOpen` goes back to the model as a tool error that tells it
+  to ask the user; `new_instance=true` is the one answer it can give. `ui_attach(launch=…)` follows the rule too.
+- The server calls `track` at the first app it starts and `save` after that app's window is up and when it ends.
+- **A Studio chat** has `background: true` (its Tools menu, `author new --background`). Only its MCP server is on the
+  hidden desktop (`approvals.mcp_env`); the engine can stay where the user's Studio is. What that engine sees of the app is
+  then another desktop's, so the chat is always in `ask` mode and no playground is opened for it. With `uiagent
+  engine start --background` both look at the same desktop and a playground chat can be a Sandbox.
+- In a chat `ui_start` starts only the chat's app; `new_instance` needs the user's approval in `ask` mode; in `sandbox`
+  mode it never starts one, since a fresh instance may open a real Project.
+
 ## What a run started
 
 `track()` puts the uiagent process in a Win32 job object, so whatever it starts is known, also through a launcher that
@@ -48,7 +66,8 @@ exits. `save()` writes the ones still running to `%LOCALAPPDATA%\uiagent\backgro
 their start time (a reused pid is not ours). `started()` reads that back; `close()` acts on nothing else. Apps stay
 open after a run, so the next one attaches quickly; `uiagent test` prints an `::open` line for each, pass or fail.
 
-`close` posts `WM_CLOSE`, like a click on X. An app that then asks something stays open: exit 2, and `--force` ends it.
+`close` posts `WM_CLOSE`, like a click on X, to the app and the recorded processes it started (a `.cmd` that waits for the
+real program). An app that then asks something stays open: exit 2, and `--force` ends it.
 
 ## Limits
 
@@ -65,3 +84,6 @@ open after a run, so the next one attaches quickly; `uiagent test` prints an `::
 the Notepad++ Script twice and the Eclipse Script once while the foreground window and cursor are watched, the reading
 commands, the question on a copy open on a second hidden desktop, that the hidden desktop has no mouse, a detached process after its
 starter is gone, and the engine there with its login console on the user's desktop.
+`tests/unit/test_mcp_background.py`: `ui_start`, the config entry and the chat, faked.
+`tests/integration/test_mcp_background.py` (same variables): every MCP tool over stdio there on the demo app, and with
+`UIAGENT_BACKGROUND_CHAT=1` two short Claude chats on Notepad++ (Claude Code with the config entry; a Studio chat).

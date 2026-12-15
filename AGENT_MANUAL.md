@@ -26,8 +26,8 @@ uiagent.exe test     SCRIPT [--param K=V]... [--params-file F] [--start] [--name
                      [--background [--use-open | --new-instance]]
 uiagent.exe background list | close [PID]... [--force] [--json]
 uiagent.exe report   [LOG] [--goal TEXT]
-uiagent.exe mcp-config [--names-only | --strict] [--redact F] [--log PATH] [--out FILE]
-uiagent.exe mcp
+uiagent.exe mcp-config [--names-only | --strict] [--redact F] [--log PATH] [--background] [--out FILE]
+uiagent.exe mcp      [--background]
 uiagent.exe run      RECIPE.json [--param K=V]... [--json]
 uiagent.exe run-script X.uiagent-script.zip [--set NAME] [--param K=V]... [--json]
 uiagent.exe studio   [--port N] [--no-window]
@@ -190,11 +190,12 @@ report on stdout and `self-check:` lines on stderr for anything that still looks
 mode: a `redact.txt` term or a secret). Prints `- Result: PASSED` when the run passed. Exit 0, or 2 if
 there is no log.
 
-### `mcp-config [--names-only] [--out FILE]`
-Prints (or writes) the MCP server entry for GitHub Copilot CLI, pointing at this exe, with the run log
-on. See COPILOT below.
+### `mcp-config [--names-only] [--background] [--out FILE]`
+Prints (or writes) the MCP server entry for GitHub Copilot CLI or Claude Code, pointing at this exe, with the run
+log on. `--background`: the agent works on the hidden desktop (see BACKGROUND). See COPILOT below; Claude Code takes the
+same file: `claude -p "<TASK>" --mcp-config FILE --strict-mcp-config --allowedTools mcp__uiagent`.
 
-### `mcp`
+### `mcp [--background]`
 The MCP server on stdin/stdout (JSON-RPC). An LLM client starts it; a person never runs it by hand.
 It writes one run log per server process (`UIAGENT_LOG=off` switches that off).
 
@@ -259,6 +260,12 @@ with the user, who can keep working. The reading commands need it too to see an 
   close it yourself only if they say so, or repeat the command with one flag: `--use-open` runs the Script in the open
   app, where the user sees it; `--new-instance` starts a second one in the background (an app that allows only one may
   hand that over to the open one, on the user's screen).
+- **An LLM in the background:** `mcp-config --background` (or `mcp --background` in a client's config). The agent starts
+  the app with the tool `ui_start` (`{"app": "notepad-plus-plus"}`: an app of the workspace or of `app list`). An app the
+  user has open is a question here too: the tool refuses and the agent has to ask. In Studio: a chat's Tools menu, **In the
+  background**, or `author new APP --background`. Afterwards `background list` / `close` as for a run.
+- `engine start --background` puts the whole Studio engine there. A chat in the background needs that only to work freely
+  on a playground Project; otherwise each state-changing action waits for the user's approval.
 - Apps that start through a URI (`ms-settings:`) can't run in the background. The input policies `keyboard` and
   `mouse` don't work there.
 
@@ -349,7 +356,7 @@ Start the server from the MCP view, open Copilot Chat in Agent mode and give it 
 
 ### The MCP tools (what the model sees)
 
-`ui_windows`, `ui_attach` (window regex / process / pid), `ui_snapshot`, `ui_find`, `ui_describe`,
+`ui_windows`, `ui_attach` (window regex / process / pid), `ui_start` (a registered app), `ui_snapshot`, `ui_find`, `ui_describe`,
 `ui_act` (`click`, `set_value`, `select`, `check`, `uncheck`, `toggle`, `expand`, `collapse`, `menu`,
 `context_menu`, `type`, `keys`, `close`, …; optional `expect`), `ui_menu`, `ui_wait`, `ui_verify`,
 `ui_read`, `ui_batch`, `ui_map`, `ui_goto`, `ui_log` (the agent's notes into the run log),

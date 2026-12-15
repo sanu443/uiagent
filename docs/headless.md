@@ -48,10 +48,10 @@ interactive controls at that moment (`runlog.screen_of`). A Python Script runs a
 
 ### `uiagent mcp-config`
 
-Prints the `mcpServers` entry for Copilot CLI (`type: local`, this Python or exe, `UIAGENT_LOG`, and
-`UIAGENT_LOG_STRICT` / `UIAGENT_REDACT_FILE` when asked). The MCP server (`mcp_server.Server`) logs `mcp.init`
+Prints the `mcpServers` entry for Copilot CLI and Claude Code (`type: stdio`, this Python or exe, `UIAGENT_LOG`, and
+`UIAGENT_LOG_STRICT` / `UIAGENT_REDACT_FILE` when asked; `--background`: [background.md](background.md)). The MCP server (`mcp_server.Server`) logs `mcp.init`
 and one `mcp.call` per tool call: tool, arguments, ok, seconds, and the result or error. A failed call on the app
-(any tool but `ui_windows`, `ui_attach`, `ui_policy`, the recipe recorder, `ui_note_*` and `ui_log`) also carries
+(any tool but `ui_windows`, `ui_attach`, `ui_start`, `ui_policy`, the recipe recorder, `ui_note_*` and `ui_log`) also carries
 `screen`: the app's interactive controls right after the failure.
 
 **What the agent was trying.** A tool call log shows what the agent did, not why, and an agent that gives up

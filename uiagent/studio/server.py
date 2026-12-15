@@ -85,7 +85,7 @@ bar); Edge can also install it as an app (it is a PWA). API (JSON unless noted):
   POST /api/apps/<id>/script/run          {path, params} Python Script -> text/event-stream of {type: line|step|exit}
   GET  /api/tools                         uiagent MCP tools {name, description, kind: read|act}
   GET  /api/apps/<id>/chats               the app's own chats (not a Script's), newest first, without messages
-  POST /api/apps/<id>/chats               {script?, project?, provider?, model?, tools?, title?} a new chat on disk
+  POST /api/apps/<id>/chats               {script?, project?, provider?, model?, tools?, title?, background?} a new chat on disk
                                           (studio/chats.py); project: "New script" on a Project
   GET  /api/apps/<id>/chats/<cid>         the whole chat {.., messages, summary};  POST {title?, provider?, model?,
                                           tools?} change it;  DELETE remove it
@@ -673,7 +673,7 @@ class Handler(BaseHTTPRequestHandler):
                              "tools": b.get("tools") if b.get("tools") is not None
                              else P.tool_names() if b.get("script") or b.get("for_script")   # Script chats act
                              else st["tools"],
-                             "title": b.get("title")}, b.get("script"))
+                             "title": b.get("title"), "background": b.get("background") is True}, b.get("script"))
         if b.get("project") and not b.get("script"):    # "New script" on a Project: its draft belongs to it
             chat["project"] = b["project"]
             CH.save(a, chat)

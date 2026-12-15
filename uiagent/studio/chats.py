@@ -6,7 +6,7 @@
 
 A chat file:
 
-    {"id", "title", "script": sid | null, "provider", "model", "tools": [...], "created", "updated",
+    {"id", "title", "script": sid | null, "provider", "model", "tools": [...], "background"?: true, "created", "updated",
      "messages": [{"role": "user", "text", "at"},
                   {"role": "assistant", "provider", "model", "parts": [{"t": "text"|"thought"|"error", "text"} |
                    {"t": "tool", "id", "name", "input", "status", "output"}], "stats", "script"?: {id, revision}}],
@@ -83,6 +83,8 @@ def create(a: dict, cfg: dict, script: Optional[str] = None) -> dict:
     chat = {"id": secrets.token_hex(6), "title": (cfg.get("title") or "").strip() or "New chat",
             "script": script or None, "provider": cfg.get("provider"), "model": cfg.get("model"),
             "tools": cfg.get("tools"), "created": _now(), "updated": _now(), "messages": [], "summary": None}
+    if cfg.get("background"):                       # its MCP server on the hidden desktop (approvals.py)
+        chat["background"] = True
     save(a, chat)
     return chat
 
@@ -99,7 +101,7 @@ def save(a: dict, chat: dict) -> dict:
 
 def patch(a: dict, cid: str, changes: dict) -> dict:
     chat = get(a, cid)
-    for k in ("title", "provider", "model", "tools"):
+    for k in ("title", "provider", "model", "tools", "background"):
         if k in changes:
             chat[k] = changes[k]
     return save(a, chat)

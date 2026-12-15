@@ -4,8 +4,9 @@ headlessly"). Standard library only; it uses only routes the Studio page uses.
 
   py -m uiagent author apps                                   registered apps
   py -m uiagent author projects [APP]                         the app's Projects (* = playground)
-  py -m uiagent author new APP [--playground | --project PID] [--provider copilot|claude] [--model M] [--script SID]
-                                                              a new Script chat; it becomes the current chat
+  py -m uiagent author new APP [--playground | --project PID] [--provider copilot|claude] [--model M] [--script SID] [--background]
+                                                              a new Script chat; it becomes the current chat.
+                                                              --background: its app runs on the hidden desktop
   py -m uiagent author use CHAT [--app APP]                   make an existing chat the current one
   py -m uiagent author say "TEXT"                             send a message; prints the streamed answer, one line
                                                               per tool call, a Script draft or script_error, and
@@ -114,6 +115,8 @@ class Author:
                 raise Failed(f"{a.app} has no playground Project (add one in Studio, or POST .../projects)")
             project = plays[0]["id"]
         body = {"provider": a.provider, "for_script": True, "script": a.script, "project": project}
+        if a.background:
+            body["background"] = True
         if a.model:
             body["model"] = a.model
         chat = self.c.post("/api/apps/{}/chats", a.app, body=body)
@@ -333,6 +336,7 @@ def parser() -> argparse.ArgumentParser:
     n.add_argument("--provider", default="copilot", choices=("copilot", "claude"))
     n.add_argument("--model")
     n.add_argument("--script", help="a chat about this existing Script")
+    n.add_argument("--background", action="store_true", help="the agent works on the hidden desktop, never on the screen")
     u = sub.add_parser("use")
     u.add_argument("chat")
     u.add_argument("--app")

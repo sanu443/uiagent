@@ -232,3 +232,16 @@ def test_a_started_apps_own_helper_processes_are_not_listed_while_it_runs(record
     assert [a["pid"] for a in B.started()] == [11]
     del record[11]
     assert [a["pid"] for a in B.started()] == [12]
+
+
+def test_an_app_started_through_a_wrapper_that_stays_is_closed_with_it(record, desks, monkeypatch):
+    """`app.cmd` waits for the app: the window belongs to its child."""
+    (B._records() / "run.json").write_text('[{"pid": 11, "since": 100, "process": "cmd.exe", "parent": 5},'
+                                           ' {"pid": 12, "since": 200, "process": "app.exe", "parent": 11}]', encoding="utf-8")
+    desks.add("uiagent", process="app.exe", pid=12, title="App")
+    assert B.started() == [{"pid": 11, "process": "cmd.exe", "windows": ["App"]}]
+    asked = []
+    monkeypatch.setattr(B, "_ask_to_close", asked.append)
+    monkeypatch.setattr(B, "_kill", record.pop)
+    closed, still = B.close(force=True, timeout=0)
+    assert sorted(asked) == [11, 12] and [a["pid"] for a in closed] == [11] and still == [] and B.started() == []

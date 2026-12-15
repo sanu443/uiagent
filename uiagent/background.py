@@ -126,7 +126,12 @@ _proto(_k32.QueryInformationJobObject, W.BOOL, W.HANDLE, ctypes.c_int, ctypes.c_
 
 
 class AlreadyOpen(RuntimeError):
-    """The app is open on another desktop: the user is asked (exit 2), `FLAGS` are the answers."""
+    """The app is open on another desktop: the user is asked (exit 2), `FLAGS` are the answers. `fact`: the message
+    without the answers, for a caller whose answers aren't flags (registered.py)."""
+
+    def __init__(self, fact: str, answers: str = ""):
+        super().__init__(f"{fact}. {answers}" if answers else fact)
+        self.fact = fact
 
 
 # ------------------------------------------------------------------ desktops
@@ -375,7 +380,8 @@ def check_open(app: dict, new_instance: bool = False) -> None:
     d, w = next(iter(found.items()))
     where = "your desktop" if d == USER_DESKTOP else f"the desktop {d!r}"
     raise AlreadyOpen(f"{app.get('name') or w['process']} is already open on {where} ({w['process']}, pid {w['pid']}), "
-                      "so it was not started in the background. Close it, or answer with a flag: "
+                      f"so it was not started {'in the background' if here() == name() else 'here'}",
+                      "Close it, or answer with a flag: "
                       f"--use-open works in the open one, where it is; --new-instance starts a second one in the "
                       "background (an app that allows only one may hand that start over to the open one)")
 
@@ -385,7 +391,7 @@ def start(app: dict, new_instance: bool = False, launch: Optional[Callable] = No
     when it can't start. `new_instance`: the user's answer; the app's profile.json `new_instance` is then the command
     line, when there is one. `launch(app, command)`: how (studio/runs.py `launch`)."""
     from .studio.store import is_uri
-    if is_uri(app.get("exe") or ""):
+    if here() == name() and is_uri(app.get("exe") or ""):
         raise RuntimeError(f"{app.get('name') or 'the app'} starts through the Windows shell ({app['exe']}), which "
                            "opens it on your desktop: it can't run in the background")
     check_open(app, new_instance)
@@ -467,10 +473,9 @@ def save() -> None:
         f.unlink(missing_ok=True)
 
 
-def started() -> list:
-    """Apps uiagent started on the hidden desktop that still run: {pid, process, windows: [titles]}. An app's own
-    helper processes (Eclipse's WebView2) are listed only once the app itself is gone."""
-    alive, shown = {}, {}
+def _alive() -> dict:
+    """{pid: its record} of every recorded process that still runs."""
+    alive = {}
     for f in sorted(_records().glob("*.json")):
         try:
             apps = [a for a in json.loads(f.read_text(encoding="utf-8")) if running_since(a["pid"]) == a["since"]]
@@ -479,12 +484,28 @@ def started() -> list:
         if not apps:
             f.unlink(missing_ok=True)
         alive.update({a["pid"]: a for a in apps})
-    alive = {p: a["process"] for p, a in alive.items() if a.get("parent") not in alive}
-    if alive:
+    return alive
+
+
+def _app_of(pid: int, alive: dict) -> int:
+    """The recorded process at the top of `pid`'s parents: the app itself, or the launcher that waits for it."""
+    seen = set()
+    while alive[pid].get("parent") in alive and pid not in seen:        # seen: pids can be reused, so no endless loop
+        seen.add(pid)
+        pid = alive[pid]["parent"]
+    return pid
+
+
+def started() -> list:
+    """Apps uiagent started on the hidden desktop that still run: {pid, process, windows: [titles]}. The processes an
+    app started (Eclipse's WebView2, the program behind a .cmd) count as it, and are listed only once it is gone."""
+    alive, shown = _alive(), {}
+    apps = {p: a["process"] for p, a in alive.items() if a.get("parent") not in alive}
+    if apps:
         for w in windows():
-            if w["desktop"] == name() and w["visible"] and w["title"]:
-                shown.setdefault(w["pid"], []).append(w["title"])
-    return [{"pid": p, "process": proc, "windows": shown.get(p, [])} for p, proc in alive.items()]
+            if w["desktop"] == name() and w["visible"] and w["title"] and w["pid"] in alive:
+                shown.setdefault(_app_of(w["pid"], alive), []).append(w["title"])
+    return [{"pid": p, "process": proc, "windows": shown.get(p, [])} for p, proc in apps.items()]
 
 
 def _ask_to_close(pid: int) -> None:
@@ -504,8 +525,10 @@ def close(pids=None, force: bool = False, timeout: float = 20.0) -> tuple:
     """(closed, still open) of `started()` (`pids`: only these), each as a person's click on X would; `force` ends
     the ones still running after `timeout`. Runs on the hidden desktop: window messages don't cross desktops."""
     apps = [a for a in started() if not pids or a["pid"] in pids]
-    for a in apps:
-        _ask_to_close(a["pid"])
+    alive, pids_ = _alive(), {a["pid"] for a in apps}
+    family = {p: alive[p]["since"] for p in alive if _app_of(p, alive) in pids_}     # with what they started
+    for p in family:
+        _ask_to_close(p)
 
     def left():
         run_ = {a["pid"]: a for a in started()}
@@ -517,8 +540,8 @@ def close(pids=None, force: bool = False, timeout: float = 20.0) -> tuple:
             time.sleep(0.25)
     wait(timeout)
     if force and left():
-        for a in left():
-            _kill(a["pid"])
+        for p in (p for p, since in family.items() if running_since(p) == since):
+            _kill(p)
         wait(5)
     still = left()
     gone = {a["pid"] for a in still}
