@@ -182,11 +182,10 @@ def subst(x, params: dict):
     return x
 
 
-try:                                   # what UIA raises when a window vanishes during a read
-    from comtypes import COMError as _COMError
-    _UNREADABLE: tuple = (_COMError, OSError)
-except ImportError:                    # pragma: no cover - not Windows
-    _UNREADABLE = (OSError,)
+def _unreadable(e: Exception) -> bool:
+    """What UIA raises when a window vanishes during a read: comtypes' COMError (matched by name: importing
+    comtypes here, possibly on a worker thread, would leave COM uninitialised for the others) or an OSError."""
+    return isinstance(e, OSError) or type(e).__name__ == "COMError"
 
 
 class Runner:
@@ -210,7 +209,9 @@ class Runner:
         while True:
             try:
                 root, err = self.b.snapshot(), None
-            except _UNREADABLE as e:
+            except Exception as e:  # noqa: BLE001 - only an unreadable moment is retried
+                if not _unreadable(e):
+                    raise
                 root, err = None, e
             if root is not None and root.children:
                 return root
