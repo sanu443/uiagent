@@ -7,7 +7,7 @@ Each chat runs its uiagent MCP server with `mcp_env(app, chat)`:
     UIAGENT_APPROVALS   this chat's approval requests: <Studio folder>/approvals/<app>/<chat>/
     UIAGENT_APP_WINDOW, UIAGENT_APP_PROCESS   the app's window pattern and process: `ui_attach` attaches only to a
                         window matching them (mcp_server.py), never to another program or another instance's window
-    UIAGENT_APP_NAME, UIAGENT_APP_EXE         what `ui_start` starts (registered.py)
+    UIAGENT_APP_ID, UIAGENT_APP_NAME, UIAGENT_APP_EXE     what `ui_start` starts (registered.py)
     UIAGENT_MCP_BACKGROUND   for a chat with `background`: the server, and the apps it starts, on the hidden desktop
     UIAGENT_APP_PID     in `sandbox`, the instance Studio started on the playground (`open_playground`, a Test run):
                         `ui_attach` attaches only to that process
@@ -94,7 +94,7 @@ def mcp_env(a: dict, chat: dict, shows=None) -> dict:
     return {"UIAGENT_APP_MODEL": a["model_dir"], "UIAGENT_SAFETY": mode,
             "UIAGENT_APPROVALS": str(folder(a, chat["id"])),
             "UIAGENT_APP_WINDOW": a.get("window") or "", "UIAGENT_APP_PROCESS": a.get("process") or "",
-            "UIAGENT_APP_NAME": a.get("name") or "", "UIAGENT_APP_EXE": a.get("exe") or "",
+            "UIAGENT_APP_ID": a["id"], "UIAGENT_APP_NAME": a.get("name") or "", "UIAGENT_APP_EXE": a.get("exe") or "",
             **({"UIAGENT_MCP_BACKGROUND": "1"} if chat.get("background") else {}),
             **({"UIAGENT_DESKTOP": os.environ["UIAGENT_DESKTOP"]} if os.environ.get("UIAGENT_DESKTOP") else {}),
             **({"UIAGENT_APP_PID": str(pid)} if mode == "sandbox" and (pid := _playground_pid(a, chat)) else {}),

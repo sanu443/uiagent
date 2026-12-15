@@ -99,6 +99,7 @@ bar); Edge can also install it as an app (it is a PWA). API (JSON unless noted):
   POST /api/apps/<id>/chat/cancel         {chat_id} -> {ok, running};  POST .../chat/reset {chat_id}
   POST /api/apps/<id>/script/params         {path, values} save the Script's Parameter file
   POST /api/apps/<id>/reveal              open the App Model folder in Explorer
+  GET  /api/apps/<id>/explore-first       {app_model, answer}: "explore this app first?" (explore/first.py);  POST {answer}
   POST /api/apps/<id>/explore             {mode: general|survey|research, budget?} -> {job}: a plan with its estimate, nothing runs
   GET  .../jobs, .../jobs/<jid>           jobs (no report) / one with its report;  POST .../jobs/<jid>/start  the OK;
                                           POST .../jobs/<jid>/cancel;  GET .../jobs/<jid>/events  text/event-stream of

@@ -24,7 +24,9 @@ command's and the session's cap holds. Everything else (`UIAGENT_LOG`, `UIAGENT_
 
 0 done. 1 the tool failed, a check does not hold (`"ok": false` in the result, which is still printed; a failed
 `ui_recipe_run`), wrong arguments, or there is no such session. 2 a question: `ui_attach --launch` or `ui_start` in the background while that
-program is open on another desktop (the rule of [background.md](background.md)), answered by `--new-instance`.
+program is open on another desktop (the rule of [background.md](background.md)), answered by `--new-instance`; or
+`ui_start` of an app without an App Model, answered by `--explore` / `--no-explore` before a session starts
+([explore-first.md](app-model/explore-first.md)).
 
 ## How a session ends
 

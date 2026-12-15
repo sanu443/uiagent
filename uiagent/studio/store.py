@@ -173,6 +173,8 @@ def start_uri(uri: str) -> None:
 
 def delete_app(app_id: str) -> None:
     """Forget the app in Studio. Its App Model folder and Scripts stay on disk."""
+    from ..explore import first
+    first.remember(app_id, None)
     _write_json(studio_dir() / "apps.json", [a for a in apps() if a["id"] != app_id])
 
 
@@ -576,12 +578,14 @@ When you change a Script, send the whole revised Script again in one block. Afte
 where each selector came from (Capability, Screen card, live snapshot, docs, guess) so the user sees what is unverified. \
 Answer questions about the app briefly and cite the App Model page you used.
 
-{_brief_extra(a)}"""
+{_brief_extra(a, tools)}"""
 
 
-def _brief_extra(a: dict) -> str:
-    """The parts of the brief owned elsewhere: Exploration plans (studio/jobs.py), the chat's safety mode and the
+def _brief_extra(a: dict, tools) -> str:
+    """The parts of the brief owned elsewhere: Exploration plans (studio/jobs.py), an app without an App Model
+    (explore/first.py), the chat's safety mode and the
     knowledge tools (studio/approvals.py)."""
+    from ..explore import first
     from .approvals import brief
     from .jobs import BRIEF
-    return BRIEF + "\n\n" + brief(a)
+    return "\n\n".join(filter(None, (BRIEF, first.brief(a, tools), brief(a))))

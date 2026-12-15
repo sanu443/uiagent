@@ -7,6 +7,7 @@ import sys
 from ..studio import chats as CH
 from ..studio.author import Author, playground
 from . import Failed
+from .explore import ask_first, first_option
 
 PROVIDERS = ("copilot", "claude")
 
@@ -24,6 +25,7 @@ def register(group) -> None:
     c.add_argument("--for-script", action="store_true",
                    help="a chat that makes a Script: it starts with every tool (as it does with --script)")
     _config(c)
+    first_option(c)
     c = _chat(group.command("show", show, "a chat with everything said in it"))
     c = _chat(group.command("say", say, "send a message and print the answer as it comes"))
     c.add_argument("text", help='"" sends the failed run that waits in the chat')
@@ -100,6 +102,8 @@ def list_chats(ctx, a) -> dict:
 
 
 def new(ctx, a) -> dict:
+    if not a.script and (shown := ask_first(ctx, a.app, a.explore)):
+        return shown
     body = {**_given(ctx, a), "script": a.script, "for_script": a.for_script or a.playground or bool(a.project),
             "project": playground(ctx.api, a.app)["id"] if a.playground else a.project}
     chat = ctx.api.post("/api/apps/{}/chats", a.app, body=body)

@@ -1,6 +1,8 @@
 """Studio: background jobs. An Exploration (`uiagent.explore.explore`) or the web research + Survey of a newly
 added app runs on a thread; its events stream to the page, which shows one progress line and the report on click.
 
+    GET  /api/apps/<id>/explore-first        {app_model: bool, answer: yes|no|null}: does the app have an App Model, and the
+                                             user's answer to "explore this app first?" (explore/first.py); POST {answer}
     POST /api/apps/<id>/explore              {mode: general|survey|research, budget?} -> {job}: a plan awaiting the OK
                                              (research: web research, then a Survey)
     GET  /api/apps/<id>/jobs                 the app's jobs, newest first (no report)
@@ -42,6 +44,7 @@ import time
 import traceback
 
 from ..explore import Budget, explore
+from ..explore import first as EF
 from ..explore.appmodel import AppModel
 
 SECONDS_PER_ACTION = 7.0
@@ -368,6 +371,10 @@ def take_plan(h, app: dict, chat: dict, m: dict) -> None:
 def route(h, a: dict, method: str, sub: list, q: dict) -> None:
     """/api/apps/<id>/explore and /api/apps/<id>/jobs/... (see the module docstring)."""
     jobs = _jobs(h)
+    if sub == ["explore-first"]:
+        if method == "POST":
+            EF.remember(a["id"], h._body().get("answer"))
+        return h._json(EF.state(a))
     if sub == ["explore"] and method == "POST":
         b = h._body()
         mode = b.get("mode") or "general"
@@ -400,7 +407,7 @@ def route(h, a: dict, method: str, sub: list, q: dict) -> None:
     raise KeyError("no such API: /api/apps/" + "/".join([a["id"]] + sub))
 
 
-ROUTES = ("explore", "jobs")
+ROUTES = ("explore", "explore-first", "jobs")
 
 
 def model_exists(app: dict) -> bool:

@@ -232,6 +232,7 @@ uiagent.exe app forget editor                         # its App Model and Script
 uiagent.exe project import editor "D:\work\demo" --playground --follow    # a folder or file the app opens; it is read when open
 uiagent.exe explore plan editor --mode survey         # the estimate only; it names the command that starts it
 uiagent.exe explore start editor JOB --follow         # runs it and prints its progress
+uiagent.exe explore first editor                      # "explore this app first?": the answer; add yes, no or ask to change it
 uiagent.exe explore cancel editor JOB                 # from another terminal: stops after the current action
 uiagent.exe model show editor                         # counts, Capabilities, pages, and the folder they are in
 uiagent.exe model page editor index.md
@@ -258,6 +259,18 @@ the app a settings folder of its own.
 
 **Stop the engine when you are done and before replacing the exe** (a running exe cannot be overwritten). If
 `engine stop` asks, the user is working in Studio: ask them before `--force`.
+
+**Explore this app first?** uiagent asks this when work starts on an app that has no App Model: at `chat new`, `author new`
+(not for a chat about an existing Script) and `call ui_start`. At a terminal you type the answer. With nobody to
+answer it is exit 2: **ask the user**, then give the command again with one of the two flags:
+
+- `--explore`: only shows the plan of an Exploration and the command that starts it. Nothing else is done: once the
+  Exploration has run, give the command again.
+- `--no-explore`: goes on without. The agent works out the steps on the live app, checks each result in the UI tree and
+  makes a Script of what worked.
+
+The answer is remembered for that app. `explore first APP` shows it, `explore first APP yes|no|ask` changes it (`ask`
+forgets it). Running, testing, importing and saving Scripts never asks.
 
 `author` makes a Script by talking to the LLM in a Studio chat: `author new APP`, `author say "..."`, `author script`,
 `author test-run`, `author publish`. It remembers the chat between calls.
@@ -341,6 +354,8 @@ Every MCP tool (see "The MCP tools" below) is a command with the same name, argu
 - `--session NAME` (default `default`): one name per app to work on several at once. `session list` shows them.
 - `--background`: the app is (or with `--launch` is started) on the hidden desktop, see BACKGROUND. It counts at
   `ui_attach` / `ui_start`; later commands only need the session's name. Open on the user's desktop already: exit 2; ask the user.
+- `ui_start` of an app without an App Model is exit 2 until the user answered "explore this app first?" (`--explore` /
+  `--no-explore`, see "Explore this app first?" above).
 - The session ends by itself when the app closes or after 120 minutes without a command (`ui_attach --idle MINUTES`). The
   next command then exits 1 and says why: attach again and take a new snapshot, old refs are gone.
 - A command that does not come back (the app does not answer): stop it, then `session detach` ends the session.
@@ -472,6 +487,10 @@ Start the server from the MCP view, open Copilot Chat in Agent mode and give it 
 `ui_read`, `ui_batch`, `ui_map`, `ui_goto`, `ui_log` (the agent's notes into the run log),
 `ui_policy` (`headless` default; `keyboard`, `mouse` for controls with no pattern), `ui_screenshot`
 (last resort, never logged).
+
+When `ui_start` or `ui_attach` answers with `app_model`, the app has no App Model: the agent has to ask the user whether to
+explore it first, and records the answer with `explore=true` or `false` on that tool. It is remembered per app. `ui_explore`
+and `ui_learn` are refused until the answer is yes.
 
 ### The task to give the agent (template)
 

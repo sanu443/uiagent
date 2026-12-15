@@ -116,7 +116,7 @@ def test_sample_summary_counts_statuses(dirs):
 
 def test_system_prompt_names_the_selected_tools(dirs):
     from uiagent.studio import store as S
-    a = {"name": "Calc", "exe": "calc.exe", "process": "calc.exe", "window": "Calculator", "docs_dir": r"C:\docs"}
+    a = {"id": "calc", "name": "Calc", "exe": "calc.exe", "process": "calc.exe", "window": "Calculator", "docs_dir": r"C:\docs"}
     none, read, act = (S.system_prompt(a, t) for t in ([], ["ui_snapshot"], ["ui_snapshot", "ui_act"]))
     assert "No uiagent tool is enabled" in none
     assert "only reading tools: ui_snapshot" in read and "act on the live app with ui_act" in act

@@ -13,10 +13,15 @@ import sys
 import tempfile
 import time
 from pathlib import Path
+from typing import Optional
 
 from . import Failed, Question
+from .explore import first
 from .. import background as B
+from .. import registered as RG
 from .. import sessions as S
+from ..explore import first as EF
+from ..frozen import FROZEN
 from ..mcp_server import NOTE_TOOLS, TOOLS, Server
 
 ALONE = NOTE_TOOLS + ("ui_windows",)        # work without an attached app, so without a session too
@@ -92,8 +97,28 @@ def _result(a, reply: dict):
         return part["text"]
 
 
+def _explore_first(ctx, args: dict) -> Optional[dict]:
+    """`ui_start` begins work on an app: the question "explore this app first?" (explore/first.py), before anything starts.
+    A dict: the plan was shown instead."""
+    try:
+        app = RG.find(args.get("app") or "")
+    except KeyError as e:
+        raise Failed(e.args[0]) from None
+
+    def add():                                      # an app of the workspace: the engine has to know it to explore it
+        if app.get("workspace"):
+            rec = {"name": app["id"], **{k: app[k] for k in ("id", "name", "exe", "process", "window") if app.get(k)}}
+            if not FROZEN:                          # the exe's workspace is temporary
+                rec["model_dir"] = app["model_dir"]
+            ctx.api.post("/api/apps", body=rec)
+    return first(ctx, app["id"], app.get("name") or app["id"], args.pop("explore", None), EF.state(app),
+                 lambda answer: EF.remember(app["id"], answer), add)
+
+
 def run(ctx, a) -> dict:
     args = _arguments(a)
+    if a.tool == "ui_start" and (shown := _explore_first(ctx, args)):
+        return shown
     try:
         if a.tool in STARTS:
             reply = S.attach(a.session, args, a.background, a.idle, a.tool,

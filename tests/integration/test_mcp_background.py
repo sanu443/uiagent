@@ -77,6 +77,10 @@ def test_every_tool_works_over_stdio_on_the_hidden_desktop(demo_app, tmp_path):
         assert len(mcp.rpc("tools/list")["tools"]) == len(TOOLS)
         assert title not in mcp("ui_windows")
         mcp("ui_log", kind="plan", text="look at every tool")
+        assert "explore=true" in json.loads(mcp("ui_start", app="demo"))["app_model"]      # started, and to be asked about
+        assert "ask the user" in mcp("ui_explore", error=True).lower()
+        assert cli("background", "close")
+        assert json.loads(mcp("ui_start", app="demo", explore=True))["started"] is False
         at = json.loads(mcp("ui_start", app="demo"))
         assert at["started"] and at["window"] == title
         assert {w["desktop"] for w in B.windows() if w["title"] == title} == {DESKTOP}
@@ -183,11 +187,14 @@ def npp(tmp_path):
 
 @chat
 def test_claude_code_types_and_reads_in_notepad_plus_plus(npp, tmp_path):
+    (tmp_path / "studio").mkdir()
+    (tmp_path / "studio" / "explore-first.json").write_text('{"notepad-plus-plus": "no"}')     # the user's answer
     config, text = tmp_path / "mcp.json", f"uiagent-{uuid.uuid4().hex[:8]}"
     cli("mcp-config", "--background", "--log", str(tmp_path / "log"), "--out", str(config))
     p = subprocess.run([shutil.which("claude"), "-p", TASK.format(text=text), "--mcp-config", str(config),
                         "--strict-mcp-config", "--tools", "", "--allowedTools", "mcp__uiagent", "--model", "sonnet",
-                        "--no-session-persistence"], cwd=tmp_path, env=dict(os.environ, UIAGENT_WORKSPACE=str(tmp_path)), capture_output=True, text=True, encoding="utf-8",
+                        "--no-session-persistence"], cwd=tmp_path, env=dict(os.environ, UIAGENT_WORKSPACE=str(tmp_path),
+                                                                UIAGENT_STUDIO_DIR=str(tmp_path / "studio")), capture_output=True, text=True, encoding="utf-8",
                        timeout=400, stdin=subprocess.DEVNULL)
     assert f"READ: {text}" in p.stdout.replace("`", ""), p.stdout + p.stderr
     log = next((tmp_path / "log").glob("*.jsonl")).read_text(encoding="utf-8")
@@ -213,7 +220,7 @@ def test_a_studio_chat_works_in_the_background_and_asks_for_approval(npp, tmp_pa
     try:
         assert ui("engine", "start")["desktop"] != DESKTOP
         a = Client(ui("engine", "status")["url"]).post("/api/apps", body={k: npp[k] for k in ("name", "exe", "process", "window")})
-        ui("author", "new", a["id"], "--provider", "claude", "--model", "sonnet", "--background")
+        ui("author", "new", a["id"], "--provider", "claude", "--model", "sonnet", "--background", "--no-explore")
         said = ui("author", "say", f"Start the app, open a new tab (menu File > New) and type {text} into its text area. Then "
                                    "run the menu entry Run > Run... once; if it needs approval, stop and tell me. No Script.")
         tools = [e.get("name") for e in said["events"] if e.get("type") == "tool"]

@@ -39,6 +39,7 @@ def fake_app(studio, dirs):  # noqa: F811
     a = studio("POST", "/api/apps", {"name": "Fake", "exe": r"C:\fake\fake.exe"})[1]
     from pathlib import Path
     (Path(a["model_dir"]) / "index.md").write_text("# Fake\n")
+    (Path(a["model_dir"]) / "graph.json").write_text('{"states": {"main": {"title": "Fake"}}}')
     (dirs / "work" / "play").mkdir(parents=True)
     p = studio("POST", f"/api/apps/{a['id']}/projects", {"path": str(dirs / "work" / "play"), "playground": True})[1]
     studio.pc.app = project_app(p["path"])
@@ -179,7 +180,7 @@ def test_a_question_names_its_flag_in_json_and_wrong_usage_is_a_failure(studio, 
     a = studio("POST", "/api/apps", {"name": "Fake", "exe": r"C:\fake\fake.exe"})[1]      # no playground
     code, out = ask("script", "--json")
     assert code == 1 and "no current" in json.loads(out)["error"]
-    ask("new", a["id"])
+    ask("new", a["id"], "--no-explore")
     studio.fake.turns.append(answer(TWO))
     ask("say", "Make a project")
     code, out = ask("test-run", "--json")
