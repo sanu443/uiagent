@@ -165,7 +165,7 @@ Any snapshot line without its `[ref]` is a selector.
 | Selector | Matches |
 |---|---|
 | `button "Finish"` | role + exact name (`&` mnemonics, accelerators and padding ignored) |
-| `edit#projectName` | role + AutomationId |
+| `edit#projectName` | role + AutomationId (may hold `:`; a pseudo right after it ends it: `button#FileTabButton:nth(0)`) |
 | `edit[label="Project name"]` | input labelled by that text (relation inferred from the preceding label) |
 | `[name*="java"]` `[name^="New"]` `[name$="..."]` `[name~="^src(/main)?$"]` | contains / prefix / suffix / regex, case-insensitive |
 | `window "New" >> button "OK"` | descendant |

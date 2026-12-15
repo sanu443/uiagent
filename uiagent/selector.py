@@ -127,13 +127,15 @@ class Selector:
     source: str = ""
 
 
+# an AutomationId may hold ':' but a ':' that starts a pseudo (`#FileTabButton:nth(0)`) ends it
+_PSEUDO_START = "|".join(sorted(set(_PSEUDO) | {"nth", "first", "last"}, key=len, reverse=True))
 _TOKEN = re.compile(r"""
     (?P<ws>\s+)
   | (?P<desc>>>)
   | (?P<child>>)
   | (?P<str>"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*')
   | (?P<attr>\[)
-  | (?P<hash>\#(?:[A-Za-z0-9_\-.:]+))
+  | (?P<hash>\#(?:[A-Za-z0-9_\-.]|:(?!(?:""" + _PSEUDO_START + r""")(?![A-Za-z0-9_\-.])))+)
   | (?P<pseudo>:[a-z]+(?:\(\s*-?\d+\s*\))?)
   | (?P<word>[A-Za-z_*][A-Za-z0-9_]*)
 """, re.X)

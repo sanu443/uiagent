@@ -95,3 +95,12 @@ def test_document_order_and_dedupe(t):
     # both windows contain buttons; descendant search must not return duplicates
     res = select(t, "window >> button")
     assert len(res) == len(set(map(id, res))) == 5
+
+
+def test_a_pseudo_right_after_an_automation_id_is_a_pseudo():
+    # the ambiguity error tells agents to add :nth(k); after #id it was read as part of the id (Excel, ticket 07)
+    s = parse("button#FileTabButton:nth(0)")
+    comp = s.steps[0][1]
+    assert [(a.key, a.value) for a in comp.attrs] == [("id", "FileTabButton")] and comp.pseudos == [("nth", 0)]
+    assert parse("#A1:last").steps[0][1].pseudos == [("last", None)]
+    assert parse("#ns:part.x").steps[0][1].attrs[0].value == "ns:part.x"          # a colon inside an id stays
