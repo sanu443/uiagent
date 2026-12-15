@@ -230,3 +230,97 @@ def test_outside_studio_attach_is_as_asked(model):
     s = AttachSession()
     tool(Server(s), "ui_attach", window="work - Fake", process="other.exe")
     assert s.done[-1] == ("attach", "work - Fake", None, "other.exe")
+
+
+def test_an_approved_action_tried_before_attaching_keeps_its_approval(model, tmp_path):
+    from uiagent.session import TargetError
+
+    class Detached(FakeSession):
+        pid = None
+
+        def act(self, action, target, value, **kw):
+            if self.pid is None:                                            # as Session.act does
+                raise TargetError("no application attached: call attach(window=...) first")
+            return super().act(action, target, value, **kw)
+    s = Detached()
+    s.pid = 42
+    srv = Server(s)
+    assert tool(srv, "ui_act", action="click", target=FINISH)[0]
+    [req] = G.requests(tmp_path / "approvals")
+    G.decide(tmp_path / "approvals", req["id"], True)
+    s.pid = None                                                            # e.g. the chat's MCP server restarted
+    err, out = tool(srv, "ui_act", action="click", target=FINISH)
+    assert err and "no application attached" in out
+    s.pid = 42                                                              # the agent attaches, then tries again
+    err, out = tool(srv, "ui_act", action="click", target=FINISH)
+    assert not err and s.done[-1] == ("click", FINISH, None)
+
+
+def test_an_approval_is_spent_only_by_an_action_that_ran(model, tmp_path):
+    from uiagent.session import TargetError
+
+    class Missing(FakeSession):
+        gone = True
+
+        def act(self, action, target, value, **kw):
+            if self.gone:
+                raise TargetError("no element matches: the dialog is not open yet")
+            return super().act(action, target, value, **kw)
+    s = Missing()
+    srv = Server(s)
+    assert tool(srv, "ui_act", action="click", target=FINISH)[0]
+    [req] = G.requests(tmp_path / "approvals")
+    G.decide(tmp_path / "approvals", req["id"], True)
+    err, out = tool(srv, "ui_act", action="click", target=FINISH)          # approved, but nothing was pressed
+    assert err and "no element matches" in out
+    assert G.requests(tmp_path / "approvals")[0]["status"] == "approved"
+    s.gone = False
+    assert not tool(srv, "ui_act", action="click", target=FINISH)[0] and s.done[-1] == ("click", FINISH, None)
+    assert G.requests(tmp_path / "approvals")[0]["status"] == "used"
+    assert tool(srv, "ui_act", action="click", target=FINISH)[0]           # one approval, one action
+
+
+def test_a_batch_still_waiting_for_one_approval_spends_none(model, tmp_path):
+    s = FakeSession()
+    srv = Server(s)
+    steps = [{"do": "click", "target": FINISH}, {"do": "click", "target": "window \"New Project\" >> button \"OK\""}]
+    assert tool(srv, "ui_batch", steps=steps)[0]                           # Finish waits
+    [finish] = G.requests(tmp_path / "approvals")
+    G.decide(tmp_path / "approvals", finish["id"], True)
+    err, out = tool(srv, "ui_batch", steps=steps)                          # now OK waits: nothing ran
+    assert err and "needs the user's approval" in out and s.done == []
+    status = {r["id"]: r["status"] for r in G.requests(tmp_path / "approvals")}
+    assert status[finish["id"]] == "approved" and "pending" in status.values()
+    G.decide(tmp_path / "approvals", next(k for k, v in status.items() if v == "pending"), True)
+    assert not tool(srv, "ui_batch", steps=steps)[0] and s.done == [("batch", 2)]
+    assert {r["status"] for r in G.requests(tmp_path / "approvals")} == {"used"}
+
+
+def test_a_chat_reattaches_to_its_app_when_its_server_lost_the_attachment(model, tmp_path, monkeypatch):
+    # a provider may restart the chat's MCP server between turns: the pinned app is attached again by itself
+    monkeypatch.setenv("UIAGENT_SAFETY", "sandbox")
+    monkeypatch.setenv("UIAGENT_APP_WINDOW", "^play - Fake$")
+    monkeypatch.setenv("UIAGENT_APP_PROCESS", "fake.exe")
+
+    class Fresh(AttachSession):
+        pid = None
+
+        def attach(self, window=None, pid=None, process=None, timeout=0.0):
+            self.pid = 7
+            return super().attach(window, pid, process, timeout)
+    s = Fresh()
+    err, out = tool(Server(s), "ui_act", action="click", target=FINISH)
+    assert not err, out
+    assert s.done == [("attach", "^play - Fake$", None, "fake.exe"), ("click", FINISH, None)]
+
+
+def test_a_chat_pinned_to_the_playground_instance_attaches_only_to_it(model, monkeypatch):
+    # an app whose title never names the playground (Excel): Studio pins the instance it started on it by pid
+    monkeypatch.setenv("UIAGENT_APP_WINDOW", "Fake$")
+    monkeypatch.setenv("UIAGENT_APP_PROCESS", "fake.exe")
+    monkeypatch.setenv("UIAGENT_APP_PID", "4321")
+    s = AttachSession()
+    tool(Server(s), "ui_attach", pid=99)
+    assert s.done[-1] == ("attach", "Fake$", 4321, "fake.exe")
+    tool(Server(s), "ui_attach", launch="fake.exe")                         # no second instance either
+    assert s.done[-1] == ("attach", "Fake$", 4321, "fake.exe")

@@ -184,6 +184,7 @@ TOOLS = [
 
 NOTE_TOOLS = ("ui_note_screen", "ui_note_capability", "ui_note_online", "ui_note_project")
 GATED = ("ui_act", "ui_batch", "ui_recipe_run", "ui_goto", "ui_learn")
+UNATTACHED = NOTE_TOOLS + ("ui_windows", "ui_attach", "ui_policy", "ui_recipe_start", "ui_recipe_save")
 
 
 class Server:
@@ -214,10 +215,10 @@ class Server:
         except Exception:  # noqa: BLE001 - fall back to the selector text
             return label_from(target)
 
-    def _guard(self, name: str, a: dict) -> None:
+    def _guard(self, name: str, a: dict):
         """Refuse a state-changing action outside a Sandbox until the user approved it (explore/gate.py; ui_goto and
-        ui_learn always count as one, as they act by themselves); keep
-        recipe files inside the App Model (the agent has no general file write)."""
+        ui_learn always count as one, as they act by themselves); keep recipe files inside the App Model (the agent
+        has no general file write). Returns (gate, approvals the call relies on) for `call` to spend once it ran."""
         import os
         from pathlib import Path
         if name == "ui_recipe_save" and self._folder():
@@ -226,13 +227,13 @@ class Server:
             if root not in p.parents:
                 raise PermissionError("recipes are saved inside the App Model (recipes/): give a file name only")
             a["path"] = str(p)
-            return
+            return None, []
         if name not in GATED or not os.environ.get("UIAGENT_SAFETY"):
-            return
+            return None, []
         from .explore.gate import Gate
         gate = Gate.from_env(self._model())
         if name in ("ui_goto", "ui_learn"):         # tools that act by themselves: the whole call is the action
-            return gate.check(name, name[3:], str(a.get("screen") or a.get("goal") or ""))
+            return gate, [gate.check(name, name[3:], str(a.get("screen") or a.get("goal") or ""))]
         if name == "ui_act":
             steps = [{"do": a.get("action"), "target": a.get("target"), "value": a.get("value")}]
         elif name == "ui_batch":
@@ -244,16 +245,48 @@ class Server:
             except (OSError, ValueError):
                 raise PermissionError("in a Studio chat a recipe must be readable to be checked before it runs")
             steps = rec.get("steps") or []
+        used = []                                   # every step is checked before any runs: one waiting = none run
         for st in steps:
             do = st.get("do") or st.get("action")
             if do in ("wait", "expect", "sleep", None):
                 continue
-            gate.check(name, do, self._label(st.get("target")) if do != "menu" else "", st.get("value"))
+            used.append(gate.check(name, do, self._label(st.get("target")) if do != "menu" else "", st.get("value")))
+        return gate, used
+
+    def _reattach(self, name: str) -> None:
+        """A Studio chat's server pinned to its app (UIAGENT_APP_WINDOW / _PROCESS / _PID) attaches to it again by
+        itself when it isn't attached (a provider may restart the server between turns). Failing is fine: the tool
+        then says "no application attached" as before."""
+        import os
+        if name in UNATTACHED or getattr(self.s, "pid", 0) is not None:
+            return
+        window, process = os.environ.get("UIAGENT_APP_WINDOW"), os.environ.get("UIAGENT_APP_PROCESS")
+        pid = int(os.environ["UIAGENT_APP_PID"]) if os.environ.get("UIAGENT_APP_PID", "").isdigit() else None
+        if not (window or process or pid):
+            return
+        try:
+            self.s.attach(window=window or None, pid=pid, process=process or None, timeout=0)
+        except Exception:  # noqa: BLE001 - the app isn't running: the tool's own error says so
+            pass
 
     # ---- tool implementations -------------------------------------------------
     def call(self, name: str, a: dict):
+        self._reattach(name)
+        gate, approvals = self._guard(name, a)
+        try:
+            out = self._call(name, a)
+        except (LookupError, PermissionError):      # nothing was pressed (not attached, no such control): kept
+            raise
+        except Exception:
+            if gate:
+                gate.spend([r for r in approvals if r])
+            raise
+        if gate:
+            gate.spend([r for r in approvals if r])  # the action ran: its approvals are used
+        return out
+
+    def _call(self, name: str, a: dict):
         s = self.s
-        self._guard(name, a)
         if name in NOTE_TOOLS:
             from .explore import knowledge as K
             m = self._model()
@@ -270,12 +303,15 @@ class Server:
         if name == "ui_attach":
             import os
             # a Studio chat is about one app: its window pattern and process replace the agent's, so another
-            # program, or another instance of the same one (the user's own work), is never attached
+            # program, or another instance of the same one (the user's own work), is never attached; UIAGENT_APP_PID:
+            # the one instance Studio started on the chat's playground (studio/approvals.py)
             window = os.environ.get("UIAGENT_APP_WINDOW") or a.get("window")
             process = os.environ.get("UIAGENT_APP_PROCESS") or a.get("process")
-            if a.get("launch"):
+            pinned = os.environ.get("UIAGENT_APP_PID", "")
+            pid = int(pinned) if pinned.isdigit() else a.get("pid")
+            if a.get("launch") and not pinned:
                 return s.launch(a["launch"], window=window, timeout=a.get("timeout", 60))
-            return s.attach(window=window, pid=a.get("pid"), process=process, timeout=a.get("timeout", 5))
+            return s.attach(window=window, pid=pid, process=process, timeout=a.get("timeout", 5))
         if name == "ui_snapshot":
             kw = {k: a[k] for k in ("max_depth", "max_nodes", "interactive_only", "include_offscreen") if k in a}
             return s.snapshot(root=a.get("root"), **kw)

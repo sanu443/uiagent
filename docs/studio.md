@@ -175,7 +175,9 @@ app's window pattern and process: `ui_attach` uses them in place of the agent's,
 program or to another instance of the same one, such as the user's own Eclipse beside the playground's; register the
 app with a window pattern only its playground instance matches), and `UIAGENT_MAX_POLICY` when Studio has it (no
 keyboard/mouse fallback for the chat's agent: README, Input policy). A change of safety mode restarts the chat's CLI
-conversation, like a tool change.
+conversation, like a tool change, and a provider may restart the MCP server between turns: a pinned server that is
+not attached attaches to the chat's app again by itself before any tool that needs it (`Server._reattach`), so the
+agent's next action does not fail with "no application attached".
 
 - **Safety mode** (`safety_mode`): `sandbox` only when the chat's Project (a Script chat's is its Script's
   Project) is the app's playground (`projects.py`, `playground: true`) **and** the running app shows it now
@@ -187,7 +189,7 @@ conversation, like a tool change.
   and file an approval request. After the turn Studio sends `approval {request}` and keeps it in the transcript;
   the chat shows "Needs your OK: …" with **Approve once** / **Don't** (`POST .../approvals/<rid> {chat,
   approve}`), and Approve sends "Approved. Go on." so the agent tries the same action again, which then runs
-  once. In `sandbox` everything runs. The brief (`approvals.brief`) tells the agent which mode it is in.
+  once (the approval is spent only when the action ran; one that failed before pressing anything keeps it). In `sandbox` everything runs. The brief (`approvals.brief`) tells the agent which mode it is in.
 - **Knowledge writers**: `ui_note_screen`, `ui_note_capability`, `ui_note_online`, `ui_note_project` write
   structured entries; the App Model re-renders its pages. The agent still has no file writes; `ui_recipe_save`
   in a Studio chat saves only under the App Model's `recipes/`.

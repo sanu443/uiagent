@@ -61,7 +61,10 @@ actions `goto` / `learn`). `ui_menu`, `ui_map`, `ui_park` (moves windows only) a
 - `ask` (a real Project): an action that **changes state** is refused with "needs the user's approval" and a request
   is written to `UIAGENT_APPROVALS/<id>.json` (`pending`). The id hashes tool, action, control and value, so the
   same action finds the same request. Studio shows it; `decide(folder, id, approve)` records `approved` or `denied`.
-  An approved request lets that action run once (`used`); a denied one is refused with "the user said no".
+  An approved request lets that action run once: `Gate.check` returns its id and the MCP server `spend`s it
+  (`used`) only after the call ran. A call that failed before pressing anything (`LookupError`: not attached, no
+  such control; `PermissionError`) keeps it, and a `ui_batch` checks every step first, so a batch with one step
+  still waiting spends none. A denied one is refused with "the user said no".
 - Changes state: a menu entry or a pressed control (click, toggle, check …) whose name matches the Survey's deny
   or never-press lists (`crawler.DENY`, `NEVER_IN_SURVEY`: OK, Finish, Apply, Save, Delete, Run …) or `gate.EXTRA`
   (flash, erase, download, write, deploy …); a control a Screen card lists under `danger`; `keys` with Enter,

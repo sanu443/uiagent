@@ -8,7 +8,9 @@ Modes (a Studio chat sets UIAGENT_SAFETY for its MCP server, see uiagent/mcp_ser
 - `sandbox`: the chat works on a Sandbox (a playground Project): every action runs.
 - `ask`: a real Project. An action that changes state is refused until the user approves that exact action
   (tool, action, control, value). Studio shows the request and writes the decision; one approval allows the action
-  once.
+  once. `check` only reports which approval let the action through; the caller `spend`s it after the action ran,
+  so an action that failed before touching the app (not attached, control not found) or a batch whose later step
+  still waits keeps its approval for the next try.
 
 An action **changes state** when it fires a menu entry or presses a control whose name is on the Survey's deny or
 never-press lists (OK, Finish, Apply, Save, Delete, Run …; crawler.py) or on EXTRA (flash, erase, download …), or a
@@ -102,22 +104,21 @@ class Gate:
         return None
 
     # ------------------------------------------------------------------ the check
-    def check(self, tool: str, action: str, label: str = "", value=None) -> None:
-        """Pass, or raise NeedsApproval (writing the request for Studio to show)."""
+    def check(self, tool: str, action: str, label: str = "", value=None) -> Optional[str]:
+        """Pass (returning the id of the approval that allows it, else None), or raise NeedsApproval (writing the
+        request for Studio to show). Nothing is spent here: `spend` the id once the action ran."""
         if self.mode == "sandbox":
-            return
+            return None
         why = self.changes_state(action, label, value)
         if why is None:
-            return
+            return None
         rid = hashlib.sha1(json.dumps([tool, action, label, value], default=str).encode()).hexdigest()[:10]
         text = f"{tool}: {why}" + (f" = {value!r}" if value not in (None, "") and action != "menu" else "")
         if self.approvals is None:
             raise NeedsApproval(f"refused: {text} changes the app's state and this is not a Sandbox. Ask the user.")
         req = _read(self.approvals / f"{rid}.json")
         if req and req.get("status") == "approved":
-            req.update(status="used", used=time.strftime("%Y-%m-%d %H:%M:%S"))
-            _write(self.approvals / f"{rid}.json", req)
-            return
+            return rid
         if req and req.get("status") == "denied":
             raise NeedsApproval(f"refused: the user said no to {text}. Don't try it again; find another way or ask.")
         req = {"id": rid, "tool": tool, "action": action, "label": label, "value": value, "text": text,
@@ -126,6 +127,16 @@ class Gate:
         raise NeedsApproval(f"refused for now: {text} changes the app's state on a real Project and needs the user's "
                             f"approval (request {rid}). Studio shows it to the user; tell the user what you want to "
                             "do and why, and try the same action again once they approve.", req)
+
+
+    def spend(self, rids) -> None:
+        """Mark these approvals used: the actions they allowed ran (one approval, one action)."""
+        for rid in rids or ():
+            p = self.approvals / f"{rid}.json" if self.approvals else None
+            req = _read(p) if p else None
+            if req and req.get("status") == "approved":
+                req.update(status="used", used=time.strftime("%Y-%m-%d %H:%M:%S"))
+                _write(p, req)
 
 
 def requests(folder) -> list:
