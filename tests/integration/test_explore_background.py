@@ -15,7 +15,7 @@ import pytest
 from uiagent import background as B
 
 from .conftest import ROOT
-from .test_background import DESKTOP, Watch, cli, hidden, need_closed, npp_session, pytestmark  # noqa: F401
+from .test_background import DESKTOP, Watch, cli, hidden, need_closed, npp_session, npp_settings, pytestmark  # noqa: F401
 
 NPP = Path(r"C:\Program Files\Notepad++\notepad++.exe")
 
@@ -48,7 +48,7 @@ def test_a_survey_of_notepad_plus_plus_runs_unseen(engine, tmp_path):
     need_closed("notepad++.exe")
     model, settings = tmp_path / "model", tmp_path / "npp-settings"
     model.mkdir()
-    settings.mkdir()
+    npp_settings(settings)
     (model / "profile.json").write_text(json.dumps(
         {"new_instance": ["${app_exe}", "-multiInst", "-nosession", f"-settingsDir={settings}"]}), encoding="utf-8")
     before = npp_session()

@@ -132,6 +132,42 @@ def test_an_app_that_does_not_close_is_exit_2_and_force_ends_it(record, monkeypa
     assert B.started() == []
 
 
+def test_restarting_on_another_project_leaves_the_users_copy_alone(record, desks, monkeypatch, tmp_path):
+    from uiagent.studio import projects as PJ
+    desks.add("uiagent", pid=11)
+    desks.add("Default", pid=99)
+    asked, started = [], []
+
+    def ask(pid):
+        asked.append(pid)
+        record.pop(pid)
+        desks.list = [w for w in desks.list if w["pid"] != pid]
+    monkeypatch.setattr(B, "_ask_to_close", ask)
+    monkeypatch.setattr("uiagent.studio.runs.launch", lambda app, command=None: started.append(command))
+    monkeypatch.setattr(PJ.subprocess, "run", lambda *a, **k: pytest.fail("taskkill would close the user's copy"))
+    exe = r"C:\npp\notepad++.exe"
+    PJ.restart({"name": "Notepad++", "exe": exe, "process": "notepad++.exe", "model_dir": str(tmp_path)},
+               {"path": r"C:\work"})
+    assert asked == [11] and started == [[exe, r"C:\work"]]
+
+
+def test_restarting_closes_an_app_recorded_under_its_launcher(record, desks, monkeypatch, tmp_path):
+    """notepad++.exe (13) behind a .cmd (11) that waits for it: the record knows the app by the .cmd."""
+    record[13] = 300
+    (tmp_path / "uiagent" / "background" / "uiagent" / "cmd.json").write_text(
+        '[{"pid": 11, "since": 100, "process": "cmd.exe"},'
+        ' {"pid": 13, "since": 300, "process": "notepad++.exe", "parent": 11}]', encoding="utf-8")
+    (tmp_path / "uiagent" / "background" / "uiagent" / "run.json").unlink()
+    desks.add("uiagent", pid=13)
+
+    def ask(pid):
+        record.pop(pid, None)
+        desks.list = [w for w in desks.list if w["pid"] != pid]
+    monkeypatch.setattr(B, "_ask_to_close", ask)
+    B.close_here(NPP)
+    assert desks.list == [] and set(record) == {12}
+
+
 def test_close_refuses_a_process_uiagent_did_not_start(record, capsys):
     assert B.main(["close", "99"]) == 1
     assert "99" in capsys.readouterr().err and len(B.started()) == 2

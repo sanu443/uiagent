@@ -174,7 +174,6 @@ def hidden(studio, monkeypatch):
     from uiagent.studio import runs as R
     desks = FakeDesktops(monkeypatch)
     desks.launched = []
-    monkeypatch.setattr(B, "track", lambda: None)
     studio.httpd.explore_backend = None
 
     def launch(app, command=None):

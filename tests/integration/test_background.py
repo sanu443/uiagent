@@ -6,6 +6,7 @@ import hashlib
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 import threading
@@ -172,12 +173,35 @@ def test_the_studio_engine_on_the_hidden_desktop(tmp_path):
         engine("stop", "--force", env=env)
 
 
-def test_notepad_plus_plus_script_twice_unseen(tmp_path):
+def npp_settings(folder):
+    """A new Notepad++ settings folder that doesn't look for updates: its "Update Available" dialog, some seconds after the
+    start, disables the main window, and `background close` then closes only the dialog."""
+    folder.mkdir(parents=True)
+    (folder / "config.xml").write_text('<?xml version="1.0" encoding="UTF-8" ?>\n<NotepadPlus><GUIConfigs>'
+                                       '<GUIConfig name="noUpdate">yes</GUIConfig></GUIConfigs></NotepadPlus>\n',
+                                       encoding="utf-8")
+
+
+@pytest.fixture
+def notepad(tmp_path):
+    """A workspace whose Notepad++ is a second instance with its own settings folder (`--new-instance` starts it), never
+    the user's normal session, which stays exactly as it was."""
     need_closed("notepad++.exe")
     before = npp_session()
+    npp = tmp_path / "apps" / "notepad-plus-plus"
+    shutil.copytree(ROOT / "workspace" / "apps" / npp.name, npp)
+    npp_settings(tmp_path / "settings")
+    (npp / "profile.json").write_text(json.dumps({"new_instance": [
+        "${app_exe}", "-multiInst", "-nosession", f"-settingsDir={tmp_path / 'settings'}"]}), encoding="utf-8")
+    yield tmp_path
+    assert npp_session() == before
+
+
+def test_notepad_plus_plus_script_twice_unseen(notepad, tmp_path):
     with Watch() as seen:
         for i in range(2):
-            out = cli("test", "notepad-plus-plus/new-tab", "--start", "--background", "--log", str(tmp_path / f"{i}.jsonl"))
+            out = cli("test", "notepad-plus-plus/new-tab", "--workspace", str(notepad), "--start", "--background",
+                      "--new-instance", "--log", str(tmp_path / f"{i}.jsonl"))
             assert "::done PASSED" in out and "::open notepad++.exe" in out
         at = ("--process", "notepad++.exe", "--background")
         assert "Notepad++" in cli("windows", "Notepad", "--background")
@@ -188,13 +212,6 @@ def test_notepad_plus_plus_script_twice_unseen(tmp_path):
         assert {w["desktop"] for w in B.windows() if w["process"].lower() == "notepad++.exe"} == {DESKTOP}
         assert "closed notepad++.exe" in cli("background", "close")
     seen.check("notepad++.exe")
-    tabs, notes = npp_session()
-    assert tabs == before[0]
-    assert {f: h for f, h in notes.items() if f in before[1]} == before[1]
-    for f in notes.keys() - before[1].keys():           # Notepad++ can leave its auto-backup of the closed test tab
-        left = Path(os.environ["APPDATA"]) / "Notepad++" / "backup" / f
-        assert left.read_text(encoding="utf-8") == "Typed by uiagent in a new tab"
-        left.unlink()
 
 
 def test_eclipse_script_unseen(tmp_path):

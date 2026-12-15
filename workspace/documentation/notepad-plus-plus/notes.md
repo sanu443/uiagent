@@ -16,6 +16,9 @@ the hidden desktop (`--background`).
   at once, so they would change the user's settings. Put
   `{"new_instance": ["${app_exe}", "-multiInst", "-nosession", "-settingsDir=<an existing empty folder>"]}` in the
   App Model's `profile.json` and start the Exploration with `--new-instance` (it needs an engine in the background).
+- **A new settings folder looks for updates**: some seconds after the start `Notepad++ Update Available` (process `GUP.exe`)
+  can open and disable the main window. `uiagent background close` then closes only that dialog (exit 2); a second one closes
+  the app. `<GUIConfig name="noUpdate">yes</GUIConfig>` in the folder's `config.xml` turns the check off.
 
 ## Scripts
 

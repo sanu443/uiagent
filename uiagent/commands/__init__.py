@@ -25,6 +25,7 @@ import json
 import os
 import pkgutil
 import sys
+from contextlib import contextmanager
 from typing import Callable, Optional, TextIO
 
 from ..studio.client import ApiError, Client, EngineError
@@ -94,6 +95,42 @@ class Context:
     def say(self, *parts) -> None:
         if not self.json:
             print(*parts, flush=True)
+
+
+def background_options(c) -> None:
+    """The options of a command that runs something in an app; read by `run_in_background`."""
+    c.add_argument("--background", action="store_true",
+                   help="on a hidden desktop: the engine starts there (one already running on your desktop has to be "
+                        "stopped first), and the app stays open there afterwards")
+    c.add_argument("--new-instance", action="store_true",
+                   help="with --background, when the app is open on your desktop: start a second one in the background")
+
+
+@contextmanager
+def run_in_background(ctx: Context, a, data: dict):
+    """Around a run with `background_options`: the engine on the hidden desktop, the already-open question, and at the
+    end which apps stay open there (also in `data`)."""
+    from .. import background as B
+    if a.background:
+        ctx.api.in_background()
+    elif a.new_instance:
+        raise Failed("--new-instance goes with --background")
+    try:
+        yield
+    except Failed as e:
+        data = e.data
+        raise
+    except ApiError as e:                               # also without --background, on an engine that is there
+        if not (isinstance(e.data, dict) and e.data.get("already_open")):
+            raise
+        raise Question(f"{e.data['error']}. Close it, or start a second one in the background with --new-instance (an app "
+                       "that allows only one may hand that over to the open one). To work in the open one: `uiagent "
+                       "engine stop`, then run without --background.", "--background --new-instance",
+                       already_open=True) from None
+    finally:
+        data["still_open"] = B.started() if a.background else []
+        for x in data["still_open"]:
+            ctx.say(f"still running in the background: {B.line(x)}; `uiagent background close` closes it")
 
 
 class Group:

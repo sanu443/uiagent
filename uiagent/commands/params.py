@@ -60,22 +60,25 @@ def _find(ctx, a) -> dict:
     raise Failed(f"no Parameter file {a.parameter_file!r}; there are: {', '.join(map(_ref, files)) or 'none'}")
 
 
-def _given(ctx, a) -> dict:
-    """The values of --file and --param, each as its Parameter's kind holds it."""
-    out = read_json(a.file, "Parameter values") if a.file else {}
-    out.update(pairs(a.param))
-    names = {*out, *getattr(a, "unset", [])}
-    if not names:
-        return {}
-    kinds = {p["name"]: p["kind"] for p in
-             ctx.api.get("/api/apps/{}/scripts/{}", a.app, a.script)["script"]["params"]}
-    unknown = sorted(names - set(kinds))
+def typed(values: dict, params: list, also=()) -> dict:
+    """`values` as the kinds of the Script's `params` hold them; a name (`also`: more names to check) that is no
+    Parameter, or a checkbox value that is neither true nor false, is an error: the API would take it silently."""
+    kinds = {p["name"]: p["kind"] for p in params}
+    unknown = sorted({*values, *also} - set(kinds))
     if unknown:
         raise Failed(f"the Script has no Parameter {', '.join(unknown)}; it has: {', '.join(kinds) or 'none'}")
-    for name, v in out.items():
+    for name, v in values.items():
         if kinds[name] == "checkbox" and str(v).strip().lower() not in (*TRUE, *FALSE):
             raise Failed(f"{name} is a checkbox: true or false, not {v!r}")
-    return {k: coerce_value(kinds[k], v) for k, v in out.items()}
+    return {k: coerce_value(kinds[k], v) for k, v in values.items()}
+
+
+def _given(ctx, a) -> dict:
+    """The values of --file and --param, each as its Parameter's kind holds it."""
+    out, unset = {**(read_json(a.file, "Parameter values") if a.file else {}), **pairs(a.param)}, getattr(a, "unset", [])
+    if not (out or unset):
+        return {}
+    return typed(out, ctx.api.get("/api/apps/{}/scripts/{}", a.app, a.script)["script"]["params"], unset)
 
 
 def list_files(ctx, a) -> dict:
