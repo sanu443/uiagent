@@ -34,6 +34,7 @@ from pathlib import Path
 from typing import Callable, Optional
 
 from . import background as B
+from .runlog import OFF
 
 IDLE = 120.0                # minutes without a command after which a session ends
 TICK = 1.0                  # seconds between looks at the app while no command comes
@@ -47,11 +48,7 @@ class SessionError(RuntimeError):
     """There is no such session (any more), or it can't start."""
 
 
-class _Security(ctypes.Structure):
-    _fields_ = [("length", W.DWORD), ("descriptor", ctypes.c_void_p), ("inherit", W.BOOL)]
-
-
-B._proto(B._k32.CreateNamedPipeW, W.HANDLE, W.LPCWSTR, *[W.DWORD] * 6, ctypes.POINTER(_Security))
+B._proto(B._k32.CreateNamedPipeW, W.HANDLE, W.LPCWSTR, *[W.DWORD] * 6, ctypes.POINTER(B._SecurityAttributes))
 B._proto(B._k32.GetNamedPipeServerProcessId, W.BOOL, W.HANDLE, ctypes.POINTER(W.DWORD))
 B._proto(B._k32.LocalFree, ctypes.c_void_p, ctypes.c_void_p)
 B._proto(_adv.OpenProcessToken, W.BOOL, W.HANDLE, W.DWORD, ctypes.POINTER(W.HANDLE))
@@ -95,7 +92,7 @@ class _Listener(C.PipeListener):
         _ok(_adv.ConvertStringSecurityDescriptorToSecurityDescriptorW(f"D:P(A;;GA;;;{user_sid()})", 1,
                                                                       ctypes.byref(sd), None))
         try:
-            sa = _Security(ctypes.sizeof(_Security), sd, False)
+            sa = B._SecurityAttributes(ctypes.sizeof(B._SecurityAttributes), sd, False)
             flags = 0x3 | 0x40000000 | (0x80000 if first else 0)    # DUPLEX | OVERLAPPED | FIRST_PIPE_INSTANCE
             mode = 0x4 | 0x2 | 0x8                                  # message type, message read, REJECT_REMOTE_CLIENTS
             h = B._k32.CreateNamedPipeW(self._address, flags, mode, 255, 8192, 8192, 0, ctypes.byref(sa))
@@ -213,7 +210,10 @@ def _start(name: str, desktop: str, idle: float) -> dict:
     _file(name).unlink(missing_ok=True)                 # one that ended
     folder().mkdir(parents=True, exist_ok=True)
     log = folder() / f"{name}.log"
-    proc = B.detach(["session", "serve", name, secrets.token_hex(16), str(idle)], desktop, log=log, cwd=folder())
+    paths = {k: os.path.abspath(v) for k in ("UIAGENT_LOG", "UIAGENT_REDACT_FILE")     # it runs in another folder
+             if (v := os.environ.get(k)) and v.strip().lower() not in OFF}
+    proc = B.detach(["session", "serve", name, secrets.token_hex(16), str(idle)], desktop, log=log, cwd=folder(),
+                    env=paths)
     end = time.monotonic() + START_TIMEOUT
     while time.monotonic() < end:
         over = proc.poll() is not None                  # asked first: a record written just before its end counts

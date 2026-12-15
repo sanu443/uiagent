@@ -1,6 +1,7 @@
 """Driving an app with one command per step: `uiagent call <tool>` and `uiagent session` (uiagent/sessions.py). The
 session's process is a thread of this test with a fake Session in it, on a real pipe; "the app" is a real process, so
-it can be closed. `test_session_process.py` starts a real session process."""
+it can be closed. Only the last test starts a real session process;
+real apps: tests/integration/test_call.py."""
 import ctypes
 import json
 import re
@@ -360,3 +361,14 @@ def test_a_client_that_says_nothing_does_not_block_the_session(cli, monkeypatch)
 def test_a_session_name_is_a_plain_word(cli, name):
     code, _, err = cli("call", "ui_attach", "--window", "One", "--session", name)
     assert code == 1 and "session name" in err
+
+
+def test_a_real_session_process_starts_answers_and_leaves_nothing(tmp_path, monkeypatch, capsys):
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path))
+    monkeypatch.setenv("UIAGENT_LOG", "off")
+    began, real = [], B.detach
+    monkeypatch.setattr(B, "detach", lambda *a, **kw: began.append(real(*a, **kw)) or began[-1])
+    code, _, err = Cli(None, capsys)("call", "ui_attach", "--window", "^no such window$", "--timeout", "0")
+    assert code == 1 and "no window matches" in err
+    until(lambda: began[0].poll() is not None)
+    assert began[0].poll() == 0 and S.sessions() == []

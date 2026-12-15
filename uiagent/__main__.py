@@ -16,6 +16,8 @@
   python -m uiagent test notepad-plus-plus/new-tab --start --background    # on a hidden desktop (background.py);
                                                           # windows/snapshot/find/describe/menu take it too
   python -m uiagent background list | close               # the apps left running there
+  python -m uiagent call ui_attach --window Notepad       # then any MCP tool, one command per step, refs kept:
+  python -m uiagent call ui_act --action click --target e12   # (sessions.py); `session list` / `session detach`
   python -m uiagent report                                # failure report of the newest log
   python -m uiagent mcp-config --out uiagent-mcp.json         # Copilot CLI: --additional-mcp-config @uiagent-mcp.json
   python -m uiagent app list                              # Studio from the terminal: app, engine, provider, settings
