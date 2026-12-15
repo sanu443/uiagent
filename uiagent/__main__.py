@@ -13,6 +13,9 @@
   python -m uiagent author new eclipse --playground       # drive a running Studio as the Author, no browser
   python -m uiagent author say "Make a Java project"      # (studio/author.py)
   python -m uiagent test excel/table-and-sort --start     # headless test run with a sanitized log (headless.py)
+  python -m uiagent test notepad-plus-plus/new-tab --start --background    # on a hidden desktop (background.py);
+                                                          # windows/snapshot/find/describe/menu take it too
+  python -m uiagent background list | close               # the apps left running there
   python -m uiagent report                                # failure report of the newest log
   python -m uiagent mcp-config --out uiagent-mcp.json         # Copilot CLI: --additional-mcp-config @uiagent-mcp.json
   uiagent.exe --version                                   # the commit this exe was built from (AGENT_MANUAL.md)
@@ -46,6 +49,8 @@ def main(argv=None):
             p.add_argument("selector")
         else:
             p.add_argument("path", nargs="?")
+    for name in ("windows", "snapshot", "find", "describe", "menu"):
+        sub.choices[name].add_argument("--background", action="store_true", help="look at the hidden desktop")
     r = sub.add_parser("run")
     r.add_argument("recipe")
     r.add_argument("--param", action="append", default=[])
@@ -58,7 +63,8 @@ def main(argv=None):
     rp.add_argument("rest", nargs=argparse.REMAINDER)
     for name, text in (("test", "run one Script headlessly with a sanitized log and failure report (headless.py)"),
                        ("report", "the failure report of a sanitized run log"),
-                       ("mcp-config", "Copilot CLI MCP config for uiagent with the sanitized log on")):
+                       ("mcp-config", "Copilot CLI MCP config for uiagent with the sanitized log on"),
+                       ("background", "list or close the apps running on the hidden desktop (background.py)")):
         sub.add_parser(name, help=text).add_argument("rest", nargs=argparse.REMAINDER)
     au = sub.add_parser("author", help="drive a running Studio as the Author, with no browser (studio/author.py)")
     au.add_argument("rest", nargs=argparse.REMAINDER, help="`uiagent author --help` lists its commands")
@@ -76,7 +82,14 @@ def main(argv=None):
     if args[:1] in (["test"], ["report"], ["mcp-config"]):    # headless.py parses its own options
         from . import headless as H
         return {"test": H.test_main, "report": H.report_main, "mcp-config": H.mcp_config_main}[args[0]](args[1:])
+    if args[:1] == ["background"]:
+        from .background import main as background_main
+        return background_main(args[1:])
     a = ap.parse_args(args or ["studio"])
+    if getattr(a, "background", False):
+        from . import background as B
+        if B.here() != B.name():
+            return B.run(args)
 
     if a.cmd == "studio":
         from .studio.server import main as studio_main

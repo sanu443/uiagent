@@ -1,0 +1,1 @@
+{"new_instance": ["${app_exe}", "-multiInst", "-nosession"]}

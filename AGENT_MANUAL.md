@@ -16,13 +16,15 @@ by default it never moves the mouse, presses keys or takes the focus. One file, 
 
 ```
 uiagent.exe --version
-uiagent.exe windows [FILTER]
+uiagent.exe windows [FILTER] [--background]
 uiagent.exe snapshot --window REGEX [--interactive] [--root SELECTOR] [--offscreen] [--max-nodes N]
 uiagent.exe find     --window REGEX SELECTOR
 uiagent.exe describe --window REGEX SELECTOR
 uiagent.exe menu     --window REGEX ["File > Open"]
 uiagent.exe test     SCRIPT [--param K=V]... [--params-file F] [--start] [--names-only | --strict]
                      [--redact F] [--goal TEXT] [--timeout S] [--log PATH] [--json]
+                     [--background [--use-open | --new-instance]]
+uiagent.exe background list | close [PID]... [--force] [--json]
 uiagent.exe report   [LOG] [--goal TEXT]
 uiagent.exe mcp-config [--names-only | --strict] [--redact F] [--log PATH] [--out FILE]
 uiagent.exe mcp
@@ -32,6 +34,7 @@ uiagent.exe studio   [--port N] [--no-window]
 ```
 
 `--window` takes a regular expression matched against window titles (`--process NAME.exe` also works).
+`snapshot`, `find`, `describe` and `menu` also take `--background` (see BACKGROUND).
 
 ## QUICKSTART (exact commands, work PC)
 
@@ -170,7 +173,9 @@ Runs one Script (a deterministic step list, no LLM) and writes a run log.
   control (default 10).
 - Prints `::start`, one `::step ok|fail <seconds> <text>` per step, `::done PASSED|FAILED`; on failure
   `::expected` / `::found`, then the full failure report. The log path goes to stderr.
-- **Exit codes: 0 passed, 1 a step failed, 2 the Script or the app was not found (load or launch error).**
+- `--background`: start and drive the app on a hidden desktop (see BACKGROUND).
+- **Exit codes: 0 passed, 1 a step failed, 2 the Script or the app was not found (load or launch error), or a
+  `::question` that a flag answers.**
 
 ### `report [LOG] [--goal TEXT]`
 The failure report of a run log (default: the newest log in `%LOCALAPPDATA%\uiagent\logs\`). Prints the
@@ -192,6 +197,31 @@ Replay a recorded recipe, or a Script exported from Studio. Exit 0 passed, 1 fai
 ### `studio`
 The GUI (opens in a window; `--no-window` only serves `http://127.0.0.1:8770`). Running the exe with no
 arguments also opens it. Not needed for headless tests.
+
+## BACKGROUND (the app never shows on the user's screen)
+
+```
+uiagent.exe test notepad-plus-plus/new-tab --start --background
+uiagent.exe windows --background
+uiagent.exe snapshot --window "Notepad" --interactive --background
+uiagent.exe background list
+uiagent.exe background close
+```
+
+`--background` starts and drives the app on a separate hidden desktop: no window appears, the focus and the mouse stay
+with the user, who can keep working. The reading commands need it too to see an app that runs there.
+
+- **The app stays open there after the run**, passed or failed. Each one is printed:
+  `::open notepad++.exe (pid 1234) still runs in the background; ...`. The next `--background` run uses it.
+- **`background close`** closes what uiagent started there and nothing else (a PID: only that one). Exit 0 closed,
+  1 that PID is not one of them, 2 an app is still open, usually because it asks about unsaved work. Look with
+  `snapshot --background`; `--force` ends it and loses that work. Always close when you are done.
+- **The app is already open on the user's desktop:** nothing is started, `::question ...`, exit 2. Ask the user, then
+  close it yourself only if they say so, or repeat the command with one flag: `--use-open` runs the Script in the open
+  app, where the user sees it; `--new-instance` starts a second one in the background (an app that allows only one may
+  hand that over to the open one, on the user's screen).
+- Apps that start through a URI (`ms-settings:`) can't run in the background. The input policies `keyboard` and
+  `mouse` don't work there.
 
 ## SELECTORS
 
@@ -368,6 +398,7 @@ For a failure before uiagent ran (download, antivirus, sign-in), write the same 
 | `UIAGENT_LOG_STRICT=1` | strict mode |
 | `UIAGENT_REDACT_FILE` | another redact file than `%LOCALAPPDATA%\uiagent\local\redact.txt` |
 | `UIAGENT_WORKSPACE` | a folder of `apps/<app>/scripts/…` to use instead of the one in the exe |
+| `UIAGENT_DESKTOP` | name of the hidden desktop of `--background` (default `uiagent`); another name keeps two users of it apart |
 | `UIAGENT_PARAMS` | Parameter values as a JSON object |
 | `UIAGENT_MAX_POLICY` | highest input policy allowed here (`headless`, `keyboard`, `mouse`) |
 | `UIAGENT_TEST_GOAL` | default for `--goal` |

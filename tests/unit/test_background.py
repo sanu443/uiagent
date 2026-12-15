@@ -1,0 +1,234 @@
+"""The hidden desktop (uiagent/background.py): the already-open rule, what a run started, the CLI. The Win32 side is
+faked here (`FakeDesktops`); tests/integration/test_background.py runs it on real apps."""
+import pytest
+
+from uiagent import background as B
+
+NPP = {"name": "Notepad++", "exe": r"C:\npp\notepad++.exe", "process": "notepad++.exe", "window": r"Notepad\+\+$"}
+
+
+class FakeDesktops:
+    """Windows on named desktops, and which desktop this process is on."""
+
+    def __init__(self, monkeypatch, here="uiagent"):
+        self.here, self.list, self.runs = here, [], []
+        monkeypatch.delenv("UIAGENT_DESKTOP", raising=False)
+        monkeypatch.setattr(B, "here", lambda: self.here)
+        monkeypatch.setattr(B, "windows", lambda: list(self.list))
+        monkeypatch.setattr(B, "run", self._run)
+
+    def _run(self, args, desktop=None):
+        self.runs.append((list(args), desktop or B.name()))
+        return 7
+
+    def add(self, desktop, process="notepad++.exe", pid=10, title="notes.txt - Notepad++", visible=True):
+        self.list.append({"desktop": desktop, "process": process, "pid": pid, "title": title, "visible": visible,
+                          "enabled": True, "hwnd": pid * 10})
+
+
+@pytest.fixture
+def desks(monkeypatch):
+    return FakeDesktops(monkeypatch)
+
+
+# ------------------------------------------------------------------ the already-open rule
+
+def test_an_app_open_on_the_users_desktop_is_a_question_naming_the_flags(desks):
+    desks.add("Default")
+    with pytest.raises(B.AlreadyOpen) as e:
+        B.check_open(NPP)
+    assert "Notepad++" in str(e.value) and "pid 10" in str(e.value)
+    assert "--use-open" in str(e.value) and "--new-instance" in str(e.value)
+
+
+def test_no_question_when_the_app_is_closed_or_already_in_the_background(desks):
+    desks.add("Default", process="explorer.exe")
+    B.check_open(NPP)
+    desks.add("Default")
+    desks.add("uiagent", pid=11)
+    B.check_open(NPP)
+
+
+def test_an_app_hidden_in_the_tray_counts_as_open(desks):
+    desks.add("Default", visible=False, title="")
+    with pytest.raises(B.AlreadyOpen):
+        B.check_open(NPP)
+
+
+def test_the_app_is_known_by_its_exe_name_when_it_names_no_process(desks):
+    desks.add("Default", process="NOTEPAD++.EXE")
+    with pytest.raises(B.AlreadyOpen):
+        B.check_open({"exe": r"C:\npp\notepad++.exe"})
+
+
+def test_an_app_known_only_by_its_window_title_is_matched_on_it(desks):
+    desks.add("Default", title="other")
+    B.check_open({"window": r"Notepad\+\+$"})
+    desks.add("Default", title="a - Notepad++")
+    with pytest.raises(B.AlreadyOpen):
+        B.check_open({"window": r"Notepad\+\+$"})
+
+
+# ------------------------------------------------------------------ starting an app
+
+def test_start_refuses_an_app_open_elsewhere_and_starts_nothing(desks):
+    started = []
+    desks.add("Default")
+    with pytest.raises(B.AlreadyOpen):
+        B.start(NPP, launch=lambda a, command=None: started.append(command))
+    assert started == []
+
+
+def test_start_new_instance_uses_the_profiles_command(desks, tmp_path):
+    (tmp_path / "profile.json").write_text('{"new_instance": ["${app_exe}", "-multiInst"]}', encoding="utf-8")
+    started = []
+    desks.add("Default")
+    B.start({**NPP, "model_dir": str(tmp_path)}, new_instance=True,
+            launch=lambda a, command=None: started.append(command))
+    assert started == [[NPP["exe"], "-multiInst"]]
+
+
+def test_a_uri_app_cannot_start_in_the_background(desks):
+    with pytest.raises(RuntimeError, match="ms-settings:"):
+        B.start({"name": "Settings", "exe": "ms-settings:"}, launch=lambda a, command=None: None)
+
+
+# ------------------------------------------------------------------ what was started, and closing it
+
+@pytest.fixture
+def record(monkeypatch, tmp_path, desks):
+    """started() on a record folder of its own, with pids 11 and 12 recorded; `alive` maps pid -> start time."""
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path))
+    alive = {11: 100, 12: 200}
+    monkeypatch.setattr(B, "running_since", alive.get)
+    d = tmp_path / "uiagent" / "background" / "uiagent"
+    d.mkdir(parents=True)
+    (d / "run.json").write_text('[{"pid": 11, "since": 100, "process": "notepad++.exe"},'
+                                ' {"pid": 12, "since": 200, "process": "eclipse.exe"}]', encoding="utf-8")
+    return alive
+
+
+def test_started_lists_only_recorded_apps_that_still_run(record, desks):
+    desks.add("uiagent", pid=11)
+    desks.add("uiagent", pid=99, title="not ours")
+    record[12] = 201                                      # the pid was given to another process since
+    assert B.started() == [{"pid": 11, "process": "notepad++.exe", "windows": ["notes.txt - Notepad++"]}]
+
+
+def test_close_asks_only_what_was_started(record, monkeypatch):
+    asked = []
+    monkeypatch.setattr(B, "_ask_to_close", lambda pid: (asked.append(pid), record.pop(pid)))
+    closed, still = B.close()
+    assert asked == [11, 12] and still == [] and [a["pid"] for a in closed] == [11, 12]
+
+
+def test_an_app_that_does_not_close_is_exit_2_and_force_ends_it(record, monkeypatch, capsys):
+    monkeypatch.setattr(B, "_ask_to_close", lambda pid: record.pop(pid) if pid == 12 else None)
+    monkeypatch.setattr(B, "_kill", record.pop)
+    assert B.main(["close", "--timeout", "0"]) == 2
+    out = capsys.readouterr()
+    assert "closed eclipse.exe" in out.out and "still open: notepad++.exe" in out.out and "--force" in out.err
+    assert B.main(["close", "--timeout", "0", "--force"]) == 0
+    assert B.started() == []
+
+
+def test_close_refuses_a_process_uiagent_did_not_start(record, capsys):
+    assert B.main(["close", "99"]) == 1
+    assert "99" in capsys.readouterr().err and len(B.started()) == 2
+
+
+def test_close_runs_on_the_hidden_desktop(record, desks):
+    desks.here = "Default"
+    assert B.main(["close", "--force"]) == 7
+    assert desks.runs == [(["background", "close", "--force"], "uiagent")]
+
+
+# ------------------------------------------------------------------ the commands
+
+@pytest.fixture
+def script(tmp_path, monkeypatch, desks):
+    """`test <script.json> --background` on the fake Script app, as an app folder whose exe is Notepad++'s."""
+    import json
+    from tests.unit.test_runlog import CREATE
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path))
+    monkeypatch.setenv("UIAGENT_SCRIPT_BACKEND", "tests.unit.scriptapp:backend")
+    monkeypatch.setattr(B, "track", lambda: None)
+    f = tmp_path / "apps" / "npp" / "scripts" / "create" / "script.json"
+    f.parent.mkdir(parents=True)
+    f.write_text(json.dumps({**CREATE, "app": {}}), encoding="utf-8")
+    (tmp_path / "apps" / "npp" / "app.json").write_text(json.dumps(NPP), encoding="utf-8")
+    return ["test", str(f), "--log", str(tmp_path / "log.jsonl"), "--start", "--background"]
+
+
+def main(argv):
+    from uiagent.__main__ import main as run
+    return run(argv)
+
+
+def test_background_runs_the_same_command_on_the_hidden_desktop(script, desks, tmp_path):
+    desks.here = "Default"
+    assert main(script) == 7
+    assert desks.runs == [(script, "uiagent")] and not (tmp_path / "log.jsonl").exists()
+
+
+def test_background_run_passes_and_says_what_stays_open(script, desks, monkeypatch, capsys):
+    monkeypatch.setattr(B, "started", lambda: [{"pid": 11, "process": "notepad++.exe", "windows": []}])
+    assert main(script) == 0
+    out = capsys.readouterr().out
+    assert "::done PASSED" in out
+    assert "::open notepad++.exe (pid 11)" in out and "uiagent background close" in out
+
+
+def test_a_failed_background_run_says_what_stays_open(script, desks, monkeypatch, capsys):
+    monkeypatch.setattr(B, "started", lambda: [{"pid": 11, "process": "notepad++.exe", "windows": []}])
+    monkeypatch.setenv("UIAGENT_SCRIPT_BACKEND", "tests.unit.test_background:no_backend")
+    assert main(script) == 2
+    assert "::open notepad++.exe (pid 11)" in capsys.readouterr().out
+
+
+def no_backend(script):
+    raise RuntimeError("UIA is broken")
+
+
+def test_an_open_app_stops_the_run_with_the_question(script, desks, capsys):
+    desks.add("Default")
+    assert main(script) == 2
+    out = capsys.readouterr().out
+    assert out.startswith("::question ") and "--use-open" in out and "--new-instance" in out
+    assert "::step" not in out and "# Failure report" not in out
+
+
+def test_the_question_is_asked_without_start_too(script, desks, capsys):
+    desks.add("Default")
+    assert main([x for x in script if x != "--start"]) == 2
+    assert "::question " in capsys.readouterr().out
+
+
+def test_use_open_runs_in_the_open_app_on_the_users_desktop(script, desks, capsys):
+    desks.here = "Default"
+    desks.add("Default")
+    assert main(script + ["--use-open"]) == 0
+    assert desks.runs == [] and "::done PASSED" in capsys.readouterr().out
+
+
+def test_without_background_nothing_looks_at_desktops(script, desks, monkeypatch):
+    for f in ("windows", "here", "run", "track", "save", "started"):
+        monkeypatch.setattr(B, f, lambda *a, **k: pytest.fail("background code ran"))
+    assert main([x for x in script if x != "--background"]) == 0
+
+
+@pytest.mark.parametrize("args", [["windows"], ["snapshot", "--window", "X"], ["find", "--window", "X", "button"],
+                                  ["describe", "--window", "X", "button"], ["menu", "--window", "X", "File"]])
+def test_the_reading_commands_take_background(desks, args):
+    desks.here = "Default"
+    assert main([*args, "--background"]) == 7
+    assert desks.runs == [([*args, "--background"], "uiagent")]
+
+
+def test_a_started_apps_own_helper_processes_are_not_listed_while_it_runs(record):
+    f = B._records() / "run.json"
+    f.write_text('[{"pid": 11, "since": 100, "process": "eclipse.exe", "parent": 5},'
+                 ' {"pid": 12, "since": 200, "process": "webview.exe", "parent": 11}]', encoding="utf-8")
+    assert [a["pid"] for a in B.started()] == [11]
+    del record[11]
+    assert [a["pid"] for a in B.started()] == [12]
