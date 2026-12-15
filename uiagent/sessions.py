@@ -385,7 +385,7 @@ def _cap(caller: str) -> str:
 def _tool(server, msg: dict, hidden: bool) -> dict:
     """The tool call's MCP result, run in the caller's folder and under its policy cap."""
     args, home, own = dict(msg["args"]), os.getcwd(), os.environ.get("UIAGENT_MAX_POLICY")
-    new_instance = args.pop("__new_instance__", False)
+    new_instance = args.pop("__new_instance__", False) or args.get("new_instance")
     if hidden and args.get("launch") and not new_instance:
         exe = re.match(r'\s*(?:"([^"]+)"|(\S+))', args["launch"])
         try:
