@@ -313,6 +313,8 @@ def _param_file(p: Path) -> Path:
 
 def read_script(a: dict, rel: str) -> dict:
     p = _inside(_scripts_root(a), rel)
+    if not p.is_file():
+        raise KeyError(f"no Python Script {rel}")
     text = p.read_text(encoding="utf-8", errors="replace")
     meta = SC.header(text)
     values = {**(meta.get("params") or {}), **_read_json(_param_file(p), {})}
