@@ -50,7 +50,6 @@ def _legacy(w):
     iface = getattr(w, "iface_legacy_iaccessible", None)
     if iface is not None:
         return iface
-    from pywinauto.uia_defines import IUIA
     import comtypes.gen.UIAutomationClient as UIA
     pat = w.element_info.element.GetCurrentPattern(UIA.UIA_LegacyIAccessiblePatternId)
     if not pat:
