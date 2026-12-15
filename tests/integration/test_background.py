@@ -108,6 +108,70 @@ def test_the_hidden_desktop_has_no_input(tmp_path):
         del os.environ["PYTHONPATH"]
 
 
+def until(check, seconds=60):
+    end = time.monotonic() + seconds
+    while not check():
+        assert time.monotonic() < end, "timed out"
+        time.sleep(0.1)
+
+
+def test_a_detached_process_outlives_its_starter_on_the_hidden_desktop(tmp_path):
+    """The starter is tracked (as a run is) and its output is a pipe: neither may tie the detached process to it."""
+    child, starter, said, stop = (tmp_path / x for x in ("child.py", "starter.py", "said.json", "stop"))
+    child.write_text("import json, os, sys, time\nfrom pathlib import Path\nfrom uiagent import background as B\n"
+                     "print('child log')\nsys.stdout.flush()\ntime.sleep(2)\n"      # the starter is gone by now
+                     "here = Path(os.environ['SAID'])\n"
+                     "here.with_suffix('.tmp').write_text(json.dumps([B.here(), os.getpid(), os.getcwd()]))\n"
+                     "here.with_suffix('.tmp').replace(here)\n"
+                     f"while not Path({str(stop)!r}).exists(): time.sleep(0.1)\n", encoding="utf-8")
+    starter.write_text("from uiagent import background as B\nB.track()\n"
+                       f"p = B.detach(['run-py', {str(child)!r}], log={str(tmp_path / 'child.log')!r}, "
+                       f"cwd={str(tmp_path)!r}, env={{'SAID': {str(said)!r}}})\n"
+                       "B.save()\nprint('started', p.pid, p.poll(), B.started())\n", encoding="utf-8")
+    pid = None
+    try:
+        out = cli("run-py", str(starter)).split()       # returns: the child doesn't hold the pipe
+        assert out[0] == "started" and out[2:] == ["None", "[]"]
+        until(said.exists)
+        desktop, pid, cwd = json.loads(said.read_text())
+        assert desktop == DESKTOP and Path(cwd) == tmp_path and B.running_since(pid)
+        assert (tmp_path / "child.log").read_text().strip() == "child log"
+    finally:
+        stop.touch()
+    until(lambda: not B.running_since(pid))
+
+
+def engine(*args, env, ok=0):
+    p = subprocess.run([*([EXE] if EXE else [sys.executable, "-m", "uiagent"]), "engine", *args, "--json"], cwd=ROOT,
+                       env=env, capture_output=True, text=True, encoding="utf-8", timeout=120)
+    assert p.returncode == ok, p.stdout + p.stderr
+    return json.loads(p.stdout)
+
+
+def test_the_studio_engine_on_the_hidden_desktop(tmp_path):
+    """Started by a command on the user's desktop; the provider's login console still opens on the user's."""
+    said = tmp_path / "desktop.txt"
+    look = tmp_path / "look.py"
+    look.write_text(f"from uiagent import background as B\nopen({str(said)!r}, 'w').write(B.here())\n", encoding="utf-8")
+    run = f'"{EXE}" run-py' if EXE else f'"{sys.executable}"'
+    (tmp_path / "claude.cmd").write_text(f'@{run} "{look}"\n', encoding="utf-8")
+    env = dict(os.environ, UIAGENT_STUDIO_DIR=str(tmp_path / "studio"), UIAGENT_STUDIO_PORT="0", PYTHONPATH=str(ROOT),
+               UIAGENT_DESKTOP=DESKTOP, PATH=str(tmp_path) + os.pathsep + os.environ["PATH"])
+    env.pop("UIAGENT_STUDIO_URL", None)
+    try:
+        info = engine("start", "--background", env=env)
+        assert info["started"] and info["desktop"] == DESKTOP
+        assert engine("start", "--background", env=env)["started"] is False
+        elsewhere = engine("start", "--background", env=dict(env, UIAGENT_DESKTOP=DESKTOP + "-other"), ok=1)
+        assert "engine stop" in elsewhere["error"]
+        from uiagent.studio.client import Client
+        Client(info["url"]).post("/api/providers/{}/login", "claude")
+        until(lambda: said.exists() and said.read_text())
+        assert said.read_text() == "Default"
+    finally:
+        engine("stop", "--force", env=env)
+
+
 def test_notepad_plus_plus_script_twice_unseen(tmp_path):
     need_closed("notepad++.exe")
     before = npp_session()
