@@ -1,0 +1,31 @@
+{
+ "id": "20261215-142738-085",
+ "at": "2026-12-15 14:27:38",
+ "script": "employee-table-create-sort-and-save",
+ "title": "Employee table: create, sort and save",
+ "revision": 1,
+ "published": false,
+ "set": null,
+ "values": {
+  "project": "C:\\Users\\Administrator\\AppData\\Local\\uiagent\\sandbox\\excel-playground",
+  "file_path": "C:\\Users\\Administrator\\AppData\\Local\\uiagent\\sandbox\\excel-playground\\employees_table.xlsx",
+  "sort_cell": "C2",
+  "direction": "SortDescendingExcel"
+ },
+ "project": "scratch-workbooks",
+ "test": true,
+ "started_app": true,
+ "ok": false,
+ "failed_step": 0,
+ "seconds": 0.208,
+ "steps": [
+  {
+   "index": 0,
+   "text": "Open the File menu",
+   "ok": false,
+   "seconds": 0.208,
+   "expected": "button#FileTabButton:nth(0) exists (to click it)",
+   "found": "SelectorError: unexpected '(0)' at 24"
+  }
+ ]
+}

@@ -1,0 +1,53 @@
+{
+ "id": "154f472a06c8",
+ "title": "I'd like a script for Excel: in a new workbook, ",
+ "script": null,
+ "provider": "copilot",
+ "model": null,
+ "tools": [
+  "ui_windows",
+  "ui_attach",
+  "ui_snapshot",
+  "ui_find",
+  "ui_describe",
+  "ui_act",
+  "ui_menu",
+  "ui_wait",
+  "ui_verify",
+  "ui_read",
+  "ui_screenshot",
+  "ui_recipe_start",
+  "ui_recipe_save",
+  "ui_recipe_run",
+  "ui_map",
+  "ui_explore",
+  "ui_goto",
+  "ui_batch",
+  "ui_park",
+  "ui_capability",
+  "ui_learn",
+  "ui_note_screen",
+  "ui_note_capability",
+  "ui_note_online",
+  "ui_note_project",
+  "ui_policy"
+ ],
+ "created": "2026-12-15 13:56:34",
+ "updated": "2026-12-15 13:57:02",
+ "messages": [
+  {
+   "role": "user",
+   "text": "I'd like a script for Excel: in a new workbook, write a small table with the columns Name, Department and Salary and 6 rows of example people, make it an Excel Table, sort it by Salary from largest to smallest, and save it as a file. The file path, the column to sort by and the sort direction should be settings I can change. Please try it out in the scratch workbooks first, and then give me the script.",
+   "at": "2026-12-15 13:57:02"
+  },
+  {
+   "role": "assistant",
+   "provider": "copilot",
+   "model": null,
+   "parts": [],
+   "at": "2026-12-15 13:57:02"
+  }
+ ],
+ "summary": null,
+ "project": "scratch-workbooks"
+}

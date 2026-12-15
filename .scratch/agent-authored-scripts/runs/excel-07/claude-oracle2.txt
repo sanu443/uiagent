@@ -1,0 +1,2 @@
+{"A1": "Name", "A2": "Dan", "A3": "Bogdan", "A4": "Elena", "A5": "Florin", "A6": "Ana", "A7": "Carmen", "A8": "", "B1": "Department", "B2": "IT", "B3": "IT", "B4": "Sales", "B5": "HR", "B6": "Sales", "B7": "HR", "B8": "", "C1": "Salary", "C2": "7300", "C3": "6100", "C4": "5000", "C5": "4600", "C6": "4200", "C7": "3900", "C8": ""}
+oracle: everything there

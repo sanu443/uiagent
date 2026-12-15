@@ -1,0 +1,10 @@
+{
+ "id": "b6a0aecd84",
+ "tool": "ui_act",
+ "action": "keys",
+ "label": "Excel",
+ "value": "enter",
+ "text": "ui_act: keys enter = 'enter'",
+ "status": "pending",
+ "at": "2026-12-15 13:31:10"
+}

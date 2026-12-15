@@ -137,6 +137,10 @@ Found by the end-to-end Eclipse runs (2026-12-11, `.scratch/semantic-exploration
 - Integration tests (demo app, Eclipse) need an interactive desktop. They were not re-run for this review.
 - Native UIA client returning empty trees (ASSUMPTIONS A9): Exploration works around it with the
   .NET bridge backend (`UIAGENT_BACKEND=bridge`, [app-model/real-apps.md](app-model/real-apps.md#backends)); the Session-based
-  MCP tools (`ui_snapshot`, `ui_act` …) still use the native client.
+  MCP tools (`ui_snapshot`, `ui_act` …) still use the native client. On a PC with Bitdefender (seen 2026-12-15),
+  the bridge is unavailable. The antivirus deletes `uia_bridge/bridge.exe` and blocks writing that file name, because
+  an unsigned exe compiled at runtime by `csc.exe` from PowerShell looks like malware. Until the user adds an
+  exclusion for `uiagent\explore\uia_bridge\`, the native client is the only Backend there. Agents on such a PC
+  must not try to build the bridge.
 - The GUI-map and speed features (`guimap.py`, `ui_map/explore/goto/batch/park`) are **uncommitted**
   in the working tree.

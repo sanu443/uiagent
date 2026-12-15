@@ -1,0 +1,165 @@
+{
+ "revision": 2,
+ "at": "2026-12-15 14:33:25",
+ "source": "agent",
+ "chat": "e3df518867b4",
+ "repair": "20261215-142738-085",
+ "script": {
+  "title": "Employee table: create, sort and save",
+  "group": "Workbook",
+  "scope": "project",
+  "project": "scratch-workbooks",
+  "params": [
+   {
+    "name": "project",
+    "label": "Project folder",
+    "kind": "folder",
+    "project": true,
+    "required": true,
+    "group": "Project",
+    "default": "C:\\Users\\Administrator\\AppData\\Local\\uiagent\\sandbox\\excel-playground"
+   },
+   {
+    "name": "file_path",
+    "label": "Save the workbook as (full path, .xlsx, inside the scratch folder)",
+    "kind": "text",
+    "required": true,
+    "group": "Output",
+    "default": "C:\\Users\\Administrator\\AppData\\Local\\uiagent\\sandbox\\excel-playground\\employees_table.xlsx",
+    "screen": "Save As",
+    "target": "window \"Save As\" >> edit \"File name:\""
+   },
+   {
+    "name": "sort_by",
+    "label": "Sort by column",
+    "kind": "choice",
+    "default": "Salary",
+    "group": "Sorting",
+    "options": [
+     "Name",
+     "Department",
+     "Salary"
+    ],
+    "screen": "Book",
+    "target": "window[name^=\"Book\"] >> headeritem[value=\"${sort_by}\"]"
+   },
+   {
+    "name": "direction",
+    "label": "Direction",
+    "kind": "choice",
+    "default": "Descending",
+    "group": "Sorting",
+    "options": [
+     "Ascending",
+     "Descending"
+    ],
+    "screen": "Book",
+    "target": "window[name^=\"Book\"] >> button[id*=\"${direction}\"]"
+   }
+  ],
+  "steps": [
+   {
+    "do": "wait",
+    "target": "listitem \"Blank workbook\"",
+    "timeout": 20
+   },
+   {
+    "do": "click",
+    "target": "listitem \"Blank workbook\"",
+    "say": "Create a new blank workbook from the start screen"
+   },
+   {
+    "do": "wait",
+    "target": "window[name^=\"Book\"] >> dataitem#A1",
+    "timeout": 20
+   },
+   {
+    "do": "select",
+    "target": "window[name^=\"Book\"] >> dataitem#A1"
+   },
+   {
+    "do": "type",
+    "target": "window[name^=\"Book\"] >> dataitem#A1",
+    "value": "Name\tDepartment\tSalary\nAna\tSales\t4200\nBogdan\tIT\t6100\nCarmen\tHR\t3900\nDan\tIT\t7300\nElena\tSales\t5000\nFlorin\tHR\t4600\n",
+    "say": "Type the header row and the 6 employees",
+    "expect": [
+     {
+      "target": "window[name^=\"Book\"] >> dataitem#C7",
+      "value": "4600"
+     }
+    ]
+   },
+   {
+    "do": "select",
+    "target": "window[name^=\"Book\"] >> dataitem#A1"
+   },
+   {
+    "do": "select",
+    "target": "window[name^=\"Book\"] >> tabitem#TabInsert"
+   },
+   {
+    "do": "click",
+    "target": "window[name^=\"Book\"] >> button#TableInsertExcel",
+    "say": "Insert > Table"
+   },
+   {
+    "do": "wait",
+    "target": "window \"Create Table\""
+   },
+   {
+    "do": "click",
+    "target": "window \"Create Table\":nth(0) >> button \"OK\"",
+    "danger": "Converts A1:C7 into a table",
+    "say": "Confirm the range A1:C7 with headers"
+   },
+   {
+    "do": "wait",
+    "target": "window[name^=\"Book\"] >> table"
+   },
+   {
+    "do": "select",
+    "target": "window[name^=\"Book\"] >> headeritem[value=\"${sort_by}\"]",
+    "say": "Pick the column to sort by"
+   },
+   {
+    "do": "select",
+    "target": "window[name^=\"Book\"] >> tabitem#TabData"
+   },
+   {
+    "do": "wait",
+    "target": "window[name^=\"Book\"] >> button[id*=\"${direction}\"]"
+   },
+   {
+    "do": "click",
+    "target": "window[name^=\"Book\"] >> button[id*=\"${direction}\"]",
+    "danger": "Reorders the table rows",
+    "say": "Sort in the chosen direction"
+   },
+   {
+    "do": "keys",
+    "target": "window[name^=\"Book\"] >> headeritem#A1",
+    "value": "f12",
+    "say": "Open Save As (F12)"
+   },
+   {
+    "do": "wait",
+    "target": "window \"Save As\""
+   },
+   {
+    "do": "type",
+    "target": "window \"Save As\" >> edit \"File name:\"",
+    "value": "${file_path}\n",
+    "danger": "Writes the workbook file (Excel asks before overwriting an existing one)",
+    "say": "Type the path and press Enter to save"
+   }
+  ],
+  "postcondition": [
+   {
+    "target": "window[name^=\"Book\"]",
+    "state": "gone"
+   }
+  ],
+  "status": "draft",
+  "app": {}
+ }
+}

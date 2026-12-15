@@ -194,7 +194,7 @@
     },
     {
      "role": "menuitem",
-     "label": "Mihai Teisanu",
+     "label": "<account name>",
      "actions": [
       "click",
       "expand"
@@ -1463,7 +1463,7 @@
     },
     {
      "role": "menuitem",
-     "label": "Mihai Teisanu",
+     "label": "<account name>",
      "actions": [
       "click",
       "expand"
@@ -2249,7 +2249,7 @@
     },
     {
      "role": "menuitem",
-     "label": "Mihai Teisanu",
+     "label": "<account name>",
      "actions": [
       "click",
       "expand"

@@ -10,3 +10,14 @@
 - [ ] ASSUMPTIONS entries that changed are updated with dates
 - [ ] The roadmap marks direction 1 done (or says what is left) and points to the report
 - [ ] A fresh agent can route from the root instructions to the report
+
+## Comments
+
+2026-12-15: not started (07's integration test is still open). Inputs gathered so far are in
+[../progress-2026-12-15.md](../progress-2026-12-15.md):
+
+- Methods per step: [runs/eclipse-06.md](../runs/eclipse-06.md), [runs/excel-07.md](../runs/excel-07.md), and the
+  Excel notes.
+- How UFO² treats Excel: a COM API for Office, generic UIA for every other app.
+- The Copilot-vs-Claude evidence.
+- The Bitdefender finding for ASSUMPTIONS A9.

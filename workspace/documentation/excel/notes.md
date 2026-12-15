@@ -10,6 +10,7 @@ registered in Studio as the Project "Scratch workbooks" (playground).
 | Script | What | Verified |
 |---|---|---|
 | `table-and-sort` (step list) | Blank workbook → type Name/Department/Salary + 6 rows from A1 → Insert → Table (Create Table, headers) → select the sort column's header cell → Data → Sort Z to A / A to Z → F12 → type the path → Save. Parameters: `path` (the .xlsx), `sort_column` (Name/Department/Salary), `direction` (Descending/Ascending) | 2026-12-15: twice from a fresh start through `tests/integration/test_excel.py` and twice as a Studio Test run (Studio started Excel), each followed by the oracle (header cells, rows in descending Salary order, file on disk). About 70-90 s a run |
+| `employee-table-create-sort-and-save` (step list, agent-authored) | The same task, written and handed over by a Studio Script chat (Claude provider) without seeing `table-and-sort`. Published revision 2 | 2026-12-15: two Studio Test runs (70.9 s, 71.1 s; Salary descending, then Department ascending), each followed by the oracle. Report: `.scratch/agent-authored-scripts/runs/excel-07.md` |
 
 Every step is headless (no focus change, no physical input). Methods: Invoke (Blank workbook, ribbon buttons, OK,
 Save), SelectionItem (ribbon tabs, the header cell), Toggle (My table has headers), ValuePattern only to clear the

@@ -1,0 +1,138 @@
+  [tool done] Read { "file_path": "C:\\Users\\Administrator\\AppData\\Local\\uiagent\\studio-excel07\\models\\excel\\i…
+  [tool done] ui_capability { "query": "new blank workbook, type table, format as table, sort, save as" }
+  [tool done] Glob { "pattern": "**/*", "path": "C:\\Users\\Administrator\\AppData\\Local\\uiagent\\studio-excel07\\mo…
+  [tool done] ui_windows {}
+  [tool done] Read { "file_path": "C:\\Users\\Administrator\\AppData\\Local\\uiagent\\studio-excel07\\models\\excel\\c…
+  [tool done] Read { "file_path": "C:\\Users\\Administrator\\AppData\\Local\\uiagent\\studio-excel07\\models\\excel\\s…
+  [tool done] Read { "file_path": "C:\\Users\\Administrator\\AppData\\Local\\uiagent\\studio-excel07\\models\\excel\\s…
+  [tool done] ui_attach { "process": "EXCEL.EXE" }
+  [tool done] ui_snapshot { "max_depth": 4, "interactive_only": true }
+Start screen. Open a blank workbook.
+  [tool done] ui_find { "selector": "listitem[name*=\"Blank\"]" }
+  [tool done] ui_act { "action": "click", "target": "listitem \"Blank workbook\"" }
+  [tool done] ui_windows { "filter": "Excel" }
+  [tool done] ui_snapshot { "max_depth": 3, "max_nodes": 60 }
+  [tool done] ui_act { "action": "select", "target": "window \"Book1 - Excel\" >> dataitem#A1" }
+  [tool done] ui_act { "action": "type", "target": "window \"Book1 - Excel\" >> dataitem#A1", "value": "Name\tDepartment…
+Data typed. Now creating the table via Insert > Table.
+  [tool done] ui_act { "action": "select", "target": "window \"Book1 - Excel\" >> dataitem#A1" }
+  [tool done] ui_act { "action": "select", "target": "window \"Book1 - Excel\" >> tabitem \"Insert\"" }
+  [tool done] ui_find { "selector": "button[name=\"Table\"]" }
+  [tool done] ui_act { "action": "click", "target": "button#TableInsertExcel" }
+  [tool failed] ui_snapshot { "root": "window \"Create Table\"" } -> TargetError: 2 elements match 'window "Create Table"'; refine with a parent (`… >> …`), an attribute, or :nth(k). Candidates: [e1541] window "Create Table" sel…
+  [tool done] ui_snapshot { "root": "window \"Create Table\":nth(0)" }
+  [tool done] ui_act { "action": "click", "target": "window \"Create Table\":nth(0) >> button \"OK\"" }
+  [tool done] ui_act { "action": "select", "target": "window \"Book1 - Excel\" >> dataitem#C2" }
+  [tool done] ui_act { "action": "select", "target": "window \"Book1 - Excel\" >> tabitem \"Data\"" }
+  [tool done] ui_act { "action": "click", "target": "button#SortDescendingExcel", "expect": [ { "target": "dataitem#C2",…
+Sorted. Now find the ascending button id and save via File > Save As.
+  [tool done] ui_find { "selector": "button#SortAscendingExcel", "limit": 2 }
+  [tool failed] ui_menu {} -> TargetError: no window of this application has a native menu bar
+  [tool done] ui_find { "selector": "tabitem[name=\"File\"]" }
+  [tool done] ui_find { "selector": "[name*=\"File\"]", "limit": 8 }
+  [tool failed] ui_act { "action": "click", "target": "button#FileTabButton" } -> COMError: (-2147467259, 'Unspecified error', (None, None, None, 0, None)) Traceback (most recent call last): File "C:\Users\Administrator\Desktop\home-repo\uia…
+  [tool done] ui_windows { "filter": "Excel" }
+  [tool done] ui_find { "selector": "[name*=\"Save\"]", "limit": 8 }
+The backstage opened despite the error. Open Save As.
+  [tool done] ui_act { "action": "click", "target": "listitem \"Save As\"" }
+  [tool done] ui_snapshot { "interactive_only": true, "max_nodes": 80 }
+  [tool done] ui_act { "action": "click", "target": "button \"Browse\"" }
+  [tool done] ui_windows {}
+  [tool done] ui_snapshot { "root": "window \"Save As\"", "interactive_only": true }
+  [tool done] ui_act { "action": "set_value", "target": "window \"Save As\" >> edit \"File name:\"", "value": "C:\\Users…
+Path stuck; saving.
+  [tool failed] ui_act { "action": "click", "target": "window \"Save As\" >> button \"Save\"" } -> COMError: (-2147467259, 'Unspecified error', (None, None, None, 0, None)) Traceback (most recent call last): File "C:\Users\Administrator\Desktop\home-repo\uia…
+  [tool done] ui_windows { "filter": "Excel" }
+  [tool done] ui_find { "selector": "window \"Save As\"" }
+  [tool done] ui_windows { "filter": "employees" }
+  [tool done] ui_snapshot { "max_depth": 2, "max_nodes": 30 }
+  [tool done] ui_windows { "filter": "Excel" }
+  [tool done] Glob { "pattern": "*", "path": "C:\\Users\\Administrator\\AppData\\Local\\uiagent\\sandbox\\excel-playgr…
+  [tool done] ui_find { "selector": "window", "limit": 10 }
+  [tool done] ui_wait { "target": "window \"employees.xlsx - Excel\"", "timeout": 8 }
+  [tool done] ui_act { "action": "click", "target": "button#FileTabButton" }
+  [tool done] ui_batch { "steps": [ { "do": "click", "target": "listitem \"Save As\"" }, { "do": "click", "target": "butto…
+  [tool done] ui_act { "action": "click", "target": "window \"Confirm Save As\" >> button \"No\"" }
+  [tool done] ui_act { "action": "type", "target": "window \"Save As\" >> edit \"File name:\"", "value": "C:\\Users\\Adm…
+  [tool done] ui_read { "target": "window \"Save As\" >> edit \"File name:\"" }
+  [tool failed] ui_act { "action": "click", "target": "window \"Save As\" >> button \"Save\"" } -> COMError: (-2147467259, 'Unspecified error', (None, None, None, 0, None)) Traceback (most recent call last): File "C:\Users\Administrator\Desktop\home-repo\uia…
+  [tool done] ui_windows { "filter": "Excel" }
+  [tool done] Glob { "pattern": "*", "path": "C:\\Users\\Administrator\\AppData\\Local\\uiagent\\sandbox\\excel-playgr…
+  [tool done] ui_batch { "steps": [ { "do": "click", "target": "button#FileTabButton" }, { "do": "click", "target": "listi…
+  [tool done] ui_windows { "filter": "Excel" }
+  [tool done] ui_snapshot { "interactive_only": true, "max_nodes": 50 }
+  [tool failed] ui_act { "action": "click", "target": "listitem#AIOStartDocument:nth(0)" } -> TargetError: bad selector 'listitem#AIOStartDocument:nth(0)': unexpected '(0)' at 29
+  [tool done] ui_act { "action": "click", "target": "listitem \"Blank workbook\"" }
+  [tool done] ui_windows { "filter": "Excel" }
+  [tool done] ui_batch { "steps": [ { "do": "select", "target": "window[name^=\"Book\"] >> dataitem#A1" }, { "do": "type",…
+Now sort (by Name, ascending as a param test), then save.
+  [tool done] ui_batch { "steps": [ { "do": "select", "target": "window[name^=\"Book\"] >> dataitem#A2" }, { "do": "select…
+  [tool done] ui_batch { "steps": [ { "do": "select", "target": "window[name^=\"Book\"] >> button#FileTabButton" }, { "do"…
+  [tool done] ui_batch { "steps": [ { "do": "keys", "target": "window[name$=\"Excel\"] >> dataitem#A1", "value": "f12" }, …
+  [tool done] ui_batch { "steps": [ { "do": "keys", "target": "window \"employees_by_name - Excel\" >> headeritem#A1", "va…
+  [tool done] ui_find { "selector": "window \"employees_f12 - Excel\" >> [name*=\"New\"]", "limit": 6 }
+  [tool done] ui_act { "action": "keys", "target": "window \"employees_f12 - Excel\" >> button#FileTabButton", "value": …
+  [tool done] ui_find { "selector": "listitem \"Blank workbook\"", "limit": 2 }
+  [tool failed] ui_act { "action": "expand", "target": "window \"employees_f12 - Excel\" >> button#FileTabButton" } -> ActionError: element does not support expand/collapse
+  [tool done] ui_batch { "steps": [ { "do": "click", "target": "window \"employees_f12 - Excel\" >> button#FileTabButton" …
+Every part of this ran in Excel and passed, but I never ran the finished Script from start to finish. Instead I ran its steps in three batches. The first typed the data and made the table. The second sorted. The third saved with F12. I did not retest the descending Salary default in the final form. The earlier descending sort on Salary did put Dan's 7300 first.
+
+```uiagent-script
+{"title": "Employee table: create, sort and save", "group": "Workbook", "scope": "project", "project": "Scratch workbooks",
+ "params": [
+  {"name": "project", "label": "Project folder", "kind": "folder", "project": true, "required": true, "group": "Project",
+   "default": "C:\\Users\\Administrator\\AppData\\Local\\uiagent\\sandbox\\excel-playground"},
+  {"name": "file_path", "label": "Save the workbook as (full path, .xlsx)", "kind": "text", "required": true, "group": "Output",
+   "default": "C:\\Users\\Administrator\\AppData\\Local\\uiagent\\sandbox\\excel-playground\\employees_table.xlsx",
+   "screen": "Save As", "target": "window \"Save As\" >> edit \"File name:\""},
+  {"name": "sort_cell", "label": "Sort by column (A = Name, B = Department, C = Salary)", "kind": "choice", "default": "C2", "group": "Sorting",
+   "options": ["A2", "B2", "C2"]},
+  {"name": "direction", "label": "Direction (SortDescendingExcel = largest/Z to A, SortAscendingExcel = smallest/A to Z)", "kind": "choice",
+   "default": "SortDescendingExcel", "group": "Sorting", "options": ["SortDescendingExcel", "SortAscendingExcel"]}
+ ],
+ "steps": [
+  {"do": "click", "target": "button#FileTabButton:nth(0)", "say": "Open the File menu"},
+  {"do": "wait", "target": "listitem \"New\""},
+  {"do": "click", "target": "listitem \"New\""},
+  {"do": "wait", "target": "listitem \"Blank workbook\""},
+  {"do": "click", "target": "listitem \"Blank workbook\"", "say": "Create a new blank workbook"},
+  {"do": "wait", "target": "window[name^=\"Book\"] >> dataitem#A1", "timeout": 15},
+  {"do": "select", "target": "window[name^=\"Book\"] >> dataitem#A1"},
+  {"do": "type", "target": "window[name^=\"Book\"] >> dataitem#A1",
+   "value": "Name\tDepartment\tSalary\nAna\tSales\t4200\nBogdan\tIT\t6100\nCarmen\tHR\t3900\nDan\tIT\t7300\nElena\tSales\t5000\nFlorin\tHR\t4600\n",
+   "say": "Type the header row and the 6 employees",
+   "expect": [{"target": "window[name^=\"Book\"] >> dataitem#C7", "value": "4600"}]},
+  {"do": "select", "target": "window[name^=\"Book\"] >> dataitem#A1"},
+  {"do": "select", "target": "window[name^=\"Book\"] >> tabitem#TabInsert"},
+  {"do": "click", "target": "window[name^=\"Book\"] >> button#TableInsertExcel", "say": "Insert > Table"},
+  {"do": "wait", "target": "window \"Create Table\""},
+  {"do": "click", "target": "window \"Create Table\":nth(0) >> button \"OK\"", "danger": "Converts A1:C7 into a table", "say": "Confirm the range A1:C7 with headers"},
+  {"do": "wait", "target": "window[name^=\"Book\"] >> table"},
+  {"do": "select", "target": "window[name^=\"Book\"] >> dataitem#${sort_cell}"},
+  {"do": "select", "target": "window[name^=\"Book\"] >> tabitem#TabData"},
+  {"do": "wait", "target": "window[name^=\"Book\"] >> button#${direction}"},
+  {"do": "click", "target": "window[name^=\"Book\"] >> button#${direction}", "danger": "Reorders the table rows", "say": "Sort by the chosen column and direction"},
+  {"do": "keys", "target": "window[name^=\"Book\"] >> headeritem#A1", "value": "f12", "say": "Open Save As (F12)"},
+  {"do": "wait", "target": "window \"Save As\""},
+  {"do": "type", "target": "window \"Save As\" >> edit \"File name:\"", "value": "${file_path}\n", "danger": "Writes the workbook file (overwrites with a prompt if it exists)", "say": "Type the path and press Enter to save"}
+ ],
+ "postcondition": [{"target": "window[name^=\"Book\"]", "state": "gone"}]}
+```
+
+Sources for the selectors:
+- **Capability `sort-salary-largest-first`:** `dataitem#C2`, `tabitem "Data"` and `button#SortDescendingExcel`.
+- **Screen card "Create Table":** the dialog and its OK button.
+- **Live snapshot in this session:**
+  - Blank workbook: the File tab, the `New` and `Blank workbook` list items, `dataitem#A1`, `headeritem#A1`, `tabitem#TabInsert` and `button#TableInsertExcel`.
+  - Sorting and saving: `button#SortAscendingExcel`, `window "Save As" >> edit "File name:"`, F12 and the `Book` window name.
+- **Guess:** `button#FileTabButton:nth(0)` and the `Book` prefix match are not fully checked.
+
+Things to know before you run it:
+- **File tab step:** the File tab click sometimes returns a COMError even though the menu opens. It did this in several of my runs. If the Script stops on that step, that is the cause. It needs at least one workbook already open, because the File tab doesn't exist on the start screen.
+- **Save button:** I saved with F12 and Enter in the file name box because clicking Save also throws a COMError, though the save works.
+- **File name box:** `set_value` on the file name box looked right but didn't take effect. `type` works.
+- **Choices:** the column and direction lists show cell addresses and button ids, because the steps can't map friendly names to them.
+- **Sorting:** it sorts the table column of the cell you pick, and a sort on a single column sorts the whole table.
+- **Files left behind:** my first failed save wrote an unwanted `Book1.xlsx` into your Documents folder, so you may want to delete it. Test files `employees.xlsx`, `employees_by_name.xlsx` and `employees_f12.xlsx` are in the scratch folder. Excel also has those workbooks open.
+== Script draft saved: employee-table-create-sort-and-save revision 1 (Employee table: create, sort and save)
+-- turn done in 497.7 s

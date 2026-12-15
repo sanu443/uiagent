@@ -1,0 +1,3 @@
+{"A1": "Name", "A2": "Carmen", "A3": "Florin", "A4": "Bogdan", "A5": "Dan", "A6": "Ana", "A7": "Elena", "A8": "", "B1": "Department", "B2": "HR", "B3": "HR", "B4": "IT", "B5": "IT", "B6": "Sales", "B7": "Sales", "B8": "", "C1": "Salary", "C2": "3900", "C3": "4600", "C4": "6100", "C5": "7300", "C6": "4200", "C7": "5000", "C8": ""}
+rows are not sorted by Salary descending: ['3900', '4600', '6100', '7300', '4200', '5000']
+no saved file C:\Users\Administrator\AppData\Local\uiagent\sandbox\excel-playground\missing.xlsx

@@ -1,0 +1,21 @@
+Employee table: create, sort and save  [employee-table-create-sort-and-save, revision 2, published revision 2]
+Parameters: project='C:\\Users\\Administrator\\AppData\\Local\\uiagent\\sandbox\\excel-playground', file_path='C:\\Users\\Administrator\\AppData\\Local\\uiagent\\sandbox\\excel-playground\\employees_table.xlsx', sort_by='Salary', direction='Descending'
+  1. Wait for Blank workbook
+  2. Create a new blank workbook from the start screen
+  3. Wait for dataitem#A1
+  4. Select dataitem#A1
+  5. Type the header row and the 6 employees
+  6. Select dataitem#A1
+  7. Select tabitem#TabInsert
+  8. Insert > Table
+  9. Wait for Create Table
+ 10. Confirm the range A1:C7 with headers
+ 11. Wait for table
+ 12. Pick the column to sort by
+ 13. Select tabitem#TabData
+ 14. Wait for {direction}
+ 15. Sort in the chosen direction
+ 16. Open Save As (F12)
+ 17. Wait for Save As
+ 18. Type the path and press Enter to save
+ 19. Check that Book is gone

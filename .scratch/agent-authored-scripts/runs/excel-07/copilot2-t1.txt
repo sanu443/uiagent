@@ -1,0 +1,45 @@
+  [tool done] Viewing ...ocal\uiagent\studio-excel\models\excel\index.md {}
+  [tool done] Viewing ...a\Local\uiagent\studio-excel\models\excel\areas {}
+  [tool done] Viewing ...\uiagent\studio-excel\models\excel\capabilities {}
+  [tool done] Viewing ...Local\uiagent\studio-excel\models\excel\screens {}
+  [tool done] Viewing ...agent\studio-excel\models\excel\areas\insert.md {}
+  [tool done] Viewing ...uiagent\studio-excel\models\excel\areas\data.md {}
+  [tool done] Viewing ...ent\studio-excel\models\excel\areas\workbook.md {}
+  [tool done] Viewing ...cel\capabilities\sort-salary-largest-first.json {}
+  [tool done] Viewing ...cel\models\excel\screens\create-table-d7f2eb.md {}
+  [tool done] Viewing ...tudio-excel\models\excel\screens\sort-3d78f9.md {}
+  [tool done] Viewing ...cel\models\excel\screens\sort-options-9bfcbc.md {}
+  [tool done] uiagent-ui_attach {}
+  [tool done] uiagent-ui_capability {}
+  [tool done] uiagent-ui_snapshot {}
+  [tool done] uiagent-ui_map {}
+  [tool done] uiagent-ui_find {}
+  [tool done] uiagent-ui_find {}
+  [tool failed] uiagent-ui_menu {} -> { "message": "MCP server 'uiagent': TargetError: no window of this application has a native menu bar", "code": "failure" }
+  [tool done] uiagent-ui_act {}
+  [tool done] uiagent-ui_map {}
+  [tool done] uiagent-ui_snapshot {}
+  [tool done] uiagent-ui_act {}
+  [tool failed] uiagent-ui_act {} -> { "message": "MCP server 'uiagent': ActionError: input policy 'keyboard' is not allowed on this PC (UIAGENT_MAX_POLICY=headless): use a headless way (UIA patte…
+  [tool done] uiagent-ui_batch {}
+  [tool failed] uiagent-ui_act {} -> { "message": "MCP server 'uiagent': ActionError: element does not support RangeValue", "code": "failure" }
+  [tool failed] uiagent-ui_act {} -> { "message": "MCP server 'uiagent': COMError: (-2147467259, 'Unspecified error', (None, None, None, 0, None))\nTraceback (most recent call last):\n File \"C:\\…
+  [tool done] uiagent-ui_act {}
+  [tool done] uiagent-ui_act {}
+  [tool failed] uiagent-ui_act {} -> { "message": "MCP server 'uiagent': TargetError: nothing matches 'window \"Book1 - Excel\" >> edit \"Name Box\"'. Did you mean:\n [e95] edit \"Microsoft search…
+  [tool done] uiagent-ui_act {}
+  [tool done] uiagent-ui_find {}
+  [tool done] uiagent-ui_snapshot {}
+  [tool done] uiagent-ui_act {}
+  [tool done] uiagent-ui_act {}
+  [tool failed] uiagent-ui_act {} -> { "message": "MCP server 'uiagent': TargetError: nothing matches 'window \"Book1 - Excel\" >> edit \"Name Box\"'. Did you mean:\n [e95] edit \"Microsoft search…
+  [tool done] uiagent-ui_act {}
+  [tool done] uiagent-ui_act {}
+  [tool done] uiagent-ui_act {}
+  [tool done] uiagent-ui_act {}
+  [tool done] uiagent-ui_act {}
+  [tool done] uiagent-ui_act {}
+  [tool failed] uiagent-ui_snapshot {} -> { "message": "MCP server 'uiagent': TargetError: 2 elements match 'window \"Create Table\"'; refine with a parent (`… >> …`), an attribute, or :nth(k). Candida…
+  [tool done] uiagent-ui_snapshot {}
+  [tool done] uiagent-ui_act {}
+  [tool done] uiagent-ui_batch {}

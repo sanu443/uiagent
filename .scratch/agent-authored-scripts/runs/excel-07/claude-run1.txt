@@ -1,0 +1,13 @@
+Studio asks first: dangerous steps:
+  step 3: Click New: Add Sheet creates a new worksheet.
+  step 13: Confirm the range A1:C7 with headers: Converts A1:C7 into a table
+  step 18: Sort by the chosen column and direction: Reorders the table rows
+  step 21: Type the path and press Enter to save: Writes the workbook file (overwrites with a prompt if it exists)
+Run again with --confirm to run them.
+   Started Excel
+Test run: 22 steps
+FAIL   1. Open the File menu  (0.21 s)
+        expected: button#FileTabButton:nth(0) exists (to click it)
+        found:    SelectorError: unexpected '(0)' at 24
+FAILED at step 0 in 0.2 s  (run 20261215-142738-085)
+-- the failure was put into Script chat e3df518867b4: `say ""` sends it to the agent

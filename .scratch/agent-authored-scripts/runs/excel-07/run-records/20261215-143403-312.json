@@ -1,0 +1,137 @@
+{
+ "id": "20261215-143403-312",
+ "at": "2026-12-15 14:34:03",
+ "script": "employee-table-create-sort-and-save",
+ "title": "Employee table: create, sort and save",
+ "revision": 2,
+ "published": false,
+ "set": null,
+ "values": {
+  "project": "C:\\Users\\Administrator\\AppData\\Local\\uiagent\\sandbox\\excel-playground",
+  "file_path": "C:\\Users\\Administrator\\AppData\\Local\\uiagent\\sandbox\\excel-playground\\employees_table.xlsx",
+  "sort_by": "Salary",
+  "direction": "Descending"
+ },
+ "project": "scratch-workbooks",
+ "test": true,
+ "started_app": true,
+ "ok": true,
+ "failed_step": null,
+ "seconds": 70.922,
+ "steps": [
+  {
+   "index": 0,
+   "text": "Wait for Blank workbook",
+   "ok": true,
+   "seconds": 0.209
+  },
+  {
+   "index": 1,
+   "text": "Create a new blank workbook from the start screen",
+   "ok": true,
+   "seconds": 1.968
+  },
+  {
+   "index": 2,
+   "text": "Wait for dataitem#A1",
+   "ok": true,
+   "seconds": 2.033
+  },
+  {
+   "index": 3,
+   "text": "Select dataitem#A1",
+   "ok": true,
+   "seconds": 4.742
+  },
+  {
+   "index": 4,
+   "text": "Type the header row and the 6 employees",
+   "ok": true,
+   "seconds": 12.485
+  },
+  {
+   "index": 5,
+   "text": "Select dataitem#A1",
+   "ok": true,
+   "seconds": 4.646
+  },
+  {
+   "index": 6,
+   "text": "Select tabitem#TabInsert",
+   "ok": true,
+   "seconds": 4.729
+  },
+  {
+   "index": 7,
+   "text": "Insert > Table",
+   "ok": true,
+   "seconds": 3.647
+  },
+  {
+   "index": 8,
+   "text": "Wait for Create Table",
+   "ok": true,
+   "seconds": 2.093
+  },
+  {
+   "index": 9,
+   "text": "Confirm the range A1:C7 with headers",
+   "ok": true,
+   "seconds": 3.83
+  },
+  {
+   "index": 10,
+   "text": "Wait for table",
+   "ok": true,
+   "seconds": 2.758
+  },
+  {
+   "index": 11,
+   "text": "Pick the column to sort by",
+   "ok": true,
+   "seconds": 4.632
+  },
+  {
+   "index": 12,
+   "text": "Select tabitem#TabData",
+   "ok": true,
+   "seconds": 4.497
+  },
+  {
+   "index": 13,
+   "text": "Wait for Descending",
+   "ok": true,
+   "seconds": 1.793
+  },
+  {
+   "index": 14,
+   "text": "Sort in the chosen direction",
+   "ok": true,
+   "seconds": 3.545
+  },
+  {
+   "index": 15,
+   "text": "Open Save As (F12)",
+   "ok": true,
+   "seconds": 4.448
+  },
+  {
+   "index": 16,
+   "text": "Wait for Save As",
+   "ok": true,
+   "seconds": 3.427
+  },
+  {
+   "index": 17,
+   "text": "Type the path and press Enter to save",
+   "ok": true,
+   "seconds": 3.436
+  },
+  {
+   "index": 18,
+   "text": "Check that Book is gone",
+   "ok": true,
+   "seconds": 1.999
+  }
+ ]
+}
