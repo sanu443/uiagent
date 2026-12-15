@@ -101,3 +101,16 @@ def test_diff_is_bounded():
         w2.add(Node(role="button", name=f"b{i}", ref=f"e{i + 10}"))
     d = diff(a, b, limit=25)
     assert len(d) == 26 and "more changes" in d[-1]
+
+
+def test_a_ref_stays_on_its_element_when_a_lookalike_appears_before_it():
+    # Notepad++: typing names the text pane after its text, and the completion list opens a nameless pane before it,
+    # which looks like the text pane did
+    reg = RefRegistry()
+    a = build(("window", "W", {"runtime_id": (1,)}, [("pane", "", {"runtime_id": (5,)})]))
+    reg.assign(a)
+    b = build(("window", "W", {"runtime_id": (1,)}, [("pane", "", {"runtime_id": (8,)}),
+                                                     ("pane", "typed", {"runtime_id": (5,)})]))
+    reg.assign(b)
+    ref = a.children[0].children[0].ref
+    assert refs(b)["typed"] == ref and refs(b)[""] != ref
