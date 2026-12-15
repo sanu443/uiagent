@@ -44,6 +44,9 @@ uiagent.exe settings show | set KEY=VALUE... | tools
 uiagent.exe chat     list APP | new APP ... | show | say APP CHAT TEXT | change | cancel | reset | delete
 uiagent.exe script   list APP | show | code | save APP FILE [--id S] | delete | revisions | compare | rollback | publish
                      | test-run | repair APP SCRIPT RUN
+uiagent.exe operator list APP | show APP SCRIPT | preview | run APP SCRIPT [--set F] [--param K=V]... [--background]
+                     | history APP SCRIPT [RUN] | export APP SCRIPT [--out F] | import ZIP
+uiagent.exe python   list APP | show APP PATH | save APP FILE | params | run | delete
 uiagent.exe params   list | create APP SCRIPT NAME ... | change APP SCRIPT SCOPE/ID ... | delete
 uiagent.exe author   apps | projects [APP] | new APP ... | use CHAT | say TEXT | approvals | approve | deny
                      | script [--code] | test-run ... | publish | status
@@ -211,7 +214,7 @@ It writes one run log per server process (`UIAGENT_LOG=off` switches that off).
 ### `run RECIPE.json`, `run-script X.zip`
 Replay a recorded recipe, or a Script exported from Studio. Exit 0 passed, 1 failed, 2 no app.
 
-### Studio from the terminal: `app`, `project`, `explore`, `model`, `engine`, `provider`, `settings`, `chat`, `script`, `params`, `author`
+### Studio from the terminal: `app`, `project`, `explore`, `model`, `engine`, `provider`, `settings`, `chat`, `script`, `params`, `operator`, `python`, `author`
 What the Studio GUI does, without it. `uiagent.exe <group> --help` and `uiagent.exe <group> <command> --help` list every
 option. They share one background process, the engine: the first command that needs it starts it without a window and
 says so on stderr; the next ones use it. Nothing has to be started by hand.
@@ -286,6 +289,38 @@ uiagent.exe params create editor new-tab "Small" --param name=A --default   # a 
 uiagent.exe params change editor new-tab author/small --param name=B        # what you leave out stays
 uiagent.exe chat new editor --for-script --provider claude      # then chat say, show, change, reset, delete
 uiagent.exe chat cancel editor CHAT                   # from another terminal: stop the answer in progress (its `say` may then exit 1)
+```
+
+`operator` runs the **published** revision of a Script (`--draft`: the current draft):
+
+```
+uiagent.exe operator list editor                      # published Scripts and their ids
+uiagent.exe operator show editor new-tab              # steps, Parameters (kind, options, required), Parameter files
+uiagent.exe operator preview editor new-tab --set operator/mine --param text=Hi     # the filled-in steps; nothing runs
+uiagent.exe operator run editor new-tab --set operator/mine --param text=Hi --background     # one line per step
+uiagent.exe operator history editor new-tab           # this PC's runs; with a run's id: its values and steps
+uiagent.exe operator run editor new-tab --again RUN   # with the values of that run
+uiagent.exe operator export editor new-tab --out new-tab.zip       # --chats: also everything said in its chats
+uiagent.exe operator import new-tab.zip --app-path "C:\Tools\ed.exe"   # --app-path: only when the app isn't registered
+```
+
+- Values: the Parameter file (`--set`, else the default one) < `--again` < `--params-file FILE.json` < `--param`.
+- Exit 1, nothing ran: a value is wrong (`name: what is wrong with it`), or the Script is not published.
+- Exit 2, nothing ran: dangerous steps (read them, ask the user, then `--confirm`); the app shows another Project
+  (`--switch open`, `restart` (loses unsaved work) or `here`); with `--background`, the app is open on the user's desktop.
+- Exit 1 after steps were printed: the run failed; `expected` / `found` are under the step.
+
+`--background` needs the engine on the hidden desktop and starts it there. When an engine already runs on the user's
+desktop: exit 1; `engine stop`, then repeat. The app stays open afterwards (see BACKGROUND); with that engine, runs
+without `--background` happen there too.
+
+`python` manages Python Scripts (`.py` files of an app). A first line
+`# uiagent-script: {"title": "Say hello", "group": "Tests", "params": {"who": "World"}}` gives title, group and Parameters:
+
+```
+uiagent.exe python save editor hello.py               # exit 2 when the app has that Script: --path replaces it
+uiagent.exe python run editor tests/say_hello.py --param who=Ana     # also --params-file, --background
+uiagent.exe python params editor tests/say_hello.py --param who=Ana  # change its Parameter file; without options: show
 ```
 
 ### `studio`

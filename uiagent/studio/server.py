@@ -44,7 +44,7 @@ bar); Edge can also install it as an app (it is a PWA). API (JSON unless noted):
   POST .../scripts/<sid>/preview          {set?, values?, published?, project?} -> {ok, errors {name: msg}, values, steps [{text,
                                           danger?}], danger [{index, text, why}], revision}: no LLM, nothing runs
   POST /api/apps/<id>/scripts/<sid>/run   {set?, values?, published?, confirm?, project?, switch?: open|restart|here,
-                                          test?, confirm_real?} -> 409 {no_playground} for a Test run with no
+                                          test?, confirm_real?, new_instance?} -> 409 {no_playground} for a Test run with no
                                           playground Project, 409 {real_project} for a Test run on a real Project,
                                           until confirm_real (a Test run uses the playground); 400 {errors} on
                                           invalid values, 409 {danger} when a step is dangerous and confirm is not true;
@@ -82,7 +82,10 @@ bar); Edge can also install it as an app (it is a PWA). API (JSON unless noted):
   POST /api/apps/<id>/scripts/<sid>/values  {values} save the default Parameter file's values
   GET  /api/apps/<id>/published           the Run view's list: published Scripts only {id, title, group, revision}
   GET  .../script?path=  one Python Script;  POST .../script  save;  DELETE .../script?path=
-  POST /api/apps/<id>/script/run          {path, params} Python Script -> text/event-stream of {type: line|step|exit}
+                                          An engine on the hidden desktop: 409 {already_open} when the app is open on
+                                          the user's, until new_instance (docs/background.md); .../script/run too
+  POST /api/apps/<id>/script/run          {path, params, new_instance?} Python Script -> text/event-stream of {type:
+                                          line|step|exit}
   GET  /api/tools                         uiagent MCP tools {name, description, kind: read|act}
   GET  /api/apps/<id>/chats               the app's own chats (not a Script's), newest first, without messages
   POST /api/apps/<id>/chats               {script?, project?, provider?, model?, tools?, title?, background?} a new chat on disk
@@ -109,7 +112,7 @@ bar); Edge can also install it as an app (it is a PWA). API (JSON unless noted):
 
 The Backend a step-list Script runs on comes from the server's `backend_factory(app, script)` when set (tests
 inject the fake app), else `uiagent.script.backend_for` attaches to the app's window/process; either raises
-`uiagent.script.AppNotRunning` when the app isn't running, and then `app_launcher(app)` (default `runs.launch`:
+`uiagent.script.AppNotRunning` when the app isn't running, and then `app_launcher(app)` (default `runs.open_app`:
 the app's exe; `app_launcher(app, command)` with the App Model's start command for a Project) starts it. A run for a Project reads the open Project with `project_probe(app, backend)`, opens
 the target with `project_opener(app, backend, project)` and restarts with `app_restarter(app, project)` (defaults
 in studio/projects.py: window titles, the App Model's open-Project Capability, taskkill + start). Likewise the
@@ -128,6 +131,7 @@ import contextlib
 import json
 import mimetypes
 import os
+import queue
 import shutil
 import subprocess
 import sys
@@ -617,7 +621,8 @@ class Handler(BaseHTTPRequestHandler):
         script = {**script, "app": {"window": a.get("window") or "", "process": a.get("process") or "",
                                     **{k: v for k, v in script["app"].items() if v}}}
         attach = getattr(self.server, "backend_factory", None) or (lambda app, s: SC.backend_for(s))
-        launcher = getattr(self.server, "app_launcher", None) or R.launch
+        launcher = getattr(self.server, "app_launcher", None) or (
+            lambda app, command=None: R.open_app(app, command, bool(body.get("new_instance"))))
         command = project and PJ.start_command(a, project)     # start the app on the Project when the profile says how
         start = (lambda app: launcher(app, command)) if command else launcher
         rec = R.Recorder(a, sid, prep)
@@ -635,6 +640,9 @@ class Handler(BaseHTTPRequestHandler):
         except PJ.Ask as e:
             rec.discard()
             return self._json(e.payload, 409)
+        except B.AlreadyOpen as e:
+            rec.discard()
+            return self._json({"error": e.fact, "already_open": True}, 409)
         except Exception as e:  # noqa: BLE001 - the run could not start: recorded, then a 400
             rec.finish(f"{type(e).__name__}: {e}")
             raise RuntimeError(str(e)) from None
@@ -822,15 +830,20 @@ class Handler(BaseHTTPRequestHandler):
 
     def _run_script(self, a: dict, b: dict):
         cmd = S.script_command(a, b["path"], b.get("params") or {})
+        if B.here() == B.name():                        # on the hidden desktop: studio/runs.py `open_app`
+            try:
+                B.check_open(a, bool(b.get("new_instance")))
+            except B.AlreadyOpen as e:
+                return self._json({"error": e.fact, "already_open": True}, 409)
         env = dict(os.environ, PYTHONPATH=str(P.REPO_ROOT), PYTHONIOENCODING="utf-8", PYTHONUNBUFFERED="1")
         self._sse_start()
         self._sse({"type": "line", "text": "> " + subprocess.list2cmdline(cmd[1:])})
         t0 = time.time()
-        proc = subprocess.Popen(cmd, cwd=a["model_dir"], stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                                text=True, encoding="utf-8", errors="replace", env=env,
-                                creationflags=P.NO_WINDOW)
-        for line in proc.stdout:
-            line = line.rstrip("\n")
+        with B.outside() as flags:                      # it isn't an app, and remembers the ones it starts (`run-py`)
+            proc = subprocess.Popen(cmd, cwd=a["model_dir"], stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                                    text=True, encoding="utf-8", errors="replace", env=env,
+                                    creationflags=P.NO_WINDOW | flags)
+        for line in _output(proc):
             if line.startswith("::step "):
                 _, ok, secs, name = (line.split(" ", 3) + ["", ""])[:4]
                 ev = {"type": "step", "ok": ok == "ok", "seconds": float(secs or 0), "name": name}
@@ -841,6 +854,28 @@ class Handler(BaseHTTPRequestHandler):
                 return
         code = proc.wait()
         self._sse({"type": "exit", "code": code, "seconds": round(time.time() - t0, 1)})
+
+
+def _output(proc):
+    """The lines a process prints, until it ends: a program it leaves running may hold its output pipe open."""
+    lines: queue.Queue = queue.Queue()
+
+    def read():
+        for line in proc.stdout:
+            lines.put(line.rstrip("\n"))
+        lines.put(None)
+    threading.Thread(target=read, daemon=True).start()
+    while True:
+        ended = proc.poll() is not None
+        try:
+            line = lines.get(timeout=1 if ended else 0.2)       # ended: what it printed last is still on its way
+        except queue.Empty:
+            if ended:
+                return
+            continue
+        if line is None:
+            return
+        yield line
 
 
 def open_window(url: str) -> str:

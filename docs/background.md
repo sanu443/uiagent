@@ -27,6 +27,7 @@ one of the apps `save` records.
 | `uiagent test X --start` | app and run on the hidden desktop |
 | `windows`, `snapshot`, `find`, `describe`, `menu` | look at the hidden desktop instead of the user's |
 | `uiagent engine start` | the Studio engine there, and with it every app, provider CLI and MCP server it starts. One engine per data folder: an engine already running on another desktop must be stopped first (exit 1) |
+| `uiagent operator run`, `python run` | run a Studio Script through that engine; they start it there when none runs |
 | `uiagent mcp`, `uiagent mcp-config` | an MCP server there; the config entry that starts one |
 | `uiagent background list` / `close [PID…] [--force]` | the apps left running there |
 
@@ -43,6 +44,11 @@ none on this one, nothing is started: `AlreadyOpen`, exit 2, printed as `::quest
 The app is recognised by its process or exe name; by window title only when neither is known. An app already running on
 the hidden desktop is attached to, as without `--background`. An app started through a URI (`ms-settings:`) is refused:
 the shell would open it on the user's desktop.
+
+The engine on the hidden desktop follows the same rule whenever it starts an app (`studio/runs.py` `open_app`: runs,
+playground chats, Exploration): the run routes answer 409 `already_open` and `--new-instance` is the flag. There is no
+`--use-open`: that engine can't reach the user's desktop. Restarting an app on another Project closes only the copy on
+the hidden desktop (`close_here`).
 
 ## An agent in the background (MCP)
 
@@ -72,6 +78,8 @@ exits. `save()` writes the ones still running to `%LOCALAPPDATA%\uiagent\backgro
 their start time (a reused pid is not ours). `started()` reads that back; `close()` acts on nothing else. Apps stay
 open after a run, so the next one attaches quickly; `uiagent test` prints an `::open` line for each, pass or fail.
 
+A Python Script that an engine there runs starts `outside()` it, as `run-py`, which tracks and saves its own apps.
+
 `close` posts `WM_CLOSE`, like a click on X, to the app and the recorded processes it started (a `.cmd` that waits for the
 real program). An app that then asks something stays open: exit 2, and `--force` ends it.
 
@@ -86,6 +94,8 @@ real program). An app that then asks something stays open: exit 2, and `--force`
 ## Tests
 
 `tests/unit/test_background.py` (the rule, the record, the commands, with faked desktops).
+`tests/integration/test_operator.py` (same variables): `operator` and `python` through a real engine on the hidden
+desktop: the Operator's flow on Notepad++ with export into a clean Studio, the question and `--new-instance`, Eclipse.
 `tests/integration/test_background.py` (`UIAGENT_BACKGROUND=1`, about 80 s; `UIAGENT_EXE=<path>` runs the built exe):
 the Notepad++ Script twice and the Eclipse Script once while the foreground window and cursor are watched, the reading
 commands, the question on a copy open on a second hidden desktop, that the hidden desktop has no mouse, a detached process after its

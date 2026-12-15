@@ -12,7 +12,7 @@ from uiagent import background as B
 from uiagent import sessions as S
 
 from .conftest import DEMO, ECLIPSE
-from .test_background import DESKTOP, Watch, cli, hidden, need_closed, npp_session, pytestmark  # noqa: F401
+from .test_background import DESKTOP, Watch, cli, hidden, need_closed, npp_session, npp_settings, pytestmark  # noqa: F401
 
 NPP = r"C:\Program Files\Notepad++\notepad++.exe"
 TYPED = "Typed step by step"
@@ -79,7 +79,7 @@ def test_notepad_plus_plus_and_eclipse_in_two_sessions(names, tmp_path):
         pytest.skip("Notepad++ or Eclipse is not installed")
     n, e = names("npp"), names("eclipse")
     before, settings = npp_session(), tmp_path / "npp"
-    settings.mkdir()
+    npp_settings(settings)
     with Watch() as seen:
         call(n, "ui_attach", "--launch", f'"{NPP}" -multiInst -nosession "-settingsDir={settings}"', "--window", r" - Notepad\+\+", "--background")
         call(e, "ui_attach", "--launch", f'"{ECLIPSE}"', "--window", "Eclipse", "--background", "--timeout", "120")

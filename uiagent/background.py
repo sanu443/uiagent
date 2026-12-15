@@ -388,10 +388,12 @@ def check_open(app: dict, new_instance: bool = False) -> None:
                       "background (an app that allows only one may hand that start over to the open one)")
 
 
-def start(app: dict, new_instance: bool = False, launch: Optional[Callable] = None) -> None:
+def start(app: dict, new_instance: bool = False, launch: Optional[Callable] = None,
+          command: Optional[list] = None) -> None:
     """Start a registered app (app.json / Studio's entry) on this desktop, or raise: `AlreadyOpen`, or RuntimeError
     when it can't start. `new_instance`: the user's answer; the app's profile.json `new_instance` is then the command
-    line, when there is one. `launch(app, command)`: how (studio/runs.py `launch`)."""
+    line, when there is one. `launch(app, command)`: how (studio/runs.py `launch`). `command`: the command line that
+    starts it on a Project."""
     from .studio.store import is_uri
     if here() == name() and is_uri(app.get("exe") or ""):
         raise RuntimeError(f"{app.get('name') or 'the app'} starts through the Windows shell ({app['exe']}), which "
@@ -399,12 +401,24 @@ def start(app: dict, new_instance: bool = False, launch: Optional[Callable] = No
     check_open(app, new_instance)
     if launch is None:
         from .studio.runs import launch
-    command = None
-    if new_instance and app.get("model_dir") and (Path(app["model_dir"]) / "profile.json").is_file():
+    if not command and new_instance and app.get("model_dir") and (Path(app["model_dir"]) / "profile.json").is_file():
         prof = json.loads((Path(app["model_dir"]) / "profile.json").read_text(encoding="utf-8-sig"))
         command = [str(x).replace("${app_exe}", app["exe"]) for x in prof.get("new_instance") or []] or None
     launch(app, command)
     save()
+
+
+def close_here(app: dict) -> None:
+    """End the copies of `app` on this desktop (Studio restarts it on another Project), never the user's own one."""
+    def open_here() -> set:
+        return {w["pid"] for w in windows() if w["desktop"] == here() and _is_app(app, w)}
+    if open_here():
+        alive = _alive()
+        ours = {_app_of(p, alive) for p in open_here() if p in alive}       # `close` knows an app by its launcher
+        if ours:
+            close(ours, force=True, timeout=3)
+        if open_here():                                 # one that uiagent did not start
+            raise RuntimeError(f"could not close {app.get('name') or 'the app'} in the background")
 
 
 # ------------------------------------------------------------------ what uiagent started there

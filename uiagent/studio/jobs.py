@@ -86,15 +86,11 @@ def default_agent(app: dict):
 def default_backend(app: dict, new_instance: bool = False):
     """Start or attach to the app as a Script run does (studio/runs.py). An engine on the hidden desktop starts it there,
     under the already-open rule (uiagent/background.py; `new_instance`: the user's answer)."""
-    from .. import background as B
     from .. import script as SC
     from . import runs as R
-    launch = R.launch
-    if B.here() == B.name():
-        def launch(a):
-            B.start(a, new_instance)
     script = {"app": {"window": app.get("window") or "", "process": app.get("process") or ""}}
-    backend, _ = R.start_or_attach(app, script, lambda a, s: SC.backend_for(s), launch)
+    backend, _ = R.start_or_attach(app, script, lambda a, s: SC.backend_for(s),
+                                   lambda a: R.open_app(a, new_instance=new_instance))
     return backend
 
 

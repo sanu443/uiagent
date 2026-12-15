@@ -45,6 +45,14 @@ class Client:
             self._url = ensure()["url"]
         return self._url
 
+    def in_background(self) -> None:
+        """Use the engine on the hidden desktop, started there when none runs; EngineError when it runs elsewhere."""
+        from .engine import ask, ensure, on_hidden
+        info = ask(self._url) if self._url else ensure(background=True)
+        if not info:
+            raise EngineError(f"the Studio engine is not reachable at {self._url}")
+        self._url = on_hidden(info)["url"]
+
     def _open(self, method: str, route: str, args: tuple, query: Optional[dict], data: Optional[bytes],
               content_type: str = "application/json"):
         path = route.format(*(quote(str(a), safe="") for a in args))
