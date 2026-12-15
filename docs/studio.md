@@ -614,6 +614,8 @@ clicked or asked before the user's OK**.
   only `start`, or `plan --yes`, runs it. `follow` prints each `line` until the job ends (and reconnects when the
   engine ends the stream after an hour); `cancel` works from any other command. Exit 1 when the job failed or was
   cancelled. Plans made in a chat and the jobs of `project import` / `app add --research` are listed and started the same way.
+- **An app that isn't running is started on its playground Project** when its `profile.json` has a start command
+  (`open_project`, else `new_instance`), as a Test run does; without a playground it starts plainly.
 - **An engine on the hidden desktop** ([background.md](background.md)) starts the app there (`default_backend`). When the
   app is open on the user's desktop, `POST .../start` answers 409 `already_open` before anything runs, until
   `{new_instance: true}` (`--new-instance`: the `new_instance` command line of the App Model's `profile.json`).

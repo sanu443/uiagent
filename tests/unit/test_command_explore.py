@@ -206,3 +206,16 @@ def test_an_app_open_on_the_users_desktop_is_a_question_before_anything_runs(cli
     assert hidden.launched == []
     code, data = cli.json("explore", "start", "npp", jid, "--new-instance", "--follow")
     assert code == 0 and hidden.launched == [[r"C:\npp\notepad++.exe", "-multiInst"]]
+
+
+def test_an_exploration_starts_a_closed_app_on_its_playground(cli, studio, hidden, tmp_path):
+    """Started plainly, Eclipse stops at its launcher, which offers the user's own workspace."""
+    [app] = [a for a in cli.json("app", "list")[1]["apps"] if a["id"] == "npp"]
+    with open(f"{app['model_dir']}/profile.json", "w") as f:
+        f.write('{"open_project": ["${app_exe}", "-data", "${project}"]}')
+    play = tmp_path / "play"
+    play.mkdir()
+    assert studio("POST", "/api/apps/npp/projects", {"path": str(play), "playground": True})[0] == 200
+    code, data = cli.json("explore", "plan", "npp", "--mode", "survey", "--yes", "--follow")
+    assert code == 0 and data["job"]["report"]["states_found"] >= 2
+    assert hidden.launched == [[r"C:\npp\notepad++.exe", "-data", str(play)]]
