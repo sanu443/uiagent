@@ -30,6 +30,8 @@ ACTIONS = {"click", "double_click", "right_click", "set_value", "toggle", "check
 
 import ctypes.wintypes  # noqa: E402
 
+AFTER_READ_SECONDS = 3.0     # how long Session.act waits out a tree that can't be read right after an action
+
 _u32 = ctypes.windll.user32
 _SWP = 0x0001 | 0x0004 | 0x0010  # SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE
 
@@ -392,9 +394,11 @@ class Session:
             raise ValueError(f"unknown action {action!r}; one of {sorted(ACTIONS)}")
 
         A.settle(self.settle)
-        after = self._safe_snap()
+        after, unreadable = self._after_snap()
+        gone = [f"the app's UI could not be read after the action ({unreadable}); look again"] if unreadable \
+            else ["application closed"]
         result = {"ok": True, "action": action, "method": method, "target": line, "selector": sel, **extra,
-                  "changes": diff(before, after) if after is not None else ["application closed"]}
+                  "changes": diff(before, after) if after is not None else gone}
         if after is not None:
             opened = self._after_action(before, after, node, menu_hwnd, action, sel, value, time.time() - t_start)
             if opened:
@@ -644,6 +648,21 @@ class Session:
 
     def _select_option(self, node: Node, option: str, policy: str) -> str:
         return A.select_option(node, option, policy) + f" option={option!r}"
+
+    def _after_snap(self) -> tuple:
+        """The tree right after an action, which already ran: (tree, None); (None, None) when the app closed. While
+        a window opens or closes UIA can fail a read for a moment (COMError, OSError): retried for
+        AFTER_READ_SECONDS, then (None, the error) instead of raising, so the action is not reported as failed."""
+        end = time.time() + AFTER_READ_SECONDS
+        while True:
+            try:
+                return self._safe_snap(), None
+            except Exception as e:  # noqa: BLE001 - only an unreadable moment is retried
+                if not (isinstance(e, OSError) or type(e).__name__ == "COMError"):
+                    raise
+                if time.time() >= end:
+                    return None, f"{type(e).__name__}: {e}"
+                time.sleep(0.25)
 
     def _safe_snap(self) -> Optional[Node]:
         try:

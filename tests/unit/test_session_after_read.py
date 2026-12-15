@@ -1,0 +1,61 @@
+"""Session.act reads the app again after the action. While a window opens or closes (Office's Backstage, a dialog
+that just got its Save) UIA can raise COMError for a moment: the action already ran, so act must not report it as
+failed (the agent would try it again). Found by the Excel Script chat of agent-authored-scripts ticket 07."""
+import pytest
+
+from uiagent import actions as A
+from uiagent import session as SM
+from uiagent.session import Session
+
+from .fakes import app
+
+
+class COMError(Exception):              # comtypes' COMError, matched by name like the Script runner does
+    pass
+
+
+def fake_app(monkeypatch, reads):
+    """The Session's tree reads: each call takes the next item; an exception is raised, a tree returned."""
+    calls = []
+
+    def app_root(pid):
+        item = reads[min(len(calls), len(reads) - 1)]
+        calls.append(item)
+        if isinstance(item, Exception):
+            raise item
+        return item
+    monkeypatch.setattr(SM.S, "app_root", app_root)
+    monkeypatch.setattr(A, "click", lambda n, **kw: "invoke")
+    monkeypatch.setattr(A, "settle", lambda s: None)
+    return calls
+
+
+def ok_tree():
+    return app(("window", "Book1 - Excel", {"hwnd": 1}, [("button", "File Tab", {"aid": "FileTabButton",
+                                                                               "patterns": ("invoke",)})]))
+
+
+def test_a_read_that_fails_for_a_moment_after_the_action_ran_is_retried(monkeypatch):
+    calls = fake_app(monkeypatch, [ok_tree(), COMError("Unspecified error"), ok_tree()])
+    s = Session(learn=False)
+    s.pid = 1
+    r = s.act("click", "button#FileTabButton")
+    assert r["ok"] and r["method"] == "invoke" and len(calls) == 3
+
+
+def test_a_tree_still_unreadable_after_the_action_is_reported_not_raised(monkeypatch):
+    fake_app(monkeypatch, [ok_tree(), COMError("Unspecified error")])
+    monkeypatch.setattr(SM, "AFTER_READ_SECONDS", 0.3)
+    s = Session(learn=False)
+    s.pid = 1
+    r = s.act("click", "button#FileTabButton")
+    assert r["ok"] and r["method"] == "invoke"
+    assert any("could not be read" in c for c in r["changes"])
+
+
+def test_a_read_that_fails_before_the_action_still_raises(monkeypatch):
+    fake_app(monkeypatch, [COMError("Unspecified error")])
+    s = Session(learn=False)
+    s.pid = 1
+    with pytest.raises(COMError):
+        s.act("click", "button#FileTabButton")

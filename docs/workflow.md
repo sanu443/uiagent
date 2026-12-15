@@ -35,7 +35,9 @@ error messages with candidate selectors. `ui_screenshot` is the only image, and 
 3. **Perform**: `menu` goes through `nativemenu.invoke` (posted `WM_COMMAND`). A click on a menu-bar
    item, when the policy is headless, lists the item's children instead of opening the menu. Every
    other action goes through `actions.*`: pattern first, then keyboard/mouse only if the policy allows.
-4. **Settle** (0.3 s), then snapshot again.
+4. **Settle** (0.3 s), then snapshot again. The action already ran, so a read UIA fails for a moment while a
+   window opens or closes (COMError, e.g. Office's Backstage) is retried for up to 3 s (`AFTER_READ_SECONDS`), then
+   reported as a change line ("could not be read after the action") instead of an error.
 5. **Report**: `diff(before, after)` gives `+` appeared, `-` gone, `~` changed. Rebuilt but identical
    controls are ignored, and so are keybinding suffix flips (`Save` ↔ `Save (Ctrl+S)`).
 6. **Opened windows** (`_after_action`): any new top-level window comes back in `opened` with its
