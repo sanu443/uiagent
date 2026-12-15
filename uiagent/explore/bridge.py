@@ -121,6 +121,10 @@ class BridgeBackend:
         from .. import nativemenu
         nativemenu.invoke(window.hwnd, path)
 
+    def context_menu(self, node: Node, path: str) -> str:
+        from .. import contextmenu
+        return contextmenu.choose(node, path, snapshot=self.snapshot, act=self.act)
+
     def act(self, node: Node, action: str, value: Optional[str] = None) -> None:
         if action not in ACTIONS:
             raise ValueError(f"unknown action {action!r}")

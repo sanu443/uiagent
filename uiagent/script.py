@@ -106,7 +106,7 @@ def step(name: str):
 
 PLACEHOLDER = re.compile(r"\$\{(\w+)\}")
 ACTION_STEPS = ("click", "invoke", "set_value", "select", "toggle", "check", "uncheck", "expand", "close")
-STEPS = ACTION_STEPS + ("menu", "wait", "expect")
+STEPS = ACTION_STEPS + ("menu", "context_menu", "wait", "expect")
 STATES = ("exists", "gone", "enabled", "disabled", "checked", "unchecked")
 
 
@@ -163,6 +163,8 @@ def normalize(script: dict) -> dict:
             raise ValueError(f"step {i}: `do` must be one of {', '.join(STEPS)}")
         if s["do"] == "menu" and not (s.get("value") or s.get("path")):
             raise ValueError(f"step {i}: a menu step needs `value` (File > New > ...)")
+        if s["do"] == "context_menu" and not (s.get("value") or s.get("path")):
+            raise ValueError(f"step {i}: a context_menu step needs `value` (the item path, New > Folder)")
         if s["do"] != "menu" and not s.get("target") and not s.get("checks"):
             raise ValueError(f"step {i}: a {s['do']} step needs a `target` selector")
     post = script.get("postcondition") or []
@@ -349,6 +351,7 @@ def say(step: dict, values: Optional[dict] = None) -> str:
     do, name = step.get("do"), control_name(step.get("target", ""))
     val = str(step.get("value") if step.get("value") is not None else "")
     text = {"menu": f"Choose {step.get('value') or step.get('path') or ''}",
+            "context_menu": f"Right-click {name} and choose {step.get('value') or step.get('path') or ''}",
             "click": f"Click {name}", "invoke": f"Click {name}",
             "set_value": f"Type {val} into {name}", "select": f"Select {name}",
             "toggle": f"Toggle {name}",
@@ -429,6 +432,8 @@ def _expected(step: dict) -> str:
     do = step.get("do")
     if do == "menu":
         return f"menu {step.get('value') or step.get('path')} can be chosen"
+    if do == "context_menu":
+        return f"the context menu of {step['target']} offers {step.get('value') or step.get('path')}"
     if do == "wait":
         return f"{step['target']} {step.get('state', 'exists')}"
     return f"{step['target']} exists (to {do} it)"

@@ -56,6 +56,10 @@ Slow path: ui_snapshot -> ui_act -> ui_verify, one step at a time.
   menubar > menuitem "File" | treeitem[name*="src"]:nth(0)
 - Menu bars: use ui_menu to read and act(action="menu", value="File > New > Project")
   to fire items. This works without opening the menu on screen.
+- Right-click menus: act(action="context_menu", target=<the item, row or cell>, value="New > Folder")
+  selects the target, opens its context menu by window message (no mouse) and chooses the item. Native
+  Win32 popups (Eclipse, Win32 apps) are fired through their menu handle; others (Office) through UIA.
+  The result's method says which; if the control opens no menu, policy "keyboard" tries Shift+F10.
 - Dialogs are separate windows of the same app and appear in the same snapshot.
 - When a target is missing or ambiguous, the error lists the closest candidates and
   their selectors.
@@ -94,7 +98,8 @@ TOOLS = [
                     "available actions, stable selector.", _schema({"target": S}, ["target"])),
     ("ui_act", "Perform an action and return what changed in the tree. Actions: "
                + ", ".join(sorted(ACTIONS)) + ". value is the text for set_value/type, the key spec for keys "
-               "('ctrl+s', 'alt+f n'), the menu path for menu. expect: checks verified after the action.",
+               "('ctrl+s', 'alt+f n'), the menu path for menu, the item path for context_menu (the target's "
+               "right-click menu, opened without the mouse). expect: checks verified after the action.",
      _schema({"action": {"type": "string", "enum": sorted(ACTIONS)}, "target": S, "value": S,
               "expect": {"type": "array", "items": CHECK},
               "policy": {"type": "string", "enum": ["headless", "keyboard", "mouse"]},

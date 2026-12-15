@@ -125,10 +125,14 @@ def tree(hwnd: int, depth: int = 1) -> List[Item]:
 
 def resolve(hwnd: int, path) -> Item:
     """Walk 'File > New > Java Project', populating each submenu on the way."""
+    return resolve_in(_bar(hwnd), path)
+
+
+def resolve_in(menu: Menu, path) -> Item:
+    """The same walk from any menu: a menu bar, or a context menu's popup HMENU (contextmenu.py)."""
     parts = split_path(path)
     if not parts:
         raise MenuError("empty menu path")
-    menu = _bar(hwnd)
     item = None
     for k, part in enumerate(parts):
         item = _match(_items(menu), part)

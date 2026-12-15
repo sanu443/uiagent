@@ -35,6 +35,7 @@ class Backend(Protocol):
     def invoke_menu(self, window: Node, path: str) -> None: ...
     def act(self, node: Node, action: str, value: Optional[str] = None) -> None: ...
     # action: invoke | select | toggle | expand | set_value | close (close = the window's own close)
+    # optional: context_menu(node, path) -> method - open node's context menu and fire path (uiagent/contextmenu.py)
     def app_version(self) -> str: ...
     def now(self) -> float: ...
     def sleep(self, s: float) -> None: ...
@@ -157,6 +158,10 @@ class PywinautoBackend:
     def invoke_menu(self, window: Node, path: str) -> None:
         from .. import nativemenu
         nativemenu.invoke(window.hwnd, path)
+
+    def context_menu(self, node: Node, path: str) -> str:
+        from .. import contextmenu
+        return contextmenu.choose(node, path, snapshot=self.snapshot, act=self.act)
 
     def act(self, node: Node, action: str, value: Optional[str] = None) -> None:
         from .. import actions as A

@@ -19,7 +19,7 @@ Capability format (capabilities/<name>.json), steps in the recipe step format:
      "status": "verified", "verified_on": {"app_version": "4.38", "date": "2026-12-11"},
      "screens": ["<sid>", ...], "attempts": 1, "last_failure": null}
 
-Step `do`: menu (value = path), click, set_value, select, toggle, check, uncheck, expand, close, wait
+Step `do`: menu (value = path), context_menu (target + value = item path, contextmenu.py), click, set_value, select, toggle, check, uncheck, expand, close, wait
 (state exists | gone, timeout).
 """
 from __future__ import annotations
@@ -237,6 +237,19 @@ class Runner:
             if self.deny is not None and self.deny.search(path or ""):
                 raise StepFailed(f"refused: menu {path!r} is on the deny list", [])
             self.b.invoke_menu(self.main(before), path)
+        elif do == "context_menu":
+            path = step.get("value") or step.get("path")
+            if self.deny is not None and self.deny.search(path or ""):
+                raise StepFailed(f"refused: context menu {path!r} is on the deny list", [])
+            node, root = self.find(step["target"], step.get("timeout"))
+            if node is None:
+                raise StepFailed(f"target not found: {step['target']}", report(before, root))
+            if not hasattr(self.b, "context_menu"):
+                raise StepFailed("this Backend has no context menus", [])
+            try:
+                self.b.context_menu(node, path)
+            except LookupError as e:          # MenuError / ContextMenuError: no such item, disabled, nothing opened
+                raise StepFailed(str(e), report(before, self.snap())) from None
         elif do == "wait":
             if not self.wait(step["target"], step.get("state", "exists"), step.get("timeout")):
                 raise StepFailed(f"timed out waiting for {step['target']} to be {step.get('state', 'exists')}",

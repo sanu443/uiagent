@@ -25,7 +25,7 @@ from .selector import SelectorError, parse, select
 REF_RE = re.compile(r"^e\d+$")
 ACTIONS = {"click", "double_click", "right_click", "set_value", "toggle", "check", "uncheck",
            "expand", "collapse", "select", "focus", "scroll_into_view", "set_range", "keys",
-           "type", "close", "menu"}
+           "type", "close", "menu", "context_menu"}
 
 
 import ctypes.wintypes  # noqa: E402
@@ -340,6 +340,14 @@ class Session:
             extra["menu_items"] = nativemenu.render(it.children)
             extra["hint"] = (f"menus are not opened on screen in headless mode; run "
                              f"act(action='menu', value='{it.text} > <item>') to fire an item")
+        elif action == "context_menu":
+            from . import contextmenu as CM
+            if node is None or not value:
+                raise ValueError("context_menu needs a target and value = the item path (New > Folder)")
+            ui = {"invoke": lambda n: A.click(n, policy=policy), "expand": lambda n: A.expand(n, True, policy=policy),
+                  "select": lambda n: A.select(n, policy=policy)}
+            keyboard = (lambda: A.keys(node, "+{F10}", policy=policy)) if A.allows(policy, "keyboard") else None
+            method = CM.choose(node, str(value), snapshot=self.snap, act=lambda n, a: ui[a](n), open_keyboard=keyboard)
         elif action == "click":
             method = A.click(node, policy=policy)
         elif action == "double_click":
@@ -383,7 +391,7 @@ class Session:
             opened = self._after_action(before, after, node, menu_hwnd, action, sel, value, time.time() - t_start)
             if opened:
                 result["opened"] = opened
-        if method.startswith("input:"):
+        if method.startswith("input:") or ":keys:" in method:
             result["note"] = "used physical input (took focus); no headless path was available"
         if expect:
             result["verify"] = self.expect(expect)

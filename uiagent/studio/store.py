@@ -536,7 +536,8 @@ never write Python, the code is generated from the steps). Like this:
 ```uiagent-script
 {SCRIPT_EXAMPLE}
 ```
-Rules for Scripts: "title" is a short name you propose; "group" is the App Model area. Steps use "do" = menu, click, \
+Rules for Scripts: "title" is a short name you propose; "group" is the App Model area. Steps use "do" = menu, \
+context_menu (a "target" and "value" = the item path, e.g. "New > Folder": the target's right-click menu), click, \
 set_value, select, toggle, check, uncheck, expand, close, wait (state exists or gone) or expect (a condition, or \
 "checks": [...]); an action may carry "expect" conditions; states are exists, gone, enabled, disabled, checked, \
 unchecked. Give a step a "say" (plain-language text the user reads) when the generated one would be unclear. \

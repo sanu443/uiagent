@@ -118,7 +118,7 @@ Claude Code: `claude mcp add uiagent -- py -m uiagent mcp` (run from the repo fo
 | `ui_snapshot` | compact outline of all the app's windows and dialogs (`root`, `interactive_only`, `max_nodes`, `max_depth`) |
 | `ui_find` | elements matching a selector, each with its stable selector |
 | `ui_describe` | relations of one element: path, label, siblings, children, actions, selector |
-| `ui_act` | `click`, `set_value`, `select` (with `value` = option text), `check`, `uncheck`, `toggle`, `expand`, `collapse`, `focus`, `scroll_into_view`, `set_range`, `close`, `menu`, `keys`, `type`, `double_click`, `right_click`; returns the change report; optional `expect` |
+| `ui_act` | `click`, `set_value`, `select` (with `value` = option text), `check`, `uncheck`, `toggle`, `expand`, `collapse`, `focus`, `scroll_into_view`, `set_range`, `close`, `menu`, `context_menu` (target + `value` = item path: opens its right-click menu by window message, no mouse), `keys`, `type`, `double_click`, `right_click` (physical); returns the change report; optional `expect` |
 | `ui_menu` | read a native menu bar or submenu without opening it |
 | `ui_wait` / `ui_verify` | wait for / check states by reading the tree |
 | `ui_read` | full text of an element |

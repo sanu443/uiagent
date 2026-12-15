@@ -34,6 +34,13 @@ known cost or gap; **risk** = may misbehave, not proven either way. Evidence for
   but the model has to ask for more.
 - Headless menus need a native Win32 menu bar (Win32, MFC, WinForms `MainMenu`, SWT). Ribbon,
   owner-drawn, Electron and WPF menus go through their UIA elements, and may need `keyboard` policy.
+- Right-click menus (`context_menu`, `uiagent/contextmenu.py`, checked 2026-12-15) open headlessly only if the
+  control reacts to a window message: `WM_CONTEXTMENU` (Eclipse/SWT trees: yes; Excel's grid: no), else the Apps
+  key posted to the app thread's focus window (Excel: yes). A native Win32 popup (`#32768`) is then fired through
+  its menu handle; any other menu (Office) through UIA Invoke/Expand. The menu is drawn on screen for about half a
+  second, without focus change. The command goes to the control's top-level window: an app whose popup belongs to
+  the control itself would ignore it (none seen yet). Controls that react to neither message need `keyboard`
+  (Shift+F10). Opening and reading Office's menu takes several seconds (each check snapshots the whole window).
 - Grid cells (Excel, checked 2026-12-15) take a value headlessly through `set_value`, but the app stays in
   cell-edit mode afterwards, and commands that need a committed cell (Excel's ribbon Sort) stay disabled. Typing
   into a cell needs `keyboard`. Details: `workspace/documentation/excel/notes.md`.

@@ -8,6 +8,8 @@ every action is logged, so tests can assert what Exploration fired (and what it 
                   dialogs={"New Project": ("window", "New Project", {}, [...])},
                   rules={("New Project", "Next"): page(("window", "New Project", {}, [...]))})
 
+`context_menus={("Probe1", "New > Folder"): "New Folder"}`: a control's context menu item and the dialog it opens.
+
 A rule is keyed by (window name, control label) or (window name, control label, action) and is a
 callable `(app, win, node, action, value)`. Without a rule, Cancel/Close/No and the window's own
 close action close the window, unless the window name is in `stuck`.
@@ -48,11 +50,12 @@ def label(n: Node) -> str:
 
 class FakeApp:
     def __init__(self, main, menus=None, dialogs=None, rules=None, stuck=(), renumber=False,
-                 loading=None, version="1.0", disabled_menus=()):
+                 loading=None, version="1.0", disabled_menus=(), context_menus=None):
         self._hwnd = itertools.count(100)
         self.main = Win(main[1], main, 1)
         self.menus = dict(menus or {})
         self.disabled_menus = set(disabled_menus)
+        self.context_menus = dict(context_menus or {})    # (control label, "New > Folder") -> dialog name
         self.dialogs = dict(dialogs or {})
         self.rules = dict(rules or {})
         self.stuck = set(stuck)
@@ -105,6 +108,16 @@ class FakeApp:
             target(self)
         elif target:
             self.open(target)
+
+    def context_menu(self, node: Node, path: str) -> str:
+        lab = label(node)
+        self.log.append({"context_menu": path, "target": lab})
+        self.t += 0.1
+        if (lab, path) not in self.context_menus:
+            raise LookupError(f"no menu item {path!r} in the context menu of {lab!r}")
+        if self.context_menus[(lab, path)]:
+            self.open(self.context_menus[(lab, path)])
+        return "context_menu:fake"
 
     def act(self, node: Node, action: str, value=None) -> None:
         hwnd, idx = (int(x) for x in node.ref.split(":"))

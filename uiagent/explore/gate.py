@@ -84,6 +84,9 @@ class Gate:
         if action == "menu":
             path = str(value or label)
             return f"menu {path}" if DENY.search(path) or EXTRA.search(path) else None
+        if action == "context_menu":         # judged by the item chosen, like a menu entry
+            path = str(value or "")
+            return f"context menu {path} of {label}" if DENY.search(path) or EXTRA.search(path) else None
         if action in ("keys",):
             return f"keys {value}" if COMMIT_KEYS.search(str(value or "")) else None
         if action == "type":

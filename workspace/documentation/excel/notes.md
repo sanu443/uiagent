@@ -14,6 +14,7 @@ agent-authored-scripts spec). There is no `apps/excel/` folder yet: no app.json 
 | Cells | `dataitem#A1` (class `XLSpreadsheetCell`); the value is the cell's text | Found by AutomationId; `dataitem[name^="A1"]` matches A1, A10, A11 …, so use `#A1` |
 | Write a cell | `set_value dataitem#A1 "Name"` | method `value`; read back as the cell's value |
 | Type into a cell | `type dataitem#A2 …` | Refused under `headless`: needs `keyboard` policy |
+| Cell context menu | `context_menu dataitem#B2 "Insert..."` (Script step or `ui_act`) | Headless: the grid ignores `WM_CONTEXTMENU`; the Apps key posted to the grid (`EXCEL7`, the thread's focus window) opens the menu in the UIA tree; Invoke on the item opened the Insert dialog. About 12 s (slow snapshots) |
 | Name Box | `combobox "Name Box" >> edit "Name Box"` | Found on the start screen; not found again after the probe's actions (not investigated) |
 
 ## Open problems

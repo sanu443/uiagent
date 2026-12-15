@@ -65,7 +65,7 @@ Its "area" is a name from "areas" below when one fits.
 Answer shape: {{"name": kebab-case str, "goal": str, "area": str, "params": {{name: {{"example": str, "description": str}}}},
  "preconditions": [str], "steps": [{{"do": str, "target"?: selector, "value"?: str, "state"?: "exists"|"gone"}}],
  "postcondition": [{{"target": selector, "state": "exists"|"gone"}}]}}
-Step "do": menu (value = "File > New > ..."), click, set_value, select, toggle, check, uncheck, expand, close, wait.
+Step "do": menu (value = "File > New > ..."), context_menu (target + value = "New > Folder"), click, set_value, select, toggle, check, uncheck, expand, close, wait.
 Selectors: role "label", windows as window "Title", chained with >>, e.g. window "New Project" >> edit[label="Name"]
 or window "New Project" >> button "Finish". Use ${{param}} in values and targets.
 After a step that opens or closes a window, add a wait step for it. The postcondition must prove the Goal's
