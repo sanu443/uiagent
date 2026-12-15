@@ -1,6 +1,6 @@
 """Command line. With no arguments it opens Studio (so a double-clicked uiagent.exe opens the GUI).
 
-  python -m uiagent mcp                                   # MCP server on stdio
+  python -m uiagent mcp [--background]                    # MCP server on stdio (its apps on a hidden desktop)
   python -m uiagent studio [--port 8770] [--no-window]    # desktop web app (docs/studio.md)
   python -m uiagent windows [filter]
   python -m uiagent snapshot --window "Eclipse IDE" [--root SEL] [--interactive]
@@ -30,6 +30,7 @@ from __future__ import annotations
 import argparse
 import io
 import json
+import os
 import sys
 
 
@@ -40,7 +41,8 @@ def main(argv=None):
     ap = argparse.ArgumentParser(prog="uiagent", epilog="Studio from the terminal (each has its own --help): "
                                                         + ", ".join(commands.names()))
     sub = ap.add_subparsers(dest="cmd", required=True)
-    sub.add_parser("mcp")
+    sub.add_parser("mcp").add_argument("--background", action="store_true",
+                                       help="serve on the hidden desktop: the apps the agent starts are never on screen")
     w = sub.add_parser("windows")
     w.add_argument("filter", nargs="?")
     for name in ("snapshot", "find", "menu", "describe"):
@@ -96,7 +98,7 @@ def main(argv=None):
         from .background import main as background_main
         return background_main(args[1:])
     a = ap.parse_args(args or ["studio"])
-    if getattr(a, "background", False):
+    if getattr(a, "background", False) or (a.cmd == "mcp" and os.environ.get("UIAGENT_MCP_BACKGROUND")):
         from . import background as B
         if B.here() != B.name():
             return B.run(args)

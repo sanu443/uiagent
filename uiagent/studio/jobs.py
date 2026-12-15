@@ -88,8 +88,6 @@ def default_backend(app: dict, new_instance: bool = False):
     from . import runs as R
     launch = R.launch
     if B.here() == B.name():
-        B.track()                                   # so `uiagent background close` knows the app
-
         def launch(a):
             B.start(a, new_instance)
     script = {"app": {"window": app.get("window") or "", "process": app.get("process") or ""}}

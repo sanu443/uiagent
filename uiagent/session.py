@@ -611,9 +611,11 @@ class Session:
         from . import recipe as R
         before = self.snap()
         rep = R.run({"name": "batch", "steps": steps}, self, stop_on_error=stop_on_error)
-        after = self._safe_snap()
+        after, unreadable = self._after_snap()
+        gone = [f"the app's UI could not be read after the steps ({unreadable}); look again"] if unreadable \
+            else ["application closed"]
         out = {"ok": rep["ok"], "report": R.format_report(rep),
-               "changes": diff(before, after) if after is not None else ["application closed"]}
+               "changes": diff(before, after) if after is not None else gone}
         if after is not None:
             old = {w.hwnd for w in toplevels(before)}
             new = [w for w in toplevels(after) if w.hwnd not in old]

@@ -111,6 +111,8 @@ Found by the end-to-end Eclipse runs (2026-12-11, `.scratch/semantic-exploration
   the user's own Eclipse beside the playground's. That holds only if the pattern is specific: register a
   playground app with a pattern only its instance matches (`^uia06play - ` for a workspace folder of that name);
   a loose one ("Eclipse") still matches every instance.
+- The already-open rule of `ui_attach(launch=…)` reads the program from the command line: started through `cmd /c`,
+  `explorer` or a URI, an app open on the user's desktop is not recognised. `ui_start` knows the app.
 - Studio decides which Project the app has open from window titles (`studio/projects.py` `detect` / `shows`; a
   window's UIA Name or its Win32 caption, since SWT's UIA Name is the product, "Eclipse SDK"). An app
   that never names its Project in a title makes every Project run ask ("may have another Project open") until the user

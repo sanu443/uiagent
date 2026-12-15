@@ -59,3 +59,19 @@ def test_a_read_that_fails_before_the_action_still_raises(monkeypatch):
     s.pid = 1
     with pytest.raises(COMError):
         s.act("click", "button#FileTabButton")
+
+
+def test_a_batch_that_ran_is_not_reported_as_failed_either(monkeypatch):
+    """Seen on the hidden desktop, where a dialog closing fails the next read more often."""
+    s = Session(learn=False)
+    s.pid = 1
+    steps = [{"do": "expect", "checks": [{"target": "button#FileTabButton"}]}]
+    calls = fake_app(monkeypatch, [ok_tree()])
+    s.batch(steps)
+    before = [ok_tree()] * (len(calls) - 1)                  # the batch's reads but the last
+    fake_app(monkeypatch, before + [COMError("Unspecified error"), ok_tree()])
+    assert s.batch(steps)["ok"]
+    monkeypatch.setattr(SM, "AFTER_READ_SECONDS", 0.3)
+    fake_app(monkeypatch, before + [COMError("Unspecified error")])
+    r = s.batch(steps)
+    assert r["ok"] and any("could not be read" in c for c in r["changes"])

@@ -37,7 +37,13 @@ def allows(policy: str, level: str) -> bool:
 
 
 def check_cap(policy: str) -> str:
-    """`policy`, unless it is above this PC's cap (env UIAGENT_MAX_POLICY): then ActionError, nothing touched."""
+    """`policy`, unless it is above this PC's cap (env UIAGENT_MAX_POLICY) or on the hidden desktop: then ActionError, nothing touched."""
+    if policy in POLICIES and policy != "headless":
+        from . import background as B
+        if B.here() == B.name():
+            raise PolicyRefused(f"input policy {policy!r} can't work on the hidden desktop: Windows gives the mouse and "
+                                "keyboard to the desktop on screen only. Use a headless way (UIA patterns; type/keys "
+                                "post window messages)")
     cap = os.environ.get("UIAGENT_MAX_POLICY", "").strip().lower()
     if cap in POLICIES and policy in POLICIES and not allows(cap, policy):
         raise PolicyRefused(f"input policy {policy!r} is not allowed on this PC (UIAGENT_MAX_POLICY={cap}): "

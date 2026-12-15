@@ -1,6 +1,7 @@
 """Studio's chats, named in each call: list, start, read, talk, change, cancel an answer, reset, delete."""
 from __future__ import annotations
 
+import argparse
 import sys
 
 from ..studio import chats as CH
@@ -45,6 +46,8 @@ def _config(c) -> None:
     c.add_argument("--provider", choices=PROVIDERS, help="default for a new chat: the setting")
     c.add_argument("--model", help='"" is the provider\'s own default; see `provider models`')
     c.add_argument("--tools", help="all, read, none, or names separated by commas (see `settings tools`)")
+    c.add_argument("--background", action=argparse.BooleanOptionalAction,
+                   help="the agent starts and drives the app on the hidden desktop, never on the screen")
 
 
 def _get(ctx, a) -> dict:
@@ -67,6 +70,8 @@ def _given(ctx, a) -> dict:
         out["model"] = a.model or None
     if a.tools is not None:
         out["tools"] = _tools(ctx, a.tools)
+    if a.background is not None:
+        out["background"] = a.background
     return out
 
 
@@ -121,7 +126,7 @@ def say(ctx, a) -> dict:
 def change(ctx, a) -> dict:
     body = _given(ctx, a)
     if not body:
-        raise Failed("nothing to change: give --title, --provider, --model or --tools")
+        raise Failed("nothing to change: give --title, --provider, --model, --tools or --[no-]background")
     now = _get(ctx, a)
     if "provider" in body and body["provider"] != now.get("provider") and "model" not in body:
         body["model"] = (ctx.api.get("/api/state")["settings"].get("models") or {}).get(body["provider"])

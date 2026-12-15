@@ -175,7 +175,8 @@ started with `mcp_env(app, chat)`: `UIAGENT_APP_MODEL` (the app's App Model fold
 app's window pattern and process: `ui_attach` uses them in place of the agent's, so a chat never attaches to another
 program or to another instance of the same one, such as the user's own Eclipse beside the playground's; register the
 app with a window pattern only its playground instance matches; in `sandbox`, `UIAGENT_APP_PID` pins it to the
-instance Studio started on the playground, when it did), and `UIAGENT_MAX_POLICY` when Studio has it (no
+instance Studio started on the playground, when it did), `UIAGENT_APP_NAME` / `UIAGENT_APP_EXE` (what `ui_start` starts),
+`UIAGENT_MCP_BACKGROUND` for a chat in the background ([background.md](background.md#an-agent-in-the-background-mcp)), and `UIAGENT_MAX_POLICY` when Studio has it (no
 keyboard/mouse fallback for the chat's agent: README, Input policy). A change of safety mode restarts the chat's CLI
 conversation, like a tool change, and a provider may restart the MCP server between turns: a pinned server that is
 not attached attaches to the chat's app again by itself before any tool that needs it (`Server._reattach`), so the
@@ -196,8 +197,8 @@ agent's next action does not fail with "no application attached".
 - **The app started on the playground** (`approvals.open_playground`): at a turn of a chat on the playground
   Project, with the app not running and a start command in the App Model profile (`open_project`, or
   `new_instance`), Studio starts the app there as a Test run would and remembers that process
-  (`projects.note_started`: pid + process start time, `<Studio folder>/started/<app>.json`). A chat on any other
-  Project never starts the app.
+  (`projects.note_started`: pid + process start time, `<Studio folder>/started/<app>.json`). On any other
+  Project Studio never starts the app; the agent can, with `ui_start`.
 - **Knowledge writers**: `ui_note_screen`, `ui_note_capability`, `ui_note_online`, `ui_note_project` write
   structured entries; the App Model re-renders its pages. The agent still has no file writes; `ui_recipe_save`
   in a Studio chat saves only under the App Model's `recipes/`.

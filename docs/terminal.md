@@ -11,7 +11,7 @@ schema is an option (`max_nodes` → `--max-nodes`; arrays and objects take JSON
 A new tool or argument needs nothing here. `--args` gives all arguments as JSON, `@FILE` or stdin, because PowerShell
 mangles quotes.
 
-The first `ui_attach` starts a session: a detached `uiagent session serve` process (`background.detach`) on the user's
+The first `ui_attach` or `ui_start` starts a session: a detached `uiagent session serve` process (`background.detach`) on the user's
 desktop or, with `--background`, the hidden one. It holds one MCP `Server`, so the attachment, the refs, the recording,
 the input policy and the run log last between commands. It does one call at a time, in order. `ui_windows` and the
 `ui_note_*` tools also work without a session, inside the command itself.
@@ -23,14 +23,14 @@ command's and the session's cap holds. Everything else (`UIAGENT_LOG`, `UIAGENT_
 ## Exit codes
 
 0 done. 1 the tool failed, a check does not hold (`"ok": false` in the result, which is still printed; a failed
-`ui_recipe_run`), wrong arguments, or there is no such session. 2 a question: `--launch` in the background while that
+`ui_recipe_run`), wrong arguments, or there is no such session. 2 a question: `ui_attach --launch` or `ui_start` in the background while that
 program is open on another desktop (the rule of [background.md](background.md)), answered by `--new-instance`.
 
 ## How a session ends
 
 - Its app closed: noticed within a second (`TICK`), also when no command comes.
 - No command for `--idle` minutes (default 120), `session detach`, or its record was deleted.
-- Its first `ui_attach` failed: nothing is kept.
+- Its first `ui_attach` or `ui_start` failed: nothing is kept.
 
 The record `%LOCALAPPDATA%\uiagent\sessions\<name>.json` stays with the reason, so the next command and `session list`
 can say it, until the name is used again or detached. Detaching never closes the app. A session stuck in a call (an app

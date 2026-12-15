@@ -12,9 +12,10 @@
       (uiagent/background.py); apps it leaves running are printed as `::open` lines.
   uiagent report <log file or folder> [--goal TEXT] [--commit TEXT]
       The failure report of a log (a folder: its newest log), then the self-check on stderr.
-  uiagent mcp-config [--log PATH] [--strict | --names-only] [--redact FILE] [--out FILE]
+  uiagent mcp-config [--log PATH] [--strict | --names-only] [--redact FILE] [--background] [--out FILE]
       The MCP server entry for Copilot CLI (`copilot --additional-mcp-config @file`) with the run log switched on,
-      so an agent driving the app through MCP leaves the same sanitized log.
+      so an agent driving the app through MCP leaves the same sanitized log. `--background`: its apps are on the hidden
+      desktop (`uiagent mcp --background`). Claude Code takes the same file (`claude --mcp-config FILE`).
 
 Every line these commands print goes through the same Sanitizer as the log. `--names-only` hides only the redact
 file's terms (default %LOCALAPPDATA%\\uiagent\\local\\redact.txt) and secrets; paths, user and host names stay.
@@ -281,8 +282,9 @@ def report_main(argv) -> int:
 
 
 def mcp_config(log: Optional[str] = None, strict: bool = False, redact: Optional[str] = None,
-               names_only: bool = False) -> dict:
-    """Copilot CLI's MCP config for the uiagent server with the sanitized log on (UIAGENT_LOG)."""
+               names_only: bool = False, background: bool = False) -> dict:
+    """The MCP config of the uiagent server with the sanitized log on (UIAGENT_LOG), for Copilot CLI and Claude Code
+    (both take `stdio`; Claude Code refuses Copilot's other name for it, `local`)."""
     from .studio.providers import mcp_server_spec
     env = {"UIAGENT_LOG": str(log or default_log_dir())}
     if strict:
@@ -291,8 +293,11 @@ def mcp_config(log: Optional[str] = None, strict: bool = False, redact: Optional
         env["UIAGENT_LOG_NAMES_ONLY"] = "1"
     if redact:
         env["UIAGENT_REDACT_FILE"] = str(Path(redact).resolve())
+    if background and os.environ.get("UIAGENT_DESKTOP"):
+        env["UIAGENT_DESKTOP"] = os.environ["UIAGENT_DESKTOP"]
     spec = mcp_server_spec(env)
-    return {"mcpServers": {"uiagent": {"type": "local", "command": spec["command"], "args": spec["args"],
+    return {"mcpServers": {"uiagent": {"type": "stdio", "command": spec["command"],
+                                       "args": spec["args"] + ["--background"] * background,
                                        "env": spec["env"], "tools": ["*"]}}}
 
 
@@ -302,9 +307,10 @@ def mcp_config_main(argv) -> int:
     ap.add_argument("--strict", action="store_true")
     ap.add_argument("--names-only", action="store_true")
     ap.add_argument("--redact")
+    ap.add_argument("--background", action="store_true", help="the server works on the hidden desktop")
     ap.add_argument("--out", help="write the JSON to this file (UTF-8) instead of printing it")
     a = ap.parse_args(argv)
-    text = json.dumps(mcp_config(a.log, a.strict, a.redact, a.names_only), indent=1)
+    text = json.dumps(mcp_config(a.log, a.strict, a.redact, a.names_only, a.background), indent=1)
     if a.out:
         Path(a.out).write_text(text + "\n", encoding="utf-8")
     else:

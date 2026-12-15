@@ -4,7 +4,7 @@ GitHub Copilot in VS Code, Claude Code, Claude Desktop, Cursor, ...
 No MCP SDK dependency on purpose: corporate PCs often block installing packages,
 and the protocol subset needed here (initialize, tools/list, tools/call, ping) is small.
 
-Run:  python -m uiagent mcp
+Run:  python -m uiagent mcp [--background]     (--background: on the hidden desktop, docs/background.md)
 """
 from __future__ import annotations
 
@@ -26,8 +26,10 @@ INSTRUCTIONS = """\
 uiagent drives Windows desktop apps through the UI Automation tree: no screenshots, no
 screen coordinates, and by default no mouse, keyboard or focus changes (policy "headless").
 
+Start: ui_start(app) starts a registered app (or attaches to it when it runs); ui_attach picks any open window.
+
 Fast path (fewest model turns):
-1. ui_attach, then ui_map: every screen of this app seen before, with how to open it.
+1. ui_start or ui_attach, then ui_map: every screen of this app seen before, with how to open it.
    ui_map(screen="New Project") lists that screen's controls with selectors, so you can
    act without a snapshot. First time on an app: ui_explore fills the map.
 2. ui_goto(screen) opens a known screen and returns its controls in the same reply.
@@ -83,6 +85,13 @@ Slow path: ui_snapshot -> ui_act -> ui_verify, one step at a time.
 - ui_screenshot is a last resort for controls the tree does not expose.
 """
 
+BACKGROUND = """
+This server works on a hidden desktop: the user doesn't see the apps you start, and you don't see the windows on
+the user's screen. Start the app with ui_start (or ui_attach launch=...). If it is open on the user's desktop
+the tool says so and starts nothing: ask the user, don't decide it yourself. Only headless input works here.
+An app you started stays open when you are done; say so at the end.
+"""
+
 
 def _schema(props: dict, required=()) -> dict:
     return {"type": "object", "properties": props, "required": list(required), "additionalProperties": False}
@@ -102,8 +111,14 @@ TOOLS = [
     ("ui_windows", "List top-level windows (title, process, pid).", _schema({"filter": S})),
     ("ui_attach", "Choose the application to work on: by window title regex, process name or pid. "
                   "Optionally launch it first (launch = command line). In a Studio chat it always attaches to the "
-                  "chat's app (its window pattern and process), never to another window.",
-     _schema({"window": S, "process": S, "pid": {"type": "integer"}, "launch": S, "timeout": N})),
+                  "chat's app (its window pattern and process), never to another window. new_instance=true: with launch, only "
+                  "after the user chose a second instance of an app that is open on their desktop.",
+     _schema({"window": S, "process": S, "pid": {"type": "integer"}, "launch": S, "timeout": N, "new_instance": B})),
+    ("ui_start", "Start a registered app and attach to it; attaches only when it already runs. app = its id or name "
+                 "(a wrong one lists them); in a Studio chat always the chat's app. In the background the app starts on "
+                 "the hidden desktop; when the user has it open on theirs, nothing starts and you must ask the user. "
+                 "new_instance=true only after the user chose a second instance.",
+     _schema({"app": S, "new_instance": B})),
     ("ui_snapshot", "Compact outline of the app's UI tree (all its windows and dialogs). Each line: "
                     "[ref] role \"name\" #automationId label=... value=... {states}. Unnamed layout "
                     "panes are folded away; truncation is always announced.",
@@ -204,8 +219,8 @@ TOOLS = [
 
 
 NOTE_TOOLS = ("ui_note_screen", "ui_note_capability", "ui_note_online", "ui_note_project")
-GATED = ("ui_act", "ui_batch", "ui_recipe_run", "ui_goto", "ui_learn")
-UNATTACHED = NOTE_TOOLS + ("ui_windows", "ui_attach", "ui_policy", "ui_recipe_start", "ui_recipe_save", "ui_log")
+GATED = ("ui_act", "ui_batch", "ui_recipe_run", "ui_goto", "ui_learn", "ui_start", "ui_attach")
+UNATTACHED = NOTE_TOOLS + ("ui_windows", "ui_attach", "ui_start", "ui_policy", "ui_recipe_start", "ui_recipe_save", "ui_log")
 
 
 class Server:
@@ -251,12 +266,15 @@ class Server:
                 raise PermissionError("recipes are saved inside the App Model (recipes/): give a file name only")
             a["path"] = str(p)
             return None, []
-        if name not in GATED or not os.environ.get("UIAGENT_SAFETY"):
+        if name not in GATED or not os.environ.get("UIAGENT_SAFETY") or (
+                name in ("ui_start", "ui_attach") and not a.get("new_instance")):
             return None, []
         from .explore.gate import Gate
         gate = Gate.from_env(self._model())
         if name in ("ui_goto", "ui_learn"):         # tools that act by themselves: the whole call is the action
             return gate, [gate.check(name, name[3:], str(a.get("screen") or a.get("goal") or ""))]
+        if name in ("ui_start", "ui_attach"):
+            return gate, [gate.check(name, "new_instance", os.environ.get("UIAGENT_APP_NAME") or "instance of the app")]
         if name == "ui_act":
             steps = [{"do": a.get("action"), "target": a.get("target"), "value": a.get("value")}]
         elif name == "ui_batch":
@@ -333,8 +351,12 @@ class Server:
             pinned = os.environ.get("UIAGENT_APP_PID", "")
             pid = int(pinned) if pinned.isdigit() else a.get("pid")
             if a.get("launch") and not pinned:
-                return s.launch(a["launch"], window=window, timeout=a.get("timeout", 60))
+                from .registered import launch
+                return launch(s, a["launch"], window, a.get("timeout", 60), bool(a.get("new_instance")))
             return s.attach(window=window, pid=pid, process=process, timeout=a.get("timeout", 5))
+        if name == "ui_start":
+            from . import registered as RG
+            return RG.start(s, RG.find(a.get("app") or ""), bool(a.get("new_instance")))
         if name == "ui_snapshot":
             kw = {k: a[k] for k in ("max_depth", "max_nodes", "interactive_only", "include_offscreen") if k in a}
             return s.snapshot(root=a.get("root"), **kw)
@@ -431,7 +453,7 @@ class Server:
                                    strict=self.log.san.strict, names_only=self.log.san.names_only)
                 res = {"protocolVersion": ver, "capabilities": {"tools": {"listChanged": False}},
                        "serverInfo": {"name": "uiagent", "version": __version__},
-                       "instructions": INSTRUCTIONS}
+                       "instructions": INSTRUCTIONS + (BACKGROUND if hidden() else "")}
             elif method == "ping":
                 res = {}
             elif method == "tools/list":
@@ -471,6 +493,12 @@ class Server:
         return {"content": [{"type": "text", "text": text}], "isError": False}
 
 
+def hidden() -> bool:
+    """Whether this server is on the hidden desktop."""
+    from . import background as BG
+    return BG.here() == BG.name()
+
+
 def default_log():
     """The run log of `uiagent mcp`: on by default. UIAGENT_LOG names the file or folder; unset, the default folder
     (%LOCALAPPDATA%\\uiagent\\logs); "off" (or 0/no/none/false), no log (None)."""
@@ -487,19 +515,23 @@ def serve(stdin=None, stdout=None):
     out = stdout or sys.stdout
     sys.stdout = sys.stderr  # stray prints must never corrupt the protocol stream
     srv = Server(log=default_log())
-    for line in stdin:
-        line = line.strip()
-        if not line:
-            continue
-        try:
-            msg = json.loads(line)
-        except json.JSONDecodeError:
-            out.write(json.dumps({"jsonrpc": "2.0", "id": None,
-                                  "error": {"code": -32700, "message": "parse error"}}) + "\n")
+    try:
+        for line in stdin:
+            line = line.strip()
+            if not line:
+                continue
+            try:
+                msg = json.loads(line)
+            except json.JSONDecodeError:
+                out.write(json.dumps({"jsonrpc": "2.0", "id": None,
+                                      "error": {"code": -32700, "message": "parse error"}}) + "\n")
+                out.flush()
+                continue
+            msgs = msg if isinstance(msg, list) else [msg]
+            replies = [r for r in (srv.handle(m) for m in msgs) if r is not None]
+            for r in replies:
+                out.write(json.dumps(r, ensure_ascii=False) + "\n")
             out.flush()
-            continue
-        msgs = msg if isinstance(msg, list) else [msg]
-        replies = [r for r in (srv.handle(m) for m in msgs) if r is not None]
-        for r in replies:
-            out.write(json.dumps(r, ensure_ascii=False) + "\n")
-        out.flush()
+    finally:
+        from . import background as BG
+        BG.save()                       # apps that a launcher started after their window was up

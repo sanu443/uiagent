@@ -36,6 +36,8 @@ import time
 from pathlib import Path
 from typing import Iterator, Optional
 
+from ..background import outside
+
 _DONE = object()
 NO_WINDOW = subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0
 NEW_CONSOLE = subprocess.CREATE_NEW_CONSOLE if os.name == "nt" else 0
@@ -90,9 +92,10 @@ class _Proc:
     def __init__(self, args: list, cwd: str, on_line, env: Optional[dict] = None):
         full_env = dict(os.environ)
         full_env.update(env or {})
-        self.p = subprocess.Popen(args, cwd=cwd, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-                                  stderr=subprocess.PIPE, text=True, encoding="utf-8", errors="replace",
-                                  bufsize=1, creationflags=NO_WINDOW, env=full_env)
+        with outside() as flags:
+            self.p = subprocess.Popen(args, cwd=cwd, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                                      stderr=subprocess.PIPE, text=True, encoding="utf-8", errors="replace",
+                                      bufsize=1, creationflags=NO_WINDOW | flags, env=full_env)
         self.stderr_tail: list = []
         self._lock = threading.Lock()
         threading.Thread(target=self._read, args=(on_line,), daemon=True).start()
@@ -512,7 +515,8 @@ def start_console(args: list) -> None:
     import win32process
     si = win32process.STARTUPINFO()
     si.lpDesktop = r"WinSta0\Default"
-    win32process.CreateProcess(None, subprocess.list2cmdline(args), None, None, False, NEW_CONSOLE, None, None, si)
+    with outside() as flags:
+        win32process.CreateProcess(None, subprocess.list2cmdline(args), None, None, False, NEW_CONSOLE | flags, None, None, si)
 
 
 def login(provider: str, host: Optional[str] = None) -> dict:

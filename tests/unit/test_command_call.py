@@ -316,6 +316,25 @@ def test_launching_an_app_that_is_open_elsewhere_is_a_question(cli, pc, monkeypa
     assert cli(*launch, "--new-instance")[0] == 0
 
 
+def test_a_registered_app_is_started_in_a_session_of_its_own(cli, pc, monkeypatch, tmp_path):
+    """`ui_start` begins a session as `ui_attach` does, and asks the same question."""
+    d = tmp_path / "apps" / "npp"
+    d.mkdir(parents=True)
+    (d / "app.json").write_text(json.dumps({"id": "npp", "window": "One", "exe": "npp.exe"}), encoding="utf-8")
+    monkeypatch.setenv("UIAGENT_WORKSPACE", str(tmp_path))
+    monkeypatch.setenv("UIAGENT_STUDIO_DIR", str(tmp_path / "studio"))
+    code, data = cli.json("call", "ui_start", "--app", "npp", "--session", "s")
+    assert code == 0 and data["result"]["started"] is False
+    assert cli("call", "ui_snapshot", "--session", "s")[0] == 0
+    from uiagent import registered
+
+    def asks(*_):
+        raise B.AlreadyOpen("npp is already open on your desktop", "Ask the user.")
+    monkeypatch.setattr(registered, "start", asks)
+    code, data = cli.json("call", "ui_start", "--app", "npp", "--session", "s")
+    assert code == 2 and data["answer"] == "--new-instance"
+
+
 # ------------------------------------------------------------------ who may talk to it
 
 def access_list(handle) -> str:

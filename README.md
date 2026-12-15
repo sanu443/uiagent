@@ -116,12 +116,16 @@ Your organisation must allow MCP servers in Copilot (policy "MCP servers in Copi
 
 Claude Code: `claude mcp add uiagent -- py -m uiagent mcp` (run from the repo folder).
 
+`uiagent mcp --background` gives the agent the same tools for apps on a hidden desktop, away from your screen, focus and
+mouse; `uiagent mcp-config --background` prints that entry ([docs/background.md](docs/background.md)).
+
 ## Tools
 
 | Tool | What it does |
 |---|---|
 | `ui_windows` | list top-level windows |
 | `ui_attach` | pick the app (window title regex / process / pid), optionally `launch` it; in a Studio chat, always the chat's app window |
+| `ui_start` | start a registered app (Studio's, or the workspace's `app.json`) and attach to it, attach only when it runs; asks first when the app is open on another desktop (`new_instance`); in a Studio chat, always the chat's app |
 | `ui_snapshot` | compact outline of all the app's windows and dialogs (`root`, `interactive_only`, `max_nodes`, `max_depth`) |
 | `ui_find` | elements matching a selector, each with its stable selector |
 | `ui_describe` | relations of one element: path, label, siblings, children, actions, selector |
