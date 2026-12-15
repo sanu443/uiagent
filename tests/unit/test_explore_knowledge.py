@@ -324,3 +324,40 @@ def test_a_chat_pinned_to_the_playground_instance_attaches_only_to_it(model, mon
     assert s.done[-1] == ("attach", "Fake$", 4321, "fake.exe")
     tool(Server(s), "ui_attach", launch="fake.exe")                         # no second instance either
     assert s.done[-1] == ("attach", "Fake$", 4321, "fake.exe")
+
+
+def test_an_approved_action_refused_before_touching_the_app_keeps_its_approval(model, tmp_path, monkeypatch):
+    # a refusal by input policy (this PC's cap, or a click with no headless path) or a malformed selector presses
+    # nothing: the agent's next, headless try is still the action the user approved
+    from uiagent import actions as A
+    from uiagent.selector import SelectorError
+
+    class Refusing(FakeSession):
+        error = None
+
+        def act(self, action, target, value, **kw):
+            if self.error:
+                raise self.error
+            return super().act(action, target, value, **kw)
+    s = Refusing()
+    srv = Server(s)
+    assert tool(srv, "ui_act", action="click", target=FINISH)[0]
+    [req] = G.requests(tmp_path / "approvals")
+    G.decide(tmp_path / "approvals", req["id"], True)
+    monkeypatch.setenv("UIAGENT_MAX_POLICY", "headless")
+    refusals = []
+    try:
+        A.check_cap("keyboard")
+    except A.ActionError as e:
+        refusals.append(e)
+    try:
+        A._need("headless", "mouse", "a physical mouse click")
+    except A.ActionError as e:
+        refusals.append(e)
+    refusals.append(SelectorError("unbalanced quote"))
+    for s.error in refusals:
+        assert tool(srv, "ui_act", action="click", target=FINISH)[0]
+        assert G.requests(tmp_path / "approvals")[0]["status"] == "approved"
+    s.error = None
+    assert not tool(srv, "ui_act", action="click", target=FINISH)[0]
+    assert G.requests(tmp_path / "approvals")[0]["status"] == "used"

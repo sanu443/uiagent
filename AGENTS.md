@@ -36,7 +36,7 @@ It is built on pywinauto.
 | `uiagent/_uia.py` | CacheRequest setup and UIA constant tables, on top of pywinauto's COM bootstrap |
 | `uiagent/model.py` | Pure-Python `Node`, compact `render`, label inference, `stable_selector`. No COM, so unit-testable |
 | `uiagent/selector.py` | Selector parser and matcher (`window "X" >> button "OK"`, `edit[label="…"]`, pseudos) |
-| `uiagent/actions.py` | Per-control actions: tries the UIA pattern first, falls back by input policy (`headless` < `keyboard` < `mouse`); `check_cap`: this PC's highest policy (`UIAGENT_MAX_POLICY`) |
+| `uiagent/actions.py` | Per-control actions: tries the UIA pattern first, falls back by input policy (`headless` < `keyboard` < `mouse`); `check_cap`: this PC's highest policy (`UIAGENT_MAX_POLICY`); `PolicyRefused`: refused by the policy or cap before touching the app |
 | `uiagent/nativemenu.py` | Headless Win32 menu bars: reads the HMENU, fires items by posting `WM_COMMAND` |
 | `uiagent/contextmenu.py` | Headless right-click menus: `choose(node, path)` opens the control's context menu by window message (`WM_CONTEXTMENU`, else the Apps key to the focus window), fires a native `#32768` popup through its HMENU + `WM_COMMAND`, other menus (Office) through UIA. The `context_menu` action and Script step |
 | `uiagent/keymsg.py` | Headless typing: `type_into(node, text)` / `keys_into(node, spec)` select the control through UIA and post the keystrokes as `WM_CHAR` / `WM_KEYDOWN` to its window (else its nearest ancestor's), a pause after each key, no chords. The `type`/`keys` actions under `headless` and the `type`/`keys` Script steps (for controls that ignore ValuePattern writes: Excel cells, file dialogs) |

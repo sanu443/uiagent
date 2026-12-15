@@ -63,7 +63,8 @@ actions `goto` / `learn`). `ui_menu`, `ui_map`, `ui_park` (moves windows only) a
   same action finds the same request. Studio shows it; `decide(folder, id, approve)` records `approved` or `denied`.
   An approved request lets that action run once: `Gate.check` returns its id and the MCP server `spend`s it
   (`used`) only after the call ran. A call that failed before pressing anything (`LookupError`: not attached, no
-  such control; `PermissionError`) keeps it, and a `ui_batch` checks every step first, so a batch with one step
+  such control; `PermissionError`, which includes `actions.PolicyRefused`: refused by the input policy or this PC's
+  cap; a malformed selector, `SelectorError`) keeps it, and a `ui_batch` checks every step first, so a batch with one step
   still waiting spends none. A denied one is refused with "the user said no".
 - Changes state: a menu entry or a pressed control (click, toggle, check …) whose name matches the Survey's deny
   or never-press lists (`crawler.DENY`, `NEVER_IN_SURVEY`: OK, Finish, Apply, Save, Delete, Run …) or `gate.EXTRA`

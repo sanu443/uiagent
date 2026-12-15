@@ -17,6 +17,7 @@ import traceback
 from . import __version__
 from . import actions as A
 from . import recipe as R
+from .selector import SelectorError
 from .session import ACTIONS, Session
 
 PROTOCOL_VERSIONS = ("2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05")
@@ -284,8 +285,8 @@ class Server:
         gate, approvals = self._guard(name, a)
         try:
             out = self._call(name, a)
-        except (LookupError, PermissionError):      # nothing was pressed (not attached, no such control): kept
-            raise
+        except (LookupError, PermissionError, SelectorError):   # nothing was pressed (not attached, no such
+            raise                                   # control, refused by input policy, a malformed selector): kept
         except Exception:
             if gate:
                 gate.spend([r for r in approvals if r])
