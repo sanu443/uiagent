@@ -41,6 +41,9 @@ steps that enabled it, so it can be replayed. A tab or tree page State's `via` i
 `via` plus the select. The deny list applies only to items that trigger something (`menu`, `button`,
 `next`): selecting a "Builders" tab is safe.
 
+A menu item that is gone (an App Model from another app version) or disabled by now is recorded `seen` with the reason,
+and the Survey goes on.
+
 Status of an item: `unknown` until tried, then `seen` with an `outcome`; deny-listed items are
 `pruned`. The run ends when no `unknown` item is left, or a budget is hit (`stopped: "budget:
 actions"` / `"budget: time"`). Items deeper than `budget.depth`, and items the budget didn't reach,

@@ -5,7 +5,9 @@ added app runs on a thread; its events stream to the page, which shows one progr
                                              (research: web research, then a Survey)
     GET  /api/apps/<id>/jobs                 the app's jobs, newest first (no report)
     GET  /api/apps/<id>/jobs/<jid>           one job with its report
-    POST /api/apps/<id>/jobs/<jid>/start     the user's OK: runs the plan (400 unless it is awaiting_ok)
+    POST /api/apps/<id>/jobs/<jid>/start     {new_instance?} the user's OK: runs the plan (400 unless it is awaiting_ok;
+                                             409 {already_open} when this engine is on the hidden desktop and the
+                                             app is open on the user's, until new_instance)
     POST /api/apps/<id>/jobs/<jid>/cancel    a plan never runs; a running job stops after its current action
     GET  /api/apps/<id>/jobs/<jid>/events    text/event-stream: every event so far, then live until the job ends
 
@@ -78,12 +80,20 @@ def default_agent(app: dict):
     return None
 
 
-def default_backend(app: dict):
-    """Start or attach to the app as a Script run does (studio/runs.py)."""
+def default_backend(app: dict, new_instance: bool = False):
+    """Start or attach to the app as a Script run does (studio/runs.py). An engine on the hidden desktop starts it there,
+    under the already-open rule (uiagent/background.py; `new_instance`: the user's answer)."""
+    from .. import background as B
     from .. import script as SC
     from . import runs as R
+    launch = R.launch
+    if B.here() == B.name():
+        B.track()                                   # so `uiagent background close` knows the app
+
+        def launch(a):
+            B.start(a, new_instance)
     script = {"app": {"window": app.get("window") or "", "process": app.get("process") or ""}}
-    backend, _ = R.start_or_attach(app, script, lambda a, s: SC.backend_for(s), R.launch)
+    backend, _ = R.start_or_attach(app, script, lambda a, s: SC.backend_for(s), launch)
     return backend
 
 
@@ -313,10 +323,24 @@ def _agent(h, app):
     return (getattr(h.server, "explore_agent", None) or default_agent)(app)
 
 
-def _work(h, kind: str):
-    backend = getattr(h.server, "explore_backend", None) or default_backend
+def _work(h, kind: str, new_instance: bool = False):
+    backend = getattr(h.server, "explore_backend", None) or (lambda app: default_backend(app, new_instance))
     return run_research(backend, getattr(h.server, "web_search", None)) if kind == "research" \
         else run_exploration(backend)
+
+
+def _already_open(h, app: dict) -> str:
+    """Why the app can't be started in the background ("" when it can): it is open on another desktop."""
+    from .. import background as B
+    if getattr(h.server, "explore_backend", None) or B.here() != B.name():
+        return ""
+    try:
+        B.check_open(app)
+    except B.AlreadyOpen:
+        return (f"{app['name']} is already open on your desktop, so it was not started in the background. Close it, or "
+                "start a second one in the background (an app that allows only one may hand that start over to the "
+                "open one)")
+    return ""
 
 
 def plan(h, app: dict, kind: str, goal=None, skip=None, budget=None) -> Job:
@@ -364,7 +388,11 @@ def route(h, a: dict, method: str, sub: list, q: dict) -> None:
         if not rest:
             return h._json({"job": job.view(full=True)})
         if rest == ["start"] and method == "POST":
-            jobs.start(job, _work(h, job.kind))
+            new_instance = h._body().get("new_instance") is True
+            asked = "" if new_instance else _already_open(h, a)
+            if asked:
+                return h._json({"error": asked, "already_open": True, "job": job.view()}, 409)
+            jobs.start(job, _work(h, job.kind, new_instance))
             return h._json({"job": job.view()})
         if rest == ["cancel"] and method == "POST":
             jobs.cancel(job)

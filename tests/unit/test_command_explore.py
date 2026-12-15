@@ -4,6 +4,7 @@ import threading
 import pytest
 
 from .commandline import Cli
+from .test_background import FakeDesktops
 from .test_studio import dirs  # noqa: F401 - fixture
 from .test_studio_jobs import Studio, fired, make_app
 from .test_studio_research import answer
@@ -160,3 +161,49 @@ def test_cancelling_during_the_survey_of_a_research_job_stops_it(cli, studio):
     code, data = cli.json("explore", "follow", "fake", jid)
     assert code == 1 and data["job"]["status"] == "cancelled"
     assert data["job"]["report"]["survey"]["actions"] < 2
+
+
+# ------------------------------------------------------------------ an engine on the hidden desktop
+
+@pytest.fixture
+def hidden(studio, monkeypatch):
+    """The engine is on the hidden desktop and the real way to start the app is used; `open_on` says where the app has
+    windows, `launched` which command lines started it."""
+    from uiagent import background as B
+    from uiagent import script as SC
+    from uiagent.studio import runs as R
+    desks = FakeDesktops(monkeypatch)
+    desks.launched = []
+    monkeypatch.setattr(B, "track", lambda: None)
+    studio.httpd.explore_backend = None
+
+    def launch(app, command=None):
+        desks.launched.append(command)
+
+    def attach(script):
+        if not desks.launched:
+            raise SC.AppNotRunning("not running")
+        return studio.backend(None)
+    monkeypatch.setattr(R, "launch", launch)
+    monkeypatch.setattr(SC, "backend_for", attach)
+    app = studio("POST", "/api/apps", {"name": "Npp", "exe": r"C:\npp\notepad++.exe"})[1]
+    with open(f"{app['model_dir']}/profile.json", "w") as f:
+        f.write('{"new_instance": ["${app_exe}", "-multiInst"]}')
+    return desks
+
+
+def test_a_background_exploration_starts_the_app_there(cli, hidden):
+    code, data = cli.json("explore", "plan", "npp", "--mode", "survey", "--yes", "--follow")
+    assert code == 0 and data["job"]["report"]["states_found"] >= 2
+    assert hidden.launched == [None]
+
+
+def test_an_app_open_on_the_users_desktop_is_a_question_before_anything_runs(cli, hidden):
+    hidden.add("Default")
+    code, data = cli.json("explore", "plan", "npp", "--mode", "survey", "--yes")
+    assert code == 2 and data["answer"] == "--new-instance" and "already open" in data["question"]
+    jid = data["job"]["id"]                                     # the plan is still there to start
+    assert cli("explore", "start", "npp", jid)[0] == 2
+    assert hidden.launched == []
+    code, data = cli.json("explore", "start", "npp", jid, "--new-instance", "--follow")
+    assert code == 0 and hidden.launched == [[r"C:\npp\notepad++.exe", "-multiInst"]]

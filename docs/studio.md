@@ -552,6 +552,9 @@ this Studio. `--url` / `UIAGENT_STUDIO_URL` names another server; such an addres
 |---|---|
 | `app` | `list`, `find NAME`, `add NAME` or `add [NAME] --exe PATH` (`--research`: web research and a Survey, as the page does), `change APP`, `forget APP`, `sample` |
 | `engine` | `status`, `start`, `stop [--force]` |
+| `project` | `list APP`, `import APP PATH` (`--name`, `--playground`, `--follow`), `show`, `change` (`--name`, `--[no-]playground`), `explore` (read it again), `forget APP PROJECT` |
+| `explore` | `plan APP [--mode general, survey or research]` (`--actions`, `--minutes`, `--depth`, `--yes`), `start`, `follow`, `cancel`, `show APP JOB`, `list APP` |
+| `model` | `show APP`, `page APP PATH`, `export APP [--out FILE]`, `import APP FILE` |
 | `provider` | `status [claude or copilot] [--deep]`, `login P`, `token copilot [--env NAME]`, `logout P`, `models P` |
 | `settings` | `show`, `set KEY=VALUE ...`, `tools` |
 
@@ -588,6 +591,13 @@ clicked or asked before the user's OK**.
   `explore {job}` and a transcript part the chat shows as "Exploration plan: Goal · Skip · estimate" with
   **Start** / Cancel. A malformed block → `explore_error`, nothing planned. The skip list prunes Frontier items
   whose label or window title contains a word (`explore(skip=...)`, reason `skip list: <word>`).
+- **From a terminal** (`uiagent explore`, `commands/explore.py`): `plan` prints the estimate and the `start` command;
+  only `start`, or `plan --yes`, runs it. `follow` prints each `line` until the job ends (and reconnects when the
+  engine ends the stream after an hour); `cancel` works from any other command. Exit 1 when the job failed or was
+  cancelled. Plans made in a chat and the jobs of `project import` / `app add --research` are listed and started the same way.
+- **An engine on the hidden desktop** ([background.md](background.md)) starts the app there (`default_backend`). When the
+  app is open on the user's desktop, `POST .../start` answers 409 `already_open` before anything runs, until
+  `{new_instance: true}` (`--new-instance`: the `new_instance` command line of the App Model's `profile.json`).
 - **Progress**: `GET .../jobs/<jid>/events` (SSE, read with an EventSource) replays every event and follows the
   job: `status`, `progress {actions, budget, states}`, `done {ok, error?}`, each with `line`. The page shows only
   that line, at the bottom of the window; a click opens the job (`GET .../jobs/<jid>`: the line, Stop while
@@ -596,7 +606,10 @@ clicked or asked before the user's OK**.
   `research` job starts at once: web research (`explore/research.py`: the provider CLI's web search, `claude -p`
   with only WebSearch/WebFetch, else `copilot -p` with web fetch) into the App Model's `online/` subtree
   ([app-model/knowledge.md](app-model/knowledge.md#online-research)), then a Survey. A failed search is said on
-  the line and the Survey still runs.
+  the line and the Survey still runs. An app already registered gets the same through a plan: `POST .../explore {mode:
+  "research"}` (`uiagent explore plan APP --mode research`; the page has no button for it). Cancelling during the
+  web search takes effect when the search answers (its findings are kept, no Survey); during the Survey, after its
+  current action.
 - The Backend is the server's `explore_backend(app)`, else start-or-attach as a Script run does; the Agent is
   `explore_agent(app)`, else `UIAGENT_AGENT` when set, else the `claude` CLI when installed, else none (Survey
   only, shown in the estimate); the web search is `web_search(app)`. Tests inject the fake app, the stub Agent
@@ -723,7 +736,8 @@ with the Copilot provider on Eclipse (read-only question) passed on 2026-12-15.
 `tests/unit/test_engine.py` (real engine processes on a temp data folder): started by the first command and used by the
 second, one for commands started together, stop asking while a window is open or the user started it, a taken port, a
 stale record, a start failure. `test_command_app.py`, `test_command_settings.py`, `test_command_provider.py` (fake
-CLIs): the commands against the HTTP API. `test_client.py`: files, event streams, a stream cut off. `test_parity.py`:
+CLIs), `test_command_project.py`, `test_command_explore.py`, `test_command_model.py`: the commands against the HTTP
+API. `test_client.py`: files, event streams, a stream cut off. `test_parity.py`:
 page routes against commands.
 
 `tests/unit/test_studio_appmodel.py`: App Model export from one app and import into another through the

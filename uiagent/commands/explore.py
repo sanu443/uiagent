@@ -4,8 +4,8 @@ from __future__ import annotations
 import argparse
 import json
 
-from . import Failed
-from ..studio.client import EngineError
+from . import Failed, Question
+from ..studio.client import ApiError, EngineError
 
 
 def register(group) -> None:
@@ -19,9 +19,11 @@ def register(group) -> None:
     c.add_argument("--depth", type=_positive, help="how many screens deep to go")
     c.add_argument("--yes", action="store_true", help="start it at once, without a second command")
     c.add_argument("--follow", action="store_true", help="with --yes: wait until it ends, as `follow` does")
+    _new_instance(c)
     c = group.command("start", start, "run a plan (also one that the agent made in a chat)")
     _job_args(c)
     c.add_argument("--follow", action="store_true", help="wait until it ends, as `follow` does")
+    _new_instance(c)
     c = group.command("list", list_jobs, "the app's jobs and plans, newest first")
     c.add_argument("app")
     c = group.command("show", show, "one job with its report")
@@ -37,6 +39,11 @@ def _positive(text: str) -> int:
     if n < 1:
         raise argparse.ArgumentTypeError("must be 1 or more")
     return n
+
+
+def _new_instance(c) -> None:
+    c.add_argument("--new-instance", action="store_true",
+                   help="in the background, when the app is open on your desktop: start a second one")
 
 
 def _job_args(c) -> None:
@@ -94,21 +101,27 @@ def plan(ctx, a) -> dict:
                        body={"mode": a.mode, "budget": {k: v for k, v in budget.items() if v}})["job"]
     ctx.say(f"{job['title']}. {job['estimate']['text']}")
     if a.yes:
-        return _start(ctx, a.app, job["id"], a.follow)
+        return _start(ctx, a, job["id"])
     ctx.say(f"Nothing runs until you start it: uiagent explore start {a.app} {job['id']}")
     return {"job": job}
 
 
-def _start(ctx, app: str, jid: str, wait: bool) -> dict:
-    job = ctx.api.post("/api/apps/{}/jobs/{}/start", app, jid)["job"]
-    if wait:
-        return ended(follow(ctx, app, jid))
+def _start(ctx, a, jid: str) -> dict:
+    try:
+        job = ctx.api.post("/api/apps/{}/jobs/{}/start", a.app, jid, body={"new_instance": a.new_instance})["job"]
+    except ApiError as e:
+        if e.status == 409 and e.data.get("already_open"):
+            ctx.say(f"The plan is kept: uiagent explore start {a.app} {jid}")
+            raise Question(e.data["error"], "--new-instance", job=e.data["job"]) from None
+        raise
+    if a.follow:
+        return ended(follow(ctx, a.app, jid))
     say_started(ctx, job)
     return {"job": job}
 
 
 def start(ctx, a) -> dict:
-    return _start(ctx, a.app, a.job, a.follow)
+    return _start(ctx, a, a.job)
 
 
 def list_jobs(ctx, a) -> dict:
