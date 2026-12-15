@@ -6,7 +6,7 @@ Inject it as the server's `conversation_factory`:
     httpd.conversation_factory = fake.factory
 
 A canned turn is a string (one text event) or a list of provider events (providers.py docstring); `done` is
-added. Each conversation the server opens is recorded in `fake.conversations` with its system prompt and the
+added. A callable in a turn's list is called at that point (a test looking at Studio mid-turn). Each conversation the server opens is recorded in `fake.conversations` with its system prompt and the
 messages it was sent, so a test can assert on what reached the provider (e.g. the earlier turns on resume).
 A conversation opened with `uiagent.studio.chats.SUMMARY_SYSTEM` (condensing a long chat) answers `summary`.
 """
@@ -40,6 +40,9 @@ class FakeConversation:
                 raise AssertionError(f"no canned turn left for: {text[:80]!r}")
             turn = self.fake.turns.pop(0)
         for ev in ([{"type": "text", "text": turn}] if isinstance(turn, str) else turn):
+            if callable(ev):            # a test's look at Studio in the middle of the turn
+                ev()
+                continue
             yield ev
         yield {"type": "done", "stats": {"seconds": 0.1}}
 

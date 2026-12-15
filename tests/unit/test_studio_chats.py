@@ -256,3 +256,19 @@ def test_resending_shortens_large_tool_outputs(studio):
     studio.say(a["id"], chat["id"], "Go on")
     sent = studio.fake.chat_convs[-1].sent[0]
     assert "ui_snapshot" in sent and "Y" * 300 in sent and big not in sent and "more characters" in sent
+
+
+def test_a_turn_is_on_disk_while_it_runs_so_a_killed_turn_keeps_what_the_agent_did(studio):
+    a = new_app(studio)
+    seen = {}
+
+    def look():                     # Studio (or the provider) killed right here would leave this on disk
+        seen["chat"] = studio("GET", f"/api/apps/{a['id']}/chats/{chat['id']}")[1]
+    studio.fake.turns = [[{"type": "tool", "id": "t1", "name": "ui_attach", "input": "{}", "status": "running"},
+                          {"type": "tool", "id": "t1", "status": "done", "output": "attached"},
+                          {"type": "text", "text": "Attached to the app."}, look,
+                          {"type": "text", "text": " Done."}]]
+    chat = studio("POST", f"/api/apps/{a['id']}/chats", {"provider": "copilot"})[1]
+    studio.say(a["id"], chat["id"], "Look at the app")
+    parts = seen["chat"]["messages"][1]["parts"]
+    assert parts[0]["name"] == "ui_attach" and parts[0]["output"] == "attached"

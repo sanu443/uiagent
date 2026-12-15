@@ -479,6 +479,8 @@ several. The file holds the config (`provider`, `model`, `tools`, `title`, `scri
 `messages` (user `{text}`, assistant `{parts: text | thought | tool {name, input, status, output} | error,
 stats, script?}`), plus `summary` once the chat was condensed, `project` for a "New script" on a Project, and
 `pending` / `repair` for a failed run waiting to be sent ([Test runs and repair](#test-runs-and-repair)).
+The file is written while a turn runs too (after each finished tool call, else at most every 2 s), so a turn
+killed half-way (Studio or the CLI stopped) keeps the tool calls and text it got so far.
 
 - **New script** creates a chat with no Script (`POST /api/apps/<id>/chats`). The brief
   (`store.system_prompt`, example `SCRIPT_EXAMPLE`) asks the agent to answer with the whole Script as JSON in
@@ -530,7 +532,8 @@ py -m uiagent author publish
 The client remembers the app, chat and Script in `author.json` in the Studio folder (`--state` to change it), so
 each call continues the same conversation; `use CHAT --app APP` resumes an older chat. Exit codes: 0 done, 1
 failed (a failed Test run, an HTTP error), 2 Studio asks the Author first (dangerous steps → `--confirm`, no
-playground or a real Project → `--real`, another Project open → `--switch open|restart|here`). The rule for a
+playground or a real Project → `--real`, another Project open → `--switch open|restart|here`). A tool line shows the tool's input even when the
+provider sends it only with the call's first event (Copilot's ACP). The rule for a
 fair test: say only what a person would say (the task, answers, corrections); never paste selectors or a Script.
 
 ## Exploration jobs and web research

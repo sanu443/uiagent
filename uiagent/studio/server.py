@@ -714,8 +714,12 @@ class Handler(BaseHTTPRequestHandler):
                     sent = ("Earlier in this chat (its transcript; the tools may have changed since):\n"
                             f"{earlier}\n\nNow: {message}")
             sent = PJ.context(a, chat, conv, self._with_script(a, chat, conv, sent))
+            saved = time.time()
             for ev in conv.send(sent):
                 CH.add_event(m, ev)
+                if (ev.get("type") == "tool" and ev.get("status") != "running") or time.time() - saved > 2:
+                    CH.save(a, chat)                   # on disk as it goes: a killed turn keeps what was done
+                    saved = time.time()
                 if ev.get("type") != "done" and not gone and not self._sse(ev):
                     gone = True
                     conv.cancel()

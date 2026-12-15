@@ -176,6 +176,7 @@ class Author:
     def say(self, a) -> int:
         self.need("app", "chat")
         state = {"text": False, "failed": False}
+        inputs: dict = {}                       # a tool's input comes with its first event (ACP), not its last
 
         def end_text():
             if state["text"]:
@@ -193,9 +194,11 @@ class Author:
                 return
             end_text()
             if t == "tool":
+                if ev.get("input") and ev.get("id"):
+                    inputs[ev["id"]] = ev["input"]
                 if ev.get("status") != "running":
                     out = f" -> {_short(ev['output'], 160)}" if ev.get("output") and ev.get("status") == "failed" else ""
-                    self.p(f"  [tool {ev.get('status')}] {ev.get('name')} {_short(ev.get('input') or {})}{out}")
+                    self.p(f"  [tool {ev.get('status')}] {ev.get('name')} {_short(ev.get('input') or inputs.get(ev.get('id')) or {})}{out}")
             elif t == "mcp":
                 bad = [s for s in ev.get("servers") or [] if s.get("status") != "connected"]
                 if bad:

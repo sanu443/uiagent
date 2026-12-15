@@ -126,3 +126,17 @@ def test_publish_and_the_script_shows_published(studio, dirs, ask):  # noqa: F81
 def test_studio_not_running_is_said_plainly(dirs, capsys):  # noqa: F811
     code = author.main(["--url", "http://127.0.0.1:9", "--state", str(dirs / "s.json"), "apps"])
     assert code == 1 and "not reachable" in capsys.readouterr().out
+
+
+def test_a_tool_line_shows_the_input_sent_before_the_tool_finished(studio, dirs, ask):  # noqa: F811
+    # ACP (Copilot) sends a tool's input with its first event and only the status and output with the last one
+    a, p = fake_app(studio, dirs)
+    ask("new", a["id"], "--playground", "--provider", "copilot")
+    studio.fake.turns.append([
+        {"type": "tool", "id": "t1", "name": "uiagent-ui_act", "input": '{"action": "click", "target": "OK"}',
+         "status": "running"},
+        {"type": "tool", "id": "t1", "name": "uiagent-ui_act", "status": "failed", "output": "TargetError: no OK"},
+        {"type": "text", "text": "No OK button yet."}])
+    code, out = ask("say", "press OK")
+    [line] = [x for x in out.splitlines() if "[tool failed]" in x]
+    assert '"action": "click"' in line and "TargetError" in line
