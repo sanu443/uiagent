@@ -6,14 +6,14 @@ Shared decisions and probe evidence: [spec](../spec.md).
 
 **Blocked by:** 02 (The engine starts itself, plus the parity test)
 
-**Status:** ready-for-agent
+**Status:** done (2026-12-16)
 
 - [x] Projects can be imported, listed, shown, changed, marked as playground, explored and forgotten
 - [x] An Exploration first prints its plan and estimate; it runs only after a second command or an explicit yes flag
 - [x] Progress can be followed, and a running job cancelled, from another command
 - [x] App Model summary and pages can be read; export and import print what was added, upgraded and kept
 - [x] A Survey of Notepad++ runs in the background without taking the focus
-- [ ] Once tickets 05 and 06 are also done, the parity test's missing list is empty; only the permanent exceptions remain
+- [x] Once tickets 05 and 06 are also done, the parity test's missing list is empty; only the permanent exceptions remain
 
 ## Comments
 
@@ -57,3 +57,6 @@ Not verified:
 - The test starts the engine on the hidden desktop through `B.run`; a user command for that comes with ticket 04.
 - A real general Exploration (LLM) and a real web search through these commands; both ran with fakes.
 - The last criterion: for the coordinator, after 05 and 06 are merged.
+
+- Parity (coordinator, after merging 05, 06 and 07): `parity_missing/` is gone and `test_parity.py` passes. Only `/api/pick` and
+  `/api/apps/{}/reveal` are left as exceptions.
