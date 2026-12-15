@@ -34,9 +34,11 @@ def engine(tmp_path, hidden, monkeypatch):  # noqa: F811
     t = threading.Thread(target=lambda: B.run(["run-py", str(start)]))
     t.start()
     end = time.monotonic() + 60
-    while not json.loads(cli("engine", "status", "--json"))["running"]:
+    # no command before the engine is up: a process that B.run starts meanwhile would inherit that command's output pipe
+    while not (tmp_path / "studio" / "engine.json").exists():
         assert time.monotonic() < end and t.is_alive()
         time.sleep(0.5)
+    assert json.loads(cli("engine", "status", "--json"))["running"]
     yield
     cli("engine", "stop", "--force")
     t.join(30)

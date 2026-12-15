@@ -557,10 +557,20 @@ this Studio. `--url` / `UIAGENT_STUDIO_URL` names another server; such an addres
 | `model` | `show APP`, `page APP PATH`, `export APP [--out FILE]`, `import APP FILE` |
 | `provider` | `status [claude or copilot] [--deep]`, `login P`, `token copilot [--env NAME]`, `logout P`, `models P` |
 | `settings` | `show`, `set KEY=VALUE ...`, `tools` |
+| `chat` | `list APP [--script S]`, `new APP`, `show`, `say ... TEXT`, `change` (title, provider, model, tools), `cancel`, `reset`, `delete` |
+| `script` | `list APP`, `show [--revision N] [--out F]`, `code`, `save APP FILE [--id S]`, `delete`, `revisions`, `compare A [B]`, `rollback N`, `publish [--revision N]`, `test-run`, `repair RUN` |
+| `params` | `list`, `create NAME [--scope operator]`, `change SCOPE/ID`, `delete SCOPE/ID`: Parameter files |
 
 All of them (and `author`) take `--json` and exit with 0 done, 1 failed (also wrong usage), 2 a question to answer,
 naming the flag that answers it. A token comes from stdin, a hidden prompt or a named environment variable, never an
 argument. The sign-in console opens on the user's desktop (`providers.start_console`) wherever the engine runs.
+
+`chat`, `script` and `params` name the app and the chat or Script in every call, so several can be worked on at once;
+`author` remembers one chat. They share the code of a turn and a Test run (`author.Author`). `chat cancel` is for another
+terminal: it says whether an answer was in progress. `script save` needs no LLM: the JSON is the step list that
+`script show --out` writes, and each save is a revision. `params` refuses a name that the Script doesn't have (the API
+drops it) and stores each value as its kind holds it; `--default` is the scope's own default, `--default-here` this PC's
+choice, which wins. Approval requests of a `chat say` are answered with `author use CHAT --app APP`, then `author approve`.
 
 **Adding a command:** the interface is described in `uiagent/commands/__init__.py`. Add `commands/<group>.py` with
 `register(group)`; nothing else lists it. Call the server with a literal template
@@ -736,8 +746,9 @@ with the Copilot provider on Eclipse (read-only question) passed on 2026-12-15.
 `tests/unit/test_engine.py` (real engine processes on a temp data folder): started by the first command and used by the
 second, one for commands started together, stop asking while a window is open or the user started it, a taken port, a
 stale record, a start failure. `test_command_app.py`, `test_command_settings.py`, `test_command_provider.py` (fake
-CLIs), `test_command_project.py`, `test_command_explore.py`, `test_command_model.py`: the commands against the HTTP
-API. `test_client.py`: files, event streams, a stream cut off. `test_parity.py`:
+CLIs): the commands against the HTTP API; `test_command_chat.py`, `test_command_script.py`, `test_command_params.py`: the
+whole Author flow with the fake provider and the fake app; `test_command_project.py`, `test_command_explore.py`,
+`test_command_model.py`. `test_client.py`: files, event streams, a stream cut off. `test_parity.py`:
 page routes against commands.
 
 `tests/unit/test_studio_appmodel.py`: App Model export from one app and import into another through the

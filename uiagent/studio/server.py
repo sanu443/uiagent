@@ -93,7 +93,7 @@ bar); Edge can also install it as an app (it is a PWA). API (JSON unless noted):
                                           events, then script {id, title, revision, created} | script_error {error},
                                           then done). A fresh CLI conversation first gets the chat's history
                                           (summary + later turns); a ```uiagent-script block becomes a Script draft
-  POST /api/apps/<id>/chat/cancel         {chat_id};  POST .../chat/reset {chat_id}
+  POST /api/apps/<id>/chat/cancel         {chat_id} -> {ok, running};  POST .../chat/reset {chat_id}
   POST /api/apps/<id>/script/params         {path, values} save the Script's Parameter file
   POST /api/apps/<id>/reveal              open the App Model folder in Explorer
   POST /api/apps/<id>/explore             {mode: general|survey|research, budget?} -> {job}: a plan with its estimate, nothing runs
@@ -123,6 +123,7 @@ preflight, which this server never grants) and a Host of 127.0.0.1/localhost (DN
 from __future__ import annotations
 
 import argparse
+import contextlib
 import json
 import mimetypes
 import os
@@ -183,6 +184,7 @@ class Conversations:
 
     def __init__(self):
         self._items: dict = {}  # (app_id, chat_id) -> (cfg, conv), oldest first
+        self._turns: list = []  # (app_id, chat_id) of the answers in progress
         self._lock = threading.Lock()
 
     def get(self, app: dict, chat_id: str, provider: str, model, tools, factory=None):
@@ -204,6 +206,21 @@ class Conversations:
                 self._items.pop(next(iter(self._items)))
                 old.close()
             return cur[1]
+
+    @contextlib.contextmanager
+    def turn(self, app_id: str, chat_id: str):
+        """Around a chat turn: `running` is true meanwhile."""
+        key = (app_id, chat_id)
+        with self._lock:
+            self._turns.append(key)
+        try:
+            yield
+        finally:
+            with self._lock:
+                self._turns.remove(key)
+
+    def running(self, app_id: str, chat_id: str) -> bool:
+        return (app_id, chat_id) in self._turns
 
     def peek(self, app_id: str, chat_id: str):
         cur = self._items.get((app_id, chat_id))
@@ -425,12 +442,15 @@ class Handler(BaseHTTPRequestHandler):
                     return self._json({"ok": True})
                 return self._json(CH.patch(a, sub[1], self._body()))
             if sub == ["chat"] and method == "POST":
-                return self._chat(a, self._body())
+                b = self._body()
+                with self._convs().turn(a["id"], b.get("chat_id") or ""):
+                    return self._chat(a, b)
             if sub == ["chat", "cancel"] and method == "POST":
-                conv = self._convs().peek(a["id"], self._body().get("chat_id", ""))
+                cid = self._body().get("chat_id", "")
+                conv, running = self._convs().peek(a["id"], cid), self._convs().running(a["id"], cid)
                 if conv:
                     conv.cancel()
-                return self._json({"ok": True})
+                return self._json({"ok": True, "running": running})
             if sub == ["chat", "reset"] and method == "POST":
                 self._convs().reset(a["id"], self._body().get("chat_id") or "")
                 return self._json({"ok": True})
