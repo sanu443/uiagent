@@ -9,6 +9,3 @@ GET /api/apps/{}/scripts/{}/compare
 GET /api/apps/{}/scripts/{}/revisions
 POST /api/apps/{}/scripts/{}/rollback
 POST /api/apps/{}/scripts/{}/runs/{}/repair
-POST /api/apps/{}/scripts/{}/sets
-DELETE /api/apps/{}/scripts/{}/sets/{}/{}
-POST /api/apps/{}/scripts/{}/sets/{}/{}
