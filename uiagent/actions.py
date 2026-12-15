@@ -44,6 +44,20 @@ def W(n: Node):
     return _uia.wrap(n.element)
 
 
+def _legacy(w):
+    """The element's LegacyIAccessible pattern. pywinauto 0.6.9's wrapper has no `iface_legacy_iaccessible`, so it
+    is fetched from the element (raises comtypes.COMError when the element has none)."""
+    iface = getattr(w, "iface_legacy_iaccessible", None)
+    if iface is not None:
+        return iface
+    from pywinauto.uia_defines import IUIA
+    import comtypes.gen.UIAutomationClient as UIA
+    pat = w.element_info.element.GetCurrentPattern(UIA.UIA_LegacyIAccessiblePatternId)
+    if not pat:
+        raise comtypes.COMError(-2147467262, "no LegacyIAccessible pattern", (None, None, None, None, None))
+    return pat.QueryInterface(UIA.IUIAutomationLegacyIAccessiblePattern)
+
+
 def _call_with_timeout(fn, timeout: float):
     """Run a (possibly blocking) pattern call in an MTA worker.
 
@@ -180,7 +194,7 @@ def click(n: Node, timeout: float = 1.5, policy: str = "headless") -> str:
                 w.expand()
         attempts.append(("expand", _ec))
     if "legacy" in p and n.legacy_action:
-        attempts.append(("legacy:default_action", lambda: w.iface_legacy_iaccessible.DoDefaultAction()))
+        attempts.append(("legacy:default_action", lambda: _legacy(w).DoDefaultAction()))
     errors = []
     for name, fn in attempts:
         done, err = _call_with_timeout(fn, timeout)
@@ -207,7 +221,7 @@ def set_value(n: Node, text: str, policy: str = "headless") -> str:
             errors.append(f"value: {e}")
     if "legacy" in n.patterns:
         try:
-            w.iface_legacy_iaccessible.SetValue(text)
+            _legacy(w).SetValue(text)
             return "legacy:set_value"
         except comtypes.COMError as e:
             errors.append(f"legacy: {e}")
