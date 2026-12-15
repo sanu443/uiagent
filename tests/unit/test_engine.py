@@ -112,6 +112,9 @@ def test_commands_started_together_share_one_engine(cli):
     for t in threads:
         t.join()
     assert len(found) == 3 and len(set(found)) == 1
+    assert cli("engine", "stop")[0] == 0
+    time.sleep(3)                                       # the ones that came second must not take over now
+    assert E.running() is None
 
 
 def test_a_taken_port_does_not_stop_the_engine(cli, monkeypatch):

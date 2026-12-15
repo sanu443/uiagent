@@ -57,7 +57,8 @@ def default_port() -> int:
 
 def claim(wait: float = 2):
     """The data folder's lock as an open file (keep it), or None when another engine has it. `wait`: an engine that
-    was just stopped may still be letting go."""
+    was just stopped may still be letting go. Once the other one answers, stop waiting: else this process would
+    take over when that engine is stopped a moment later."""
     import msvcrt
     f = open(studio_dir() / "engine.lock", "a+b")
     end = time.time() + wait
@@ -67,7 +68,7 @@ def claim(wait: float = 2):
             msvcrt.locking(f.fileno(), msvcrt.LK_NBLCK, 1)
             return f
         except OSError:
-            if time.time() > end:
+            if time.time() > end or running():
                 f.close()
                 return None
             time.sleep(0.1)
