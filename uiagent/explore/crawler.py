@@ -320,7 +320,10 @@ class Crawler:
                 return
             self.go_home()
             main, root = self.main_now()
-            self.step(item, main, root, {"do": "menu", "path": item["label"]})
+            try:
+                self.step(item, main, root, {"do": "menu", "path": item["label"]})
+            except LookupError as e:          # nativemenu.MenuError: known from another app version, or disabled since
+                item.update(status="seen", outcome=f"not available: {e}")
             return
         win, root = self.reach(item)
         if win is None:

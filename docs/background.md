@@ -1,7 +1,8 @@
 # Background mode: apps on a hidden desktop
 
 Read this before changing or reusing `--background`. The code is `uiagent/background.py` (its docstring is the
-interface); `headless.py` (`uiagent test`) and `__main__.py` (the reading commands) are its callers. Why it exists:
+interface); `headless.py` (`uiagent test`), `__main__.py` (the reading commands) and, in an engine that is on the hidden
+desktop, Exploration jobs (`studio/jobs.py`, `default_backend`) are its callers. Why it exists:
 headless actions never take the mouse or focus, but the app's own windows still open on the user's screen.
 
 ## How it works
@@ -58,3 +59,4 @@ open after a run, so the next one attaches quickly; `uiagent test` prints an `::
 `tests/integration/test_background.py` (`UIAGENT_BACKGROUND=1`, about 80 s; `UIAGENT_EXE=<path>` runs the built exe):
 the Notepad++ Script twice and the Eclipse Script once while the foreground window and cursor are watched, the reading
 commands, the question on a copy open on a second hidden desktop, and that the hidden desktop has no mouse.
+`tests/integration/test_explore_background.py` (same variables, about 3 min): a Survey of Notepad++ by an engine there.
