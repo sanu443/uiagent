@@ -6,7 +6,7 @@ Shared decisions and probe evidence: [spec](../spec.md).
 
 **Blocked by:** 02 (The engine starts itself, plus the parity test)
 
-**Status:** ready-for-agent
+**Status:** done (2026-12-15)
 
 - [x] Chats can be listed, read, renamed, changed (provider, model, tools), cancelled, reset and deleted by command
 - [x] A Script can be created or saved from a JSON file without an LLM, then read, shown as Python and deleted
