@@ -436,7 +436,8 @@ the chat it came from), a save by hand (`user`) or a rollback (`rollback`, `from
 its old content as revision 1 (`earlier`) on its next save. Saving a Parameter file is not a revision.
 
 - **Compare** (`GET .../compare?a=1&b=2`, b defaults to the current draft): the two versions as lines (title,
-  one line per Parameter, the plain-language steps) with `op` `" "`, `-` or `+`.
+  one line per Parameter, the plain-language steps) with `op` `" "`, `-` or `+`. A step that keeps its words while its
+  selector or checks change is shown with what differs: `Answer No  [target: window "Save" >> button "No"]`.
 - **Roll back** (`POST .../rollback {revision}`): saves that revision's content again as the newest revision,
   so nothing is lost.
 - **Publish** (`POST .../publish {revision?}`, default the current draft) writes the pointer

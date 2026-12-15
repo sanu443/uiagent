@@ -31,6 +31,7 @@ Interface: `list_scripts`, `get`, `save` (create when `sid` is None), `delete`, 
 from __future__ import annotations
 
 import difflib
+import json
 import re
 import shutil
 import time
@@ -301,23 +302,39 @@ def revision(a: dict, sid: str, n) -> dict:
 
 
 def _lines(script: dict) -> list:
-    """A Script as the lines a user compares: title, Parameters, then its plain-language steps."""
-    return ([f"Title: {script['title']}"]
-            + [f"Parameter: {p['name']}" + (f" ({p['label']})" if p.get("label") else "") + f" = {p.get('default', '')}"
+    """A Script as the lines a user compares, [(text, what it says in the JSON)]: title, Parameters, then its
+    plain-language steps and the checks at its end."""
+    ends = [{"do": "expect", **c} for c in script["postcondition"]]
+    return ([(f"Title: {script['title']}", {})]
+            + [(f"Parameter: {p['name']}" + (f" ({p['label']})" if p.get("label") else "") + f" = {p.get('default', '')}", p)
                for p in script["params"]]
-            + SC.steps_text(script))
+            + list(zip(SC.steps_text(script), script["steps"] + ends, strict=True)))
+
+
+def _changed(line: tuple, others: list) -> str:
+    """The line's text; when the other revision has the same words for something else (a step keeps its "say" while its
+    selector changes), also what differs."""
+    text, item = line
+    other = next((o for t, o in others if t == text), None)
+    if other is None:
+        return text
+    what = [f"{k}: {v if isinstance(v, str) else json.dumps(v, ensure_ascii=False)}"
+            for k, v in item.items() if other.get(k) != v]
+    return text + (f"  [{'; '.join(what)}]" if what else "")
 
 
 def compare(a: dict, sid: str, x, y) -> dict:
     """Revision x against y (y defaults to the current draft) as {op: " " | "-" | "+", text} lines."""
     old = _lines(revision(a, sid, x)["script"])
     new = _lines(revision(a, sid, y)["script"] if y not in (None, "") else _view(a, sid)["script"])
+    keys = [[(t, json.dumps(item, sort_keys=True)) for t, item in lines] for lines in (old, new)]
     out = []
-    for op, i1, i2, j1, j2 in difflib.SequenceMatcher(a=old, b=new, autojunk=False).get_opcodes():
+    for op, i1, i2, j1, j2 in difflib.SequenceMatcher(a=keys[0], b=keys[1], autojunk=False).get_opcodes():
         if op == "equal":
-            out += [{"op": " ", "text": t} for t in old[i1:i2]]
+            out += [{"op": " ", "text": t} for t, _ in old[i1:i2]]
         else:
-            out += [{"op": "-", "text": t} for t in old[i1:i2]] + [{"op": "+", "text": t} for t in new[j1:j2]]
+            out += [{"op": "-", "text": _changed(x, new[j1:j2])} for x in old[i1:i2]]
+            out += [{"op": "+", "text": _changed(x, old[i1:i2])} for x in new[j1:j2]]
     return {"a": int(x), "b": int(y) if y not in (None, "") else _head(_dir(a, sid)), "diff": out}
 
 
