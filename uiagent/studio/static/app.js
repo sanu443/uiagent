@@ -156,6 +156,7 @@ async function boot() {
     return;
   }
   S.models.claude = [{ id: "sonnet", name: "Sonnet (latest)" }, { id: "opus", name: "Opus (latest)" }, { id: "haiku", name: "Haiku (latest)" }];
+  S.engine = new EventSource("/api/engine");    // held open: an engine with a Studio window is not stopped without asking
   applyLayout();
   if (!curApp()) S.appId = S.apps[0]?.id || null;
   await selectApp(S.appId);

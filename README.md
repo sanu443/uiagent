@@ -91,6 +91,8 @@ stopped. The sidebar lists the app's Scripts (grouped by area) and its other cha
 agent works in the app's App Model folder with the uiagent MCP server attached; each chat's **Tools** menu
 picks which uiagent tools it may use (read the UI only by default, or also act). Sign-in is done by each CLI
 (`copilot login`, `claude auth login`); Studio never stores a token. Details: [docs/studio.md](docs/studio.md).
+The same from a terminal, with no window: `py -m uiagent app list`, `engine status`, `provider status`, `settings show`,
+`author …` ([docs/studio.md](docs/studio.md), The engine and the commands).
 
 ## Use from GitHub Copilot (VS Code)
 

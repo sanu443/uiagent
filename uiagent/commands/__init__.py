@@ -1,0 +1,127 @@
+"""Commands that do what Studio's page does, from a terminal: `uiagent <group> <command> ...`.
+
+One module per group: the file name is the group's name (`provider.py` -> `uiagent provider ...`; `_` becomes `-`),
+found by itself, with nothing to register elsewhere. Its docstring's first line is the group's help. It defines
+
+    def register(group):
+        c = group.command("list", list_apps, "registered apps")     # an argparse parser; --json and --url are there
+        c.add_argument("app")
+
+    def list_apps(ctx, a) -> dict:                      # a: the parsed arguments
+        data = ctx.api.get("/api/state")                # studio/client.py; starts the engine when none is running
+        ctx.say("text for a person")                    # printed at once; silent with --json
+        return {"apps": data["apps"]}                   # printed as one JSON object with --json, plus "ok": true
+
+Every command has the same exit codes: 0 done; 1 failed (`raise Failed(text, **data)`, an HTTP error, wrong usage);
+2 a question to answer (`raise Question(text, "--flag", **data)`: nothing was done, run it again with the flag; a 409
+that the command does not translate itself is also a question). With --json the one object on stdout is
+{"ok": false, "error": ...} or {"ok": false, "question": ..., "answer": "--flag"}, plus the data.
+"""
+from __future__ import annotations
+
+import argparse
+import importlib
+import json
+import os
+import pkgutil
+import sys
+from typing import Callable, Optional, TextIO
+
+from ..studio.client import ApiError, Client, EngineError
+
+DONE, FAILED, QUESTION = 0, 1, 2
+
+
+class Failed(Exception):
+    """The command could not do it: exit 1."""
+
+    def __init__(self, text: str, **data):
+        super().__init__(text)
+        self.data = data
+
+
+class Question(Exception):
+    """Nothing was done; the user (or agent) decides first: exit 2. `answer`: the flag that answers it."""
+
+    def __init__(self, text: str, answer: Optional[str] = None, **data):
+        super().__init__(text)
+        self.answer, self.data = answer, data
+
+
+class Parser(argparse.ArgumentParser):
+    """argparse exits 2 on wrong usage, which here means "a question": exit 1. A token typed as an argument by
+    mistake is not repeated in the message."""
+
+    def error(self, message):
+        from ..runlog import hide_secrets
+        self.print_usage(sys.stderr)
+        self.exit(FAILED, f"{self.prog}: error: {hide_secrets(message)}\n")
+
+
+class Context:
+    """What a command works with: `api` (the engine's client), `say` (text for a person)."""
+
+    def __init__(self, url: Optional[str], as_json: bool):
+        self.api, self.json = Client(url), as_json
+
+    def say(self, *parts) -> None:
+        if not self.json:
+            print(*parts, flush=True)
+
+
+class Group:
+    def __init__(self, parser: Parser):
+        self._sub = parser.add_subparsers(dest="command", required=True, metavar="COMMAND")
+
+    def command(self, name: str, run: Callable, help: str) -> argparse.ArgumentParser:
+        p = self._sub.add_parser(name, help=help, description=help)
+        p.add_argument("--json", action="store_true", help="print the result as one JSON object")
+        p.add_argument("--url", default=os.environ.get("UIAGENT_STUDIO_URL"),
+                       help="use the engine at this address only (default: this PC's, started when needed)")
+        p.set_defaults(run=run)
+        return p
+
+
+def names() -> list:
+    """The command groups there are."""
+    return sorted(m.name.replace("_", "-") for m in pkgutil.iter_modules(__path__))
+
+
+def parser(name: str) -> Parser:
+    module = importlib.import_module(f"{__name__}.{name.replace('-', '_')}")
+    ap = Parser(prog=f"uiagent {name}", description=(module.__doc__ or "").strip().splitlines()[0])
+    module.register(Group(ap))
+    return ap
+
+
+def main(argv: list) -> int:
+    a = parser(argv[0]).parse_args(argv[1:])
+    ctx = Context(a.url, a.json)
+    return finish(lambda: a.run(ctx, a), a.json)
+
+
+def finish(run: Callable[[], Optional[dict]], as_json: bool, out: Optional[TextIO] = None,
+           err: Optional[TextIO] = None) -> int:
+    """Run a command's body and turn its result or exception into output (stdout, stderr) and an exit code."""
+    try:
+        code, text, data = DONE, "", {"ok": True, **(run() or {})}
+    except Question as e:
+        code, text, data = QUESTION, str(e), {"ok": False, "question": str(e), "answer": e.answer, **e.data}
+        if e.answer:
+            text += f"\nRun it again with {e.answer}."
+    except Failed as e:
+        code, text, data = FAILED, str(e), {"ok": False, "error": str(e), **e.data}
+    except ApiError as e:
+        detail = e.data if isinstance(e.data, dict) else {"error": str(e.data)}
+        text = str(detail.get("error") or f"HTTP {e.status}")
+        if e.status == 409:
+            code, data = QUESTION, {"ok": False, "question": text, "answer": None, **detail}
+        else:
+            code, data = FAILED, {"ok": False, **detail, "error": text}
+    except (EngineError, OSError) as e:
+        code, text, data = FAILED, str(e), {"ok": False, "error": str(e)}
+    if as_json:
+        print(json.dumps(data, indent=1, ensure_ascii=False), file=out or sys.stdout, flush=True)
+    elif text:
+        print(text, file=err or sys.stderr, flush=True)
+    return code
