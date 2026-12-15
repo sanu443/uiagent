@@ -4,6 +4,7 @@ open. What is shared with test_background.py (the watch on the foreground window
 import json
 import os
 import shutil
+from pathlib import Path
 
 import pytest
 
@@ -53,9 +54,22 @@ def published(app, script):
     return sid
 
 
-def test_the_whole_operator_flow_on_notepad_plus_plus_unseen(studio, tmp_path):
+@pytest.fixture
+def notepad():
+    """Notepad++ is closed, and afterwards its tabs and unsaved notes are as they were."""
     need_closed("notepad++.exe")
-    before, app, zipped = npp_session(), "notepad-plus-plus", tmp_path / "x.zip"
+    before = npp_session()
+    yield
+    tabs, notes = npp_session()
+    for f in notes.keys() - before[1].keys():           # it can leave its auto-backup of a closed test tab
+        left = Path(os.environ["APPDATA"]) / "Notepad++" / "backup" / f
+        assert left.read_text(encoding="utf-8") in ("From a Parameter file", "Overridden", "Typed by uiagent in a new tab")
+        left.unlink()
+    assert tabs == before[0] and {f: h for f, h in notes.items() if f in before[1]} == before[1]
+
+
+def test_the_whole_operator_flow_on_notepad_plus_plus_unseen(notepad, studio, tmp_path):
+    app, zipped = "notepad-plus-plus", tmp_path / "x.zip"
     with Watch() as seen:
         assert js("engine", "start", "--background")["desktop"] == DESKTOP
         rec = register(app, tmp_path)
@@ -80,17 +94,10 @@ def test_the_whole_operator_flow_on_notepad_plus_plus_unseen(studio, tmp_path):
         assert "PASSED" in cli("operator", "run", new["app"], new["script"], "--background")
         assert "closed notepad++.exe" in cli("background", "close")
     seen.check("notepad++.exe")
-    tabs, notes = npp_session()
-    assert tabs == before[0] and {f: h for f, h in notes.items() if f in before[1]} == before[1]
-    for f in notes.keys() - before[1].keys():           # Notepad++ can leave its auto-backup of the closed test tab
-        left = (tmp_path.home() / "AppData" / "Roaming" / "Notepad++" / "backup") / f
-        assert left.read_text(encoding="utf-8") in ("From a Parameter file", "Overridden", "Typed by uiagent in a new tab")
-        left.unlink()
 
 
-def test_an_app_open_elsewhere_stops_the_run_and_a_second_instance_answers(studio, tmp_path, monkeypatch):
+def test_an_app_open_elsewhere_stops_the_run_and_a_second_instance_answers(notepad, studio, tmp_path):
     """The open copy is on a second hidden desktop, which the rule treats as it does the user's."""
-    need_closed("notepad++.exe")
     other = DESKTOP + "-other"
     app = "notepad-plus-plus"
     try:
