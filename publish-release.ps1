@@ -17,7 +17,7 @@ if (-not $AllowUnpushed) {
     if (& git @git status --porcelain) { throw "uncommitted changes: commit and push first (or -AllowUnpushed)" }
     $branch = (& git @git rev-parse --abbrev-ref HEAD).Trim()
     $remote = (& git @git rev-parse "origin/$branch" 2>$null)
-    if ("$remote".Trim() -ne $sha) { throw "HEAD $short is not pushed to origin/$branch: git push first (or -AllowUnpushed)" }
+    if ("$remote".Trim() -ne $sha) { throw "HEAD $short is not pushed to origin/${branch}: git push first (or -AllowUnpushed)" }
 }
 
 # 2. Unit tests (no GUI). The stdio handshake test lists real windows, which a remote session may not have.
