@@ -48,10 +48,12 @@ def last_input():
 class Watch:
     """What the user sees while a block runs: which process owns the foreground window, and cursor moves that came
     with no input (the person at the PC may use the mouse meanwhile). Input a program fakes (SendInput) looks like
-    the person's here; `test_the_hidden_desktop_has_no_input` covers it."""
+    the person's here; `test_the_hidden_desktop_has_no_input` covers it. While the session is locked Windows tells neither
+    (no foreground window, GetCursorPos fails): such a watch saw nothing, and `check` fails instead of passing."""
 
     def __enter__(self):
         self.foreground, self.foreign_moves, self.stop = set(), [], threading.Event()
+        self.samples = self.blind = 0
         self.thread = threading.Thread(target=self._sample)
         self.thread.start()
         return self
@@ -62,6 +64,8 @@ class Watch:
         while not self.stop.wait(0.05):
             u.GetWindowThreadProcessId(u.GetForegroundWindow(), ctypes.byref(pid))
             self.foreground.add(B._process_name(pid.value).lower())
+            self.samples += 1
+            self.blind += not u.GetCursorPos(ctypes.byref(wintypes.POINT()))
             before, now = last_input(), cursor()
             if now != at and last_input() == tick:
                 self.foreign_moves.append((at, now))
@@ -72,6 +76,8 @@ class Watch:
         self.thread.join()
 
     def check(self, process):
+        assert self.samples and not self.blind, (f"the session was locked for {self.blind} of {self.samples} samples: "
+                                                 "focus and cursor were not watched")
         assert self.foreground and process not in self.foreground
         assert not self.foreign_moves
 
