@@ -351,7 +351,8 @@ Project per app can be the **playground** (`playground: true`): the app's Sandbo
   either → 409 `project_open {open: null, started: true, can_open: false}` explaining that Studio can't open the
   Project: no step runs on an app with no Project. The user opens it by hand and answers `switch: "here"`.
 - **Another Project open**: after attaching, `projects.detect` reads which registered Project the app shows (its path,
-  else its folder name, in a window title). Another one → 409 `project_open {open, target, can_open, warning}` and
+  else its folder name, in a window title: a window's UIA Name or its Win32 caption, since SWT names the shell
+  after the product, "Eclipse SDK", and only the caption shows the workspace). Another one → 409 `project_open {open, target, can_open, warning}` and
   nothing runs nor is recorded. The UI asks; `switch: "open"` runs the App Model's **open-Project Capability**
   (`capabilities/*.json` with `"opens_project": true`; its Parameter marked `project`, else its first, gets the path)
   in the running app and checks the title again; when there is no such Capability or it failed, the answer is 409
