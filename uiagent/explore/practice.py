@@ -198,6 +198,12 @@ class Runner:
 
     def snap(self):
         root = self.b.snapshot()
+        end = self.b.now() + self.timeout
+        while not root.children:            # a moment with no window (an SWT editor opening): wait it out
+            if self.b.now() >= end:
+                raise StepFailed("the app shows no window", [])
+            self.b.sleep(self.poll)
+            root = self.b.snapshot()
         main = self.main(root)
         for w in root.children:
             if w is main:
