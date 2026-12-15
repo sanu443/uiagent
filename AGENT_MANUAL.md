@@ -331,6 +331,536 @@ The GUI (opens in a window; `--no-window` only serves `http://127.0.0.1:8770`). 
 arguments also opens it. Not needed for headless tests. If an engine
 is already running, the window opens on that one.
 
+## COMMAND REFERENCE
+
+Every command with its options, what it does and an example. `uiagent.exe <command> --help` explains each option. In a usage
+line CAPITALS are your values, `[ ]` is optional, `...` may be repeated.
+
+All command groups from `app` to `author` (not the single commands) also take:
+- `--json`: one JSON object on stdout instead of text: `{"ok": true, ...}`, `{"ok": false, "error": ...}` or
+  `{"ok": false, "question": ..., "answer": "--flag"}`. For `author` it goes after its command.
+- `--url URL`: the engine at that address (not for `call` and `session`, which need none). For `author` it goes before its command.
+
+**Exit codes of every command group: 0 done; 1 failed, also wrong usage; 2 a question: nothing was done. Ask the user
+(or decide, if that is yours to decide) and give the command again with the flag it names.**
+
+In the examples `notepad` and `eclipse` are ids from `app list`, `new-tab` is a Script's id from `script list`.
+
+### Single commands
+
+Exit 0: done. `test`, `run`, `run-script`: 0 passed, 1 a step failed, 2 nothing ran (Script or app not found, or a
+`::question` that a flag answers). `report`: 2 when there is no log. Reading commands: 1 when no window matches, 2 for wrong usage.
+
+```
+windows [FILTER] [--background]
+  The top-level windows: process, pid, title. FILTER: part of the title or process.
+  uiagent.exe windows notepad --background
+snapshot --window REGEX [--process NAME.exe] [--interactive] [--root SELECTOR] [--offscreen] [--max-nodes N] [--background]
+  The app's UI tree, one control per line. --interactive: only controls you can act on.
+  uiagent.exe snapshot --window "Notepad\+\+" --interactive --background
+find SELECTOR --window REGEX [--process NAME.exe] [--background]
+  The controls that match, each with a stable selector.
+  uiagent.exe find 'button "OK"' --window "Notepad\+\+" --background
+describe SELECTOR --window REGEX [--process NAME.exe] [--background]
+  One control: label, siblings, children, the actions it supports (JSON).
+  uiagent.exe describe "menubar:nth(0)" --process notepad++.exe --background
+menu ["PATH"] --window REGEX [--process NAME.exe] [--background]
+  A native menu bar, or one submenu, read without opening it (JSON).
+  uiagent.exe menu "File" --window "Notepad\+\+" --background
+test SCRIPT [--param NAME=VALUE]... [--params-file FILE] [--workspace DIR] [--start] [--names-only | --strict]
+     [--redact FILE] [--goal TEXT] [--timeout SECONDS] [--log PATH] [--json] [--background [--use-open | --new-instance]]
+  Run one Script without Studio or an LLM and write a run log; on failure it prints the failure report.
+  uiagent.exe test notepad-plus-plus/new-tab --start --background --names-only --param text=Hello
+report [LOG] [--goal TEXT] [--commit TEXT]
+  The failure report of a run log; without LOG, of the newest one.
+  uiagent.exe report --goal "Open a project"
+mcp-config [--names-only | --strict] [--redact FILE] [--log PATH] [--background] [--out FILE]
+  The MCP server entry for Copilot CLI or Claude Code, pointing at this exe.
+  uiagent.exe mcp-config --background --out uiagent-mcp.json
+mcp [--background]
+  The MCP server on stdin/stdout; an LLM client starts it.
+  uiagent.exe mcp --background
+run RECIPE [--param NAME=VALUE]... [--json]
+  Replay a recipe (recorded with ui_recipe_start / ui_recipe_save) in a running app on your desktop.
+  uiagent.exe run new-tab.recipe.json --param text=Hello
+run-script ZIP [--set NAME] [--param NAME=VALUE]... [--json]
+  Run an exported Script in the running app, without Studio.
+  uiagent.exe run-script new-tab.uiagent-script.zip --param text=Hello
+run-py FILE [ARGUMENTS]...
+  Run a Python file with the uiagent package inside the exe.
+  uiagent.exe run-py say_hello.py --param who=Ana
+studio [--port N] [--no-window]
+  The GUI. --no-window: only its server, until it is stopped.
+  uiagent.exe studio --port 8771
+```
+
+### `background`
+
+Exit 0 done; 1 a PID that uiagent did not start there; 2 an app is still open. See BACKGROUND.
+
+```
+background list [--json]
+  The apps that uiagent started on the hidden desktop and that still run.
+  uiagent.exe background list
+background close [PID]... [--force] [--timeout SECONDS] [--json]
+  Close them. --force ends one that asks something; its unsaved work is lost.
+  uiagent.exe background close --force
+```
+
+### `call`
+
+Every MCP tool as a command (see CALL). Each also takes `--args JSON`, `--args "@FILE"` or `--args -` (the arguments as one JSON
+object), `--session NAME`, `--background`. `TARGET` is a ref (`e12`) or a selector. Exit 1 also when a check does not hold.
+
+```
+call ui_windows [--filter TEXT]
+  The top-level windows.
+  uiagent.exe call ui_windows --background
+call ui_attach [--window REGEX] [--process NAME.exe] [--pid N] [--launch COMMAND] [--new-instance] [--timeout SECONDS]
+     [--[no-]explore] [--idle MINUTES]
+  Start a session on an open app, or start the app with --launch (its full command line) and attach.
+  uiagent.exe call ui_attach --process notepad++.exe --background
+call ui_start --app APP [--new-instance] [--[no-]explore] [--idle MINUTES]
+  The same for a registered app (its id or name). --new-instance: started with the `new_instance` command of its profile.json.
+  uiagent.exe call ui_start --app notepad --new-instance --no-explore --background
+call ui_snapshot [--root TARGET] [--interactive-only] [--include-offscreen] [--max-depth N] [--max-nodes N]
+  The UI tree with refs, all windows and dialogs of the app.
+  uiagent.exe call ui_snapshot --interactive-only
+call ui_find --selector SELECTOR [--limit N]
+  The controls that match.
+  uiagent.exe call ui_find --selector button
+call ui_describe --target TARGET
+  One control: containers, label, siblings, children, actions, stable selector.
+  uiagent.exe call ui_describe --target e12
+call ui_act --action ACTION [--target TARGET] [--value TEXT] [--expect JSON] [--window TITLE] [--policy POLICY] [--timeout SECONDS]
+  Do something and print what changed. Actions: click, double_click, right_click, set_value, type, keys, select, check, uncheck,
+  toggle, expand, collapse, menu, context_menu, close, focus, scroll_into_view, set_range.
+  uiagent.exe call ui_act --action menu --value "File > New"
+call ui_menu [--path PATH] [--window TITLE]
+  Read a native menu without opening it.
+  uiagent.exe call ui_menu --path "File"
+call ui_wait --target TARGET [--state STATE] [--timeout SECONDS]
+  Wait until a control exists, is gone, enabled, disabled, checked or unchecked.
+  uiagent.exe call ui_wait --target e12 --state enabled --timeout 20
+call ui_verify --checks JSON [--timeout SECONDS]
+  Check the tree: [{"target": ..., "state": ...} or {"target": ..., "value": ...}]. Exit 1 when one does not hold.
+  uiagent.exe call ui_verify --args "@checks.json"
+call ui_read --target TARGET
+  All the text of a control.
+  uiagent.exe call ui_read --target e7
+call ui_screenshot [--target TARGET] [--out FILE]
+  A PNG of the app or a control; prints the file's path.
+  uiagent.exe call ui_screenshot --out app.png
+call ui_recipe_start --name NAME
+  Record the actions that work from now on.
+  uiagent.exe call ui_recipe_start --name new-tab
+call ui_recipe_save --path FILE
+  Stop recording and write the recipe.
+  uiagent.exe call ui_recipe_save --path new-tab.recipe.json
+call ui_recipe_run --recipe FILE [--params JSON] [--[no-]stop-on-error]
+  Replay a recipe in the attached app.
+  uiagent.exe call ui_recipe_run --recipe new-tab.recipe.json
+call ui_map [--screen NAME]
+  The app's screens as earlier runs saw them; `menus`: the menu tree.
+  uiagent.exe call ui_map --screen menus
+call ui_explore [--dialogs] [--limit N] [--include REGEX]
+  Read the menu tree into that map; --dialogs also opens and cancels dialogs.
+  uiagent.exe call ui_explore --dialogs --include "^Search" --limit 5
+call ui_goto --screen NAME [--timeout SECONDS]
+  Open a screen of the map.
+  uiagent.exe call ui_goto --screen Find
+call ui_batch --steps JSON [--[no-]stop-on-error]
+  Several steps, one report. A step: {"do": ACTION | "wait" | "expect" | "sleep", "target": ..., "value": ..., "expect": [...]}.
+  uiagent.exe call ui_batch --args "@steps.json"
+call ui_park --[no-]on
+  Move the app's windows off the monitors, or back.
+  uiagent.exe call ui_park --on
+call ui_capability --query TEXT
+  Is there a verified Capability for this in the App Model? Does nothing to the app.
+  uiagent.exe call ui_capability --query "create a project"
+call ui_learn --goal TEXT [--actions N]
+  Explore and practise a missing Capability. Needs an LLM (UIAGENT_AGENT) and a Sandbox in the profile; takes minutes.
+  uiagent.exe call ui_learn --goal "Create a Java project"
+call ui_note_screen --screen TITLE [--purpose TEXT] [--area NAME] [--fields JSON] [--constraints JSON] [--danger JSON]
+  Write what a known screen is for into the App Model.
+  uiagent.exe call ui_note_screen --screen Find --purpose "Search in the open file"
+call ui_note_capability --capability JSON
+  Write a Capability (name, goal, params, steps, postcondition) into the App Model.
+  uiagent.exe call ui_note_capability --args "@capability.json"
+call ui_note_online --topic TEXT [--summary TEXT] [--sources JSON]
+  Write what the web says about the app into the App Model.
+  uiagent.exe call ui_note_online --topic Sessions --summary "Open files are kept between starts"
+call ui_note_project --project NAME --entries JSON
+  Write what a Project contains into its profile.
+  uiagent.exe call ui_note_project --args "@project.json"
+call ui_log --kind KIND --text TEXT [--[no-]ok]
+  A note in the run log, KIND: plan, step, finding, or result (with --ok or --no-ok).
+  uiagent.exe call ui_log --kind result --ok --text "The tab was closed"
+call ui_policy --policy POLICY
+  The input policy: headless, keyboard, mouse.
+  uiagent.exe call ui_policy --policy headless
+```
+
+### `session`
+
+Exit 1: no session of that name.
+
+```
+session list
+  The sessions of `call`, their apps, and why ended ones ended.
+  uiagent.exe session list
+session detach [NAME]
+  End a session (default: `default`). The app stays open.
+  uiagent.exe session detach
+```
+
+### `app`
+
+Exit 2: `add` found several programs or none by that name; choose one with --exe.
+
+```
+app list
+  The registered apps: id, name, program. Its --json also has each app's `model_dir`.
+  uiagent.exe app list --json
+app find NAME
+  The programs on this PC with that name.
+  uiagent.exe app find eclipse
+app add [NAME] [--exe PATH] [--process NAME.exe] [--window REGEX] [--model-dir DIR] [--research]
+  Register a program. --research also starts web research with the LLM and a Survey; without it nothing runs.
+  uiagent.exe app add Notepad --exe "C:\Program Files\Notepad++\notepad++.exe" --window " - Notepad\+\+"
+app change APP [--name NAME] [--exe PATH] [--process NAME.exe] [--window REGEX] [--model-dir DIR]
+  Change what you name; the rest stays.
+  uiagent.exe app change notepad --name "Notepad++"
+app forget APP
+  Remove it from Studio. Its App Model and Scripts stay on disk.
+  uiagent.exe app forget notepad
+app sample
+  Register the Eclipse sample App Model that is in the exe.
+  uiagent.exe app sample
+```
+
+### `project`
+
+Exit 1 with --follow: the reading failed.
+
+```
+project list APP
+  The app's Projects; * marks the playground.
+  uiagent.exe project list eclipse
+project import APP PATH [--name NAME] [--playground] [--follow]
+  Register an existing folder or file that the app opens. --playground: the one that chats and Test runs may change freely.
+  uiagent.exe project import eclipse "D:\work\test-workspace" --playground
+project show APP PROJECT
+  Its Scripts and what was read in it.
+  uiagent.exe project show eclipse test-workspace
+project change APP PROJECT [--name NAME] [--[no-]playground]
+  Rename it, or make it the playground.
+  uiagent.exe project change eclipse test-workspace --playground
+project explore APP PROJECT [--follow]
+  Read its lists again in the running app. Changes nothing, no LLM.
+  uiagent.exe project explore eclipse test-workspace --follow
+project forget APP PROJECT
+  Remove it from Studio. Its files stay.
+  uiagent.exe project forget eclipse test-workspace
+```
+
+### `explore`
+
+Exit 1 from `follow` and --follow: the job failed or was cancelled.
+
+```
+explore plan APP [--mode general|survey|research] [--actions N] [--minutes N] [--depth N] [--yes] [--follow] [--new-instance]
+  Estimate an Exploration and print the command that starts it; --yes starts it at once.
+  uiagent.exe explore plan notepad --mode survey --actions 10 --yes --follow
+explore first APP [yes|no|ask]
+  The answer to "explore this app first?": show it, or set it.
+  uiagent.exe explore first notepad no
+explore start APP JOB [--follow] [--new-instance]
+  Run a plan.
+  uiagent.exe explore start notepad 1f2e3d --follow
+explore list APP
+  Its plans and jobs, newest first.
+  uiagent.exe explore list notepad
+explore show APP JOB
+  One job with its report.
+  uiagent.exe explore show notepad 1f2e3d
+explore follow APP JOB
+  Print a running job's progress until it ends.
+  uiagent.exe explore follow notepad 1f2e3d
+explore cancel APP JOB
+  Drop a plan, or stop a job after its current action.
+  uiagent.exe explore cancel notepad 1f2e3d
+```
+
+### `model`
+
+Exit 1: no such page, or the file to write exists (--force).
+
+```
+model show APP
+  What is known about the app: counts, Capabilities, pages, and the folder it is in.
+  uiagent.exe model show notepad
+model page APP PATH
+  One page; index.md leads to the others.
+  uiagent.exe model page notepad index.md
+model export APP [--out FILE] [--force]
+  The App Model as one zip.
+  uiagent.exe model export notepad --out notepad-model.zip
+model import APP FILE
+  Merge an exported one into this one.
+  uiagent.exe model import notepad notepad-model.zip
+```
+
+### `engine`
+
+Exit 1 from `start --background`: one already runs on the user's desktop (stop it first). Exit 2 from `stop`: a Studio window
+uses it, or the user started it.
+
+```
+engine status
+  Does it run, where, for which data folder?
+  uiagent.exe engine status
+engine start [--background]
+  Start it without a window. --background: on the hidden desktop, with every app it starts.
+  uiagent.exe engine start --background
+engine stop [--force]
+  End it. --force: also the chats and runs in it.
+  uiagent.exe engine stop
+```
+
+### `provider`
+
+PROVIDER is `claude` or `copilot`. `status` is exit 0 also for `not installed` and `signed out`: read what it says. Exit 1: the CLI
+could not do it.
+
+```
+provider status [PROVIDER] [--deep]
+  Installed? Signed in? --deep (Copilot): prove it by opening a session.
+  uiagent.exe provider status claude
+provider login PROVIDER [--host URL]
+  Open the CLI's sign-in in a console on the user's desktop; the user finishes it.
+  uiagent.exe provider login copilot --host https://ORG.ghe.com
+provider token copilot [--env NAME] [--host URL]
+  Sign in with a token from an environment variable or stdin, never as an argument.
+  uiagent.exe provider token copilot --env MY_TOKEN
+provider logout PROVIDER
+  Sign the CLI out on this PC, also for other programs that use it. Only when the user asks.
+  uiagent.exe provider logout copilot
+provider models PROVIDER
+  The models the account may use.
+  uiagent.exe provider models claude
+```
+
+### `settings`
+
+Exit 1: no such setting, or a wrong value; nothing was changed.
+
+```
+settings show
+  All settings. The provider is `copilot` until you change it.
+  uiagent.exe settings show
+settings set KEY=VALUE...
+  Change some: provider, models.claude, models.copilot, tools, docs_root, ...
+  uiagent.exe settings set provider=claude models.claude=sonnet
+settings tools
+  The tools a chat can have: which read, learn or act.
+  uiagent.exe settings tools
+```
+
+### `chat`
+
+Exit 1 from `say`: the turn ended in an error (its text says which). Exit 2 from `new`: "explore this app first?".
+
+```
+chat list APP [--script SCRIPT]
+  The app's chats, or those about one Script.
+  uiagent.exe chat list notepad --script new-tab
+chat new APP [--script SCRIPT | --project PROJECT | --playground] [--for-script] [--title TEXT] [--provider claude|copilot]
+     [--model NAME] [--tools all|read|none|NAMES] [--[no-]background] [--[no-]explore]
+  Start a chat; prints its id. --playground, --project, --script and --for-script give it the tools that act.
+  uiagent.exe chat new notepad --playground --provider claude --background --no-explore
+chat show APP CHAT
+  Everything said in it, and a failed run that waits to be sent.
+  uiagent.exe chat show notepad 4c1ba3d44b3b
+chat say APP CHAT TEXT
+  Send a message and print the answer as it comes. "" sends the failed run that waits.
+  uiagent.exe chat say notepad 4c1ba3d44b3b "Make a Script that opens a new tab and types a text"
+chat change APP CHAT [--title TEXT] [--provider claude|copilot] [--model NAME] [--tools all|read|none|NAMES] [--[no-]background]
+  Change what you name.
+  uiagent.exe chat change notepad 4c1ba3d44b3b --model sonnet
+chat cancel APP CHAT
+  Stop the answer in progress (from another terminal).
+  uiagent.exe chat cancel notepad 4c1ba3d44b3b
+chat reset APP CHAT
+  A fresh conversation that is told what was said.
+  uiagent.exe chat reset notepad 4c1ba3d44b3b
+chat delete APP CHAT
+  Delete it.
+  uiagent.exe chat delete notepad 4c1ba3d44b3b
+```
+
+### `script`
+
+Exit 1 from `test-run`: the run failed. Exit 2 from `test-run`: dangerous steps (--confirm), no playground or a real Project
+(--real), another Project is open (--switch). `publish` is refused (1) until a run of an agent's repair has passed.
+
+```
+script list APP
+  Its Scripts: id, title, revision, published or not.
+  uiagent.exe script list notepad
+script show APP SCRIPT [--revision N] [--out FILE]
+  The steps in plain words, or with --out the JSON, to edit and save again.
+  uiagent.exe script show notepad new-tab --out new-tab.json
+script code APP SCRIPT [--out FILE]
+  The Script as Python.
+  uiagent.exe script code notepad new-tab --out new_tab.py
+script save APP FILE [--id SCRIPT]
+  A new Script from JSON (see SCRIPTS), no LLM; prints its id. --id: the next revision of that one.
+  uiagent.exe script save notepad new-tab.json --id new-tab
+script delete APP SCRIPT
+  Delete it with its revisions.
+  uiagent.exe script delete notepad new-tab
+script revisions APP SCRIPT
+  Every saved version and where it came from.
+  uiagent.exe script revisions notepad new-tab
+script compare APP SCRIPT A [B]
+  What changed from revision A to B (default: the draft).
+  uiagent.exe script compare notepad new-tab 1 2
+script rollback APP SCRIPT N
+  Save revision N again as the newest.
+  uiagent.exe script rollback notepad new-tab 1
+script publish APP SCRIPT [--revision N]
+  Make the draft, or revision N, the one `operator` runs.
+  uiagent.exe script publish notepad new-tab
+script test-run APP SCRIPT [--param NAME=VALUE]... [--set SCOPE/ID] [--project PROJECT] [--confirm] [--real]
+     [--switch open|restart|here]
+  Run the draft on the playground Project, step by step; prints the run's id.
+  uiagent.exe script test-run notepad new-tab --param text=Hello
+script repair APP SCRIPT RUN [--provider claude|copilot]
+  Put a failed run into a new chat, set up like the Script's last chat; then `chat say APP CHAT ""`. Needs an App Model.
+  uiagent.exe script repair notepad new-tab 20261216-013220-521 --provider claude
+```
+
+### `params`
+
+SCOPE/ID as `params list` shows it: `author/...` ships with the Script, `operator/...` stays on this PC. Exit 1: a wrong value.
+
+```
+params list APP SCRIPT
+  The Script's Parameter files with their values.
+  uiagent.exe params list notepad new-tab
+params create APP SCRIPT NAME [--scope author|operator] [--param NAME=VALUE]... [--file FILE] [--default]
+  A new one. --default: the one runs start from.
+  uiagent.exe params create notepad new-tab Small --param text=Hi --default
+params change APP SCRIPT SCOPE/ID [--name NAME] [--param NAME=VALUE]... [--file FILE] [--unset NAME]... [--default] [--default-here]
+  Change what you name.
+  uiagent.exe params change notepad new-tab author/small --param text=Hey
+params delete APP SCRIPT SCOPE/ID
+  Delete it.
+  uiagent.exe params delete notepad new-tab author/small
+```
+
+### `operator`
+
+Exit 1 from `run`: a value is wrong, the Script is not published (nothing ran), or a step failed. Exit 2: dangerous steps
+(--confirm), another Project is open (--switch), or the app is open on the user's desktop (--new-instance).
+
+```
+operator list APP
+  The published Scripts.
+  uiagent.exe operator list notepad
+operator show APP SCRIPT [--draft] [--set SCOPE/ID] [--project PROJECT]
+  Steps, Parameters (kind, options, required) and Parameter files.
+  uiagent.exe operator show notepad new-tab
+operator preview APP SCRIPT [--draft] [--set SCOPE/ID] [--project PROJECT] [--again RUN] [--params-file FILE] [--param NAME=VALUE]...
+  The steps with the values filled in, and what would stop the run. Nothing runs.
+  uiagent.exe operator preview notepad new-tab --param text=Hi
+operator run APP SCRIPT [--draft] [--set SCOPE/ID] [--project PROJECT] [--again RUN] [--params-file FILE] [--param NAME=VALUE]...
+     [--confirm] [--switch open|restart|here] [--background] [--new-instance]
+  Run it, one line per step; starts the app when needed.
+  uiagent.exe operator run notepad new-tab --param text=Hi --background
+operator history APP SCRIPT [RUN]
+  This PC's runs, or one of them with its values and steps.
+  uiagent.exe operator history notepad new-tab
+operator export APP SCRIPT [--out FILE] [--overwrite] [--revision N|draft] [--chats]
+  The Script as one zip for another PC.
+  uiagent.exe operator export notepad new-tab --out new-tab.zip
+operator import ZIP [--app APP] [--app-path EXE] [--project-path PATH]
+  Add an exported Script.
+  uiagent.exe operator import new-tab.zip --app notepad
+```
+
+### `python`
+
+PATH as `python list` shows it. Exit 1 from `run`: the Script failed. Exit 2 from `save`: the app has that Script (--path replaces it).
+
+```
+python list APP
+  The app's Python Scripts.
+  uiagent.exe python list notepad
+python show APP PATH
+  Print its code.
+  uiagent.exe python show notepad tests/say_hello.py
+python save APP FILE [--path PATH] [--title TEXT] [--group TEXT] [--status TEXT] [--description TEXT]
+  Add a .py file, or replace one with --path.
+  uiagent.exe python save notepad hello.py --path tests/say_hello.py
+python params APP PATH [--params-file FILE] [--param NAME=VALUE]...
+  Its values; with options, change them.
+  uiagent.exe python params notepad tests/say_hello.py --param who=Ana
+python run APP PATH [--params-file FILE] [--param NAME=VALUE]... [--background] [--new-instance]
+  Run it and print its output.
+  uiagent.exe python run notepad tests/say_hello.py --background
+python delete APP PATH
+  Delete it with its values.
+  uiagent.exe python delete notepad tests/say_hello.py
+```
+
+### `author`
+
+The chat and Script commands for one current chat, remembered between calls (`--state FILE` before the command: in that file).
+`approvals`, `approve` and `deny` exist only here: for a chat of `chat new`, first `author use CHAT --app APP`.
+Exit codes as `chat` and `script`.
+
+```
+author apps
+  The registered apps.
+  uiagent.exe author apps
+author projects [APP]
+  The app's Projects; * marks the playground.
+  uiagent.exe author projects notepad
+author new APP [--playground | --project PROJECT] [--script SCRIPT] [--provider claude|copilot] [--model NAME] [--background]
+     [--[no-]explore]
+  Start a chat that makes or changes a Script; it becomes the current one.
+  uiagent.exe author new notepad --playground --provider claude --background --no-explore
+author use CHAT [--app APP]
+  Make this chat the current one.
+  uiagent.exe author use 4c1ba3d44b3b --app notepad
+author say TEXT
+  Send a message and print the answer, Script drafts and approval requests.
+  uiagent.exe author say "Make a Script that opens a new tab"
+author approvals
+  What the agent was refused and asks for: a chat that does not work on the playground needs a yes for each change.
+  uiagent.exe author approvals
+author approve [REQUEST]
+  Allow that action once; then `author say "Approved, go on"`.
+  uiagent.exe author approve
+author deny [REQUEST]
+  Refuse it.
+  uiagent.exe author deny
+author script [--code]
+  The current Script in plain words, or as Python.
+  uiagent.exe author script
+author test-run [--param NAME=VALUE]... [--set SCOPE/ID] [--confirm] [--real] [--switch open|restart|here]
+  Run its draft, as `script test-run`.
+  uiagent.exe author test-run --param text=Hi
+author publish [--revision N]
+  Publish it, as `script publish`.
+  uiagent.exe author publish
+author status
+  Which app, chat and Script are current.
+  uiagent.exe author status
+```
+
 ## CALL (drive an app step by step, without MCP)
 
 Every MCP tool (see "The MCP tools" below) is a command with the same name, arguments and result. The attachment and the

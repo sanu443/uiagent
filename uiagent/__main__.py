@@ -34,9 +34,9 @@ import os
 import sys
 
 
-def main(argv=None):
-    if hasattr(sys.stdout, "reconfigure"):
-        sys.stdout.reconfigure(encoding="utf-8")
+def parser() -> argparse.ArgumentParser:
+    """The commands of this file. The others have their own: `commands.parser(group)`, and `parser` / `*_parser` in
+    headless.py, background.py and studio/author.py (tests/unit/test_manual.py reads them all)."""
     from . import commands
     ap = argparse.ArgumentParser(prog="uiagent", epilog="Studio from the terminal (each has its own --help): "
                                                         + ", ".join(commands.names()))
@@ -81,6 +81,13 @@ def main(argv=None):
     st.add_argument("--port", type=int)
     st.add_argument("--no-window", action="store_true")
     st.add_argument("--auto", action="store_true", help=argparse.SUPPRESS)   # started by a command (studio/engine.py)
+    return ap
+
+
+def main(argv=None):
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(encoding="utf-8")
+    from . import commands
     args = sys.argv[1:] if argv is None else list(argv)
     if args[:1] in (["--version"], ["-V"], ["version"]):
         from .frozen import version_line
@@ -97,7 +104,7 @@ def main(argv=None):
     if args[:1] == ["background"]:
         from .background import main as background_main
         return background_main(args[1:])
-    a = ap.parse_args(args or ["studio"])
+    a = parser().parse_args(args or ["studio"])
     if getattr(a, "background", False) or (a.cmd == "mcp" and os.environ.get("UIAGENT_MCP_BACKGROUND")):
         from . import background as B
         if B.here() != B.name():
@@ -140,6 +147,14 @@ def main(argv=None):
         rep = R.run(a.recipe, s, params, log=lambda e: print(("ok  " if e["ok"] else "FAIL") + f" {e['i']:>2} {e['do']} {e.get('target') or ''}", file=sys.stderr))
         print(json.dumps(rep, indent=1, ensure_ascii=False) if a.json else R.format_report(rep))
         return 0 if rep["ok"] else 1
+    try:
+        return _read(s, a)
+    except (LookupError, ValueError) as e:              # no such window or control, a selector that can't be read
+        print(e, file=sys.stderr)
+        return 1
+
+
+def _read(s, a) -> int:
     s.attach(window=a.window, process=a.process, timeout=5)
     if a.cmd == "snapshot":
         print(s.snapshot(root=a.root, interactive_only=a.interactive, include_offscreen=a.offscreen, max_nodes=a.max_nodes))

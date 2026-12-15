@@ -43,3 +43,12 @@ def test_menu_match_ignores_numbered_prefix():
     assert nativemenu._match(items, "Java Application").text == "1 Java Application"
     assert nativemenu._match(items, "1 Java Application").text == "1 Java Application"
     assert nativemenu._match(items, "JUnit").text == "2 JUnit Test"
+
+
+def test_a_reading_command_says_what_it_did_not_find_without_a_traceback(monkeypatch, capsys):
+    from uiagent.__main__ import main
+    from uiagent.session import Session
+    monkeypatch.setattr(Session, "windows", lambda self, text=None: [])
+    assert main(["snapshot", "--window", "No such app 4711"]) == 1
+    said = capsys.readouterr()
+    assert said.out == "" and said.err.startswith("no window matches") and "Traceback" not in said.err
