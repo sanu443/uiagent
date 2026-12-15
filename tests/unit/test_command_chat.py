@@ -29,7 +29,7 @@ def app(studio):
 
 
 def new(cli, app, *args):
-    code, data = cli.json("chat", "new", app, *args)
+    code, data = cli.json("chat", "new", app, "--no-explore", *args)
     assert code == 0, data
     return data["chat"]["id"]
 
@@ -130,6 +130,6 @@ def test_a_turn_that_ends_in_an_error_fails_and_keeps_what_was_said(cli, studio,
 
 def test_a_chat_is_put_in_the_background_and_back(studio, cli):
     a = studio("POST", "/api/apps", {"name": "Fake"})[1]
-    chat = cli.json("chat", "new", a["id"], "--provider", "claude", "--background")[1]["chat"]
+    chat = cli.json("chat", "new", a["id"], "--provider", "claude", "--background", "--no-explore")[1]["chat"]
     assert chat["background"] is True
     assert cli.json("chat", "change", a["id"], chat["id"], "--no-background")[1]["chat"]["background"] is False

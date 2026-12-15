@@ -4,6 +4,7 @@ background side of `ui_attach(launch=…)`.
     find(name) -> the app (app.json / Studio's entry), KeyError naming the registered ones
     start(session, app, new_instance=False) -> {pid, process, window, started}
     launch(session, command, window, timeout, new_instance)
+    attached(found) -> the registered app an attached window belongs to, else a record made from its process
 
 Registered: the apps of this PC's Studio, then the workspace's `apps/<id>/app.json`. A Studio chat's server knows one
 app only, the chat's (UIAGENT_APP_*: studio/approvals.py). The already-open rule is background.py's; its question is put
@@ -26,18 +27,56 @@ def _all() -> list:
     from .headless import _workspace
     from .studio.store import apps
     out = list(apps())
+    known = {a["id"] for a in out}
     for f in sorted(_workspace(None).glob("apps/*/app.json")):
         try:
-            out.append({"id": f.parent.name, "model_dir": str(f.parent), **json.loads(f.read_text(encoding="utf-8-sig"))})
+            a = {"id": f.parent.name, "model_dir": str(f.parent), **json.loads(f.read_text(encoding="utf-8-sig"))}
         except (OSError, ValueError):
             continue
+        if a["id"] not in known:                    # Studio's own entry comes first: it knows the App Model's folder
+            out.append({**a, "workspace": True})
     return out
 
 
-def find(name: str) -> dict:
+def _chats() -> dict:
+    """The app of the Studio chat this server works for, {} outside one."""
+    from .studio.store import slug
     chat = {k: os.environ.get("UIAGENT_APP_" + v, "") for k, v in
-            (("name", "NAME"), ("exe", "EXE"), ("process", "PROCESS"), ("window", "WINDOW"), ("model_dir", "MODEL"))}
-    if chat["exe"] or chat["process"] or chat["window"]:
+            (("id", "ID"), ("name", "NAME"), ("exe", "EXE"), ("process", "PROCESS"), ("window", "WINDOW"),
+             ("model_dir", "MODEL"))}
+    chat["id"] = chat["id"] or slug(chat["name"])
+    return chat if chat["exe"] or chat["process"] or chat["window"] else {}
+
+
+def _process(app: dict) -> str:
+    return app.get("process") or ("" if app.get("window") else os.path.basename((app.get("exe") or "").strip('"')))
+
+
+def attached(found: dict) -> dict:
+    """`found`: what an attach returned ({process, window})."""
+    from .explore.appmodel import models_dir
+    from .explore.appmodel import slug as folder
+    from .studio.store import slug
+    if chat := _chats():
+        return chat
+    process, title = (found.get("process") or "").lower(), found.get("window") or ""
+
+    def shows(pattern) -> bool:
+        try:
+            return bool(re.search(pattern, title, re.I))
+        except re.error:
+            return False
+    for a in _all():
+        ours, window = _process(a).lower(), a.get("window")
+        if (ours or window) and ours in ("", process) and (not window or shows(window)):
+            return a
+    name = process[:-4] if process.endswith(".exe") else process
+    return {"id": slug(name), "name": found.get("process") or "this app", "model_dir": str(models_dir() / folder(name)),
+            "unregistered": True}
+
+
+def find(name: str) -> dict:
+    if chat := _chats():
         return chat
     apps = _all()
     for a in apps:
@@ -57,7 +96,7 @@ def start(session, app: dict, new_instance: bool = False) -> dict:
     from .script import AppNotRunning
     from .session import TargetError
     from .studio.runs import start_or_attach
-    process = app.get("process") or (None if app.get("window") else os.path.basename((app.get("exe") or "").strip('"')))
+    process = _process(app)
 
     def attach(_app, _script):
         try:

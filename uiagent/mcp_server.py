@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import base64
 import json
+import os
 import sys
 import time
 import traceback
@@ -17,6 +18,7 @@ import traceback
 from . import __version__
 from . import actions as A
 from . import recipe as R
+from .explore import first as EF
 from .selector import SelectorError
 from .session import ACTIONS, Session
 
@@ -31,12 +33,16 @@ Start: ui_start(app) starts a registered app (or attaches to it when it runs); u
 Fast path (fewest model turns):
 1. ui_start or ui_attach, then ui_map: every screen of this app seen before, with how to open it.
    ui_map(screen="New Project") lists that screen's controls with selectors, so you can
-   act without a snapshot. First time on an app: ui_explore fills the map.
+   act without a snapshot.
 2. ui_goto(screen) opens a known screen and returns its controls in the same reply.
 3. ui_batch runs several steps in one call (fill a form, click OK, check the result).
 4. Every ui_act / ui_batch reply already says what changed, and lists the controls of
    any window it opened ("opened"). Do not take a new snapshot just to see the result.
 The map learns by itself: each window an action opens is recorded for the next run.
+
+Explore first? When the reply of ui_start or ui_attach has "app_model", the app has no App Model: do what it says, which
+the first time is to ask the user whether to explore the app first. Never explore on your own: ui_explore and
+ui_learn are refused until the user said yes.
 
 App Model (what uiagent has learned and proven about this app, see docs/app-model.md):
 - ui_capability(query) first when asked to automate a workflow: it returns verified Capabilities
@@ -112,13 +118,17 @@ TOOLS = [
     ("ui_attach", "Choose the application to work on: by window title regex, process name or pid. "
                   "Optionally launch it first (launch = command line). In a Studio chat it always attaches to the "
                   "chat's app (its window pattern and process), never to another window. new_instance=true: with launch, only "
-                  "after the user chose a second instance of an app that is open on their desktop.",
-     _schema({"window": S, "process": S, "pid": {"type": "integer"}, "launch": S, "timeout": N, "new_instance": B})),
+                  "after the user chose a second instance of an app that is open on their desktop. explore: the user's answer to "
+                  "'explore this app first?' (true or false), only after you asked; it is remembered.",
+     _schema({"window": S, "process": S, "pid": {"type": "integer"}, "launch": S, "timeout": N, "new_instance": B,
+              "explore": B})),
     ("ui_start", "Start a registered app and attach to it; attaches only when it already runs. app = its id or name "
                  "(a wrong one lists them); in a Studio chat always the chat's app. In the background the app starts on "
                  "the hidden desktop; when the user has it open on theirs, nothing starts and you must ask the user. "
-                 "new_instance=true only after the user chose a second instance.",
-     _schema({"app": S, "new_instance": B})),
+                 "new_instance=true only after the user chose a second instance. explore: the user's answer to 'explore "
+                 "this app first?', only after you asked: false goes on without, true starts nothing and says how to show "
+                 "the Exploration's plan; it is remembered.",
+     _schema({"app": S, "new_instance": B, "explore": B})),
     ("ui_snapshot", "Compact outline of the app's UI tree (all its windows and dialogs). Each line: "
                     "[ref] role \"name\" #automationId label=... value=... {states}. Unnamed layout "
                     "panes are folded away; truncation is always announced.",
@@ -162,7 +172,8 @@ TOOLS = [
     ("ui_explore", "Fill the GUI map up front: current windows plus the whole menu tree (nothing is "
                    "opened). dialogs=true also opens menu items ending in '...' one by one, records "
                    "each dialog and cancels it; destructive names (delete, exit, run, save, ...) are "
-                   "never fired. include = regex to limit which menu paths are opened.",
+                   "never fired. include = regex to limit which menu paths are opened. On an app without an App Model "
+                   "only after the user agreed to explore it.",
      _schema({"dialogs": B, "limit": {"type": "integer"}, "include": S})),
     ("ui_goto", "Open a screen by replaying the shortest known path (from ui_map) and return its "
                 "controls. Errors list the known screens. In a Studio chat on a real Project it needs the "
@@ -231,11 +242,11 @@ class Server:
     def __init__(self, session: Session | None = None, log=None):
         from .runlog import RunLog
         self.s = session or Session()
+        self.app = None                         # the app it attached to (registered.py), for the explore-first question
         self.log = log if log is not None else RunLog.from_env("mcp")   # UIAGENT_LOG: sanitized call log (runlog.py)
 
     # ---- App Model and safety (Studio chats) -------------------------------------
     def _folder(self):
-        import os
         return os.environ.get("UIAGENT_APP_MODEL") or None
 
     def _model(self):
@@ -257,7 +268,6 @@ class Server:
         """Refuse a state-changing action outside a Sandbox until the user approved it (explore/gate.py; ui_goto and
         ui_learn always count as one, as they act by themselves); keep recipe files inside the App Model (the agent
         has no general file write). Returns (gate, approvals the call relies on) for `call` to spend once it ran."""
-        import os
         from pathlib import Path
         if name == "ui_recipe_save" and self._folder():
             root = (Path(self._folder()) / "recipes").resolve()
@@ -298,7 +308,6 @@ class Server:
         """A Studio chat's server pinned to its app (UIAGENT_APP_WINDOW / _PROCESS / _PID) attaches to it again by
         itself when it isn't attached (a provider may restart the server between turns). Failing is fine: the tool
         then says "no application attached" as before."""
-        import os
         if name in UNATTACHED or getattr(self.s, "pid", 0) is not None:
             return
         window, process = os.environ.get("UIAGENT_APP_WINDOW"), os.environ.get("UIAGENT_APP_PROCESS")
@@ -342,7 +351,6 @@ class Server:
         if name == "ui_windows":
             return s.windows(a.get("filter"))
         if name == "ui_attach":
-            import os
             # a Studio chat is about one app: its window pattern and process replace the agent's, so another
             # program, or another instance of the same one (the user's own work), is never attached; UIAGENT_APP_PID:
             # the one instance Studio started on the chat's playground (studio/approvals.py)
@@ -350,13 +358,23 @@ class Server:
             process = os.environ.get("UIAGENT_APP_PROCESS") or a.get("process")
             pinned = os.environ.get("UIAGENT_APP_PID", "")
             pid = int(pinned) if pinned.isdigit() else a.get("pid")
+            from . import registered as RG
             if a.get("launch") and not pinned:
-                from .registered import launch
-                return launch(s, a["launch"], window, a.get("timeout", 60), bool(a.get("new_instance")))
-            return s.attach(window=window, pid=pid, process=process, timeout=a.get("timeout", 5))
+                found = RG.launch(s, a["launch"], window, a.get("timeout", 60), bool(a.get("new_instance")))
+            else:
+                found = s.attach(window=window, pid=pid, process=process, timeout=a.get("timeout", 5))
+            self.app = RG.attached(found)
+            self._keep_answer(self.app, a)
+            return self._noted(found, self.app)
         if name == "ui_start":
             from . import registered as RG
-            return RG.start(s, RG.find(a.get("app") or ""), bool(a.get("new_instance")))
+            app = RG.find(a.get("app") or "")
+            self._keep_answer(app, a)           # also when the app then can't be started
+            if a.get("explore") is True and not EF.has_model(app):      # the Exploration starts the app itself
+                return {"started": False, "app_model": EF.note(app)}
+            found = RG.start(s, app, bool(a.get("new_instance")))
+            self.app = app
+            return self._noted(found, app)
         if name == "ui_snapshot":
             kw = {k: a[k] for k in ("max_depth", "max_nodes", "interactive_only", "include_offscreen") if k in a}
             return s.snapshot(root=a.get("root"), **kw)
@@ -389,6 +407,8 @@ class Server:
             return R.format_report(rep)
         if name == "ui_map":
             return s.gui_map(a.get("screen"))
+        if name in ("ui_explore", "ui_learn"):
+            EF.check(self._app())
         if name == "ui_explore":
             return s.explore(dialogs=a.get("dialogs", False), limit=a.get("limit", 25), include=a.get("include"))
         if name == "ui_goto":
@@ -428,6 +448,22 @@ class Server:
             s.policy = A.check_cap(a["policy"])
             return f"policy = {s.policy}"
         raise KeyError(f"unknown tool {name}")
+
+    def _app(self):
+        """The app this server works on; after a re-attach that no tool call made, the chat's."""
+        from . import registered as RG
+        return self.app or RG.attached({}) if os.environ.get("UIAGENT_APP_MODEL") else self.app
+
+    @staticmethod
+    def _keep_answer(app: dict, a: dict) -> None:
+        if isinstance(a.get("explore"), bool):
+            EF.remember(app["id"], EF.YES if a["explore"] else EF.NO)
+
+    @staticmethod
+    def _noted(found: dict, app: dict) -> dict:
+        """The reply of an attach, with what the agent must know about an app without an App Model."""
+        note = EF.note(app)
+        return {**found, "app_model": note} if note else found
 
     def _screen(self, max_nodes: int = 120) -> str:
         """The attached app's interactive controls now (for the log at a failure), or "" when unreadable."""
@@ -502,7 +538,6 @@ def hidden() -> bool:
 def default_log():
     """The run log of `uiagent mcp`: on by default. UIAGENT_LOG names the file or folder; unset, the default folder
     (%LOCALAPPDATA%\\uiagent\\logs); "off" (or 0/no/none/false), no log (None)."""
-    import os
     from .headless import log_target
     from .runlog import OFF, RunLog
     if os.environ.get("UIAGENT_LOG", "").strip().lower() in OFF:

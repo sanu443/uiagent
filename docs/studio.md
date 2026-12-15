@@ -554,11 +554,11 @@ this Studio. `--url` / `UIAGENT_STUDIO_URL` names another server; such an addres
 | `app` | `list`, `find NAME`, `add NAME` or `add [NAME] --exe PATH` (`--research`: web research and a Survey, as the page does), `change APP`, `forget APP`, `sample` |
 | `engine` | `status`, `start [--background]` (on the hidden desktop: [background.md](background.md)), `stop [--force]` |
 | `project` | `list APP`, `import APP PATH` (`--name`, `--playground`, `--follow`), `show`, `change` (`--name`, `--[no-]playground`), `explore` (read it again), `forget APP PROJECT` |
-| `explore` | `plan APP [--mode general, survey or research]` (`--actions`, `--minutes`, `--depth`, `--yes`), `start`, `follow`, `cancel`, `show APP JOB`, `list APP` |
+| `explore` | `plan APP [--mode general, survey or research]` (`--actions`, `--minutes`, `--depth`, `--yes`), `start`, `follow`, `cancel`, `show APP JOB`, `list APP`, `first APP [yes, no or ask]` (the answer to ["explore this app first?"](app-model/explore-first.md)) |
 | `model` | `show APP`, `page APP PATH`, `export APP [--out FILE]`, `import APP FILE` |
 | `provider` | `status [claude or copilot] [--deep]`, `login P`, `token copilot [--env NAME]`, `logout P`, `models P` |
 | `settings` | `show`, `set KEY=VALUE ...`, `tools` |
-| `chat` | `list APP [--script S]`, `new APP`, `show`, `say ... TEXT`, `change` (title, provider, model, tools), `cancel`, `reset`, `delete` |
+| `chat` | `list APP [--script S]`, `new APP` (`--[no-]explore`: [explore first?](app-model/explore-first.md)), `show`, `say ... TEXT`, `change` (title, provider, model, tools), `cancel`, `reset`, `delete` |
 | `script` | `list APP`, `show [--revision N] [--out F]`, `code`, `save APP FILE [--id S]`, `delete`, `revisions`, `compare A [B]`, `rollback N`, `publish [--revision N]`, `test-run`, `repair RUN` |
 | `params` | `list`, `create NAME [--scope operator]`, `change SCOPE/ID`, `delete SCOPE/ID`: Parameter files |
 

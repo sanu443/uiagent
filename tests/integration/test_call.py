@@ -1,12 +1,10 @@
 """`uiagent call`: one command per step on real apps, on the hidden desktop (UIAGENT_BACKGROUND=1; UIAGENT_EXE for the
 exe). Each step is its own uiagent process; only the session keeps the attachment and the refs."""
 import json
-import os
 import re
 import shutil
 import time
 import uuid
-from pathlib import Path
 
 import pytest
 
@@ -73,21 +71,23 @@ def test_the_demo_app_step_by_step(names):
     gone(rec["pid"])
 
 
-def test_notepad_plus_plus_and_eclipse_in_two_sessions(names):
+def test_notepad_plus_plus_and_eclipse_in_two_sessions(names, tmp_path):
+    """Notepad++ is a separate instance with its own settings folder: the user's tabs and notes are never involved."""
     need_closed("notepad++.exe")
     need_closed("eclipse.exe")
     if not ECLIPSE.exists() or not shutil.which(NPP):
         pytest.skip("Notepad++ or Eclipse is not installed")
     n, e = names("npp"), names("eclipse")
-    tabs, notes = npp_session()
+    before, settings = npp_session(), tmp_path / "npp"
+    settings.mkdir()
     with Watch() as seen:
-        call(n, "ui_attach", "--launch", f'"{NPP}"', "--window", r" - Notepad\+\+", "--background")
+        call(n, "ui_attach", "--launch", f'"{NPP}" -multiInst -nosession "-settingsDir={settings}"', "--window", r" - Notepad\+\+", "--background")
         call(e, "ui_attach", "--launch", f'"{ECLIPSE}"', "--window", "Eclipse", "--background", "--timeout", "120")
         call(e, "ui_wait", "--target", 'button "Launch"', "--timeout", "60")
         launch = ref(call(e, "ui_snapshot"), 'button "Launch"')
 
         call(n, "ui_act", "--action", "menu", "--value", "File > New")
-        try:                                            # the new tab must not stay among the user's
+        try:
             empty = 'window[name~="^new [0-9]+ - Notepad"] >> pane[class="Scintilla"][name=""]'
             call(n, "ui_wait", "--args", "@" + args(target=empty))
             text = re.search(r"\[(e\d+)\]", call(n, "ui_find", "--args", "@" + args(selector=empty))[0]["line"])[1]
@@ -119,12 +119,7 @@ def test_notepad_plus_plus_and_eclipse_in_two_sessions(names):
         assert "eclipse.exe" in call(e, "ui_snapshot", ok=1)["error"]
     seen.check("notepad++.exe")
     seen.check("eclipse.exe")
-    after, left = npp_session()
-    assert after == tabs
-    for f in left.keys() - notes.keys():                # Notepad++ can leave its auto-backup of the closed test tab
-        left_file = Path(os.environ["APPDATA"]) / "Notepad++" / "backup" / f
-        assert left_file.read_text(encoding="utf-8") == TYPED
-        left_file.unlink()
+    assert npp_session() == before
 
 
 _files = []

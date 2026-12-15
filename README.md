@@ -124,8 +124,8 @@ mouse; `uiagent mcp-config --background` prints that entry ([docs/background.md]
 | Tool | What it does |
 |---|---|
 | `ui_windows` | list top-level windows |
-| `ui_attach` | pick the app (window title regex / process / pid), optionally `launch` it; in a Studio chat, always the chat's app window |
-| `ui_start` | start a registered app (Studio's, or the workspace's `app.json`) and attach to it, attach only when it runs; asks first when the app is open on another desktop (`new_instance`); in a Studio chat, always the chat's app |
+| `ui_attach` | pick the app (window title regex / process / pid), optionally `launch` it; in a Studio chat, always the chat's app window. An app without an App Model is said in the reply (`app_model`): ask the user whether to explore it first, `explore` = their answer |
+| `ui_start` | start a registered app (Studio's, or the workspace's `app.json`) and attach to it, attach only when it runs; asks first when the app is open on another desktop (`new_instance`); in a Studio chat, always the chat's app. `explore`: as for `ui_attach` |
 | `ui_snapshot` | compact outline of all the app's windows and dialogs (`root`, `interactive_only`, `max_nodes`, `max_depth`) |
 | `ui_find` | elements matching a selector, each with its stable selector |
 | `ui_describe` | relations of one element: path, label, siblings, children, actions, selector |
@@ -135,7 +135,7 @@ mouse; `uiagent mcp-config --background` prints that entry ([docs/background.md]
 | `ui_read` | full text of an element |
 | `ui_recipe_start` / `ui_recipe_save` / `ui_recipe_run` | record, save and replay (in a Studio chat `ui_recipe_save` takes a file name and saves into the App Model's `recipes/`) |
 | `ui_map` | the GUI map: known screens and how to open each; `screen=<name>` lists its controls; `screen="menus"` the menu tree |
-| `ui_explore` | fill the map up front (menu tree; `dialogs=true` also opens and cancels `...` dialogs, skipping destructive names) |
+| `ui_explore` | fill the map up front (menu tree; `dialogs=true` also opens and cancels `...` dialogs, skipping destructive names); refused on an app without an App Model until the user agreed to explore it |
 | `ui_goto` | open a known screen by replaying the shortest learned path; returns its controls (needs approval in a Studio chat on a real Project) |
 | `ui_batch` | several steps (recipe format) in one call, one change report |
 | `ui_park` | move the app's windows off all monitors (they keep working) or bring them back |

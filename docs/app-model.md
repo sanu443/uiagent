@@ -34,6 +34,7 @@ Without an agent, steps 1, 4 and 5 are skipped: the Survey and probe still run.
 | "Is there a verified Capability?", gap filling, the `ui_capability` / `ui_learn` MCP tools | [authoring.md](app-model/authoring.md) | `lookup.py`, `mcp_server.py` |
 | The real LLM: prompts, answer validation, HTTP or `claude` CLI transport, configuration | [agent.md](app-model/agent.md) | `llm.py`, `config.py`, `agent.py` |
 | Running on a real app: Backends (pywinauto, .NET bridge), profiles, what Eclipse taught the crawler | [real-apps.md](app-model/real-apps.md) | `backend.py`, `bridge.py`, `profiles/` |
+| "Explore this app first?": when it is asked, what the answers do, what an agent may explore | [explore-first.md](app-model/explore-first.md) | `first.py` |
 | Sharing an App Model: export to one zip with the app version, import merged by Knowledge status | [exchange.md](app-model/exchange.md) | `exchange.py` |
 | Knowledge from outside Exploration: web research into `online/`, the agent's `ui_note_*` entries (Screen cards, Capabilities, online notes, Project profiles), the safety gate of a chat acting on the live app | [knowledge.md](app-model/knowledge.md) | `online.py`, `research.py`, `knowledge.py`, `project_explore.py`, `gate.py` |
 
@@ -141,6 +142,8 @@ virtual clock. Tests read the App Model from `tmp_path`.
   With `UIAGENT_AGENT` set too, `test_goal_create_java_project_becomes_a_verified_capability` runs Survey +
   Goal + Practice in the scratch-workspace Sandbox (~11 min): verified Capability with a `treeitem`
   postcondition, pruned items never fired, no system dialog entered, not stuck, template unchanged.
+- `tests/unit/test_command_explore_first.py`, `test_mcp_explore_first.py`: "explore this app first?" at the commands and for an
+  agent ([explore-first.md](app-model/explore-first.md)).
 - `tests/unit/test_explore_exchange.py`: export → import round trip, merge never downgrades, `online/` and
   profile, unsafe zip paths refused ([exchange.md](app-model/exchange.md#tests)).
 - `tests/unit/test_explore_knowledge.py`: `ui_note_*` entries appear in the Markdown tree with their Knowledge status,

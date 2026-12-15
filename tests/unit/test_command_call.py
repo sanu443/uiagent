@@ -323,7 +323,7 @@ def test_a_registered_app_is_started_in_a_session_of_its_own(cli, pc, monkeypatc
     (d / "app.json").write_text(json.dumps({"id": "npp", "window": "One", "exe": "npp.exe"}), encoding="utf-8")
     monkeypatch.setenv("UIAGENT_WORKSPACE", str(tmp_path))
     monkeypatch.setenv("UIAGENT_STUDIO_DIR", str(tmp_path / "studio"))
-    code, data = cli.json("call", "ui_start", "--app", "npp", "--session", "s")
+    code, data = cli.json("call", "ui_start", "--app", "npp", "--session", "s", "--no-explore")
     assert code == 0 and data["result"]["started"] is False
     assert cli("call", "ui_snapshot", "--session", "s")[0] == 0
     from uiagent import registered

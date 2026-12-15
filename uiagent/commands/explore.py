@@ -3,9 +3,14 @@ from __future__ import annotations
 
 import argparse
 import json
+import sys
+from typing import Callable, Optional
 
 from . import Failed, Question
+from ..explore import first as EF
 from ..studio.client import ApiError, EngineError
+
+FLAGS = "--explore or --no-explore"
 
 
 def register(group) -> None:
@@ -20,6 +25,9 @@ def register(group) -> None:
     c.add_argument("--yes", action="store_true", help="start it at once, without a second command")
     c.add_argument("--follow", action="store_true", help="with --yes: wait until it ends, as `follow` does")
     _new_instance(c)
+    c = group.command("first", first_answer, "explore the app before other work on it? show or change the answer")
+    c.add_argument("app")
+    c.add_argument("answer", nargs="?", choices=("yes", "no", "ask"), help="ask: forget it, so you are asked again")
     c = group.command("start", start, "run a plan (also one that the agent made in a chat)")
     _job_args(c)
     c.add_argument("--follow", action="store_true", help="wait until it ends, as `follow` does")
@@ -49,6 +57,69 @@ def _new_instance(c) -> None:
 def _job_args(c) -> None:
     c.add_argument("app")
     c.add_argument("job", help="the job's id (uiagent explore list APP)")
+
+
+def first_option(c) -> None:
+    """The answer to "explore this app first?" of a command that starts work on an app (`first`)."""
+    c.add_argument("--explore", action=argparse.BooleanOptionalAction, default=None,
+                   help="the answer for an app without an App Model, remembered: --explore only shows an Exploration's plan, "
+                        "--no-explore goes on without")
+
+
+def _ask(name: str) -> Optional[bool]:
+    """The answer of a person at the terminal; None when there is no one."""
+    if not (sys.stdin and sys.stdin.isatty() and sys.stderr and sys.stderr.isatty()):
+        return None
+    while True:
+        print(f"{name} has no App Model. Explore it first? [y/n] ", end="", file=sys.stderr, flush=True)
+        line = sys.stdin.readline()
+        if not line:
+            return None
+        if line.strip().lower() in ("y", "yes", "n", "no"):
+            return line.strip().lower().startswith("y")
+
+
+def first(ctx, app: str, name: str, said: Optional[bool], state: dict, remember: Callable[[str], object],
+          add: Callable[[], object] = lambda: None) -> Optional[dict]:
+    """ "Explore this app first?" for a command that is about to start work on `app` (the rule: explore/first.py).
+    `said`: its --[no-]explore. None: go on. A dict: the user wants to explore, the plan was shown and this is the
+    command's result. Question: nobody has answered, or the Exploration that was wanted is still to be done.
+    `add` makes the engine know the app before it plans."""
+    if not state["app_model"]:
+        if said is None and state["answer"] is None:
+            said = None if ctx.json else _ask(name)
+            if said is None:
+                raise Question(f"{name} has no App Model: uiagent has not explored it. Explore it first? --explore shows the "
+                               "plan of an Exploration (nothing runs yet); --no-explore goes on without. The answer is "
+                               f"remembered (uiagent explore first {app})", FLAGS, app=app)
+        if said is not None:
+            remember(EF.YES if said else EF.NO)
+        elif state["answer"] == EF.YES:
+            raise Question(f"{name} still has no App Model, and your answer was to explore it first: uiagent explore plan {app} "
+                           f"(or start a plan of uiagent explore list {app}). Or go on without", "--no-explore", app=app)
+    if not said:
+        return None
+    add()
+    job = _plan(ctx, app, "general", {})
+    ctx.say("Once it has run, give this command again.")
+    return {"explore": EF.YES, "job": job}
+
+
+def ask_first(ctx, app: str, said: Optional[bool]) -> Optional[dict]:
+    """`first` for an app that the engine knows."""
+    return first(ctx, app, app, said, ctx.api.get("/api/apps/{}/explore-first", app),
+                 lambda answer: ctx.api.post("/api/apps/{}/explore-first", app, body={"answer": answer}))
+
+
+def first_answer(ctx, a) -> dict:
+    if a.answer:
+        state = ctx.api.post("/api/apps/{}/explore-first", a.app, body={"answer": None if a.answer == "ask" else a.answer})
+    else:
+        state = ctx.api.get("/api/apps/{}/explore-first", a.app)
+    answer = {EF.YES: "yes, explore it first", EF.NO: "no, go on without"}.get(state["answer"], "not answered yet")
+    ctx.say(f"{a.app} has {'an' if state['app_model'] else 'no'} App Model. Explore it first? {answer}"
+            + (" (not asked: it has one)" if state["app_model"] else ""))
+    return state
 
 
 def _get(ctx, app: str, jid: str) -> dict:
@@ -97,13 +168,16 @@ def plan(ctx, a) -> dict:
     if a.follow and not a.yes:
         raise Failed("--follow needs --yes: a plan does not run by itself")
     budget = {"actions": a.actions, "depth": a.depth, "seconds": a.minutes and 60 * a.minutes}
-    job = ctx.api.post("/api/apps/{}/explore", a.app,
-                       body={"mode": a.mode, "budget": {k: v for k, v in budget.items() if v}})["job"]
+    job = _plan(ctx, a.app, a.mode, {k: v for k, v in budget.items() if v}, hint=not a.yes)
+    return _start(ctx, a, job["id"]) if a.yes else {"job": job}
+
+
+def _plan(ctx, app: str, mode: str, budget: dict, hint: bool = True) -> dict:
+    job = ctx.api.post("/api/apps/{}/explore", app, body={"mode": mode, "budget": budget})["job"]
     ctx.say(f"{job['title']}. {job['estimate']['text']}")
-    if a.yes:
-        return _start(ctx, a, job["id"])
-    ctx.say(f"Nothing runs until you start it: uiagent explore start {a.app} {job['id']}")
-    return {"job": job}
+    if hint:
+        ctx.say(f"Nothing runs until you start it: uiagent explore start {app} {job['id']}")
+    return job
 
 
 def _start(ctx, a, jid: str) -> dict:

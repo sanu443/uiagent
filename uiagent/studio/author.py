@@ -6,7 +6,9 @@ headlessly"). Standard library only; it uses only routes the Studio page uses.
   py -m uiagent author projects [APP]                         the app's Projects (* = playground)
   py -m uiagent author new APP [--playground | --project PID] [--provider copilot|claude] [--model M] [--script SID] [--background]
                                                               a new Script chat; it becomes the current chat.
-                                                              --background: its app runs on the hidden desktop
+                                                              --background: its app runs on the hidden desktop;
+                                                              --explore | --no-explore: the answer for an app
+                                                              without an App Model (explore/first.py)
   py -m uiagent author use CHAT [--app APP]                   make an existing chat the current one
   py -m uiagent author say "TEXT"                             send a message; prints the streamed answer, one line
                                                               per tool call, a Script draft or script_error, and
@@ -36,6 +38,7 @@ import json
 import os
 import sys
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Optional, TextIO
 
 from ..commands import Failed, Parser, Question, finish, pairs
@@ -116,6 +119,10 @@ class Author:
 
     # -- chats
     def new(self, a) -> dict:
+        from ..commands.explore import ask_first
+        ctx = SimpleNamespace(api=self.c, say=self.p, json=self.json)
+        if not a.script and (shown := ask_first(ctx, a.app, a.explore)):
+            return shown
         project = a.project
         if a.playground:
             project = playground(self.c, a.app)["id"]
@@ -357,6 +364,8 @@ def parser() -> argparse.ArgumentParser:
     n.add_argument("--model")
     n.add_argument("--script", help="a chat about this existing Script")
     n.add_argument("--background", action="store_true", help="the agent works on the hidden desktop, never on the screen")
+    from ..commands.explore import first_option
+    first_option(n)
     u = sub.add_parser("use")
     u.add_argument("chat")
     u.add_argument("--app")

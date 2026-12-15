@@ -52,6 +52,7 @@ passes stdio through to the server on the hidden desktop, and that one ends when
 - `ui_start` (`registered.py`) finds an app by id or name (Studio's apps, then the workspace's), attaches when it runs
   there, else starts it under the already-open rule. `AlreadyOpen` goes back to the model as a tool error that tells it
   to ask the user; `new_instance=true` is the one answer it can give. `ui_attach(launch=…)` follows the rule too.
+  An app without an App Model is another question, in the reply: [explore-first.md](app-model/explore-first.md).
 - The server calls `track` at the first app it starts and `save` after that app's window is up and when it ends.
 - **A Studio chat** has `background: true` (its Tools menu, `author new --background`). Only its MCP server is on the
   hidden desktop (`approvals.mcp_env`); the engine can stay where the user's Studio is. What that engine sees of the app is
