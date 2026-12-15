@@ -33,7 +33,7 @@ uiagent.exe run-script X.uiagent-script.zip [--set NAME] [--param K=V]... [--jso
 uiagent.exe studio   [--port N] [--no-window]
 
 uiagent.exe app      list | find NAME | add NAME | add [NAME] --exe PATH | change APP ... | forget APP | sample
-uiagent.exe engine   status | start | stop [--force]
+uiagent.exe engine   status | start [--background] | stop [--force]
 uiagent.exe provider status [P] [--deep] | login P [--host H] | token copilot [--env NAME] [--host H] | logout P | models P
 uiagent.exe settings show | set KEY=VALUE... | tools
 uiagent.exe chat     list APP | new APP ... | show | say APP CHAT TEXT | change | cancel | reset | delete
@@ -225,6 +225,7 @@ uiagent.exe provider status                           # installed? signed in?
 uiagent.exe provider login claude                     # opens a console on the user's desktop; the user finishes there
 uiagent.exe provider token copilot --env MY_TOKEN     # or pipe it in; never as an argument. It is not shown or logged
 uiagent.exe engine status
+uiagent.exe engine start --background                 # on the hidden desktop, with every app it starts
 uiagent.exe engine stop                               # exit 2 while a Studio window uses it, or the user started it
 ```
 

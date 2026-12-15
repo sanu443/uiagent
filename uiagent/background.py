@@ -7,6 +7,8 @@ and do the normal thing there.
 
     run(args, desktop=None) -> exit code    `uiagent <args>` on that desktop (default: the hidden one), same stdio,
                                             environment and folder as this process; waits for it
+    detach(args, desktop=None, log=None,    the same without waiting: a `Detached` (pid, poll()) that outlives this
+           cwd=None, env=None)              process, holds none of its pipes and isn't one of its tracked apps
     here() / name()                         the desktop this process is on / the hidden one's name (UIAGENT_DESKTOP)
     start(app, new_instance=False)          start a registered app on this desktop, under the already-open rule
     check_open(app, new_instance=False)     only the rule: `AlreadyOpen` when the app is open on another desktop
@@ -59,6 +61,21 @@ class _ProcessInfo(ctypes.Structure):
     _fields_ = [("hProcess", W.HANDLE), ("hThread", W.HANDLE), ("dwProcessId", W.DWORD), ("dwThreadId", W.DWORD)]
 
 
+class _StartupInfoEx(ctypes.Structure):
+    _fields_ = [("info", _StartupInfo), ("attributes", ctypes.c_void_p)]
+
+
+class _SecurityAttributes(ctypes.Structure):
+    _fields_ = [("length", W.DWORD), ("descriptor", ctypes.c_void_p), ("inherit", W.BOOL)]
+
+
+class _JobLimits(ctypes.Structure):         # JOBOBJECT_EXTENDED_LIMIT_INFORMATION
+    _fields_ = [("process_time", ctypes.c_int64), ("job_time", ctypes.c_int64), ("flags", W.DWORD),
+                ("min_set", ctypes.c_size_t), ("max_set", ctypes.c_size_t), ("processes", W.DWORD),
+                ("affinity", ctypes.c_size_t), ("priority", W.DWORD), ("scheduling", W.DWORD),
+                ("io", ctypes.c_uint64 * 6), ("memory", ctypes.c_size_t * 4)]
+
+
 class _ProcessEntry(ctypes.Structure):
     _fields_ = [("dwSize", W.DWORD), ("cntUsage", W.DWORD), ("pid", W.DWORD), ("heap", ctypes.c_size_t),
                 ("module", W.DWORD), ("threads", W.DWORD), ("parent", W.DWORD), ("priority", W.LONG),
@@ -85,6 +102,11 @@ _proto(_u32.IsWindowEnabled, W.BOOL, W.HWND)
 _proto(_u32.PostMessageW, W.BOOL, W.HWND, W.UINT, W.WPARAM, W.LPARAM)
 _proto(_k32.CreateProcessW, W.BOOL, W.LPCWSTR, W.LPWSTR, ctypes.c_void_p, ctypes.c_void_p, W.BOOL, W.DWORD,
        ctypes.c_void_p, W.LPCWSTR, ctypes.POINTER(_StartupInfo), ctypes.POINTER(_ProcessInfo))
+_proto(_k32.InitializeProcThreadAttributeList, W.BOOL, ctypes.c_void_p, W.DWORD, W.DWORD, ctypes.POINTER(ctypes.c_size_t))
+_proto(_k32.UpdateProcThreadAttribute, W.BOOL, ctypes.c_void_p, W.DWORD, ctypes.c_size_t, ctypes.c_void_p,
+       ctypes.c_size_t, ctypes.c_void_p, ctypes.c_void_p)
+_proto(_k32.DeleteProcThreadAttributeList, None, ctypes.c_void_p)
+_proto(_k32.SetInformationJobObject, W.BOOL, W.HANDLE, ctypes.c_int, ctypes.c_void_p, W.DWORD)
 _proto(_k32.OpenProcess, W.HANDLE, W.DWORD, W.BOOL, W.DWORD)
 _proto(_k32.TerminateProcess, W.BOOL, W.HANDLE, W.UINT)
 _proto(_k32.WaitForSingleObject, W.DWORD, W.HANDLE, W.DWORD)
@@ -227,6 +249,96 @@ def run(args, desktop: Optional[str] = None) -> int:
         _u32.CloseDesktop(hdesk)                        # the desktop lives on while a process is on it
 
 
+class Detached:
+    """A process started by `detach`. From the one-file exe, `pid` is its unpacker, which lives as long as uiagent."""
+
+    def __init__(self, handle, pid: int):
+        self._handle, self.pid = handle, pid
+
+    def poll(self) -> Optional[int]:
+        """Its exit code, None while it runs."""
+        if _k32.WaitForSingleObject(self._handle, 0) == 0x102:                # WAIT_TIMEOUT
+            return None
+        code = W.DWORD()
+        _k32.GetExitCodeProcess(self._handle, ctypes.byref(code))
+        return ctypes.c_int32(code.value).value
+
+    def __del__(self):
+        _k32.CloseHandle(self._handle)
+
+
+def _detached_env(extra: Optional[dict]) -> dict:
+    from .frozen import FROZEN
+    env = {**os.environ, **{k.upper(): str(v) for k, v in (extra or {}).items()}}
+    for k in ("UIAGENT_STUDIO_DIR", "UIAGENT_DOCS_ROOT", "UIAGENT_MODEL_DIR", "UIAGENT_WORKSPACE"):
+        if env.get(k):
+            env[k] = os.path.abspath(env[k])            # it may run in another folder
+    if FROZEN:
+        env["PYINSTALLER_RESET_ENVIRONMENT"] = "1"      # unpack its own files: this process's are deleted when it ends
+    else:
+        env["PYTHONPATH"] = os.pathsep.join(filter(None, [str(Path(__file__).resolve().parents[1]),
+                                                          env.get("PYTHONPATH")]))
+    return env
+
+
+def detach(args, desktop: Optional[str] = None, log=None, cwd=None, env: Optional[dict] = None) -> Detached:
+    """Start `uiagent <args>` on `desktop` (default: the hidden one, made when missing) and don't wait. It has no
+    console; its output goes to the file `log` (overwritten), else nowhere. `env`: variables on top of this
+    process's. Give it a `cwd` of its own, or it keeps this process's folder in use."""
+    import msvcrt
+    from .frozen import self_command
+    desktop = desktop or name()
+    inherit = _SecurityAttributes(ctypes.sizeof(_SecurityAttributes), None, True)
+    hdesk, pi = None, _ProcessInfo()
+    with open(os.devnull, "rb") as nothing, open(log or os.devnull, "wb") as out:
+        try:
+            handles = [msvcrt.get_osfhandle(f.fileno()) for f in (nothing, out)]
+            for h in handles:
+                os.set_handle_inheritable(h, True)
+            x = _StartupInfoEx()
+            si = x.info
+            si.cb, si.dwFlags = ctypes.sizeof(x), 0x100                       # USESTDHANDLES
+            si.hStdInput, si.hStdOutput, si.hStdError = handles[0], handles[1], handles[1]
+            if desktop != here():
+                # it gets this handle too: the desktop must not vanish when this process ends before it has a window
+                hdesk = _u32.CreateDesktopW(desktop, None, None, 0, 0x10000000, ctypes.byref(inherit))
+                if not hdesk:
+                    raise OSError(f"can't make the desktop {desktop!r}: {ctypes.WinError(ctypes.get_last_error())}")
+                handles.append(hdesk)
+                si.lpDesktop = "WinSta0\\" + desktop
+            size = ctypes.c_size_t()
+            _k32.InitializeProcThreadAttributeList(None, 1, 0, ctypes.byref(size))
+            attributes, only = ctypes.create_string_buffer(size.value), (W.HANDLE * len(handles))(*handles)
+            x.attributes = ctypes.addressof(attributes)
+            if not (_k32.InitializeProcThreadAttributeList(attributes, 1, 0, ctypes.byref(size))
+                    and _k32.UpdateProcThreadAttribute(attributes, 0, 0x20002, only, ctypes.sizeof(only), None, None)):
+                raise ctypes.WinError(ctypes.get_last_error())                # 0x20002: inherit these handles only
+            block = ctypes.create_unicode_buffer(
+                "".join(f"{k}={v}\0" for k, v in sorted(_detached_env(env).items())) + "\0")
+            # CREATE_NO_WINDOW, CREATE_NEW_PROCESS_GROUP, EXTENDED_STARTUPINFO_PRESENT, CREATE_UNICODE_ENVIRONMENT
+            flags = 0x08000000 | 0x200 | 0x80000 | 0x400
+
+            def start(extra: int) -> bool:
+                cmd = ctypes.create_unicode_buffer(subprocess.list2cmdline([str(a) for a in self_command(*args)]))
+                return _k32.CreateProcessW(None, cmd, None, None, True, flags | extra, block,
+                                           str(cwd) if cwd else None,
+                                           ctypes.cast(ctypes.byref(x), ctypes.POINTER(_StartupInfo)), ctypes.byref(pi))
+            _let_leave(True)
+            try:
+                # CREATE_BREAKAWAY_FROM_JOB: whoever ends this process's job must not take it along; 5: the job forbids it
+                if not start(0x01000000) and not (ctypes.get_last_error() == 5 and start(0)):
+                    raise OSError(f"can't start uiagent on the desktop {desktop!r}: "
+                                  f"{ctypes.WinError(ctypes.get_last_error())}")
+            finally:
+                _let_leave(False)
+                _k32.DeleteProcThreadAttributeList(attributes)
+        finally:
+            if hdesk:
+                _u32.CloseDesktop(hdesk)
+    _k32.CloseHandle(pi.hThread)
+    return Detached(pi.hProcess, pi.dwProcessId)
+
+
 # ------------------------------------------------------------------ the already-open rule
 
 def _is_app(app: dict, w: dict) -> bool:
@@ -306,6 +418,13 @@ def track() -> None:
     if not job or not _k32.AssignProcessToJobObject(job, _k32.GetCurrentProcess()):
         raise OSError(f"can't track the apps started in the background: {ctypes.WinError(ctypes.get_last_error())}")
     _job = job
+
+
+def _let_leave(allowed: bool) -> None:
+    """Whether a process this one starts may leave its job (`detach`'s does; an app must not get away from `save`)."""
+    if _job:
+        limits = _JobLimits(flags=0x800 if allowed else 0)      # JOB_OBJECT_LIMIT_BREAKAWAY_OK
+        _k32.SetInformationJobObject(_job, 9, ctypes.byref(limits), ctypes.sizeof(limits))
 
 
 def _children() -> list:
