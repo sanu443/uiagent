@@ -44,7 +44,7 @@ Fixed on the way:
 
 Checked:
 
-- Unit tests with fakes for every command, and `tests/integration/test_explore_background.py` (`UIAGENT_BACKGROUND=1`) from
+- Unit tests with fakes for every command, and `tests/integration/test_explore_background.py` (`UIAGENT_BACKGROUND=1`) from the exe and
   source: an engine on a hidden desktop starts Notepad++ there and surveys it, the foreground window is never its, the
   cursor is not moved, a second Survey is cancelled from another command, the App Model is exported with the app version.
   `%APPDATA%\Notepad++` was the same afterwards.
