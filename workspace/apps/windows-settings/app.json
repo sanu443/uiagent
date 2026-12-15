@@ -1,0 +1,7 @@
+{
+  "id": "windows-settings",
+  "name": "Windows Settings",
+  "exe": "ms-settings:",
+  "process": "ApplicationFrameHost.exe",
+  "window": "^Settings$"
+}

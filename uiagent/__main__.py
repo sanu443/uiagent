@@ -1,4 +1,4 @@
-"""Command line.
+"""Command line. With no arguments it opens Studio (so a double-clicked uiagent.exe opens the GUI).
 
   python -m uiagent mcp                                   # MCP server on stdio
   python -m uiagent studio [--port 8770] [--no-window]    # desktop web app (docs/studio.md)
@@ -9,6 +9,7 @@
   python -m uiagent run recipes/eclipse_new_java_project.json [--param project=Demo]
   python -m uiagent run-script create-a-project.uiagent-script.zip [--set NAME] [--param name=Demo] [--json]
                                                           # an exported Script (Studio: Export), no Studio needed
+  uiagent.exe run-py script.py [args]                     # run a Python Script file (how the exe runs them)
 """
 from __future__ import annotations
 
@@ -46,14 +47,26 @@ def main(argv=None):
     rs = sub.add_parser("run-script", help="run an exported Script zip (docs/studio.md, Export and import)")
     rs.add_argument("zip")
     rs.add_argument("rest", nargs=argparse.REMAINDER, help="--set NAME, --param name=value, --json")
+    rp = sub.add_parser("run-py", help="run a Python Script file with the bundled uiagent (frozen exe)")
+    rp.add_argument("file")
+    rp.add_argument("rest", nargs=argparse.REMAINDER)
     st = sub.add_parser("studio")
     st.add_argument("--port", type=int)
     st.add_argument("--no-window", action="store_true")
-    a = ap.parse_args(argv)
+    args = sys.argv[1:] if argv is None else list(argv)
+    a = ap.parse_args(args or ["studio"])
 
     if a.cmd == "studio":
         from .studio.server import main as studio_main
         return studio_main((["--port", str(a.port)] if a.port else []) + (["--no-window"] if a.no_window else []))
+    if a.cmd == "run-py":
+        import runpy
+        sys.argv = [a.file, *a.rest]
+        try:
+            runpy.run_path(a.file, run_name="__main__")
+        except SystemExit as e:
+            return e.code if isinstance(e.code, int) else (0 if e.code is None else 1)
+        return 0
     if a.cmd == "run-script":
         from .studio.exchange import run_zip
         return run_zip(a.zip, a.rest)

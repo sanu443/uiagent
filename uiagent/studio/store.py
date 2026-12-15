@@ -2,7 +2,8 @@
 
 On disk (Studio's own state; App Models stay where uiagent.explore keeps them):
   %LOCALAPPDATA%\\uiagent\\studio\\apps.json      [{id, name, exe, window, process, model_dir, docs_dir}]
-  %LOCALAPPDATA%\\uiagent\\studio\\settings.json  {provider, models: {copilot, claude}, copilot_host, tools, sidebar}
+  %LOCALAPPDATA%\\uiagent\\studio\\settings.json  {provider, models: {copilot, claude}, copilot_host, tools, sidebar, docs_root}
+  <docs_root>/<app id>/                            the app's documentation (one folder for all apps: docs_root())
   <model_dir>/scripts/<group>/<name>.py            Python Scripts (header line: see uiagent/script.py); step lists: scripts.py
   <model_dir>/scripts/<group>/<name>.params.json   the Script's Parameter file (values it runs with)
 """
@@ -81,10 +82,12 @@ def slug(s: str) -> str:
 
 # --------------------------------------------------------------------- settings
 
-# tools: uiagent MCP tools a new chat starts with (read-only ones). sidebar: "right" or "left".
+# tools: uiagent MCP tools a new chat starts with (read-only ones). sidebar: "left" (default) or "right".
 # chat_context_chars: past this many characters of history a chat's older turns are condensed (chats.condense).
+# docs_root: the one folder holding every app's documentation (`<docs_root>/<app id>`); see docs_root().
 DEFAULT_SETTINGS = {"provider": "copilot", "models": {"copilot": None, "claude": "sonnet"},
-                    "copilot_host": "", "tools": None, "sidebar": "right", "chat_context_chars": 200000}
+                    "copilot_host": "", "tools": None, "sidebar": "left", "chat_context_chars": 200000,
+                    "docs_root": ""}
 
 
 def settings() -> dict:
@@ -94,6 +97,13 @@ def settings() -> dict:
     if not isinstance(s.get("tools"), list):
         s["tools"] = list(READ_TOOLS)
     return s
+
+
+def docs_root() -> Path:
+    """The one documentation folder of all apps: UIAGENT_DOCS_ROOT, else the `docs_root` setting, else
+    %LOCALAPPDATA%\\uiagent\\docs. An app's docs are `<docs_root>/<app id>` (save_app); nobody picks a folder per app."""
+    root = os.environ.get("UIAGENT_DOCS_ROOT") or _read_json(studio_dir() / "settings.json", {}).get("docs_root")
+    return Path(root or Path(os.environ.get("LOCALAPPDATA") or Path.home()) / "uiagent" / "docs")
 
 
 def save_settings(patch: dict) -> dict:
@@ -134,16 +144,31 @@ def save_app(data: dict) -> dict:
     exe = (data.get("exe") or "").strip().strip('"')
     rec = {
         "id": app_id, "name": name, "exe": exe,
-        "process": (data.get("process") or Path(exe).name or "").strip(),
+        "process": (data.get("process") or ("" if is_uri(exe) else Path(exe).name) or "").strip(),
         "window": (data.get("window") or "").strip(),
         "model_dir": (data.get("model_dir") or "").strip().strip('"') or str(models_dir() / app_id),
-        "docs_dir": (data.get("docs_dir") or "").strip().strip('"'),
+        "docs_dir": str(docs_root() / app_id),       # one place for all docs, never picked per app
         "created": data.get("created") or time.strftime("%Y-%m-%d %H:%M"),
     }
     Path(rec["model_dir"]).mkdir(parents=True, exist_ok=True)
+    Path(rec["docs_dir"]).mkdir(parents=True, exist_ok=True)
     items = [a for a in items if a["id"] != data.get("id")] + [rec]
     _write_json(studio_dir() / "apps.json", items)
     return rec
+
+
+_URI = re.compile(r"^[A-Za-z][A-Za-z0-9+.-]+:")   # a scheme of 2+ letters, so a drive (C:\) is not one
+
+
+def is_uri(target: str) -> bool:
+    """The app's "Executable" is a URI the Windows shell opens (`ms-settings:display`), not a program path. Store-style
+    apps such as Windows Settings start only this way: their exe run directly does not open a window."""
+    return bool(_URI.match((target or "").strip().strip('"')))
+
+
+def start_uri(uri: str) -> None:
+    """Open a URI through the shell, as `start ms-settings:` does."""
+    os.startfile(uri.strip().strip('"'))
 
 
 def delete_app(app_id: str) -> None:
@@ -327,9 +352,9 @@ def delete_script(a: dict, rel: str) -> None:
 
 
 def script_command(a: dict, rel: str, params: dict) -> list:
-    import sys
+    from ..frozen import python_command
     p = _inside(_scripts_root(a), rel)
-    cmd = [sys.executable, str(p)]
+    cmd = python_command(str(p))
     for k, v in params.items():
         cmd += ["--param", f"{k}={v}"]
     return cmd
@@ -353,6 +378,106 @@ def pick(kind: str, start: str = "") -> Optional[str]:
                        text=True, encoding="utf-8", timeout=600, creationflags=NO_WINDOW)
     out = r.stdout.strip()
     return out or None
+
+
+# ------------------------------------------------------------ finding a program by name
+
+# Windows' own apps that start only through a URI (their exe run directly opens no window).
+BUILTIN_URIS = {"settings": ("Settings", "ms-settings:")}
+_STORE_APPS: dict = {"at": 0.0, "items": []}
+
+
+def _start_menu_dirs() -> list:
+    return [Path(os.environ.get(v, "")) / "Microsoft" / "Windows" / "Start Menu" / "Programs"
+            for v in ("ProgramData", "APPDATA") if os.environ.get(v)]
+
+
+def _lnk_target(p: Path) -> str:
+    try:
+        import pythoncom
+        import win32com.client
+        pythoncom.CoInitialize()
+        return win32com.client.Dispatch("WScript.Shell").CreateShortcut(str(p)).TargetPath or ""
+    except Exception:
+        return ""
+
+
+def _app_paths() -> list:
+    """(name, exe) from the App Paths registry keys (HKLM and HKCU)."""
+    import winreg
+    out = []
+    for hive in (winreg.HKEY_LOCAL_MACHINE, winreg.HKEY_CURRENT_USER):
+        try:
+            k = winreg.OpenKey(hive, r"SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths")
+        except OSError:
+            continue
+        with k:
+            for i in range(winreg.QueryInfoKey(k)[0]):
+                try:
+                    name = winreg.EnumKey(k, i)
+                    with winreg.OpenKey(k, name) as sub:
+                        exe = str(winreg.QueryValue(sub, None) or "").strip().strip('"')
+                except OSError:
+                    continue
+                if exe:
+                    out.append((Path(name).stem, os.path.expandvars(exe)))
+    return out
+
+
+def _store_apps() -> list:
+    """(name, AppID) of the Start menu's apps (Get-StartApps), cached for 10 minutes: it takes about a second."""
+    if time.time() - _STORE_APPS["at"] > 600:
+        try:
+            r = subprocess.run(["powershell.exe", "-NoProfile", "-Command",
+                                "[Console]::OutputEncoding=[Text.Encoding]::UTF8;"
+                                "Get-StartApps | ForEach-Object { $_.Name + \"`t\" + $_.AppID }"],
+                               capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=30,
+                               creationflags=NO_WINDOW)
+            _STORE_APPS["items"] = [tuple(line.split("\t", 1)) for line in (r.stdout or "").splitlines() if "\t" in line]
+            _STORE_APPS["at"] = time.time()
+        except (OSError, subprocess.SubprocessError):
+            pass
+    return _STORE_APPS["items"]
+
+
+def find_programs(query: str, limit: int = 10) -> list:
+    """Programs on this PC whose name contains `query`, best first, each ready to register:
+    {name, exe, process, window, source}. Looks in Start menu shortcuts, the App Paths registry, PATH, the Start
+    menu's packaged (Store) apps (`shell:AppsFolder\\<AppID>`) and Windows' own URI apps (Settings)."""
+    q = (query or "").strip().lower()
+    if len(q) < 2:
+        return []
+    out, seen = [], set()
+
+    def add(name: str, exe: str, source: str):
+        if not exe or exe.lower() in seen:
+            return
+        if not is_uri(exe) and (not exe.lower().endswith(".exe") or not os.path.isfile(exe)):
+            return
+        seen.add(exe.lower())
+        name = name[:1].upper() + name[1:] if name.islower() else name     # App Paths keys: "notepad"
+        out.append({"name": name, "exe": exe, "process": "" if is_uri(exe) else Path(exe).name,
+                    "window": name, "source": source})
+
+    for key, (name, uri) in BUILTIN_URIS.items():
+        if q in key or q in name.lower():
+            add(name, uri, "Windows")
+    for d in _start_menu_dirs():
+        for lnk in d.rglob("*.lnk") if d.is_dir() else ():
+            if q in lnk.stem.lower() and not re.search(r"uninstall|readme|help|website", lnk.stem, re.I):
+                add(lnk.stem, _lnk_target(lnk), "Start menu")
+    for name, exe in _app_paths():
+        if q in name.lower():
+            add(name, exe, "App Paths")
+    which = shutil.which(q) or shutil.which(q + ".exe")
+    if which:
+        add(Path(which).stem, which, "PATH")
+    for name, appid in _store_apps():
+        named = {r["name"].lower() for r in out}
+        if q in name.lower() and "!" in appid and name.lower() not in named:   # packaged apps not found above
+            add(name, "shell:AppsFolder\\" + appid, "Store app")
+    out.sort(key=lambda r: (not r["name"].lower().startswith(q), len(r["name"])))
+    return out[:limit]
 
 
 # ---------------------------------------------------------- the agent's brief

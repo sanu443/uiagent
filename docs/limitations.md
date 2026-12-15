@@ -13,6 +13,7 @@ known cost or gap; **risk** = may misbehave, not proven either way. Evidence for
 | B2 | Elevated (administrator) target apps | Windows UIPI: a non-elevated process can't automate an elevated one | Run the MCP server elevated (the project's goal is "no admin") |
 | B3 | Drag and drop, gestures, drawing | There is no UIA pattern for them. The `mouse` policy only clicks | Not implemented |
 | B4 | Several apps in one task | A `Session` holds one attached process. Attaching another replaces it (refs cleared, map switched) | Re-attach between apps, or add multi-session support to the server |
+| B6 | UWP / XAML apps hosted in `ApplicationFrameHost` (Windows **Settings**, checked 2026-12-14) | The frame is found, but on this PC the page (a `Windows.UI.Core.CoreWindow` of `SystemSettings.exe`) showed no children to any client: pywinauto 0 nodes, the .NET bridge only the frame, PowerShell's managed client an empty pane. Same day Notepad's XAML tree read fine and Edge's page was empty too, so it is in the A9 family, not a selector problem | Not worked around on purpose: uiagent's architecture is not changed for one app. Re-check from a normal terminal or after a reboot. Facts: `workspace\documentation\windows-settings\notes.md` |
 | B5 | Long operations inside one tool call (`ui_explore dialogs=true` takes up to ~25 × (4 s wait + 5 s dismiss)) | The stdio server is synchronous: no progress, no cancel. The client's tool timeout may fire first | Keep `limit` small, use `include=` |
 
 ## Limits of the workflow

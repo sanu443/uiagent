@@ -53,13 +53,27 @@ git clone <this repo> C:\tools\uiagent
 
 No admin rights are needed. Python 3.10+ is required; it was tested on 3.15.
 
+### Or as one exe
+
+```powershell
+.\build-exe.ps1          # once, on a PC with Python and internet: makes dist\uiagent.exe (~16 MB)
+```
+
+Copy `dist\uiagent.exe` anywhere; the target PC needs no Python. It takes the same subcommands as
+`py -m uiagent`; with no arguments (or a double-click) it opens Studio (`uiagent.exe studio`, `uiagent.exe run recipe.json`, `uiagent.exe mcp`, …). For an MCP client
+use `"command": "C:\\tools\\uiagent.exe", "args": ["mcp"]`. Studio runs Python Scripts through `uiagent.exe run-py`,
+so they can import only the standard library and uiagent. Start-up takes 1–2 s longer (the exe unpacks to %TEMP%).
+
 ## Studio: the desktop app
 
 ```powershell
 py -m uiagent studio
 ```
 
-Opens uiagent Studio in an app window (Edge or Chrome; installable as a PWA). Register the app you want to
+Opens uiagent Studio in an app window (Edge or Chrome; installable as a PWA), laid out like ChatGPT: Scripts and
+chats in a left sidebar, each Script with a **▶** that runs it in one click with its default values. Add an app by
+typing its name (Studio finds the program on the PC); every app's documentation lives in one folder (Settings).
+Register the app you want to
 automate, chat with **GitHub Copilot** (github.com, Enterprise Cloud and ghe.com hosts) or **Claude Code**
 about it in a ChatGPT-like window, and run deterministic **Scripts**: step lists shown as plain-language steps,
 run with your values, with one progress line (step details and the generated Python only on click). "New script"

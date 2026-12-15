@@ -47,6 +47,7 @@ const ICON_PATHS = {
   app: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18"/>',
   eye: '<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/>',
   pointer: '<path d="m4 4 7 17 2.5-7.5L21 11Z"/>',
+  more: '<circle cx="5" cy="12" r="1.3"/><circle cx="12" cy="12" r="1.3"/><circle cx="19" cy="12" r="1.3"/>',
 };
 const icon = (n, cls = "") => `<svg class="i ${cls}" viewBox="0 0 24 24" aria-hidden="true">${ICON_PATHS[n] || ""}</svg>`;
 
@@ -234,83 +235,78 @@ const isOpen = fl => fl.kind === "steps" ? S.view === "steps" && S.openSteps?.id
   : S.view === "script" && S.openScript?.path === fl.path;
 function renderSidebar() { return isRunView() ? renderRunSidebar() : renderSidebarStudio(); }
 function renderSidebarStudio() {
+  // ChatGPT-like: app switcher, New chat, then two lists (Scripts, Chats). Each Script has a Run button on hover:
+  // one click runs it with its default values. App Model, Projects import, Run view and samples live in the app menu.
   const sb = $("#sidebar"), a = curApp();
-  const pst = p => { const st = S.providers[p] || {}; return `<span title="${esc(PROVIDERS[p].name)}${st.account ? ": " + esc(st.account) : ""}"><span class="dot ${st.signed_in ? "ok" : st.signed_in === false || st.installed === false ? "bad" : ""}"></span>${PROVIDERS[p].short}</span>`; };
-  const groups = {};
   const f = S.filter.toLowerCase();
-  for (const fl of S.scripts) {
-    if (fl.project) continue;                  // a Project's Scripts are listed under it
-    if (f && !(fl.title + " " + fl.group).toLowerCase().includes(f)) continue;
-    (groups[fl.group] ||= []).push(fl);
-  }
-  const scriptsHtml = Object.keys(groups).length ? Object.entries(groups).sort().map(([g, items]) => `
-      <div class="group ${S.closedGroups.has(S.appId + "/" + g) ? "closed" : ""}" data-group="${esc(g)}">
-        <div class="group-head">${icon("chevron")}<span>${esc(g)}</span></div>
-        ${items.map(fl => `<div class="item ${isOpen(fl) ? "on" : ""}" ${fl.kind === "steps" ? `data-steps="${esc(fl.id)}"` : `data-script="${esc(fl.path)}"`} title="${esc(fl.title)}">
-          <span class="t">${esc(fl.title)}</span></div>`).join("")}
-      </div>`).join("")
-    : `<div class="side-empty">${S.scripts.length ? "No Script matches." : "No Scripts yet. Press + and describe one."}</div>`;
+  const general = S.scripts.filter(fl => !fl.project && (!f || (fl.title + " " + fl.group).toLowerCase().includes(f)));
+  const scriptRow = (fl, cls = "") => `<div class="item ${cls} ${isOpen(fl) ? "on" : ""}" ${fl.kind === "steps" ? `data-steps="${esc(fl.id)}"` : `data-script="${esc(fl.path)}"`} title="${esc(fl.title)}">
+      <span class="t">${esc(fl.title)}</span>
+      <button class="icon-btn run" data-quickrun="${esc(fl.kind === "steps" ? fl.id : fl.path)}" data-kind="${fl.kind}" title="Run with its default values">${icon("play")}</button></div>`;
+  const scriptsHtml = general.length ? general.map(fl => scriptRow(fl)).join("")
+    : `<div class="side-empty">${S.scripts.length ? "No Script matches." : "No Scripts yet."}</div>`;
   const projectsHtml = S.projects.map(p => `<div class="item ${S.view === "project" && S.project?.project.id === p.id ? "on" : ""}" data-project="${esc(p.id)}" title="${esc(p.path)}">
       <span class="t">${esc(p.name)}</span></div>
-      ${S.openProjects.has(p.id) ? S.scripts.filter(x => x.project === p.id).map(fl => `<div class="item sub ${isOpen(fl) ? "on" : ""}" data-steps="${esc(fl.id)}" title="${esc(fl.title)}"><span class="t">${esc(fl.title)}</span></div>`).join("") : ""}`).join("");
-  const chats = S.chats;
-  const chatsHtml = chats.length ? chats.map(c => `<div class="item ${S.view === "chat" && S.chatId === c.id ? "on" : ""}" data-chat="${esc(c.id)}" title="${esc(c.title)}">
-      <span class="t">${esc(c.title)}</span><span class="when">${when(c.updated)}</span>
+      ${S.openProjects.has(p.id) ? S.scripts.filter(x => x.project === p.id).map(fl => scriptRow(fl, "sub")).join("") : ""}`).join("");
+  const chatsHtml = S.chats.length ? S.chats.map(c => `<div class="item ${S.view === "chat" && S.chatId === c.id ? "on" : ""}" data-chat="${esc(c.id)}" title="${esc(c.title)}">
+      <span class="t">${esc(c.title)}</span>
       <button class="icon-btn del" data-delchat="${esc(c.id)}" title="Delete chat">${icon("trash")}</button></div>`).join("")
     : `<div class="side-empty">No chats yet.</div>`;
+  const signedIn = ["copilot", "claude"].some(p => S.providers[p]?.signed_in);
   sb.innerHTML = `
-    <div class="sb-top"><div class="brand"><img src="/icon.svg" alt=""><span>uiagent <b>Studio</b></span></div>
-      <button class="icon-btn" id="sbHide" title="Hide sidebar">${icon(S.settings.sidebar === "left" ? "panelL" : "panel")}</button></div>
-    <button class="app-switch" id="appSwitch" title="Switch app">
-      ${a ? `<div class="app-avatar" style="background:${avatarColor(a.id)}">${esc(initials(a.name))}</div>
-      <div class="meta"><div class="name">${esc(a.name)}</div><div class="sub">${esc(a.process || "App Model")}</div></div>`
-      : `<div class="app-avatar" style="background:var(--panel-3);color:var(--muted)">${icon("plus")}</div><div class="meta"><div class="name">Add an app</div><div class="sub">Nothing to automate yet</div></div>`}
-      ${icon("updown")}</button>
-    ${a ? `<button class="sb-row" id="newChat">${icon("edit")}New chat<span class="kbd">Ctrl+Shift+O</span></button>
-    <button class="sb-row ${S.view === "model" ? "on" : ""}" id="openModel">${icon("book")}App Model</button>
+    <div class="sb-top">
+      <button class="app-switch" id="appSwitch" title="Switch app">
+        ${a ? `<div class="app-avatar" style="background:${avatarColor(a.id)}">${esc(initials(a.name))}</div><span class="name">${esc(a.name)}</span>`
+          : `<div class="app-avatar" style="background:var(--panel-3);color:var(--muted)">${icon("plus")}</div><span class="name">Add an app</span>`}
+        ${icon("chevron", "chev")}</button>
+      <button class="icon-btn" id="sbHide" title="Close sidebar">${icon("panelL")}</button></div>
+    ${a ? `<button class="sb-row" id="newChat">${icon("edit")}New chat</button>
     <div class="sb-scroll">
       <div class="sb-section">
-        <div class="sb-head">Scripts<button class="icon-btn" id="newScript" title="New Script">${icon("plus")}</button></div>
-        ${S.scripts.length > 6 ? `<div class="search">${icon("search")}<input class="input" id="scriptFilter" placeholder="Filter Scripts" value="${esc(S.filter)}"></div>` : ""}
+        <div class="sb-head">Scripts<button class="icon-btn" id="newScript" title="New Script (a chat that writes one)">${icon("plus")}</button></div>
+        ${S.scripts.length > 8 ? `<div class="search">${icon("search")}<input class="input" id="scriptFilter" placeholder="Search Scripts" value="${esc(S.filter)}"></div>` : ""}
         ${scriptsHtml}
       </div>
-      <div class="sb-section">
-        <div class="sb-head">Projects<button class="icon-btn" id="newProject" title="Import a Project">${icon("plus")}</button></div>
-        ${projectsHtml}
-      </div>
+      ${S.projects.length ? `<div class="sb-section"><div class="sb-head">Projects</div>${projectsHtml}</div>` : ""}
       <div class="sb-section">
         <div class="sb-head">Chats</div>
         ${chatsHtml}
       </div>
     </div>` : `<div class="sb-scroll"></div>`}
-    <div class="sb-bottom"><div class="prov-status" id="provStatus" title="Sign-in">${pst("copilot")}${pst("claude")}</div>
-      <button class="icon-btn" id="settingsBtn" title="Settings">${icon("gear")}</button></div>`;
+    <div class="sb-bottom"><button class="sb-row" id="settingsBtn" title="Sign-in and settings">${icon("gear")}Settings
+      <span class="dot ${signedIn ? "ok" : "bad"}" title="${signedIn ? "An agent is signed in" : "No agent signed in"}"></span></button></div>`;
   $("#sbHide", sb).onclick = () => { store.set("sbCollapsed", true); applyLayout(); renderMain(); };
   $("#appSwitch", sb).onclick = e => a ? openAppMenu(e.currentTarget) : openAppModal();
   $("#settingsBtn", sb).onclick = () => openSettings();
-  $("#provStatus", sb).onclick = () => openSettings();
   if (!a) return;
-  $("#newChat", sb).onclick = newChat;
-  $("#openModel", sb).onclick = showModel;
+  $("#newChat", sb).onclick = () => newChat();
   $("#newScript", sb).onclick = () => newChat(null, true);
-  $("#newProject", sb).onclick = openProjectModal;
   $$("[data-project]", sb).forEach(el => el.onclick = () => {
     const id = el.dataset.project; S.openProjects.has(id) && S.project?.project.id === id ? S.openProjects.delete(id) : S.openProjects.add(id);
     openProject(id);
   });
   const ff = $("#scriptFilter", sb);
   if (ff) ff.oninput = () => { S.filter = ff.value; const pos = ff.selectionStart; renderSidebar(); const n = $("#scriptFilter"); n.focus(); n.setSelectionRange(pos, pos); };
-  $$(".group-head", sb).forEach(el => el.onclick = () => {
-    const key = S.appId + "/" + el.parentElement.dataset.group;
-    S.closedGroups.has(key) ? S.closedGroups.delete(key) : S.closedGroups.add(key);
-    store.set("closedGroups", [...S.closedGroups]); el.parentElement.classList.toggle("closed");
-  });
+  $$("[data-quickrun]", sb).forEach(b => b.onclick = e => { e.stopPropagation(); quickRun(b.dataset.kind, b.dataset.quickrun); });
   $$("[data-script]", sb).forEach(el => el.onclick = () => openScript(el.dataset.script));
   $$("[data-steps]", sb).forEach(el => el.onclick = () => openSteps(el.dataset.steps));
   $$("[data-chat]", sb).forEach(el => el.onclick = e => {
     if (e.target.closest("[data-delchat]")) return deleteChat(el.dataset.chat);
     openChat(el.dataset.chat);
   });
+}
+
+// One click on a Script's Run button: run it with its default values. Only when the values can't run or a step is
+// marked dangerous does the usual confirmation open, because then the user has to decide.
+async function quickRun(kind, id) {
+  if (kind !== "steps") { await openScript(id); if (S.view === "script") runScript(); return; }
+  if (!(S.view === "steps" && S.openSteps?.id === id)) await openSteps(id);   // the open page keeps its Project and values
+  const f = S.openSteps; if (!f || f.id !== id || S.view !== "steps" || f.running) return;
+  let pre;
+  try { pre = await api.post(`${scriptUrl(f.id)}/preview`, { values: f.values, set: f.set, project: f.project || undefined }); }
+  catch (e) { return toast(e.message, "bad"); }
+  if (Object.keys(pre.errors || {}).length || pre.danger.length) return openRunConfirm(f, f.values, f.set);
+  runSteps(f, { values: pre.values, set: f.set, project: f.project || undefined });
 }
 
 // ---- floating menus
@@ -330,6 +326,8 @@ function openAppMenu(anchor) {
     ${S.apps.map(a => `<div class="mi" data-app="${esc(a.id)}"><div class="app-avatar" style="background:${avatarColor(a.id)};width:24px;height:24px;font-size:10px">${esc(initials(a.name))}</div>
       <div class="meta"><div>${esc(a.name)}</div><div class="sub">${esc(a.process || a.exe || "")}</div></div>${a.id === S.appId ? `<span class="check">${icon("check")}</span>` : ""}</div>`).join("")}
     <div class="sep"></div>
+    <div class="mi" data-act="model">${icon("book")}App Model</div>
+    <div class="mi" data-act="project">${icon("folder")}Import a Project…</div>
     <div class="mi" data-act="edit">${icon("gear")}App settings…</div>
     <div class="mi" data-act="add">${icon("plus")}Add an app…</div>
     <div class="mi" data-act="run">${icon("play")}Run view (published Scripts only)</div>
@@ -338,7 +336,7 @@ function openAppMenu(anchor) {
   $$("[data-app]", m).forEach(el => el.onclick = () => { closeMenu(); if (el.dataset.app !== S.appId) selectApp(el.dataset.app); });
   $$("[data-act]", m).forEach(el => el.onclick = () => {
     closeMenu();
-    ({ edit: () => openAppModal(curApp()), add: () => openAppModal(), sample: addSample, run: () => setMode("run"), import: importScript })[el.dataset.act]();
+    ({ model: showModel, project: openProjectModal, edit: () => openAppModal(curApp()), add: () => openAppModal(), sample: addSample, run: () => setMode("run"), import: importScript })[el.dataset.act]();
   });
 }
 
@@ -486,21 +484,10 @@ function renderChatView() {
         <div class="composer-wrap" id="composerWrap"></div>
       </div></div>`;
   } else if (!S.msgs.length) {
-    const a = curApp(), sum = S.summary || {};
-    const verified = (sum.capabilities || []).filter(c => c.status === "verified");
-    const sugg = [
-      ["book", "Summarise the App Model", "Read the App Model's app index and give me a short overview: its areas, its terms and the Goals recorded so far."],
-      ["layers", "Which Capabilities are verified?", "Which Capabilities are verified? For each: what it does, its parameters and the app version it was verified on. Then list the gaps you see."],
-      ["code", verified[0] ? `Script: ${verified[0].title}` : "Write a Script", verified[0] ? `Write a Script that does "${verified[0].title}", composed from the verified Capability, with its parameters exposed.` : "Write a Script that "],
-      ["eye", "What is open in the app?", `Attach to ${a.name} with uiagent and tell me which windows and dialogs are open right now, and which State of the App Model each one matches.`],
-    ];
     v.innerHTML = `<div class="chat"><div class="welcome">
-        <h1>What should we automate in ${esc(a.name)}?</h1>
-        <p class="lead">Describe a workflow or ask about the app. The agent reads the App Model, checks the live app with the tools you allow, and writes a Script you can save and run.</p>
+        <h1>What should we automate in ${esc(curApp().name)}?</h1>
         <div class="composer-wrap" id="composerWrap"></div>
-        <div class="suggestions">${sugg.map(([ic, t, prompt]) => `<button class="suggestion" data-prompt="${esc(prompt)}">${icon(ic)}${esc(t)}</button>`).join("")}</div>
       </div></div>`;
-    $$(".suggestion", v).forEach(b => b.onclick = () => { const t = $("#prompt"); t.value = b.dataset.prompt; t.focus(); autoGrow(t); });
   } else {
     v.innerHTML = `<div class="chat"><div class="messages" id="messages"></div><div class="composer-wrap" id="composerWrap"></div></div>`;
     renderMessages();
@@ -623,13 +610,13 @@ function renderComposer() {
   else if (st.signed_in === false) banner = `<div class="banner">${icon("key")}<span>${PROVIDERS[c.provider].name} is not signed in.</span><button class="btn sm primary" id="bannerSignin">Sign in</button></div>`;
   w.innerHTML = `${banner}<div class="composer">
       ${S.toolsOpen ? toolsPopHtml(c) : ""}
-      <textarea id="prompt" rows="1" placeholder="Describe a workflow to automate in ${esc(curApp()?.name || "the app")}…">${esc(prev)}</textarea>
+      <textarea id="prompt" rows="1" placeholder="Ask anything, or describe what to automate">${esc(prev)}</textarea>
       <div class="row">
-        <button class="chip ${S.toolsOpen ? "on" : ""} ${nAct ? "warn" : ""}" id="toolsChip" title="uiagent tools the agent may use in this chat">${icon("tool")}Tools<span class="n">${c.tools.length}/${S.tools.length}${nAct ? ` · ${nAct} act` : " · read-only"}</span></button>
+        <button class="chip ${S.toolsOpen ? "on" : ""} ${nAct ? "warn" : ""}" id="toolsChip" title="uiagent tools the agent may use in this chat">${icon("tool")}${nAct ? "Can act on the app" : "Read-only"}</button>
         <button class="send ${S.busy ? "stop" : ""}" id="sendBtn" title="${S.busy ? "Stop" : "Send (Enter)"}">${icon(S.busy ? "stop" : "send")}</button>
       </div>
     </div>
-    <div class="hint-line">${nAct ? "This chat may act on the live app (headless by default). Scripts still run only when you press Run." : "Read-only: the agent can look at the app but not click or type."}</div>`;
+    ${nAct ? `<div class="hint-line">This chat may act on the live app. Scripts still run only when you press Run.</div>` : ""}`;
   const t = $("#prompt");
   t.oninput = () => autoGrow(t); autoGrow(t);
   t.onkeydown = e => { if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); sendChat(); } };
@@ -764,6 +751,7 @@ async function openScript(path) {
 
 function renderScriptView() {
   const f = S.openScript; if (!f) { S.view = "chat"; return renderMain(); }
+  if (!f.editing) return renderScriptRunPage(f);
   const m = $("#main");
   const params = f.meta.params || {};
   const lines = f.code.split("\n").length;
@@ -773,7 +761,8 @@ function renderScriptView() {
       <datalist id="fGroups">${[...new Set(S.scripts.map(x => x.group))].map(g => `<option value="${esc(g)}">`).join("")}</datalist>
       <select class="select" id="fStatus" title="Status">${["draft", "verified", "failing"].map(s => `<option ${s === (f.meta.status || "draft") ? "selected" : ""}>${s}</option>`).join("")}</select>
       <button class="btn primary" id="fSave">${icon("save")}Save${f.dirty ? " •" : ""}</button>
-      ${f.path ? `<button class="icon-btn" id="fDelete" title="Delete this Script">${icon("trash")}</button>` : ""}`, "bordered")}
+      ${f.path ? `<button class="icon-btn" id="fDelete" title="Delete this Script">${icon("trash")}</button>` : ""}
+      <button class="btn ghost sm" id="fDone" title="Back to the Script's page">Done</button>`, "bordered")}
     <div class="view"><div class="script">
       <div class="script-main"><div class="editor"><div class="gutter" id="gutter">${Array.from({ length: lines }, (_, i) => i + 1).join("\n")}</div>
         <div class="code-area"><pre id="codeHl" aria-hidden="true">${hlPy(f.code)}\n</pre><textarea id="code" spellcheck="false" wrap="off">${esc(f.code)}</textarea></div></div></div>
@@ -804,6 +793,7 @@ function renderScriptView() {
   $("#fGroup").oninput = e => { f.meta.group = e.target.value; markDirty(); };
   $("#fStatus").onchange = e => { f.meta.status = e.target.value; markDirty(); };
   $("#fSave").onclick = saveScript;
+  $("#fDone").onclick = async () => { if (f.dirty) await saveScript(); f.editing = false; renderScriptView(); };
   const del = $("#fDelete"); if (del) del.onclick = deleteScript;
   $$("[data-pv]").forEach(i => i.oninput = () => f.values[i.dataset.pv] = i.value);
   const sp = $("#fSaveParams"); if (sp) sp.onclick = saveParamFile;
@@ -813,6 +803,48 @@ function renderScriptView() {
     const ps = Object.entries(f.values || {}).map(([k, v]) => ` --param ${k}=${/\s/.test(v) ? JSON.stringify(String(v)) : v}`).join("");
     navigator.clipboard.writeText(`py "${(S.summary.model_dir || "") + "\\scripts\\" + (f.path || "<save first>").replace(/\//g, "\\")}"${ps}`); toast("Command copied");
   };
+}
+// The Python Script's own page, like a step-list Script's: what it does, its values, Run and the last run's output.
+function renderScriptRunPage(f) {
+  const params = f.meta.params || {}, keys = Object.keys(params), r = f.run;
+  const out = r ? r.lines.filter(l => !/^> /.test(l)) : [];
+  const line = !r ? "" : r.exit == null ? `<span class="dot busy"></span>Running${r.steps.length ? ": " + esc(r.steps[r.steps.length - 1].name) : "…"}`
+    : r.exit === 0 ? `<span class="dot ok"></span>Passed · ${r.steps.length} steps · ${r.seconds} s`
+    : `<span class="dot bad"></span>Failed${r.steps.find(x => !x.ok) ? " at: " + esc(r.steps.find(x => !x.ok).name) : ` (exit ${r.exit})`}`;
+  $("#main").innerHTML = `${headBar(`<h2>${esc(f.meta.title || f.path)}</h2>
+      ${f.showValues && keys.length ? `<button class="btn ghost sm on" id="pHide">Values ${icon("x")}</button>` : ""}
+      <span class="spacer"></span>
+      <button class="icon-btn" id="pMore" title="Values, code, command line">${icon("more")}</button>
+      <button class="btn primary" id="pRun" ${f.running ? "disabled" : ""}>${icon(f.running ? "refresh" : "play", f.running ? "spin" : "")}${f.running ? "Running…" : "Run"}</button>`, "bordered")}
+    <div class="view"><div class="steps-page">
+      ${f.showValues && keys.length ? `<div class="values-panel"><div class="form-group">${keys.map(k => `<label class="field"><span>${esc(k)}</span>
+          <input class="input" data-pv="${esc(k)}" value="${esc(f.values[k] ?? params[k])}"></label>`).join("")}</div>
+        <div class="btn-row"><button class="btn sm" id="pSaveVals">${icon("save")}Save as default</button><button class="btn sm ghost" id="pReset">Defaults</button></div></div>` : ""}
+      ${f.meta.description ? `<p class="lead-text">${esc(f.meta.description)}</p>` : ""}
+      ${r ? `<button class="run-line" id="pLine">${line}${icon("chevron", f.runOpen ? "up" : "")}</button>` : ""}
+      ${r && (f.runOpen || r.exit != null) ? `<pre class="console">${esc(out.join("\n")) || "No output."}</pre>` : ""}
+    </div></div>`;
+  bindHead();
+  const on = (id, fn) => { const el = $("#" + id); if (el) el.onclick = fn; };
+  on("pRun", runScript);
+  on("pHide", () => { f.showValues = false; renderScriptView(); });
+  on("pLine", () => { f.runOpen = !f.runOpen; renderScriptView(); });
+  on("pSaveVals", saveParamFile);
+  on("pReset", () => { f.values = { ...params }; renderScriptView(); });
+  $$("[data-pv]").forEach(i => i.oninput = () => f.values[i.dataset.pv] = i.value);
+  on("pMore", e => {
+    const m = openMenu(e.currentTarget, `${keys.length ? `<div class="mi" data-k="values">${icon("edit")}Values</div>` : ""}
+      <div class="mi" data-k="code">${icon("code")}Edit code</div><div class="mi" data-k="cmd">${icon("copy")}Copy command line</div>`, "right");
+    $$("[data-k]", m).forEach(el => el.onclick = () => {
+      closeMenu();
+      if (el.dataset.k === "values") { f.showValues = !f.showValues; renderScriptView(); }
+      if (el.dataset.k === "code") { f.editing = true; renderScriptView(); }
+      if (el.dataset.k === "cmd") {
+        const ps = Object.entries(f.values || {}).map(([k, v]) => ` --param ${k}=${/\s/.test(v) ? JSON.stringify(String(v)) : v}`).join("");
+        navigator.clipboard.writeText(`py "${(S.summary.model_dir || "") + "\\scripts\\" + f.path.replace(/\//g, "\\")}"${ps}`); toast("Command copied");
+      }
+    });
+  });
 }
 function markDirty() { const f = S.openScript; if (!f.dirty) { f.dirty = true; const b = $("#fSave"); if (b) b.innerHTML = `${icon("save")}Save •`; } }
 function runLogHtml(f) {
@@ -847,7 +879,11 @@ async function runScript() {
   if (!f.path) return;
   f.running = true; f.run = { steps: [], lines: [], exit: null };
   renderScriptView();
-  const upd = () => { const el = $("#runLog"); if (el && S.openScript === f) { el.innerHTML = runLogHtml(f); const c = $(".console", el); if (c) c.scrollTop = c.scrollHeight; } };
+  const upd = () => {
+    if (S.openScript !== f || S.view !== "script") return;
+    if (!f.editing) return renderScriptRunPage(f);
+    const el = $("#runLog"); if (el) { el.innerHTML = runLogHtml(f); const c = $(".console", el); if (c) c.scrollTop = c.scrollHeight; }
+  };
   try {
     await api.stream(`/api/apps/${S.appId}/script/run`, { path: f.path, params: f.values }, ev => {
       if (ev.type === "line") f.run.lines.push(ev.text);
@@ -914,15 +950,12 @@ function renderStepsView() {
     : f.show === "runs" ? runsHtml(f)
     : f.show === "code" ? `<div class="codeblock"><div class="bar"><span class="lang">python</span><div class="acts"><button class="btn sm ghost" id="stCopy">${icon("copy")}Copy</button></div></div><pre><code>${f.code == null ? "Loading…" : hlPy(f.code)}</code></pre></div>`
     : "";
-  const tab = (id, kind, label) => `<button class="btn ghost ${f.show === kind ? "on" : ""}" id="${id}">${label}</button>`;
   const blocked = Object.keys(f.errors || {}).length > 0;
-  $("#main").innerHTML = `${headBar(`${icon(f.op ? "play" : "code")}<h2>${esc(f.script.title)}</h2>
-      ${params.length ? tab("stValues", "values", "Values") : ""}
-      ${f.op ? "" : tab("stChats", "chats", "Chats") + tab("stRevs", "revisions", "Revisions")}
-      ${tab("stRuns", "runs", "Runs")}
-      ${f.op ? "" : `<button class="btn ghost ${f.show === "code" ? "on" : ""}" id="stCode">${f.show === "code" ? "Hide code" : "Show code"}</button>`}
-      ${!f.op && !f.script.project && S.projects.length ? `<button class="btn ghost" id="stRunOn" title="Run on one of the app's Projects">Run on…</button>` : ""}
-      <button class="btn primary" id="stRun" ${f.running || blocked ? "disabled" : ""} title="${blocked ? esc("Fix the values first: " + Object.values(f.errors).join("; ")) : f.op ? "" : f.project ? "A Test run on this Project: a failure goes into the Script chat" : "Runs in the playground Project when there is one"}">${icon(f.running ? "refresh" : "play", f.running ? "spin" : "")}${f.running ? "Running…" : runLabel(f)}</button>`, "bordered")}
+  $("#main").innerHTML = `${headBar(`<h2>${esc(f.script.title)}</h2>
+      ${f.show ? `<button class="btn ghost sm on" id="stHide" title="Close the panel">${esc({ values: "Values", chats: "Chats", revisions: "Revisions", runs: "Runs", code: "Code" }[f.show])} ${icon("x")}</button>` : ""}
+      <span class="spacer"></span>
+      <button class="icon-btn" id="stMore" title="Values, chats, revisions, runs, code">${icon("more")}</button>
+      <button class="btn primary" id="stRun" ${f.running || blocked ? "disabled" : ""} title="${blocked ? esc("Fix the values first: " + Object.values(f.errors).join("; ")) : "Run with the current values"}">${icon(f.running ? "refresh" : "play", f.running ? "spin" : "")}${f.running ? "Running…" : f.op ? "Run" : f.project ? `Run on ${esc(S.projects.find(p => p.id === f.project)?.name || "the Project")}` : "Run"}</button>`, "bordered")}
     <div class="view"><div class="steps-page">
       ${f.notVerified ? `<div class="hint">Not verified on this version: made on ${esc(f.notVerified.exported_on)}, this PC has ${esc(f.notVerified.this_pc)}. Check the first run closely.</div>` : ""}
       ${panel}
@@ -931,22 +964,41 @@ function renderStepsView() {
     </div></div>`;
   bindHead();
   const on = (id, fn) => { const el = $("#" + id); if (el) el.onclick = fn; };
-  on("stValues", () => { f.show = f.show === "values" ? null : "values"; renderStepsView(); });
-  on("stCode", showStepsCode);
-  on("stChats", () => toggleStepsPanel("chats"));
-  on("stRevs", () => toggleStepsPanel("revisions"));
-  on("stRuns", () => toggleStepsPanel("runs"));
+  on("stHide", () => { f.show = null; renderStepsView(); });
+  on("stMore", e => openStepsMenu(f, e.currentTarget));
   on("stNewChat", () => newChat(f.id));
   $$("[data-sc]").forEach(el => el.onclick = () => openChat(el.dataset.sc));
   $$("[data-cmp]").forEach(b => b.onclick = () => compareRevision(+b.dataset.cmp));
   $$("[data-rb]").forEach(b => b.onclick = () => rollbackTo(+b.dataset.rb));
   $$("[data-pub]").forEach(b => b.onclick = () => publishRevision(b.dataset.pub ? +b.dataset.pub : null));
-  on("stRun", () => openRunConfirm(f, f.values, f.set));
-  on("stRunOn", e => openRunOnMenu(f, e.currentTarget));
+  on("stRun", () => quickRun("steps", f.id));
   on("stCopy", () => { navigator.clipboard.writeText(f.code || ""); toast("Code copied"); });
   bindValues(f);
   bindRuns(f);
   bindProgress(f);
+}
+// The Script page's "..." menu: everything that isn't Run. Each item opens one panel above the steps.
+function openStepsMenu(f, anchor) {
+  const params = f.script.params || [];
+  const items = [
+    params.length && ["values", "edit", "Values and Parameter files"],
+    !f.op && ["chats", "chat", "Chats about this Script"],
+    !f.op && ["revisions", "layers", "Revisions and Publish"],
+    ["runs", "refresh", "Run history"],
+    !f.op && ["code", "code", "Show code"],
+    !f.op && ["test", "play", "Test run (a failure goes to the agent)"],
+    !f.op && !f.script.project && S.projects.length && ["runon", "folder", "Run on a Project…"],
+  ].filter(Boolean);
+  const m = openMenu(anchor, items.map(([k, ic, label]) => `<div class="mi" data-k="${k}">${icon(ic)}${esc(label)}</div>`).join(""), "right");
+  $$("[data-k]", m).forEach(el => el.onclick = () => {
+    closeMenu();
+    const k = el.dataset.k;
+    if (k === "code") return showStepsCode();
+    if (k === "test") return openRunConfirm(f, f.values, f.set);
+    if (k === "runon") return openRunOnMenu(f, anchor);
+    if (k === "values") { f.show = f.show === "values" ? null : "values"; return renderStepsView(); }
+    toggleStepsPanel(k);
+  });
 }
 async function toggleStepsPanel(kind) {
   const f = S.openSteps; if (!f) return;
@@ -1415,41 +1467,75 @@ async function pick(kind, input) {
   catch (e) { toast(e.message, "bad"); }
 }
 
+// "Add an app": type the program's name, pick one of the programs found on this PC (store.find_programs: Start menu,
+// App Paths, PATH, Store apps, Settings). The technical fields stay under Details, filled in by the pick.
+// Documentation is never picked per app: it lives in the one docs folder (Settings), under the app's id.
 function openAppModal(a) {
   const isNew = !a; a = a || {};
   const m = modal(`${modalHead(isNew ? "Add an app" : `App settings · ${a.name}`, "app")}
     <div class="modal-body">
-      <label class="field"><span>Executable</span><div class="input-row"><input class="input" id="aExe" placeholder="C:\\Program Files\\Vendor\\App\\app.exe" value="${esc(a.exe || "")}">
-        <button class="btn" data-pick="file" data-for="aExe">${icon("folder")}Browse</button></div>
-        <small>uiagent attaches by process and main window title.</small></label>
-      <div class="two">
-        <label class="field"><span>Name</span><input class="input" id="aName" placeholder="Eclipse" value="${esc(a.name || "")}"></label>
-        <label class="field"><span>Process</span><input class="input" id="aProc" placeholder="eclipse.exe" value="${esc(a.process || "")}"></label>
-      </div>
-      <label class="field"><span>Main window title (regex)</span><input class="input" id="aWin" placeholder="Eclipse" value="${esc(a.window || "")}"></label>
-      <label class="field"><span>Documentation folder <span style="color:var(--faint);font-weight:400">· optional</span></span><div class="input-row"><input class="input" id="aDocs" placeholder="Vendor manuals, your notes, help export…" value="${esc(a.docs_dir || "")}">
-        <button class="btn" data-pick="folder" data-for="aDocs">${icon("folder")}Browse</button></div>
-        <small>Seeds the app index; facts from docs stay <i>unverified</i> until observed. Without docs the agent explores on its own.</small></label>
-      <label class="field"><span>App Model folder</span><div class="input-row"><input class="input" id="aModel" placeholder="default: %LOCALAPPDATA%\\uiagent\\models\\&lt;app&gt;" value="${esc(a.model_dir || "")}">
-        <button class="btn" data-pick="folder" data-for="aModel">${icon("folder")}Browse</button></div>
-        <small>Exploration writes here and Scripts are saved under <code>scripts\\</code>. It is the agent's working folder.</small></label>
+      ${isNew ? `<div class="search big">${icon("search")}<input class="input" id="aFind" placeholder="Type the program's name: Notepad, Eclipse, Settings…" autocomplete="off"></div>
+      <div class="pick-list" id="aFound"></div>` : ""}
+      <details class="details" id="aDetails" ${isNew ? "" : "open"}><summary>${isNew ? "Details (filled in for you)" : "Details"}</summary>
+        <div class="details-body">
+          <label class="field"><span>Executable</span><div class="input-row"><input class="input" id="aExe" placeholder="C:\\Program Files\\Vendor\\App\\app.exe  or  ms-settings:" value="${esc(a.exe || "")}">
+            <button class="btn" data-pick="file" data-for="aExe">${icon("folder")}Browse</button></div></label>
+          <div class="two">
+            <label class="field"><span>Name</span><input class="input" id="aName" placeholder="Eclipse" value="${esc(a.name || "")}"></label>
+            <label class="field"><span>Process</span><input class="input" id="aProc" placeholder="eclipse.exe" value="${esc(a.process || "")}"></label>
+          </div>
+          <label class="field"><span>Main window title (regex)</span><input class="input" id="aWin" placeholder="Eclipse" value="${esc(a.window || "")}"></label>
+          <label class="field"><span>App Model folder</span><div class="input-row"><input class="input" id="aModel" placeholder="default: %LOCALAPPDATA%\\uiagent\\models\\&lt;app&gt;" value="${esc(a.model_dir || "")}">
+            <button class="btn" data-pick="folder" data-for="aModel">${icon("folder")}Browse</button></div></label>
+          <small class="muted-line">Documentation: ${a.docs_dir ? `<code>${esc(a.docs_dir)}</code>` : `the app's folder in the documentation folder (Settings)`}</small>
+        </div></details>
     </div>
     <div class="modal-foot">${isNew ? "" : `<button class="btn ghost danger left" id="aDelete">${icon("trash")}Remove from Studio</button>`}
-      <button class="btn" data-close-modal>Cancel</button><button class="btn primary" id="aSave">${isNew ? "Add app" : "Save"}</button></div>`);
+      <button class="btn" data-close-modal>Cancel</button><button class="btn primary" id="aSave" ${isNew ? "disabled" : ""}>${isNew ? "Add app" : "Save"}</button></div>`);
   $$("[data-pick]", m).forEach(b => b.onclick = () => pick(b.dataset.pick, $("#" + b.dataset.for)));
+  const fill = r => { $("#aExe").value = r.exe; $("#aName").value = r.name; $("#aProc").value = r.process; $("#aWin").value = r.window;
+    $("#aSave").disabled = false; };
+  const canSave = () => { $("#aSave").disabled = !($("#aExe").value.trim() && $("#aName").value.trim()); };
   $("#aExe").oninput = () => {
     const exe = $("#aExe").value.trim().replace(/^"|"$/g, ""), base = exe.split(/[\\/]/).pop();
-    if (!base) return;
-    const nice = base.replace(/\.(exe|lnk|bat|cmd)$/i, "").replace(/[-_]/g, " ").replace(/\b\w/g, c => c.toUpperCase());
-    for (const [id, val] of [["aProc", base], ["aName", nice], ["aWin", nice]]) {
-      const el = $("#" + id); if (!el.value || el.dataset.auto) { el.value = val; el.dataset.auto = 1; }
+    if (base && !/^[a-z][a-z0-9+.-]+:/i.test(exe)) {   // a URI (ms-settings:) names no process
+      const nice = base.replace(/\.(exe|lnk|bat|cmd)$/i, "").replace(/[-_]/g, " ").replace(/\b\w/g, c => c.toUpperCase());
+      for (const [id, val] of [["aProc", base], ["aName", nice], ["aWin", nice]]) {
+        const el = $("#" + id); if (!el.value || el.dataset.auto) { el.value = val; el.dataset.auto = 1; }
+      }
     }
+    canSave();
   };
   ["aProc", "aName", "aWin"].forEach(id => $("#" + id).addEventListener("keydown", e => delete e.target.dataset.auto));
+  $("#aName").addEventListener("input", canSave);
+  const find = $("#aFind");
+  if (find) {
+    let timer = null, seq = 0;
+    find.oninput = () => {
+      clearTimeout(timer);
+      const q = find.value.trim(), box = $("#aFound");
+      if (q.length < 2) { box.innerHTML = ""; return; }
+      box.innerHTML = `<div class="side-empty">${icon("refresh", "spin")} Looking for “${esc(q)}”…</div>`;
+      timer = setTimeout(async () => {
+        const my = ++seq;
+        let found = [];
+        try { found = (await api.get(`/api/programs?q=${encodeURIComponent(q)}`)).programs; } catch (e) { return toast(e.message, "bad"); }
+        if (my !== seq) return;
+        box.innerHTML = found.length ? found.map((r, i) => `<button class="pick-row" data-i="${i}" title="${esc(r.exe)}">
+            <div class="app-avatar" style="background:${avatarColor(r.name.toLowerCase())}">${esc(initials(r.name))}</div>
+            <div class="meta"><div class="name">${esc(r.name)}</div><div class="sub">${esc(r.source)} · ${esc(r.exe)}</div></div></button>`).join("")
+          : `<div class="side-empty">Nothing found for “${esc(q)}”. Open Details and Browse to its .exe.</div>`;
+        $$(".pick-row", box).forEach(b => b.onclick = () => {
+          $$(".pick-row", box).forEach(x => x.classList.toggle("on", x === b)); fill(found[+b.dataset.i]);
+        });
+        if (found.length === 1) $(".pick-row", box).click();
+      }, 250);
+    };
+  }
   $("#aSave").onclick = async () => {
     try {
       const rec = await api.post("/api/apps", { id: a.id, created: a.created, name: $("#aName").value, exe: $("#aExe").value, process: $("#aProc").value,
-        window: $("#aWin").value, docs_dir: $("#aDocs").value, model_dir: $("#aModel").value, research: isNew });
+        window: $("#aWin").value, model_dir: $("#aModel").value, research: isNew });
       S.apps = (await api.get("/api/state")).apps; closeModal();
       await selectApp(rec.id); toast(isNew ? `${rec.name} added` : "Saved");
       if (rec.job) followJob(rec.job);   // a never-explored app: web research, then a Survey (ticket 12)
@@ -1461,7 +1547,7 @@ function openAppModal(a) {
     await api.del(`/api/apps/${a.id}`); S.apps = (await api.get("/api/state")).apps; closeModal();
     selectApp(S.apps[0]?.id || null);
   };
-  setTimeout(() => (isNew ? $("#aExe") : $("#aName")).focus(), 30);
+  setTimeout(() => (isNew ? $("#aFind") : $("#aName")).focus(), 30);
 }
 
 function openSettings() {
@@ -1498,6 +1584,9 @@ function openSettings() {
       <div class="hint">Studio never sees your password or API key: each CLI signs in by itself and keeps its token in the Windows credential store.
         Sign-in opens a console window; finish there, then press <b>Test connection</b> or <b>Refresh</b>.</div>
       <div class="two" style="align-items:start">${card("copilot")}${card("claude")}</div>
+      <label class="field"><span>Documentation folder (all apps)</span><div class="input-row"><input class="input" id="sDocs" placeholder="%LOCALAPPDATA%\\uiagent\\docs" value="${esc(S.settings.docs_root || "")}">
+        <button class="btn" data-pick="folder" data-for="sDocs">${icon("folder")}Browse</button></div>
+        <small>One place for every app's documentation: each app gets its own subfolder, named after the app. Apps added later use it.</small></label>
       <div class="field"><span>Sidebar</span><div class="seg" style="justify-self:start" id="sbSide">
         <button data-side="left" class="${S.settings.sidebar === "left" ? "on" : ""}">Left</button><button data-side="right" class="${S.settings.sidebar !== "left" ? "on" : ""}">Right</button></div></div>
       <div class="field"><span>Tools for new chats</span><small>${(S.settings.tools || []).length} of ${S.tools.length} uiagent tools: ${esc((S.settings.tools || []).join(", ") || "none")}. Change them from a chat's Tools menu with "Use for new chats".</small></div>
@@ -1531,6 +1620,9 @@ function openSettings() {
   const lo = $("#claudeLogout", m);
   if (lo) lo.onclick = async () => { await api.post("/api/providers/claude/logout").catch(e => toast(e.message, "bad")); await refreshClaude(); };
   $$("[data-side]", m).forEach(b => b.onclick = async () => { await saveSettings({ sidebar: b.dataset.side }); applyLayout(); render(); rerender(); });
+  $$("[data-pick]", m).forEach(b => b.onclick = () => pick(b.dataset.pick, $("#" + b.dataset.for)));
+  const sd = $("#sDocs", m);
+  sd.onchange = sd.oninput = () => { clearTimeout(sd._t); sd._t = setTimeout(() => saveSettings({ docs_root: sd.value.trim() }), 400); };
 }
 
 // ------------------------------------------------------------------ Exploration jobs (studio/jobs.py, tickets 11-12)

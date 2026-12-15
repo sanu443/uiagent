@@ -183,3 +183,19 @@ def test_an_operator_picks_a_script_sets_values_runs_it_and_sees_the_result(stud
     assert evs[-1]["ok"] is True and projects(studio.pc.apps[-1]) == ["Operated"]
     [rec] = studio("GET", f"{base}/scripts/{sid}/runs")[1]["runs"]
     assert (rec["ok"], rec["published"], rec["revision"]) == (True, True, 1)
+
+
+def test_an_app_whose_executable_is_a_uri_is_opened_by_the_shell_and_names_no_process(studio, monkeypatch):
+    """Windows Settings starts only through `ms-settings:`; its exe run directly opens no window."""
+    from uiagent.studio import runs as R
+    from uiagent.studio import store as S
+    opened, popen = [], []
+    monkeypatch.setattr(S.os, "startfile", opened.append, raising=False)
+    monkeypatch.setattr(R.subprocess, "Popen", lambda *a, **k: popen.append(a))
+    a = studio("POST", "/api/apps", {"name": "Windows Settings", "exe": "ms-settings:display", "window": "^Settings$"})[1]
+    assert a["process"] == ""
+    R.launch(a)
+    assert opened == ["ms-settings:display"] and popen == []
+    assert not S.is_uri(r"C:\Windows\ImmersiveControlPanel\SystemSettings.exe") and S.is_uri('"ms-settings:"')
+    with pytest.raises(RuntimeError):            # a missing program path still fails as before
+        R.launch({"exe": r"C:\nope\missing.exe"})

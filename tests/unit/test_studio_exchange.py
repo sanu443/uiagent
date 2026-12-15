@@ -45,6 +45,7 @@ class Box:
     def use(self):
         """This PC's folders become the current ones (Studio reads them per request)."""
         self.mp.setenv("UIAGENT_STUDIO_DIR", str(self.root / "studio"))
+        self.mp.setenv("UIAGENT_DOCS_ROOT", str(self.root / "docs"))
         self.mp.setenv("UIAGENT_MODEL_DIR", str(self.root / "models"))
 
     def __call__(self, method, path, body=None):

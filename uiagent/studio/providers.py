@@ -74,7 +74,9 @@ def exe(name: str) -> Optional[str]:
 def mcp_server_spec(extra_env: Optional[dict] = None) -> dict:
     """How to start the uiagent MCP server: this Python, with the repo on PYTHONPATH, plus the chat's own
     variables (App Model folder, safety mode, approvals folder: studio/approvals.py)."""
-    return {"command": sys.executable, "args": ["-m", "uiagent", "mcp"],
+    from ..frozen import self_command
+    cmd = self_command("mcp")
+    return {"command": cmd[0], "args": cmd[1:],
             "env": {"PYTHONPATH": str(REPO_ROOT), "PYTHONIOENCODING": "utf-8", **(extra_env or {})}}
 
 

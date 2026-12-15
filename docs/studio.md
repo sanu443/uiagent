@@ -6,14 +6,36 @@ Terms (App Model, Capability, Script …): [GLOSSARY.md](../GLOSSARY.md).
 
 ## What it is
 
-A desktop app for people, on top of everything else in uiagent. It looks like a chat app: one main area
-and one sidebar (right by default; Settings moves it left; it can be hidden). Labels use the glossary terms.
+A desktop app for people, on top of everything else in uiagent. It looks and behaves like ChatGPT's web app: one
+sidebar on the left (Settings can move it right; it can be hidden) and one main area, ChatGPT's neutral greys,
+16 px conversation text, pill buttons, and little on screen at once: anything secondary sits behind a menu or a
+click. Labels use the glossary terms. Making a Script is expected to happen mostly with an agent (in a Studio chat,
+or outside Studio in the workspace folder with Copilot CLI or Claude Code); Studio's main job is to **run** them.
 
-The sidebar, top to bottom: the **App switcher** (register the program to automate: executable, process,
-window title, an optional docs folder, its App Model folder), **New chat**, **App Model**, then **Scripts**
-grouped by area (its **+** is "New script"; only general Scripts; titles only, no counts or status dots), then **Projects** (its **+** imports one; a
-click opens the Project and unfolds its own Scripts under it, [Projects](#projects)), then the app's own **Chats** (a Script's chats are not listed
-here; they sit behind its **Chats** button), then the providers' sign-in state and Settings.
+The sidebar, top to bottom: the **App switcher** (its menu: switch app, **App Model**, **Import a Project…**, App
+settings, **Add an app…**, Run view, Import a Script, the Eclipse sample), **New chat**, then **Scripts** (the
+general ones, titles only; **+** is "New script"; a search box past 8), then **Projects** (only when the app has
+some; a click opens the Project and unfolds its own Scripts, [Projects](#projects)), then the app's own **Chats** (a
+Script's chats sit behind its page's menu), and **Settings** at the bottom with a dot for the agents' sign-in.
+
+**One-click Run.** Each Script in the sidebar shows **▶** on hover: one click opens it and runs it with its
+default values (`quickRun`: the default Parameter file, else the defaults). Only when those values can't run, or a
+step is marked dangerous, does the usual preview open, because then the user has to decide. A Python Script runs
+with its Parameter file.
+
+**Add an app** is one search box: type the program's name and pick one of the programs found on this PC
+(`GET /api/programs?q=` → `store.find_programs`: Start menu shortcuts, the App Paths registry, PATH, the Start
+menu's packaged apps as `shell:AppsFolder\<AppID>`, and Windows' own URI apps such as Settings → `ms-settings:`).
+The pick fills Executable, Name, Process and Main window title under **Details** (folded; Browse there for a
+program that has no shortcut). There is no documentation field: every app's docs live in **one folder** for all
+apps (Settings → Documentation folder, `store.docs_root`: `UIAGENT_DOCS_ROOT`, else the `docs_root` setting, else
+`%LOCALAPPDATA%\uiagent\docs`), in a subfolder named after the app's id, created when the app is saved.
+
+**Store-style apps (Windows Settings).** Their exe run directly opens no window, so the Executable is a URI:
+`ms-settings:` (or a page, `ms-settings:display`). Studio opens it through the shell (`store.is_uri` / `start_uri`,
+used by `runs.launch` and `projects.restart`) and leaves Process empty by default. The window belongs to
+`ApplicationFrameHost.exe`, not `SystemSettings.exe`: use Process `ApplicationFrameHost.exe` (or none) and Main window
+title `^Settings$`. On this PC its page content is not readable at all (limitations.md B6), so Settings Scripts can't run yet.
 
 The main area shows one of:
 
@@ -23,18 +45,21 @@ The main area shows one of:
    to automate something the agent answers with a **Script** (a step list in a `uiagent-script` block),
    which Studio saves as a draft at once; the chat shows it folded ("Script draft: …", JSON on click) with
    **Open the Script**. "New script" opens such a chat directly ([Script chats](#script-chats)). A new chat
-   starts centred with suggestions, like ChatGPT; each chat keeps its own provider, model and tools, and
-   tool calls stay collapsed until clicked.
-2. **Script** (a step list, [Scripts](#scripts)): the plain-language steps and **Run**, nothing else.
-   **Values** opens the typed Parameter form and its named Parameter files ([Parameters](#parameters)),
-   **Chats** the Script's chats (open one, or start a new chat about it), **Revisions** its saved versions
-   (compare with the current draft, roll back, Publish; [Revisions](#revisions-and-publish)), **Runs** this
-   PC's past runs, **Show code** the generated Python. Run is disabled while the values are invalid; pressing
-   it shows the preview and, for dangerous steps, asks for a confirmation ([Running](#running)).
+   starts centred with one heading and the composer, like ChatGPT; each chat keeps its own provider, model and
+   tools (the composer's chip says "Read-only" or "Can act on the app"), and tool calls stay collapsed until clicked.
+2. **Script** (a step list, [Scripts](#scripts)): the title, the plain-language steps and **Run**, nothing else.
+   The header's **⋯** menu (`openStepsMenu`) holds the rest, each opening one panel above the steps (closed by
+   its chip next to the title): **Values** (the typed Parameter form and its named Parameter files,
+   [Parameters](#parameters)), **Chats** (the Script's chats), **Revisions** (compare, roll back, Publish;
+   [Revisions](#revisions-and-publish)), **Run history**, **Show code** (the generated Python), **Test run** and
+   **Run on a Project…**. Run is disabled while the values are invalid; it runs at once with the current values
+   like the sidebar's ▶, and shows the preview first only for invalid values or dangerous steps ([Running](#running)).
    A run shows one progress line ("Step 3 of 7: …", then "Passed" or "Failed at step 4: …"); a click on it
    lists each step, a failed one with what was expected and what was found.
-   An older hand-written **Python Script** opens in the code editor instead: Parameter file values, Run
-   with the `::step` list and console, Save, Delete, status, and a "Command" button.
+   A **Python Script** (written by an agent outside Studio, or an older hand-written one) opens on the same kind
+   of page (`renderScriptRunPage`): its description, **Run**, then one result line and its printed output. Its **⋯**
+   menu has **Values** (the Parameter file: edit, "Save as default"), **Edit code** (the code editor with Save,
+   Delete, status; **Done** goes back) and **Copy command line**.
 3. **App Model**: a reader (app index → area guides → Capabilities → Screen cards; online research and Project
    profiles from the index), plus **Explore…** ([Exploration jobs](#exploration-jobs-and-web-research)). The
    counts (States, described, verified Capabilities, Frontier left, pruned) and the Knowledge status bar are
@@ -100,7 +125,7 @@ docstring; that list is the reference.
 | `uiagent/studio/runs.py` | Run controller: `form`, `resolve` (measured options, required), `prepare` (values, errors, preview, `danger`), `start_or_attach`, `launch`, `Recorder`, `list_runs`, `get_run` |
 | `uiagent/studio/providers.py` | The two CLI conversations and their event mapping; the tool list (`all_tools`: read, learn or act, from `mcp_server.TOOLS`; `READ_TOOLS`, `LEARN_TOOLS`), `mcp_server_spec` (with the chat's `mcp_env`) and the CLI flags that enforce a chat's tools; `status`, `login`, `login_with_token`, `logout` |
 | `uiagent/studio/store.py` | Studio state, App Model reading (`model_summary`, `read_page`), Script and Parameter file CRUD, `pick`, `system_prompt(app, tools)` |
-| `uiagent/studio/static/` | The UI. `app.js`: state `S`, one render function per region (`renderSidebar`, `renderChatView`/`renderComposer`, `renderStepsView` (step-list Script, with its Values (`valuesHtml`/`fieldHtml`, `openSetMenu`), Chats, Revisions and Runs panels, `openRunConfirm` (preview), `runSteps`) / `renderScriptView` (Python Script), `renderModel`, `renderRunSidebar` (Run view, `S.mode`)), chats loaded from and saved by the server; `md.js`: escaping Markdown renderer |
+| `uiagent/studio/static/` | The UI. `app.js`: state `S`, one render function per region (`renderSidebar` (with `quickRun`, the ▶ one-click Run), `renderChatView`/`renderComposer`, `renderStepsView` (step-list Script; `openStepsMenu` is its ⋯ menu; its Values (`valuesHtml`/`fieldHtml`, `openSetMenu`), Chats, Revisions and Runs panels, `openRunConfirm` (preview), `runSteps`) / `renderScriptView` (Python Script: `renderScriptRunPage`, the code editor behind Edit code), `renderModel`, `renderRunSidebar` (Run view, `S.mode`)), chats loaded from and saved by the server; `md.js`: escaping Markdown renderer |
 | `uiagent/studio/sample/eclipse/` | Hand-written sample App Model (from the verified Eclipse recipes) for the "Load sample" button, with one step-list Script |
 | `uiagent/script.py` | Script runtime: `normalize`, `say`/`steps_text`, typed Parameters (`coerce`, `problems`, `required`, `concrete`, `window_of`), `run`, `generate`, `main`, `backend_for` (`AppNotRunning`); and the helpers of Python Scripts: `header`, `with_header`, `params` (reads the Parameter file), `step` |
 
@@ -352,12 +377,13 @@ Project per app can be the **playground** (`playground: true`): the app's Sandbo
 
 ### Test runs and repair
 
-On the Author's Script page **Run** is a **Test run** (`run {test: true}`, `studio/repair.py`): it runs on the
+The Script page's **Run** (and the sidebar's ▶) runs normally, on whatever the app shows. A **Test run** is
+asked for from the page's **⋯** menu (`run {test: true}`, `studio/repair.py`): it runs on the
 playground Project when there is one; without one the server answers 409 `no_playground {warning}` and the UI asks
 before `confirm_real: true` runs it on the real app/Project. "Run on…" a Project (or Run from a Project page) is
 still a Test run for the Author: on the playground it just runs; on a real Project the server answers 409
 `real_project {warning}` and the UI asks before `confirm_real: true`; a failure goes into the Script chat like any
-Test run. Only the Operator's Run view runs normally (no `test`).
+Test run. Run, ▶ and the Operator's Run view run normally (no `test`).
 
 - **A failed Test run** goes into the Script's most recent chat (a new "Repair: …" chat when it has none): the
   chat gets `pending` (the failure: step number and text, Expected, Found, the values) and `repair: <run id>`, the
@@ -505,7 +531,7 @@ clicked or asked before the user's OK**.
 | `%LOCALAPPDATA%\uiagent\studio\apps.json` (`UIAGENT_STUDIO_DIR`) | registered apps |
 | `%LOCALAPPDATA%\uiagent\studio\approvals\<app>\<chat>\<rid>.json` | a chat's approval requests `{id, tool, action, label, value, text, status}` (`explore/gate.py`) |
 | `%LOCALAPPDATA%\uiagent\studio\projects\<app>.json` | the app's Projects `{projects: [{id, name, path, playground, created}]}` (`studio/projects.py`); paths are this PC's |
-| `%LOCALAPPDATA%\uiagent\studio\settings.json` | default provider and model, Copilot host, tools for new chats, sidebar side, `chat_context_chars` (when chats are condensed) |
+| `%LOCALAPPDATA%\uiagent\studio\settings.json` | default provider and model, Copilot host, tools for new chats, sidebar side (left by default), `chat_context_chars` (when chats are condensed), `docs_root` (the one documentation folder of all apps) |
 | `<App Model>/scripts/<id>/script.json` | a Script (step list, the current draft) (`studio/scripts.py`) |
 | `<App Model>/scripts/<id>/sets/<key>.json`, `sets.json` | its Author Parameter files `{name, values}` and the Author's default `{default: key}` |
 | `%LOCALAPPDATA%\uiagent\studio\scripts\<app>\<id>\sets\`, `sets.json` | this PC's Operator Parameter files and the PC's default `{default: "<scope>/<key>"}` (never touched by a republish or import) |
@@ -528,7 +554,7 @@ served only from inside their folder (`store._inside`). Chat Markdown is escaped
 
 ## Tests
 
-`tests/unit/test_studio.py`: Script header/params/step, the store on temp folders (ids, path guard, sample
+`tests/unit/test_studio.py`: Script header/params/step, the one docs folder and the left sidebar default, `find_programs` (fake sources), the store on temp folders (ids, path guard, sample
 counts, prompt per tool set, Parameter file, migration of a pre-rename `flows/` folder), the HTTP API on a free port (guards, save and run a Script,
 `/api/tools`, Explore returns a plan), the conversation registry (one per chat, capped), the CLI flags for a
 tool set, and the two providers' event and permission mapping fed with recorded CLI lines. No LLM, no GUI. A live check

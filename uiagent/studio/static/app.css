@@ -1,25 +1,28 @@
 /* uiagent Studio. ChatGPT-like: one sidebar (Scripts, then Chats) and a centred conversation.
    Dark-first, light follows the OS. One accent; colours of Knowledge status carry meaning. */
 :root {
-  --bg: #0f1116; --panel: #16191f; --panel-2: #1b1f27; --panel-3: #232833; --line: #262b36; --line-2: #333a48;
-  --text: #e8eaf0; --muted: #a1a8b8; --faint: #6d7488;
-  --accent: #8090ff; --accent-strong: #6574f5; --accent-soft: rgba(128, 144, 255, .14);
+  /* ChatGPT's palette: neutral greys, no coloured accent on chrome; colour only where it carries meaning */
+  --bg: #212121; --panel: #181818; --panel-2: #2a2a2a; --panel-3: #303030; --line: #303030; --line-2: #424242;
+  --text: #ececec; --muted: #b4b4b4; --faint: #8f8f8f;
+  --hover: #262626; --active: #2a2a2a; --bubble: #303030; --composer: #303030; --popover: #353535;
+  --accent: #7ab7ff; --accent-strong: #ececec; --accent-soft: rgba(255, 255, 255, .07);
   --ok: #3fbf86; --warn: #e6a640; --bad: #f06464;
   --st-unknown: #4b5266; --st-seen: #8a93a8; --st-described: #5aaaff; --st-verified: #3fbf86;
   --st-pruned: #e6a640; --st-unverified: #b690ff; --st-draft: #8a93a8; --st-failing: #f06464;
-  --radius: 12px; --radius-sm: 8px;
-  --shadow: 0 12px 40px rgba(0, 0, 0, .45);
-  --font: "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, sans-serif;
-  --mono: "Cascadia Code", "Cascadia Mono", Consolas, "SF Mono", monospace;
-  --sb: 288px;
+  --radius: 16px; --radius-sm: 10px;
+  --shadow: 0 8px 32px rgba(0, 0, 0, .45);
+  --font: ui-sans-serif, -apple-system, system-ui, "Segoe UI Variable Text", "Segoe UI", Helvetica, Arial, sans-serif;
+  --mono: ui-monospace, "Cascadia Code", "Cascadia Mono", Consolas, "SF Mono", monospace;
+  --sb: 260px;
   color-scheme: dark;
 }
 @media (prefers-color-scheme: light) {
   :root {
-    --bg: #ffffff; --panel: #f7f7f9; --panel-2: #f1f2f5; --panel-3: #e8eaef; --line: #e4e6ec; --line-2: #d4d8e1;
-    --text: #1b1f29; --muted: #5a6275; --faint: #8b92a3;
-    --accent: #5865f2; --accent-strong: #4451e0; --accent-soft: rgba(88, 101, 242, .10);
-    --st-unknown: #c3c8d4; --shadow: 0 12px 40px rgba(20, 25, 40, .18);
+    --bg: #ffffff; --panel: #f9f9f9; --panel-2: #f4f4f4; --panel-3: #ececec; --line: #e5e5e5; --line-2: #d9d9d9;
+    --text: #0d0d0d; --muted: #5d5d5d; --faint: #8f8f8f;
+    --hover: #efefef; --active: #e8e8e8; --bubble: #f4f4f4; --composer: #ffffff; --popover: #ffffff;
+    --accent: #0169cc; --accent-strong: #0d0d0d; --accent-soft: rgba(0, 0, 0, .05);
+    --st-unknown: #c3c8d4; --shadow: 0 8px 32px rgba(0, 0, 0, .12);
     color-scheme: light;
   }
 }
@@ -409,3 +412,109 @@ textarea.input { height: auto; padding: 8px 10px; resize: vertical; }
 .plan { border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; margin: 8px 0; background: var(--panel-2); display: grid; gap: 4px; }
 .plan .sub { color: var(--muted); font-size: 12.5px; }
 .plan .btn-row { margin-top: 6px; }
+
+/* ---------- ChatGPT look (sizes, shapes, spacing). Left sidebar, no borders, pills, 16px conversation text ---------- */
+.sidebar { border: 0 !important; }
+.sb-top { padding: 8px 8px 4px; gap: 4px; }
+.app-switch { margin: 0; flex: 1; min-width: 0; width: auto; height: 40px; padding: 0 8px; gap: 8px; border: 0; background: transparent; border-radius: var(--radius-sm); }
+.app-switch:hover { background: var(--hover); border: 0; }
+.app-switch .name { font-size: 15px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.app-switch .chev { width: 14px; height: 14px; color: var(--faint); }
+.app-avatar { width: 24px; height: 24px; border-radius: 7px; font-size: 10px; }
+.sb-row { width: calc(100% - 16px); margin: 0 8px 2px; height: 36px; padding: 0 10px; font-size: 14px; border-radius: var(--radius-sm); }
+.sb-row:hover { background: var(--hover); }
+.sb-row.on { background: var(--active); }
+.sb-row .dot { margin-left: auto; width: 7px; height: 7px; }
+.sb-scroll { padding: 4px 0 12px; }
+.sb-section { padding: 14px 8px 2px; }
+.sb-head { padding: 0 10px 4px; font-size: 13px; font-weight: 400; color: var(--faint); height: 28px; }
+.item { height: 36px; padding: 0 10px; gap: 8px; border-radius: var(--radius-sm); font-size: 14px; }
+.item:hover { background: var(--hover); }
+.item.on { background: var(--active); }
+.item.sub { padding-left: 24px; }
+.item .run { display: none; width: 26px; height: 26px; border-radius: 99px; color: var(--muted); }
+.item .run svg { width: 13px; height: 13px; fill: currentColor; }
+.item:hover .run, .item.on .run { display: grid; }
+.item .run:hover { background: var(--text); color: var(--bg); }
+.sb-bottom { border-top: 0; padding: 8px 0; }
+.sb-bottom .sb-row { margin-bottom: 0; }
+.search input { border-radius: var(--radius-sm); background: transparent; }
+.search.big { margin: 0; }
+.search.big svg { top: 13px; left: 14px; }
+.search.big input { height: 44px; padding-left: 40px; font-size: 15px; border-radius: 99px; }
+.icon-btn { border-radius: var(--radius-sm); }
+.icon-btn:hover { background: var(--hover); }
+
+.main-head { height: 56px; padding: 0 12px; }
+.main-head.bordered { border-bottom: 0; }
+.model-btn { font-size: 18px; font-weight: 500; height: 40px; padding: 0 12px; border-radius: var(--radius-sm); }
+.model-btn:hover { background: var(--hover); }
+.model-btn .sub { font-size: 15px; color: var(--faint); }
+
+.welcome { padding-bottom: 14vh; }
+.welcome h1 { font-size: 28px; font-weight: 400; letter-spacing: 0; margin: 0 0 26px; }
+.composer-wrap { padding: 4px 20px 18px; }
+.composer { max-width: 768px; border: 0; border-radius: 28px; background: var(--composer);
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, .04), 0 4px 12px rgba(0, 0, 0, .12); }
+.composer:focus-within { border-color: transparent; }
+.composer textarea { font-size: 16px; line-height: 24px; padding: 16px 22px 4px; min-height: 56px; }
+.composer textarea::placeholder { color: var(--faint); }
+.composer .row { padding: 6px 10px 10px 12px; }
+.chip { border: 0; height: 36px; padding: 0 12px; font-size: 14px; color: var(--muted); }
+.chip:hover, .chip.on { background: var(--hover); }
+.chip.warn { border: 0; }
+.send { width: 36px; height: 36px; }
+.hint-line { max-width: 768px; font-size: 12px; }
+.banner { max-width: 768px; border-radius: var(--radius); }
+
+.messages { padding: 12px 0 20px; }
+.msg { max-width: 768px; padding: 0 24px; margin-bottom: 28px; }
+.msg.user .bubble { background: var(--bubble); border-radius: 24px; padding: 10px 20px; max-width: 70%; font-size: 16px; line-height: 1.5; }
+.msg.assistant .who { display: none; }
+.prose { font-size: 16px; line-height: 1.75; }
+.prose p { margin: 0 0 16px; }
+.prose code { font-size: 14px; background: var(--panel-2); }
+.codeblock { border: 0; background: var(--panel); border-radius: var(--radius); }
+.codeblock .bar { background: var(--panel-2); border: 0; }
+.tool { border: 0; background: transparent; }
+.tool > summary { padding: 4px 0; }
+
+.btn { height: 36px; padding: 0 16px; border-radius: 99px; border: 1px solid var(--line-2); background: transparent; font-size: 14px; }
+.btn:hover { background: var(--hover); }
+.btn.primary { background: var(--text); border-color: var(--text); color: var(--bg); font-weight: 500; }
+.btn.primary:hover { background: var(--text); opacity: .85; }
+.btn.sm { height: 30px; padding: 0 12px; font-size: 13px; }
+.btn.ghost.on { background: var(--active); color: var(--text); }
+.input, .select, textarea.input { height: 38px; border-radius: var(--radius-sm); background: transparent; }
+.input:focus, .select:focus { border-color: var(--faint); box-shadow: none; }
+
+.menu { background: var(--popover); border: 1px solid var(--line); border-radius: var(--radius); padding: 6px; }
+.menu .mi { height: 38px; padding: 0 10px; border-radius: var(--radius-sm); font-size: 14px; }
+.menu .mi:hover { background: var(--accent-soft); }
+.modal { background: var(--popover); border: 0; border-radius: 20px; }
+.modal-head { padding: 18px 20px 10px; }
+.modal-head h2 { font-size: 18px; font-weight: 500; }
+.modal-body { padding: 6px 20px 18px; }
+.modal-foot { border-top: 0; padding: 4px 20px 20px; }
+.modal-back { background: rgba(0, 0, 0, .55); }
+
+/* "Add an app": the search, the programs found, Details folded */
+.pick-list { display: grid; gap: 2px; max-height: 300px; overflow: auto; }
+.pick-row { display: flex; align-items: center; gap: 12px; padding: 8px 10px; border: 0; border-radius: var(--radius-sm); background: transparent;
+  cursor: pointer; text-align: left; width: 100%; }
+.pick-row:hover { background: var(--accent-soft); }
+.pick-row.on { background: var(--active); outline: 1px solid var(--line-2); }
+.pick-row .meta { min-width: 0; }
+.pick-row .name { font-size: 14px; }
+.pick-row .sub { font-size: 12px; color: var(--faint); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pick-row .app-avatar { width: 30px; height: 30px; font-size: 11px; }
+.details > summary { cursor: pointer; color: var(--muted); font-size: 13px; padding: 4px 0; }
+.details-body { display: grid; gap: 14px; padding-top: 12px; }
+.muted-line { color: var(--faint); font-size: 12px; }
+.steps-page { margin: 0 auto; width: 100%; max-width: 820px; }
+.values-panel { border: 0; background: var(--panel-2); }
+.run-line { border: 0; background: var(--panel-2); border-radius: var(--radius-sm); }
+.main-head .spacer { flex: 1; }
+.main-head h2 { font-size: 16px; font-weight: 500; }
+.lead-text { color: var(--muted); font-size: 15px; margin: 0; }
+.steps-page .console { max-height: 420px; font-size: 13px; }

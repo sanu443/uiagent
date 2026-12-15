@@ -32,7 +32,8 @@ class BridgeError(RuntimeError):
 
 def build(force: bool = False) -> Path:
     """Compile bridge.exe next to bridge.cs (once)."""
-    if EXE.exists() and not force and EXE.stat().st_mtime >= (HERE / "bridge.cs").stat().st_mtime:
+    from ..frozen import FROZEN   # the exe ships a built bridge.exe; unpacked mtimes mean nothing
+    if EXE.exists() and not force and (FROZEN or EXE.stat().st_mtime >= (HERE / "bridge.cs").stat().st_mtime):
         return EXE
     r = subprocess.run(["powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File",
                         str(HERE / "build.ps1")], capture_output=True, text=True, timeout=120)

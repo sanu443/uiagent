@@ -39,7 +39,7 @@ from typing import Callable, Optional
 from .. import script as SC
 from . import runs as R
 from . import scripts as SS
-from .store import _read_json, _write_json, locked, slug, studio_dir
+from .store import _read_json, _write_json, is_uri, locked, slug, start_uri, studio_dir
 
 
 class Ask(Exception):
@@ -323,6 +323,8 @@ def restart(a: dict, project: dict) -> None:
     if proc:
         subprocess.run(["taskkill", "/IM", proc], capture_output=True)
         time.sleep(3)
+    if is_uri(exe) and not start_command(a, project):
+        return start_uri(exe)             # a URI app takes no Project argument
     if not os.path.isfile(exe):
         raise RuntimeError(f"can't start the app: {exe or '(no path)'} is not a program on this PC")
     subprocess.Popen(start_command(a, project) or [exe, project["path"]], cwd=str(Path(exe).parent))

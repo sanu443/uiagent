@@ -50,8 +50,34 @@ def test_script_step_reports_and_exits(capsys):
 @pytest.fixture
 def dirs(tmp_path, monkeypatch):
     monkeypatch.setenv("UIAGENT_STUDIO_DIR", str(tmp_path / "studio"))
+    monkeypatch.setenv("UIAGENT_DOCS_ROOT", str(tmp_path / "docs"))
     monkeypatch.setenv("UIAGENT_MODEL_DIR", str(tmp_path / "models"))
     return tmp_path
+
+
+def test_docs_live_in_one_folder_and_sidebar_is_left(dirs, monkeypatch):
+    from uiagent.studio import store as S
+    assert S.settings()["sidebar"] == "left"
+    a = S.save_app({"name": "Docs App", "docs_dir": r"C:\elsewhere"})          # a picked folder is ignored
+    assert a["docs_dir"] == str(dirs / "docs" / "docs-app") and (dirs / "docs" / "docs-app").is_dir()
+    monkeypatch.delenv("UIAGENT_DOCS_ROOT")
+    S.save_settings({"docs_root": str(dirs / "mydocs")})
+    assert S.save_app({"name": "Other"})["docs_dir"] == str(dirs / "mydocs" / "other")
+
+
+def test_find_programs_by_name(dirs, monkeypatch, tmp_path):
+    from uiagent.studio import store as S
+    exe = tmp_path / "Tools" / "fancyedit.exe"
+    exe.parent.mkdir()
+    exe.write_bytes(b"MZ")
+    monkeypatch.setattr(S, "_start_menu_dirs", lambda: [])
+    monkeypatch.setattr(S, "_app_paths", lambda: [("fancyedit", str(exe)), ("gone", str(tmp_path / "gone.exe"))])
+    monkeypatch.setattr(S, "_store_apps", lambda: [("Fancy Notes", "Vendor.FancyNotes_abc!App"), ("FancyEdit", "x!App")])
+    found = S.find_programs("fancy")
+    assert [(r["name"], r["source"]) for r in found] == [("Fancyedit", "App Paths"), ("Fancy Notes", "Store app")]
+    assert found[0]["process"] == "fancyedit.exe" and found[1]["exe"] == r"shell:AppsFolder\Vendor.FancyNotes_abc!App"
+    assert S.find_programs("settings")[0]["exe"] == "ms-settings:"      # Windows' own URI app
+    assert S.find_programs("x") == []                                   # too short to search
 
 
 def test_apps_scripts_and_path_guard(dirs):

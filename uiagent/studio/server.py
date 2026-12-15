@@ -101,6 +101,7 @@ bar); Edge can also install it as an app (it is a PWA). API (JSON unless noted):
                                           ```uiagent-explore block becomes such a plan (event explore {job})
   GET  .../approvals?chat=<cid>           the chat's actions waiting for approval;  POST .../approvals/<rid> {chat,
                                           approve} the user's answer (studio/approvals.py; chat event approval {request})
+  GET  /api/programs?q=                   programs on this PC matching a name (store.find_programs) -> {programs}
   POST /api/pick                          {kind: file|folder} native dialog -> {path}
 
 The Backend a step-list Script runs on comes from the server's `backend_factory(app, script)` when set (tests
@@ -326,6 +327,8 @@ class Handler(BaseHTTPRequestHandler):
             return self._json({"tools": P.all_tools()})
         if p == ["scripts", "import"] and method == "POST":     # a Script export (studio/exchange.py)
             return self._script_import(q)
+        if p == ["programs"]:                                  # "Add an app": find a program by name
+            return self._json({"programs": S.find_programs(q.get("q", ""))})
         if p == ["pick"] and method == "POST":
             b = self._body()
             return self._json({"path": S.pick(b.get("kind", "file"), b.get("start", ""))})

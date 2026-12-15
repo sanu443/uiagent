@@ -59,7 +59,8 @@ What this project is betting on. Updated whenever evidence changes.
 - Implication if broken: every snapshot is empty, so nothing in uiagent works on this PC, and the exploration prototype can't run.
 - Workaround in Exploration (2026-12-11): `uiagent.explore.bridge.BridgeBackend` reads the tree through the managed client (`uiagent/explore/uia_bridge/bridge.cs`, built by the .NET Framework's csc.exe on first use; no Python package). Select it with `UIAGENT_BACKEND=bridge`. The Survey of Eclipse ran end to end through it (A14).
 - Update 2026-12-11 ~09:25: not reproducing. `py -m uiagent snapshot --process eclipse.exe` returned Eclipse's full tree, `find` matched controls, and a Flow attached and fired `File > New > Java Project` through the pywinauto backend. Cause of the earlier failure unknown; keep the .NET bridge plan until it holds across a reboot.
-- Last checked: 2026-12-11
+- Update 2026-12-14: broken again for top-level listing (`Desktop(backend="uia").windows()` and `py -m uiagent windows` return nothing; the handshake unit test fails on it), while a pid-scoped tree works (Notepad read in full through `PywinautoBackend`). Windows Settings' page and Edge's page content stay empty through every client, managed one included (limitations.md B6).
+- Last checked: 2026-12-14
 
 ## A10: One Describe call per Episode is enough to write good Screen cards
 - Status: holding

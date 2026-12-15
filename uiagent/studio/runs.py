@@ -31,7 +31,7 @@ from typing import Callable, Optional
 
 from .. import script as SC
 from . import scripts as SS
-from .store import _read_json, _write_json
+from .store import _read_json, _write_json, is_uri, start_uri
 
 RUNS = "runs"
 
@@ -148,8 +148,10 @@ def prepare(a: dict, sid: str, body: dict, live: Optional[dict] = None) -> dict:
 
 def launch(a: dict, command: Optional[list] = None) -> None:
     """Start the app from its path (the default `launch`); `command`: the whole command line (the App Model's
-    start command for a Project, studio/projects.py `start_command`)."""
-    exe = a.get("exe") or ""
+    start command for a Project, studio/projects.py `start_command`). A URI (`ms-settings:`) is opened by the shell."""
+    exe = (a.get("exe") or "").strip('"')
+    if not command and is_uri(exe):
+        return start_uri(exe)
     if not os.path.isfile(exe):
         raise RuntimeError(f"the app is not running and its path {exe or '(none)'} is not a program on this PC")
     subprocess.Popen(command or [exe], cwd=str(Path(exe).parent))

@@ -21,6 +21,7 @@ It is built on pywinauto.
 | Working on Exploration or the App Model: the terms (State, Episode, Frontier, Capability …) | [GLOSSARY.md](GLOSSARY.md) |
 | Why the App Model is built the way it is (layout, Agent and Backend seams, safety modes), and why a Script is a step list | [docs/adr/](docs/adr/) |
 | The agreed design for Script authoring and running (Author/Operator, Projects, Script chats, typed Parameters, import/export) | [.scratch/script-authoring/spec.md](.scratch/script-authoring/spec.md) |
+| Writing or running Scripts for one app (the Script workspace: `workspace/`, its helpers, the `add-script` skill in `.claude/skills/`) | [workspace/AGENTS.md](workspace/AGENTS.md) |
 | The Studio GUI: chat with Copilot/Claude and per-chat tools, sign-in (enterprise), Scripts, typed Parameters and named Parameter files, running (preview, dangerous-step confirmation, start-or-attach, run history), the Run view for Operators, Script chats on disk (agent drafts, resume, condensing), revisions and Publish, Projects (Run on this Project, another Project open, Project Exploration and live checklists), Test runs and repair, Script export/import (`run-script`), the App Model view (and its Export/Import), Exploration jobs and web research, the agent acting in a chat (safety mode, approvals), its HTTP API | [docs/studio.md](docs/studio.md) |
 
 ## File map
@@ -39,7 +40,9 @@ It is built on pywinauto.
 | `uiagent/recipe.py` | Recipe JSON: load, validate, `${param}` substitution, `run` (also used by `Session.batch`) |
 | `uiagent/inputs.py` | Physical keyboard/mouse through pywinauto (only under `keyboard`/`mouse` policy) |
 | `uiagent/capture.py` | Last-resort screenshot through PrintWindow, PNG via zlib |
-| `uiagent/__main__.py` | CLI: `mcp`, `studio`, `windows`, `snapshot`, `find`, `menu`, `run`, `run-script` (an exported Script zip) |
+| `uiagent/__main__.py` | CLI (no arguments = `studio`): `mcp`, `studio`, `windows`, `snapshot`, `find`, `menu`, `run`, `run-script` (an exported Script zip), `run-py` (a Python Script file; how the exe runs them) |
+| `uiagent/frozen.py` | Source vs one exe: `FROZEN`, `self_command` (`python -m uiagent …` or `uiagent.exe …`), `python_command` (a Script file, through `run-py` when frozen). Every place uiagent starts itself goes through it |
+| `build-exe.ps1` | Builds `dist\uiagent.exe` (PyInstaller `--onefile`, in `.build-venv`, never a uiagent dependency) with Studio's static files, the sample and a prebuilt `bridge.exe` |
 | `uiagent/explore/__init__.py` | `explore()`: the Exploration entry point (backend, agent, budget, App Model folder, profile, Goal) |
 | `uiagent/explore/agent.py` | The injected `Agent` protocol (seed, triage, describe, propose/fix capability), answer validators, `AgentError` |
 | `uiagent/explore/appmodel.py` | `AppModel`: the stores (`graph.json`, `knowledge.json`, `capabilities/`), `apply_describe`, and the Markdown tree rendered from them |
@@ -63,7 +66,7 @@ It is built on pywinauto.
 | `uiagent/studio/server.py` | Studio: stdlib HTTP server + SSE, API routes (docstring), warm CLI conversation per chat (injectable `conversation_factory`), a chat turn (history on resume, Script draft from the answer, condensing), `open_window` |
 | `uiagent/studio/providers.py` | Studio: `CopilotConversation` (`copilot --acp`), `ClaudeConversation` (`claude -p` stream-json), the uiagent tool list and the CLI flags enforcing a chat's tools, sign-in status/login |
 | `uiagent/studio/scripts.py` | Studio: the Script store, step-list Scripts on disk (`scripts/<id>/script.json`, `revisions/`, `published.json`, Author Parameter files `sets/`): list, get, save (= a new revision), delete, values, generated code, revisions, compare, rollback, publish; named Parameter files of both scopes (`sets`, `save_set`, `delete_set`, `set_values`) and `local_dir` (this PC's Operator sets and run records, under the Studio folder) |
-| `uiagent/studio/runs.py` | Studio: the Run controller: the Parameter `form` (options measured by Exploration, required from the probe), `prepare` (values, validation errors, preview, dangerous steps from the App Model's Screen cards), `start_or_attach` (start the app from its path), run records on this PC (`Recorder`, `list_runs`, `get_run`) |
+| `uiagent/studio/runs.py` | Studio: the Run controller: the Parameter `form` (options measured by Exploration, required from the probe), `prepare` (values, validation errors, preview, dangerous steps from the App Model's Screen cards), `start_or_attach` (start the app from its path, or its URI such as `ms-settings:` through the shell), run records on this PC (`Recorder`, `list_runs`, `get_run`) |
 | `uiagent/studio/projects.py` | Studio: Projects per app (registry on this PC, the playground = Sandbox), Script scope (general / a Project's) and the marked Project Parameter, "Recently used here", a run's target Project (also a path typed into the Project Parameter) opened in the app: started on it by the profile's `open_project` command, else the App Model's open-Project Capability; another or unknown Project open asks; restart fallback |
 | `uiagent/studio/exchange.py` | Studio: Script export to one zip (published revision, manifest with app + version + scope + Parameters + Capabilities used, Author sets, generated Python, chats on request), import (asks for the app / Project path, never touches Operator sets, "not verified on this version"), `run_zip` for `run-script` |
 | `uiagent/studio/projectprofile.py` | Studio: the Project Exploration job started on import (`projects/<pid>/explore`, `/profile`), live options of choice/checklist Parameters with a `source` (read from the running app, else the cached Project profile with a note) for the form, preview and run |
@@ -71,11 +74,13 @@ It is built on pywinauto.
 | `uiagent/studio/jobs.py` | Studio: background jobs: Exploration plans with an estimate (run only after the OK), focused plans from a chat's `uiagent-explore` block, web research + Survey of a newly added app, progress events (one line), reports |
 | `uiagent/studio/approvals.py` | Studio: a chat's safety mode (`sandbox` only while the app shows the chat's playground Project, else `ask`), its MCP environment, approval requests shown in the chat and the user's answer |
 | `uiagent/studio/chats.py` | Studio: the chat store, chats on disk with their full transcript (`chats/`, `scripts/<id>/chats/`); `history` (what a fresh provider conversation gets), `condense` (summary of older turns), `extract_script` (the agent's fenced `uiagent-script` block) |
-| `uiagent/studio/store.py` | Studio: apps/settings JSON (atomic writes, `WRITE_LOCK` / `locked` for read-modify-write), App Model summary and pages, Python Script files and Parameter files (and the one-time move of a pre-rename `flows/` folder to `scripts/`), native pickers, the agent's `system_prompt` (writes step-list Scripts, `SCRIPT_EXAMPLE`) |
+| `uiagent/studio/store.py` | Studio: apps/settings JSON (the one docs folder of all apps: `docs_root`, each app's `docs_dir` = `<docs_root>/<id>`; `find_programs`: a program on this PC by name for "Add an app"; an app's Executable may be a URI: `is_uri`, `start_uri`; atomic writes, `WRITE_LOCK` / `locked` for read-modify-write), App Model summary and pages, Python Script files and Parameter files (and the one-time move of a pre-rename `flows/` folder to `scripts/`), native pickers, the agent's `system_prompt` (writes step-list Scripts, `SCRIPT_EXAMPLE`) |
 | `uiagent/studio/static/` | Studio UI (PWA, vanilla JS): `app.js`, `md.js` (escaping Markdown), `app.css`, `sw.js`, manifest |
 | `uiagent/studio/sample/eclipse/` | Sample App Model for the "Load sample" button (from the verified Eclipse recipes) |
 | `recipes/*.json` | Example recipes (WinForms demo app, Eclipse) |
 | `profiles/*.json` | Exploration profiles per app (deny/allow, extra menu entries, inputs, Sandbox): `eclipse.json` |
+| `workspace/` | The Script workspace: apps, their Scripts and documentation, helper scripts. Own map: [workspace/AGENTS.md](workspace/AGENTS.md) |
+| `.claude/skills/add-script/` | Skill: make, test and register a Script for an app in `workspace/` |
 | `tests/unit/` | Pure logic and the MCP protocol on fake trees (`fakes.py`). No GUI. `fakeapp.py`: scripted fake app behind the Exploration Backend; `stubagent.py`: canned Agent answers; `test_explore_*.py` test at the `explore()` seam; `test_explore_exchange.py`: App Model export/import and merge; `test_studio_appmodel.py`: its Studio routes; `test_studio.py`: Studio store, HTTP API and provider event mapping; `test_studio_scripts.py`: step-list Scripts through the HTTP API on `scriptapp.py` (the fake app they run on), and their generated Python run as a subprocess; `test_studio_chats.py`: Script chats, drafts, revisions/publish and condensation through the HTTP API with `fakeprovider.py` (canned agent turns, records what was sent); `test_studio_params.py`: typed Parameters, validation, measured options and named Parameter files; `test_studio_runs.py`: start-or-attach, preview, dangerous-step confirmation, run history and the Run view; `test_studio_projects.py`: Projects, Run on this Project, another Project open; `test_studio_project_explore.py`: Project Exploration on import and live checklists; `test_studio_repair.py`: Test runs and repair; `test_studio_promote.py`: a Project Script made general; `test_studio_exchange.py`: Script export/import between two clean Studios and `run-script`; `test_studio_jobs.py`: Exploration jobs (estimate, OK, progress, focused plan from a chat); `test_studio_research.py`: web research + Survey on adding an app (fake web search); `test_studio_approvals.py`: Script chats' tools, safety mode, approvals; `test_explore_knowledge.py`: the `ui_note_*` tools and the safety gate; `test_explore_online.py`: online research merged on import |
 | `tests/integration/` | Real apps: `test_demo_app.py` (WinForms fixture in `tests/fixtures/demo_app.ps1`), `test_eclipse.py` (`UIAGENT_ECLIPSE`), `test_explore_eclipse.py` (Exploration through the bridge, `UIAGENT_EXPLORE=1`) |
 
@@ -86,6 +91,7 @@ py -m uiagent mcp                                   # MCP server on stdio
 py -m uiagent studio                                # desktop GUI on 127.0.0.1:8770 (docs/studio.md)
 py -m pytest tests/unit                             # no GUI needed (the handshake test lists real windows)
 py -m pytest tests/integration/test_demo_app.py     # needs an interactive desktop
+.\build-exe.ps1                                     # one exe: dist\uiagent.exe (same subcommands)
 ```
 
 ## Rules
@@ -94,6 +100,9 @@ py -m pytest tests/integration/test_demo_app.py     # needs an interactive deskt
   only runs when the policy allows it, and the result must name the method used.
 - The only dependency is pywinauto. Don't add packages (corporate PCs block installs). That is
   also why the MCP server has no SDK.
+- Code that starts uiagent or a Python Script as a child process uses `uiagent/frozen.py`, never
+  `sys.executable -m uiagent` directly: the exe has no Python. Data files read next to the code
+  must also be added with `--add-data` in `build-exe.ps1`.
 - The GUI map is an optimisation. It must never make an action fail (catch `OSError` and continue).
 - Tool descriptions and `INSTRUCTIONS` in `mcp_server.py` are what the model reads. When behaviour
   changes, update them and README's tool table in the same change.

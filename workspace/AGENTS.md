@@ -1,0 +1,39 @@
+# AGENTS.md — uiagent workspace
+
+Where automation Scripts for desktop apps are made by an agent (Copilot CLI, Claude Code, …) and then run
+by the user from **uiagent Studio** with one click. The uiagent code is the repo one folder up (`..`, its own
+`AGENTS.md`); this folder holds only the apps, their Scripts and their documentation. Don't change uiagent's
+architecture to fit one app: record the limit instead.
+
+**To add a Script** ("add a script for Notepad that …"), follow
+[`../.claude/skills/add-script/SKILL.md`](../.claude/skills/add-script/SKILL.md).
+
+## File map
+
+| Path | Owns |
+|---|---|
+| `apps/<id>/app.json` | One app: `{id, name, exe (path or URI such as ms-settings:), process, window (title regex)}` |
+| `apps/<id>/scripts/<script-id>/script.json` | A step-list Script (uiagent's format: `uiagent/script.py` docstring, example in `uiagent/studio/store.py` `SCRIPT_EXAMPLE`) |
+| `apps/<id>/scripts/<group>/<name>.py` (+ `.params.json`) | A Python Script (header line `# uiagent-script: {...}`), for Scripts that must read values back or need logic |
+| `apps/<id>/` (rest) | The app's App Model: whatever Studio/Exploration writes (graph.json, knowledge.json, …) |
+| `documentation/<id>/` | Everything known about the app: `notes.md` (what works, selectors, limits, verified dates) and any manuals the user drops here. Studio's one docs folder points here (Settings → Documentation folder) |
+| `uiwork.py` | Helpers for Python Scripts: `open_app`, `windows` (Win32, works when UIA is broken), `Window` (tree, `find`, `one`, `read`, `act`; picks the pywinauto or bridge backend), re-exports `params`/`step`. Finds the uiagent code in `..` (override: `UIAGENT_REPO`) |
+| `peek.py` | Print a window's UIA tree or `--find` controls, for exploring before writing a Script |
+| `run.py` | Run one Script from the terminal exactly as Studio does: `py run.py <app> <script>` |
+| `register.py` | Register `apps/*/app.json` in Studio (App Model folder = `apps/<id>`) so the Scripts show in its sidebar |
+
+## Apps
+
+| App | Status |
+|---|---|
+| `windows-settings` | Blocked on this PC: Settings is a UWP app and its page content is not visible to UI Automation from here (see `documentation/windows-settings/notes.md`). `display/read_main_display.py` is written but unverified |
+
+Eclipse has no app folder here yet: its verified workflows are the repo's `recipes/eclipse_*.json` and the
+Studio sample (`uiagent/studio/sample/eclipse/`).
+
+## Rules
+
+- Run Python with `py` (the uiagent code needs pywinauto, installed for that interpreter).
+- A Script is done only after it passed `py run.py …` twice from a fresh start, and everything the test created
+  was cleaned up (see the skill).
+- Keep each fact once: app facts in `documentation/<id>/notes.md`, file roles in the map above.
