@@ -22,6 +22,7 @@ It is built on pywinauto.
 | Working on Exploration or the App Model: the terms (State, Episode, Frontier, Capability …) | [GLOSSARY.md](GLOSSARY.md) |
 | Why the App Model is built the way it is (layout, Agent and Backend seams, safety modes), and why a Script is a step list | [docs/adr/](docs/adr/) |
 | The agreed design for Script authoring and running (Author/Operator, Projects, Script chats, typed Parameters, import/export) | [.scratch/script-authoring/spec.md](.scratch/script-authoring/spec.md) |
+| The planned headless parity with Studio (every GUI action as a command, apps in the background on a hidden desktop): decisions, probe evidence, tickets. Not built yet | [.scratch/headless-parity/spec.md](.scratch/headless-parity/spec.md) |
 | Testing headlessly on a PC whose data must stay there (`uiagent test`, `report`, `mcp-config`), the sanitized run log and what it hides (standard, strict, names-only), the failure report, the agent's run notes (`ui_log`) | [docs/headless.md](docs/headless.md) |
 | The test loop with Copilot at work and Claude at home: publishing `uiagent.exe` + `AGENT_MANUAL.md` as the GitHub release `test-latest` (`publish-release.ps1`), the one-command download, `--version`, both prompts (`docs/prompts/copilot-test.md`, `claude-fix.md`) | [docs/release.md](docs/release.md) |
 | What the work PC's agent reads to operate the exe (commands, exit codes, Copilot sign-in, local config, report, common failures). Change it with any behavior it describes | [AGENT_MANUAL.md](AGENT_MANUAL.md) |
