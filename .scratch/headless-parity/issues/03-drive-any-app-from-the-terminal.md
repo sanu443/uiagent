@@ -6,7 +6,7 @@ Shared decisions and probe evidence: [spec](../spec.md).
 
 **Blocked by:** 01 (Run a Script in the background), 02 (The engine starts itself, plus the parity test)
 
-**Status:** ready-for-agent
+**Status:** done (2026-12-15)
 
 - [x] Attach, snapshot, click, type, wait and verify work as separate commands on Notepad++ and Eclipse, using refs from an earlier snapshot
 - [x] Every MCP tool can be called from the terminal with the same name, arguments and result, taken from the one tool list
