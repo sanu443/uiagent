@@ -1,6 +1,8 @@
 """The headless Author client (uiagent/studio/author.py) against Studio's HTTP API, with the fake provider and the
 fake app the Scripts run on (scriptapp.py). Ticket 01 of agent-authored-scripts: a chat that yields a Script draft,
 an Approval round trip, a Test run with a failing step, Publish. The client remembers the chat between calls."""
+import json
+
 import pytest
 
 from uiagent.explore import gate as G
@@ -140,3 +142,64 @@ def test_a_tool_line_shows_the_input_sent_before_the_tool_finished(studio, dirs,
     code, out = ask("say", "press OK")
     [line] = [x for x in out.splitlines() if "[tool failed]" in x]
     assert '"action": "click"' in line and "TargetError" in line
+
+
+def test_every_author_command_can_answer_in_json(studio, dirs, ask):  # noqa: F811
+    a, p = fake_app(studio, dirs)
+
+    def js(*args):
+        code, out = ask(*args, "--json")
+        return code, json.loads(out)
+    assert js("apps") == (0, {"ok": True, "apps": studio("GET", "/api/state")[1]["apps"]})
+    assert js("projects", a["id"])[1]["projects"][0]["id"] == p["id"]
+    code, d = js("new", a["id"], "--playground", "--provider", "claude")
+    assert code == 0 and d["chat"]["project"] == p["id"]
+    assert js("status")[1]["chat"] == d["chat"]["id"]
+    assert js("use", d["chat"]["id"])[1]["chat"]["id"] == d["chat"]["id"]
+    studio.fake.turns += [[{"type": "tool", "id": "t", "name": "ui_find", "input": {}, "status": "done"},
+                           {"type": "text", "text": answer(BROKEN)}]]
+    code, d = js("say", "Make a project")
+    assert code == 0 and "Here is the Script." in d["text"] and d["script"]["revision"] == 1
+    assert [e["name"] for e in d["events"] if e["type"] == "tool"] == ["ui_find"]
+    assert js("approvals") == (0, {"ok": True, "approvals": []})
+    assert js("script")[1]["script"]["revision"] == 1 and "main(SCRIPT)" in js("script", "--code")[1]["code"]
+    code, d = js("test-run")
+    assert code == 1 and d["ok"] is False and d["done"]["failed_step"]
+    assert [s for s in d["steps"] if not s["ok"]][0]["expected"]
+    studio.pc.app = project_app(p["path"])
+    studio.fake.turns.append(answer(TWO))
+    js("say", "")
+    code, d = js("publish")
+    assert code == 1 and "passing run" in d["error"]
+    assert js("test-run")[0] == 0
+    assert js("publish")[1]["published"] == 2
+
+
+def test_a_question_names_its_flag_in_json_and_wrong_usage_is_a_failure(studio, dirs, ask):  # noqa: F811
+    a = studio("POST", "/api/apps", {"name": "Fake", "exe": r"C:\fake\fake.exe"})[1]      # no playground
+    code, out = ask("script", "--json")
+    assert code == 1 and "no current" in json.loads(out)["error"]
+    ask("new", a["id"])
+    studio.fake.turns.append(answer(TWO))
+    ask("say", "Make a project")
+    code, out = ask("test-run", "--json")
+    d = json.loads(out)
+    assert code == 2 and d["ok"] is False and d["answer"] == "--real" and d["no_playground"]
+    with pytest.raises(SystemExit) as e:
+        ask("nonsense")
+    assert e.value.code == 1
+
+
+def test_author_starts_the_engine_itself(dirs, monkeypatch, capsys):  # noqa: F811
+    from uiagent.commands import main as command
+
+    from .test_engine import free_port
+    monkeypatch.setenv("UIAGENT_STUDIO_PORT", str(free_port()))
+    monkeypatch.delenv("UIAGENT_STUDIO_URL", raising=False)
+    try:
+        assert author.main(["status"]) == 0 and command(["engine", "status"]) == 0
+        assert "not running" in capsys.readouterr().out             # what it remembers needs no engine
+        assert author.main(["apps"]) == 0
+        assert "started the Studio engine" in capsys.readouterr().err
+    finally:
+        command(["engine", "stop", "--force"])

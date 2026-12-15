@@ -1,0 +1,14 @@
+# Page routes that ticket 07 gives a command. Delete a line when its command is there, the file when it is empty.
+POST /api/apps/{}/explore
+GET /api/apps/{}/jobs/{}
+POST /api/apps/{}/jobs/{}/cancel
+GET /api/apps/{}/jobs/{}/events
+POST /api/apps/{}/jobs/{}/start
+GET /api/apps/{}/model
+GET /api/apps/{}/model/export
+POST /api/apps/{}/model/import
+GET /api/apps/{}/page
+POST /api/apps/{}/projects
+DELETE /api/apps/{}/projects/{}
+GET /api/apps/{}/projects/{}
+POST /api/apps/{}/projects/{}

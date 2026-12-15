@@ -18,6 +18,8 @@
   python -m uiagent background list | close               # the apps left running there
   python -m uiagent report                                # failure report of the newest log
   python -m uiagent mcp-config --out uiagent-mcp.json         # Copilot CLI: --additional-mcp-config @uiagent-mcp.json
+  python -m uiagent app list                              # Studio from the terminal: app, engine, provider, settings
+                                                          # (uiagent/commands/; they start the engine themselves)
   uiagent.exe --version                                   # the commit this exe was built from (AGENT_MANUAL.md)
 """
 from __future__ import annotations
@@ -31,7 +33,9 @@ import sys
 def main(argv=None):
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8")
-    ap = argparse.ArgumentParser(prog="uiagent")
+    from . import commands
+    ap = argparse.ArgumentParser(prog="uiagent", epilog="Studio from the terminal (each has its own --help): "
+                                                        + ", ".join(commands.names()))
     sub = ap.add_subparsers(dest="cmd", required=True)
     sub.add_parser("mcp")
     w = sub.add_parser("windows")
@@ -71,11 +75,14 @@ def main(argv=None):
     st = sub.add_parser("studio")
     st.add_argument("--port", type=int)
     st.add_argument("--no-window", action="store_true")
+    st.add_argument("--auto", action="store_true", help=argparse.SUPPRESS)   # started by a command (studio/engine.py)
     args = sys.argv[1:] if argv is None else list(argv)
     if args[:1] in (["--version"], ["-V"], ["version"]):
         from .frozen import version_line
         print(version_line())
         return 0
+    if args[:1] and args[0] in commands.names():    # one module per group, found by its file name
+        return commands.main(args)
     if args[:1] == ["author"]:                      # its own parser (its options may come first)
         from .studio.author import main as author_main
         return author_main(args[1:])
@@ -93,7 +100,8 @@ def main(argv=None):
 
     if a.cmd == "studio":
         from .studio.server import main as studio_main
-        return studio_main((["--port", str(a.port)] if a.port else []) + (["--no-window"] if a.no_window else []))
+        return studio_main((["--port", str(a.port)] if a.port else []) + (["--no-window"] if a.no_window else [])
+                           + (["--auto"] if a.auto else []))
     if a.cmd == "run-py":
         import runpy
         sys.argv = [a.file, *a.rest]

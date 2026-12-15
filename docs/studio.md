@@ -115,6 +115,7 @@ docstring; that list is the reference.
 | File | Owns |
 |---|---|
 | `uiagent/studio/server.py` | HTTP routes (App Model export/import: `_model_export` and the `model/import` route, on `explore/exchange.py`), SSE streaming of chat and Script runs (`_run_steps`: step-list Scripts in-process; `_run_script`: Python Scripts as a subprocess), a chat turn (`_chat`, `_with_script`, `_take_script`, `_condense`), the injectable `backend_factory`, `conversation_factory` and `conversations` (else `default_factory` and the `CONVS` registry), host/header guard, `open_window` |
+| `uiagent/studio/engine.py`, `client.py` | The server as a process and the client of its API: [The engine and the commands](#the-engine-and-the-commands) |
 | `uiagent/studio/chats.py` | Chat store: `create`, `get`, `save`, `patch`, `delete`, `list_chats` (the app's or one Script's), `attach` / `detach_all` (move under a Script and back), `add_event` (provider event → transcript), `history`, `condense`, `extract_script`, `SUMMARY_SYSTEM` |
 | `uiagent/studio/scripts.py` | Script store: `list_scripts`, `get`, `save` (create when no id; always a new revision), `delete`, `values`, `save_values`, `code`, `revisions`, `revision`, `compare`, `rollback`, `publish`, `published`; Parameter files `sets`, `save_set`, `delete_set`, `set_values`; `local_dir` (this PC's data about a Script) |
 | `uiagent/studio/projects.py` | Projects: `list_projects`, `get`, `save` (import / rename / playground), `delete`, `playground`, `page` (`scripts_of`, `recent`); scope: `scoped` (the agent's Script → general or a Project's, with the marked Project Parameter), `project_param`, `context` (tells the agent the chat's Project); running: `run_body`, `form`, `from_values` / `by_path` (the run's target from the marked Parameter), `detect`, `shows`, `capability`, `open_in_app`, `start_command`, `restart`, `ensure_open`, `Ask` (a 409 question) |
@@ -514,11 +515,9 @@ is open on this PC.
 
 `studio/author.py` (`py -m uiagent author …`) lets an agent such as Claude Code play the Author with no browser,
 one person-like turn per call, through the same routes the page uses. It is how the agent-authored-scripts
-spec proves the whole path end to end. Start Studio without a window, then:
+spec proves the whole path end to end. It starts the engine itself when none is running:
 
 ```powershell
-py -m uiagent studio --no-window --port 8771          # or any running Studio
-$env:UIAGENT_STUDIO_URL = "http://127.0.0.1:8771"     # default http://127.0.0.1:8770
 py -m uiagent author apps                             # registered apps;  projects APP  (* = playground)
 py -m uiagent author new eclipse --playground --provider copilot   # a Script chat on the Sandbox Project
 py -m uiagent author say "Make a Java project called ScriptDemo"   # streamed answer, tool lines, draft / approval
@@ -530,11 +529,43 @@ py -m uiagent author publish
 ```
 
 The client remembers the app, chat and Script in `author.json` in the Studio folder (`--state` to change it), so
-each call continues the same conversation; `use CHAT --app APP` resumes an older chat. Exit codes: 0 done, 1
+each call continues the same conversation; `use CHAT --app APP` resumes an older chat. `--json` after any command
+prints its result as one object (`say`: `text`, `script`, `approvals`, `events`; `test-run`: `steps`, `done`,
+`repair_chat`). Exit codes: 0 done, 1
 failed (a failed Test run, an HTTP error), 2 Studio asks the Author first (dangerous steps → `--confirm`, no
 playground or a real Project → `--real`, another Project open → `--switch open|restart|here`). A tool line shows the tool's input even when the
 provider sends it only with the call's first event (Copilot's ACP). The rule for a
 fair test: say only what a person would say (the task, answers, corrections); never paste selectors or a Script.
+
+## The engine and the commands
+
+**The engine** is Studio's server as a process (`studio/engine.py`): one per data folder, held by a lock. Commands use
+the running one, else start `uiagent studio --auto` (no window, outlives the command, output in `engine.log`) on port
+8770 (`UIAGENT_STUDIO_PORT`), or a free port when that is taken; `engine.json` says where. Opening Studio while an
+engine runs only opens a window on it. The page holds `/api/engine` open as an EventSource, so the engine knows
+how many windows use it: `engine stop` asks first (exit 2, `--force`) while there is one, or when the user started
+this Studio. `--url` / `UIAGENT_STUDIO_URL` names another server; such an address is never started.
+
+**The commands** are `uiagent <group> <command>`, one module per group in `uiagent/commands/`:
+
+| Group | Commands |
+|---|---|
+| `app` | `list`, `find NAME`, `add NAME` or `add [NAME] --exe PATH` (`--research`: web research and a Survey, as the page does), `change APP`, `forget APP`, `sample` |
+| `engine` | `status`, `start`, `stop [--force]` |
+| `provider` | `status [claude or copilot] [--deep]`, `login P`, `token copilot [--env NAME]`, `logout P`, `models P` |
+| `settings` | `show`, `set KEY=VALUE ...`, `tools` |
+
+All of them (and `author`) take `--json` and exit with 0 done, 1 failed (also wrong usage), 2 a question to answer,
+naming the flag that answers it. A token comes from stdin, a hidden prompt or a named environment variable, never an
+argument. The sign-in console opens on the user's desktop (`providers.start_console`) wherever the engine runs.
+
+**Adding a command:** the interface is described in `uiagent/commands/__init__.py`. Add `commands/<group>.py` with
+`register(group)`; nothing else lists it. Call the server with a literal template
+(`ctx.api.get("/api/apps/{}/projects", app)`). Test it through `tests/unit/commandline.py` (`Cli`).
+
+**The parity test** (`tests/unit/test_parity.py`, reading the sources with `routes.py`) compares the routes the page
+calls with those templates. A route with neither a command nor a line in `tests/unit/parity_missing/<ticket>.txt`
+fails, and so does a line whose command exists: delete it. Only `POST /api/pick` and `.../reveal` are exempt for good.
 
 ## Exploration jobs and web research
 
@@ -577,6 +608,7 @@ clicked or asked before the user's OK**.
 | Path | Content |
 |---|---|
 | `%LOCALAPPDATA%\uiagent\studio\apps.json` (`UIAGENT_STUDIO_DIR`) | registered apps |
+| `%LOCALAPPDATA%\uiagent\studio\engine.json`, `engine.lock`, `engine.log` | the running engine's address, its lock, the output of the last one a command started (`studio/engine.py`) |
 | `%LOCALAPPDATA%\uiagent\studio\approvals\<app>\<chat>\<rid>.json` | a chat's approval requests `{id, tool, action, label, value, text, status}` (`explore/gate.py`) |
 | `%LOCALAPPDATA%\uiagent\studio\projects\<app>.json` | the app's Projects `{projects: [{id, name, path, playground, created}]}` (`studio/projects.py`); paths are this PC's |
 | `%LOCALAPPDATA%\uiagent\studio\settings.json` | default provider and model, Copilot host, tools for new chats, sidebar side (left by default), `chat_context_chars` (when chats are condensed), `docs_root` (the one documentation folder of all apps) |
@@ -684,8 +716,15 @@ playground Project Script inherits its Project; the brief has the agent explore 
 `tests/unit/test_studio_author.py`: the headless Author client against the HTTP API (fake provider + fake app): a
 chat on the playground yields a draft the client shows (tool line, streamed text, `script`), an Approval round
 trip, a failing Test run with expected/found put into the chat and sent on by `say ""`, the repair needing a
-passing run before Publish, Publish and the Run view list; Studio not running is said plainly. A live smoke check
+passing run before Publish, Publish and the Run view list; every command in JSON; a named address that does not
+answer is said plainly, else the engine is started. A live smoke check
 with the Copilot provider on Eclipse (read-only question) passed on 2026-12-15.
+
+`tests/unit/test_engine.py` (real engine processes on a temp data folder): started by the first command and used by the
+second, one for commands started together, stop asking while a window is open or the user started it, a taken port, a
+stale record, a start failure. `test_command_app.py`, `test_command_settings.py`, `test_command_provider.py` (fake
+CLIs): the commands against the HTTP API. `test_client.py`: files, event streams, a stream cut off. `test_parity.py`:
+page routes against commands.
 
 `tests/unit/test_studio_appmodel.py`: App Model export from one app and import into another through the
 HTTP API (zip download with `X-App-Version`, header guard, the copy equals the original, a non-zip refused).

@@ -506,6 +506,15 @@ def status(provider: str, deep: bool = False, host: Optional[str] = None) -> dic
     return res
 
 
+def start_console(args: list) -> None:
+    """Start a program in its own console on the user's desktop. A child inherits its parent's Win32 desktop, and
+    the engine may run on a hidden one, where nobody could finish the sign-in. (subprocess can't name a desktop.)"""
+    import win32process
+    si = win32process.STARTUPINFO()
+    si.lpDesktop = r"WinSta0\Default"
+    win32process.CreateProcess(None, subprocess.list2cmdline(args), None, None, False, NEW_CONSOLE, None, None, si)
+
+
 def login(provider: str, host: Optional[str] = None) -> dict:
     """Open the CLI's own sign-in in a console window (browser/device flow). The user finishes there."""
     if provider == "claude":
@@ -516,12 +525,14 @@ def login(provider: str, host: Optional[str] = None) -> dict:
         args = [path, "login"] + (["--host", host] if host else [])
     if not path:
         raise RuntimeError(f"{provider} CLI is not installed")
-    subprocess.Popen(args, creationflags=NEW_CONSOLE)
+    start_console(args)
     return {"started": " ".join(Path(args[0]).stem if i == 0 else a for i, a in enumerate(args))}
 
 
 def login_with_token(token: str, host: Optional[str] = None) -> dict:
     """Copilot only: `copilot login --with-token` stores a fine-grained PAT (Copilot Requests permission)."""
+    if not token.strip():
+        raise ValueError("no token given")
     path = exe("copilot")
     if not path:
         raise RuntimeError("copilot CLI is not installed")
@@ -529,7 +540,8 @@ def login_with_token(token: str, host: Optional[str] = None) -> dict:
     p = subprocess.run(args, input=token.strip() + "\n", capture_output=True, text=True, encoding="utf-8",
                        timeout=60, creationflags=NO_WINDOW)
     if p.returncode != 0:
-        raise RuntimeError((p.stderr or p.stdout or "copilot login failed").strip()[-400:])
+        said = (p.stderr or p.stdout or "copilot login failed").replace(token.strip(), "<SECRET>")
+        raise RuntimeError(said.strip()[-400:])
     return {"ok": True}
 
 

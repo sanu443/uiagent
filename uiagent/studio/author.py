@@ -1,5 +1,5 @@
-"""Headless Author client: drive a running Studio through its HTTP API, one person-like turn per call, with no
-browser. Made so that an agent (Claude Code) can play the Author end to end (docs/studio.md, "Driving Studio
+"""Headless Author client: drive Studio through its HTTP API, one person-like turn per call, with no browser; it
+starts the engine (studio/engine.py) when none is running. Made so that an agent (Claude Code) can play the Author end to end (docs/studio.md, "Driving Studio
 headlessly"). Standard library only; it uses only routes the Studio page uses.
 
   py -m uiagent author apps                                   registered apps
@@ -20,11 +20,13 @@ headlessly"). Standard library only; it uses only routes the Studio page uses.
   py -m uiagent author publish [--revision N]
   py -m uiagent author status                                 what the client remembers
 
-Global options: --url (default $UIAGENT_STUDIO_URL or http://127.0.0.1:8770), --state FILE (default: author.json in
-the Studio folder). The state file remembers the app, chat and Script between calls.
+Options: --json after any command (one JSON object instead of text); before it --url (default $UIAGENT_STUDIO_URL,
+else this PC's engine), --state FILE (default: author.json in the Studio folder). The state file remembers the app,
+chat and Script between calls.
 
-Exit codes: 0 done; 1 failed (HTTP error, a failed Test run); 2 Studio asks the Author first (a 409: dangerous
-steps, no playground, a real or another Project open). The question is printed with the flag that answers it.
+Output and exit codes are those of every command (uiagent/commands/__init__.py): 0 done; 1 failed (HTTP error, a
+failed Test run); 2 Studio asks the Author first (a 409: dangerous steps, no playground, a real or another Project
+open). The question is printed with the flag that answers it.
 """
 from __future__ import annotations
 
@@ -32,57 +34,11 @@ import argparse
 import json
 import os
 import sys
-import urllib.error
-import urllib.request
 from pathlib import Path
-from typing import Callable, Optional, TextIO
-from urllib.parse import quote
+from typing import Optional, TextIO
 
-DEFAULT_URL = "http://127.0.0.1:8770"
-TIMEOUT = 3600          # an agent turn or a run may take many minutes
-
-
-class ApiError(Exception):
-    def __init__(self, status: int, data):
-        self.status, self.data = status, data
-        super().__init__(f"HTTP {status}: {data.get('error') if isinstance(data, dict) else data}")
-
-
-class Client:
-    """Studio's HTTP API as the page calls it (X-Studio on every request that changes anything)."""
-
-    def __init__(self, url: str):
-        self.url = url.rstrip("/")
-
-    def _req(self, method: str, path: str, body: Optional[dict]):
-        data = None if body is None else json.dumps(body).encode()
-        req = urllib.request.Request(self.url + path, data=data, method=method,
-                                     headers={"Content-Type": "application/json", "X-Studio": "1"})
-        try:
-            return urllib.request.urlopen(req, timeout=TIMEOUT)
-        except urllib.error.HTTPError as e:
-            raw = e.read().decode("utf-8", "replace")
-            try:
-                payload = json.loads(raw)
-            except ValueError:
-                payload = {"error": raw}
-            raise ApiError(e.code, payload) from None
-
-    def get(self, path: str):
-        with self._req("GET", path, None) as r:
-            return json.loads(r.read().decode())
-
-    def post(self, path: str, body: Optional[dict] = None):
-        with self._req("POST", path, body or {}) as r:
-            return json.loads(r.read().decode())
-
-    def stream(self, path: str, body: dict, on_event: Callable[[dict], None]) -> None:
-        """POST and read a text/event-stream, one `data: {json}` line per event."""
-        with self._req("POST", path, body) as r:
-            for raw in r:
-                line = raw.decode("utf-8", "replace").rstrip("\r\n")
-                if line.startswith("data: "):
-                    on_event(json.loads(line[6:]))
+from ..commands import Failed, Parser, Question, finish
+from .client import ApiError, Client
 
 
 # ------------------------------------------------------------------------------------------------- state
@@ -113,81 +69,84 @@ def _short(v, n: int = 100) -> str:
 
 
 class Author:
-    def __init__(self, client: Client, st: dict, out: TextIO):
-        self.c, self.st, self.out = client, st, out
+    """Each command prints for a person (`p`, silent with --json) and returns its data for --json."""
+
+    def __init__(self, client: Client, st: dict, out: TextIO, as_json: bool = False):
+        self.c, self.st, self.out, self.json = client, st, out, as_json
 
     def p(self, *parts) -> None:
-        print(*parts, file=self.out, flush=True)
+        if not self.json:
+            print(*parts, file=self.out, flush=True)
+
+    def text(self, s: str) -> None:
+        if not self.json:
+            self.out.write(s)
+            self.out.flush()
 
     def need(self, *keys: str) -> None:
         missing = [k for k in keys if not self.st.get(k)]
         if missing:
             hint = "`new APP` or `use CHAT`" if "chat" in missing or "app" in missing else "a chat that made a Script"
-            raise SystemExit(f"no current {' / '.join(missing)}: start with {hint}")
-
-    @property
-    def app_url(self) -> str:
-        return f"/api/apps/{quote(self.st['app'])}"
-
-    @property
-    def script_url(self) -> str:
-        return f"{self.app_url}/scripts/{quote(self.st['script'])}"
+            raise Failed(f"no current {' / '.join(missing)}: start with {hint}")
 
     # -- apps and projects
-    def apps(self, a) -> int:
-        for x in self.c.get("/api/state")["apps"]:
+    def apps(self, a) -> dict:
+        apps = self.c.get("/api/state")["apps"]
+        for x in apps:
             self.p(f"{x['id']:<24} {x.get('name', '')}  {x.get('exe') or ''}")
-        return 0
+        return {"apps": apps}
 
-    def projects(self, a) -> int:
+    def projects(self, a) -> dict:
         app = a.app or self.st.get("app")
         if not app:
-            raise SystemExit("name the app: projects APP")
-        for x in self.c.get(f"/api/apps/{quote(app)}/projects")["projects"]:
+            raise Failed("name the app: projects APP")
+        found = self.c.get("/api/apps/{}/projects", app)["projects"]
+        for x in found:
             self.p(f"{'*' if x.get('playground') else ' '} {x['id']:<24} {x.get('name', '')}  {x.get('path', '')}")
-        return 0
+        return {"projects": found}
 
     # -- chats
-    def new(self, a) -> int:
+    def new(self, a) -> dict:
         project = a.project
         if a.playground:
-            plays = [x for x in self.c.get(f"/api/apps/{quote(a.app)}/projects")["projects"] if x.get("playground")]
+            plays = [x for x in self.c.get("/api/apps/{}/projects", a.app)["projects"] if x.get("playground")]
             if not plays:
-                raise SystemExit(f"{a.app} has no playground Project (add one in Studio, or POST .../projects)")
+                raise Failed(f"{a.app} has no playground Project (add one in Studio, or POST .../projects)")
             project = plays[0]["id"]
         body = {"provider": a.provider, "for_script": True, "script": a.script, "project": project}
         if a.model:
             body["model"] = a.model
-        chat = self.c.post(f"/api/apps/{quote(a.app)}/chats", body)
+        chat = self.c.post("/api/apps/{}/chats", a.app, body=body)
         self.st.clear()
         self.st.update(app=a.app, chat=chat["id"], script=chat.get("script"), project=chat.get("project"))
         self.p(f"chat {chat['id']} ({chat.get('provider')}{', on Project ' + project if project else ''})")
-        return 0
+        return {"chat": chat}
 
-    def use(self, a) -> int:
+    def use(self, a) -> dict:
         app = a.app or self.st.get("app")
         if not app:
-            raise SystemExit("name the app: use CHAT --app APP")
-        chat = self.c.get(f"/api/apps/{quote(app)}/chats/{quote(a.chat)}")
+            raise Failed("name the app: use CHAT --app APP")
+        chat = self.c.get("/api/apps/{}/chats/{}", app, a.chat)
         self.st.update(app=app, chat=chat["id"], script=chat.get("script"), project=chat.get("project"))
         self.p(f"chat {chat['id']}: {chat.get('title') or ''} ({len(chat.get('messages') or [])} messages)")
-        return 0
+        return {"chat": chat}
 
-    def say(self, a) -> int:
+    def say(self, a) -> dict:
         self.need("app", "chat")
-        state = {"text": False, "failed": False}
+        state = {"text": False, "failed": None}
+        events, saved = [], {}
         inputs: dict = {}                       # a tool's input comes with its first event (ACP), not its last
 
         def end_text():
             if state["text"]:
-                self.out.write("\n")
+                self.text("\n")
                 state["text"] = False
 
         def on(ev: dict) -> None:
             t = ev.get("type")
+            events.append(ev)
             if t == "text":
-                self.out.write(ev.get("text") or "")
-                self.out.flush()
+                self.text(ev.get("text") or "")
                 state["text"] = True
                 return
             if t in ("thought", "session", "status", "permission"):
@@ -205,6 +164,7 @@ class Author:
                     self.p(f"!! uiagent MCP server: {', '.join(s.get('status', '?') for s in bad)}")
             elif t == "script":
                 self.st["script"] = ev["id"]
+                saved.update({k: ev.get(k) for k in ("id", "title", "revision", "created")})
                 self.p(f"== Script draft saved: {ev['id']} revision {ev['revision']} ({ev.get('title', '')})")
             elif t == "script_error":
                 self.p(f"!! The Script in this answer was not saved: {ev.get('error')}")
@@ -214,50 +174,59 @@ class Author:
             elif t == "explore":
                 self.p(f"== Exploration plan {ev['job'].get('id')}: {_short(ev['job'].get('estimate') or ev['job'])}")
             elif t in ("error", "explore_error"):
-                state["failed"] = True
-                self.p(f"!! {ev.get('text') or ev.get('error')}")
+                state["failed"] = str(ev.get("text") or ev.get("error"))
+                self.p(f"!! {state['failed']}")
             elif t == "done":
                 s = ev.get("stats") or {}
                 if s.get("seconds") is not None:
                     self.p(f"-- turn done in {s['seconds']:.1f} s")
 
-        self.c.stream(f"{self.app_url}/chat", {"chat_id": self.st["chat"], "message": a.text}, on)
+        self.c.stream("/api/apps/{}/chat", self.st["app"], body={"chat_id": self.st["chat"], "message": a.text},
+                      on_event=on)
         end_text()
-        return 1 if state["failed"] else 0
+        data = {"text": "".join(e.get("text") or "" for e in events if e.get("type") == "text"),
+                "script": saved or None, "approvals": [e["request"] for e in events if e.get("type") == "approval"],
+                "events": [e for e in events if e.get("type") not in ("text", "thought")]}
+        if state["failed"]:
+            raise Failed("the turn had an error: " + state["failed"], **data)
+        return data
 
     # -- approvals
     def _pending(self) -> list:
-        return [r for r in self.c.get(f"{self.app_url}/approvals?chat={quote(self.st['chat'])}")["approvals"]
+        return [r for r in self.c.get("/api/apps/{}/approvals", self.st["app"],
+                                     query={"chat": self.st["chat"]})["approvals"]
                 if r.get("status", "pending") == "pending"]
 
-    def approvals(self, a) -> int:
+    def approvals(self, a) -> dict:
         self.need("app", "chat")
         pend = self._pending()
         for r in pend:
             self.p(f"{r['id']}: {r.get('text')}")
         if not pend:
             self.p("no pending Approval requests")
-        return 0
+        return {"approvals": pend}
 
-    def decide(self, a, yes: bool) -> int:
+    def decide(self, a, yes: bool) -> dict:
         self.need("app", "chat")
         rid = a.request
         if not rid:
             pend = self._pending()
             if len(pend) != 1:
-                raise SystemExit(f"{len(pend)} pending requests: name one ({', '.join(r['id'] for r in pend)})")
+                raise Failed(f"{len(pend)} pending requests: name one ({', '.join(r['id'] for r in pend)})")
             rid = pend[0]["id"]
-        r = self.c.post(f"{self.app_url}/approvals/{quote(rid)}", {"chat": self.st["chat"], "approve": yes})
+        r = self.c.post("/api/apps/{}/approvals/{}", self.st["app"], rid,
+                        body={"chat": self.st["chat"], "approve": yes})
         self.p(f"{rid}: {r['request']['status']}")
-        return 0
+        return {"request": r["request"]}
 
     # -- the Script
-    def script(self, a) -> int:
+    def script(self, a) -> dict:
         self.need("app", "script")
         if a.code:
-            self.p(self.c.get(f"{self.script_url}/code")["code"])
-            return 0
-        s = self.c.get(self.script_url)
+            code = self.c.get("/api/apps/{}/scripts/{}/code", self.st["app"], self.st["script"])["code"]
+            self.p(code)
+            return {"code": code}
+        s = self.c.get("/api/apps/{}/scripts/{}", self.st["app"], self.st["script"])
         title = (s.get("script") or {}).get("title") or s.get("title") or self.st["script"]
         pub = f"published revision {s['published']}" if s.get("published") else "not published"
         self.p(f"{title}  [{self.st['script']}, revision {s.get('revision')}, {pub}"
@@ -267,9 +236,9 @@ class Author:
             self.p("Parameters: " + ", ".join(f"{x['name']}={x.get('default', '')!r}" for x in params))
         for i, line in enumerate(s.get("steps_text") or [], 1):
             self.p(f"{i:>3}. {line}")
-        return 0
+        return {"script": s}
 
-    def test_run(self, a) -> int:
+    def test_run(self, a) -> dict:
         self.need("app", "script")
         values = dict(kv.split("=", 1) for kv in a.param)
         body = {"test": True, "values": values}
@@ -281,7 +250,7 @@ class Author:
             body["confirm_real"] = True
         if a.switch:
             body["switch"] = a.switch
-        result = {"ok": None}
+        data: dict = {"steps": [], "done": {}, "repair_chat": None}
 
         def on(ev: dict) -> None:
             t = ev.get("type")
@@ -290,6 +259,7 @@ class Author:
             elif t == "start":
                 self.p(f"Test run: {ev.get('total')} steps")
             elif t == "step":
+                data["steps"].append(ev)
                 mark = "ok  " if ev.get("ok") else "FAIL"
                 self.p(f"{mark} {ev['index'] + 1:>3}. {ev.get('text')}  ({ev.get('seconds', 0):.2f} s)")
                 if not ev.get("ok"):
@@ -297,9 +267,9 @@ class Author:
                     self.p(f"        found:    {ev.get('found')}")
             elif t == "repair":
                 self.p(f"-- the failure was put into Script chat {ev['chat']}: `say \"\"` sends it to the agent")
-                self.st["chat"] = ev["chat"]
+                self.st["chat"] = data["repair_chat"] = ev["chat"]
             elif t == "done":
-                result["ok"] = bool(ev.get("ok"))
+                data["done"] = ev
                 if ev.get("error"):
                     self.p(f"FAILED: could not run: {ev['error']}")
                 else:
@@ -308,53 +278,48 @@ class Author:
                            + (f"  (run {ev['run']})" if ev.get("run") else ""))
 
         try:
-            self.c.stream(f"{self.script_url}/run", body, on)
+            self.c.stream("/api/apps/{}/scripts/{}/run", self.st["app"], self.st["script"], body=body, on_event=on)
         except ApiError as e:
-            return self._asked(e)
-        return 0 if result["ok"] else 1
+            self._asked(e)
+        if not data["done"].get("ok"):
+            raise Failed("the Test run failed", **data)
+        return data
 
-    def _asked(self, e: ApiError) -> int:
+    def _asked(self, e: ApiError) -> None:
+        """A refused Test run: Studio's question with the flag that answers it, or what is wrong."""
         d = e.data if isinstance(e.data, dict) else {}
         if e.status == 409:
             if d.get("danger"):
-                self.p("Studio asks first: dangerous steps:")
-                for x in d["danger"]:
-                    self.p(f"  step {x['index'] + 1}: {x.get('text')}: {x.get('why')}")
-                self.p("Run again with --confirm to run them.")
-                return 2
-            for key, flag in (("no_playground", "--real"), ("real_project", "--real")):
+                steps = "\n".join(f"  step {x['index'] + 1}: {x.get('text')}: {x.get('why')}" for x in d["danger"])
+                raise Question(f"Studio asks first: dangerous steps:\n{steps}", "--confirm", **d)
+            for key in ("no_playground", "real_project"):
                 if d.get(key):
-                    self.p(f"Studio asks first: {d[key].get('warning')}\nRun again with {flag} to run anyway.")
-                    return 2
+                    raise Question(f"Studio asks first: {d[key].get('warning')}", "--real", **d)
             if d.get("project_open"):
                 po = d["project_open"]
-                self.p(f"Studio asks first: {po.get('warning') or 'another Project is open'} (open: {po.get('open')}, "
-                       f"target: {po.get('target')})\nRun again with --switch open|restart|here.")
-                return 2
+                raise Question(f"Studio asks first: {po.get('warning') or 'another Project is open'} "
+                               f"(open: {po.get('open')}, target: {po.get('target')})",
+                               "--switch open|restart|here", **d)
         if e.status == 400 and d.get("errors"):
-            for k, v in d["errors"].items():
-                self.p(f"!! {k}: {v}")
-            return 1
-        self.p(f"!! {e}")
-        return 1
+            raise Failed("\n".join(f"{k}: {v}" for k, v in d["errors"].items()), errors=d["errors"])
+        raise e
 
-    def publish(self, a) -> int:
+    def publish(self, a) -> dict:
         self.need("app", "script")
-        try:
-            r = self.c.post(f"{self.script_url}/publish", {} if a.revision is None else {"revision": a.revision})
-        except ApiError as e:
-            return self._asked(e)
+        r = self.c.post("/api/apps/{}/scripts/{}/publish", self.st["app"], self.st["script"],
+                        body={} if a.revision is None else {"revision": a.revision})
         self.p(f"published revision {r['published']}")
-        return 0
+        return {"published": r["published"]}
 
-    def status(self, a) -> int:
-        self.p(json.dumps({"url": self.c.url, **self.st}, indent=1))
-        return 0
+    def status(self, a) -> dict:
+        self.p(json.dumps(self.st, indent=1))
+        return dict(self.st)
 
 
 def parser() -> argparse.ArgumentParser:
-    ap = argparse.ArgumentParser(prog="uiagent author", description="Drive Studio as the Author, with no browser.")
-    ap.add_argument("--url", default=os.environ.get("UIAGENT_STUDIO_URL") or DEFAULT_URL)
+    ap = Parser(prog="uiagent author", description="Drive Studio as the Author, with no browser.")
+    ap.add_argument("--url", default=os.environ.get("UIAGENT_STUDIO_URL"),
+                    help="use the engine at this address only (default: this PC's, started when needed)")
     ap.add_argument("--state", type=Path)
     sub = ap.add_subparsers(dest="cmd", required=True)
     sub.add_parser("apps")
@@ -386,6 +351,8 @@ def parser() -> argparse.ArgumentParser:
     pb = sub.add_parser("publish")
     pb.add_argument("--revision", type=int)
     sub.add_parser("status")
+    for p in sub.choices.values():
+        p.add_argument("--json", action="store_true", help="print the result as one JSON object")
     return ap
 
 
@@ -394,22 +361,15 @@ def main(argv=None, out: Optional[TextIO] = None) -> int:
     a = parser().parse_args(argv)
     path = a.state or default_state()
     st = load(path)
-    au = Author(Client(a.url), st, out)
+    au = Author(Client(a.url), st, out, a.json)
     handler = {"apps": au.apps, "projects": au.projects, "new": au.new, "use": au.use, "say": au.say,
                "approvals": au.approvals, "approve": lambda x: au.decide(x, True),
                "deny": lambda x: au.decide(x, False), "script": au.script, "test-run": au.test_run,
                "publish": au.publish, "status": au.status}[a.cmd]
     try:
-        code = handler(a)
-    except ApiError as e:
-        print(f"!! {e}", file=out)
-        code = 1
-    except urllib.error.URLError as e:
-        print(f"!! Studio is not reachable at {a.url}: {e.reason} (start it: py -m uiagent studio --no-window)", file=out)
-        code = 1
+        return finish(lambda: handler(a), a.json, out, out)
     finally:
         save(path, st)
-    return code
 
 
 if __name__ == "__main__":

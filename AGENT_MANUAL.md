@@ -31,6 +31,13 @@ uiagent.exe mcp
 uiagent.exe run      RECIPE.json [--param K=V]... [--json]
 uiagent.exe run-script X.uiagent-script.zip [--set NAME] [--param K=V]... [--json]
 uiagent.exe studio   [--port N] [--no-window]
+
+uiagent.exe app      list | find NAME | add NAME | add [NAME] --exe PATH | change APP ... | forget APP | sample
+uiagent.exe engine   status | start | stop [--force]
+uiagent.exe provider status [P] [--deep] | login P [--host H] | token copilot [--env NAME] [--host H] | logout P | models P
+uiagent.exe settings show | set KEY=VALUE... | tools
+uiagent.exe author   apps | projects [APP] | new APP ... | use CHAT | say TEXT | approvals | approve | deny
+                     | script [--code] | test-run ... | publish | status
 ```
 
 `--window` takes a regular expression matched against window titles (`--process NAME.exe` also works).
@@ -96,7 +103,7 @@ If `curl.exe` is blocked, the same with PowerShell:
 With GitHub CLI: `gh release download test-latest -R sanu443/uiagent -p uiagent.exe -p AGENT_MANUAL.md -D "$env:LOCALAPPDATA\uiagent\bin" --clobber`.
 
 A download overwrites the old exe. It fails if the old exe is still running (an MCP server that a Copilot
-session started, a Studio window): close that first (`Get-Process uiagent | Stop-Process` only if you
+session started, a Studio window, the engine: `uiagent.exe engine stop`): close that first (`Get-Process uiagent | Stop-Process` only if you
 started it).
 
 Do not build from source on the test PC. The exe is the thing under test.
@@ -194,9 +201,40 @@ It writes one run log per server process (`UIAGENT_LOG=off` switches that off).
 ### `run RECIPE.json`, `run-script X.zip`
 Replay a recorded recipe, or a Script exported from Studio. Exit 0 passed, 1 failed, 2 no app.
 
+### Studio from the terminal: `app`, `engine`, `provider`, `settings`, `author`
+What the Studio GUI does, without it. `uiagent.exe <group> --help` and `uiagent.exe <group> <command> --help` list every
+option. They share one background process, the engine: the first command that needs it starts it without a window and
+says so on stderr; the next ones use it. Nothing has to be started by hand.
+
+- `--json` after any of these commands prints one JSON object instead of text: `{"ok": true, ...}`,
+  `{"ok": false, "error": ...}` or `{"ok": false, "question": ..., "answer": "--flag"}`.
+- **Exit codes: 0 done; 1 failed, also wrong usage; 2 a question: nothing was done, run it again with the flag it names.**
+
+```
+uiagent.exe app add "Notepad++"                  # finds the program by name; several matches: exit 2, choose with --exe
+uiagent.exe app add Editor --exe "C:\Tools\ed.exe" --window "Ed.*"    # --window: regular expression for the title
+uiagent.exe app list --json
+uiagent.exe app change editor --name "My editor"      # what you leave out stays
+uiagent.exe app forget editor                         # its App Model and Scripts stay on disk
+uiagent.exe settings set provider=claude models.claude=opus
+uiagent.exe provider status                           # installed? signed in?
+uiagent.exe provider login claude                     # opens a console on the user's desktop; the user finishes there
+uiagent.exe provider token copilot --env MY_TOKEN     # or pipe it in; never as an argument. It is not shown or logged
+uiagent.exe engine status
+uiagent.exe engine stop                               # exit 2 while a Studio window uses it, or the user started it
+```
+
+`app add --research` also starts web research (LLM) and a Survey that starts and reads the app; without it nothing runs.
+**Stop the engine when you are done and before replacing the exe** (a running exe cannot be overwritten). If
+`engine stop` asks, the user is working in Studio: ask them before `--force`.
+
+`author` makes a Script by talking to the LLM in a Studio chat: `author new APP`, `author say "..."`, `author script`,
+`author test-run`, `author publish`. It remembers the chat between calls.
+
 ### `studio`
 The GUI (opens in a window; `--no-window` only serves `http://127.0.0.1:8770`). Running the exe with no
-arguments also opens it. Not needed for headless tests.
+arguments also opens it. Not needed for headless tests. If an engine
+is already running, the window opens on that one.
 
 ## BACKGROUND (the app never shows on the user's screen)
 
@@ -274,7 +312,7 @@ copilot login --host https://ORG.ghe.com   # only for a GitHub data-residency (g
 No browser possible: `copilot login --with-token` reads a fine-grained personal access token with the
 "Copilot Requests" permission from stdin; or set `COPILOT_GITHUB_TOKEN` for one session. Never paste a
 token into a report, a prompt or a file in a repo. `uiagent.exe studio` shows the sign-in state
-(Settings) and can start the same login.
+(Settings) and can start the same login; from the terminal: `uiagent.exe provider status` and `provider login copilot`.
 
 If Copilot CLI is not installed and winget is blocked, ask the person; do not install software on your
 own. (Copilot CLI's install options and flags change; check `copilot --help` and GitHub's Copilot CLI
@@ -379,7 +417,7 @@ For a failure before uiagent ran (download, antivirus, sign-in), write the same 
 | `curl: (22) … 404` | The release is being replaced (it takes a minute after a push). Wait 2 minutes, retry |
 | `curl: (35)` / certificate revocation error | Corporate TLS inspection: add `--ssl-no-revoke` |
 | exe deleted right after download, or "Access is denied" / "blocked by group policy" | Antivirus or AppLocker. Report it; do not try to get around it. The person may need an allow-list entry |
-| download fails with "being used by another process" | An old `uiagent.exe` (MCP server, Studio) still runs: close it |
+| download fails with "being used by another process" | An old `uiagent.exe` (MCP server, Studio, engine) still runs: `uiagent.exe engine stop`, close the others |
 | first start takes 5-10 s | Normal: the one-file exe unpacks itself to `%TEMP%` |
 | `no window matches` / `window not found` | Wrong title regex: run `windows`. The app may show a splash or a login dialog first: wait, then attach again |
 | tree is empty or `access denied` reading the app | The app runs elevated (as administrator) and uiagent does not. Run uiagent at the same level, or report it |
@@ -401,6 +439,9 @@ For a failure before uiagent ran (download, antivirus, sign-in), write the same 
 | `UIAGENT_DESKTOP` | name of the hidden desktop of `--background` (default `uiagent`); another name keeps two users of it apart |
 | `UIAGENT_PARAMS` | Parameter values as a JSON object |
 | `UIAGENT_MAX_POLICY` | highest input policy allowed here (`headless`, `keyboard`, `mouse`) |
+| `UIAGENT_STUDIO_DIR` | Studio's data folder (default `%LOCALAPPDATA%\uiagent\studio`); each has its own engine |
+| `UIAGENT_STUDIO_PORT` | the engine's port (default 8770; a free one when it is taken) |
+| `UIAGENT_STUDIO_URL` | use only the engine at this address, never start one (as `--url`) |
 | `UIAGENT_TEST_GOAL` | default for `--goal` |
 
 ## SEE ALSO

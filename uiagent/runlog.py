@@ -124,7 +124,7 @@ def default_redact_file() -> Path:
     return Path(os.environ.get("LOCALAPPDATA") or Path.home()) / "uiagent" / "local" / "redact.txt"
 
 
-def _secrets(s: str) -> str:
+def hide_secrets(s: str) -> str:
     s = _SECRET.sub("<SECRET>", s)
     s = _BEARER.sub(lambda m: m.group(1) + " <SECRET>", s)
     return _SECRET_KV.sub(lambda m: m.group(1) + m.group(2) + "<SECRET>", s)
@@ -173,7 +173,7 @@ class Sanitizer:
         """`s` with private details replaced. `ui`: the whole string is a UI text (a title/name/value field)."""
         if not isinstance(s, str) or not s:
             return s
-        s = _secrets(s)
+        s = hide_secrets(s)
         if self.names_only:
             for rx, ph in self._words:
                 s = rx.sub(ph, s)
@@ -455,7 +455,7 @@ def leaks(text: str, sanitizer: Optional[Sanitizer] = None) -> list:
     san = sanitizer or Sanitizer.from_env()
     out = []
     for n, line in enumerate(text.splitlines(), 1):
-        if _secrets(line) != line:
+        if hide_secrets(line) != line:
             out.append(f"line {n}: a secret")
         for name, rx in ([] if san.names_only else _LEAK_CHECKS):
             if rx.search(line):

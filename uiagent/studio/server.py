@@ -1,11 +1,13 @@
 """uiagent Studio: a local web app (PWA) for chatting with an agent about one app and managing its Scripts.
 
-    py -m uiagent studio [--port 8770] [--no-window]
+    py -m uiagent studio [--port 8770] [--no-window]      (--auto: started by a command, studio/engine.py)
 
 Standard library only. Binds 127.0.0.1. Opens the page in an Edge/Chrome app window (no tabs or address
 bar); Edge can also install it as an app (it is a PWA). API (JSON unless noted):
 
   GET  /api/state                         settings, apps, provider sign-in (fast), version
+  GET  /api/engine;  POST /api/engine/stop   this server as a process (studio/engine.py); the page holds
+                                          /api/engine open as an EventSource, so an open window is counted
   POST /api/settings                      patch settings
   GET  /api/providers/<p>/status?deep=1   sign-in state; deep opens a session to prove it (Copilot)
   POST /api/providers/<p>/login           {host?} opens the CLI's sign-in in a console window
@@ -131,7 +133,7 @@ import threading
 import time
 import traceback
 import webbrowser
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from http.server import BaseHTTPRequestHandler
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
@@ -140,6 +142,7 @@ from ..explore import exchange as XC
 from ..explore.backend import file_version
 from . import approvals as AP
 from . import chats as CH
+from . import engine as E
 from . import jobs as J
 from . import projectprofile as PP
 from . import projects as PJ
@@ -321,6 +324,8 @@ class Handler(BaseHTTPRequestHandler):
             return self._json({"version": VERSION, "settings": st, "apps": S.apps(),
                                "providers": {"copilot": P.status("copilot", host=st.get("copilot_host") or None),
                                              "claude": {"installed": bool(P.exe("claude"))}}})
+        if p[:1] == ["engine"]:
+            return E.route(self, method, p[1:])
         if p == ["settings"] and method == "POST":
             return self._json(S.save_settings(self._body()))
         if p == ["tools"]:
@@ -833,22 +838,48 @@ def open_window(url: str) -> str:
 
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(prog="uiagent studio")
-    ap.add_argument("--port", type=int, default=int(os.environ.get("UIAGENT_STUDIO_PORT", "8770")))
+    ap.add_argument("--port", type=int, help=f"default: $UIAGENT_STUDIO_PORT or {E.PORT}")
     ap.add_argument("--no-window", action="store_true", help="don't open an app window")
+    ap.add_argument("--auto", action="store_true", help=argparse.SUPPRESS)
     a = ap.parse_args(argv)
-    httpd = ThreadingHTTPServer(("127.0.0.1", a.port), Handler)
-    httpd.daemon_threads = True
-    url = f"http://127.0.0.1:{a.port}/"
-    print(f"uiagent Studio {VERSION} on {url}  (Ctrl+C to stop)", flush=True)
-    if not a.no_window:
-        print("opened in", open_window(url), flush=True)
+    port = a.port or E.default_port()
+    lock = E.claim()
+    if lock is None:                                # one engine per data folder
+        return 0 if a.auto else _use_running(a)
     try:
-        httpd.serve_forever()
-    except KeyboardInterrupt:
-        pass
+        try:
+            httpd = E.bind(port, Handler, a.auto)
+        except OSError as e:
+            print(f"port {port} is taken ({e}): choose another with --port", flush=True)
+            return 1
+        url = E.announce(httpd, a.auto)["url"] + "/"
+        print(f"uiagent Studio {VERSION} on {url}  (Ctrl+C to stop)", flush=True)
+        if not (a.no_window or a.auto):
+            print("opened in", open_window(url), flush=True)
+        try:
+            httpd.serve_forever()
+        except KeyboardInterrupt:
+            pass
+        finally:
+            CONVS.close_all()
+            httpd.server_close()
+        return 0
     finally:
-        CONVS.close_all()
-        httpd.server_close()
+        E.retire(lock)
+
+
+def _use_running(a) -> int:
+    """An engine (a command's, or another Studio) already serves this data folder: open the window on that one."""
+    info = E.running()
+    if not info:
+        print(f"another Studio is starting or not answering for this data folder ({S.studio_dir()})", flush=True)
+        return 1
+    print(f"uiagent Studio is already running on {info['url']}/", flush=True)
+    if a.port and not info["url"].endswith(f":{a.port}"):
+        print("one Studio per data folder: end it with `uiagent engine stop`, or set UIAGENT_STUDIO_DIR", flush=True)
+        return 1
+    if not a.no_window:
+        print("opened in", open_window(info["url"] + "/"), flush=True)
     return 0
 
 
