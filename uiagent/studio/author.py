@@ -68,6 +68,14 @@ def _short(v, n: int = 100) -> str:
     return s if len(s) <= n else s[: n - 1] + "…"
 
 
+def playground(client: Client, app: str) -> dict:
+    """The app's playground Project."""
+    for x in client.get("/api/apps/{}/projects", app)["projects"]:
+        if x.get("playground"):
+            return x
+    raise Failed(f"{app} has no playground Project (add one in Studio, or POST .../projects)")
+
+
 class Author:
     """Each command prints for a person (`p`, silent with --json) and returns its data for --json."""
 
@@ -109,10 +117,7 @@ class Author:
     def new(self, a) -> dict:
         project = a.project
         if a.playground:
-            plays = [x for x in self.c.get("/api/apps/{}/projects", a.app)["projects"] if x.get("playground")]
-            if not plays:
-                raise Failed(f"{a.app} has no playground Project (add one in Studio, or POST .../projects)")
-            project = plays[0]["id"]
+            project = playground(self.c, a.app)["id"]
         body = {"provider": a.provider, "for_script": True, "script": a.script, "project": project}
         if a.model:
             body["model"] = a.model

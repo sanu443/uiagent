@@ -1,14 +1,6 @@
 # Page routes that ticket 05 gives a command. Delete a line when its command is there, the file when it is empty.
 # The Parameter file routes (/sets) are listed here once; ticket 06 (Operator files) shares them.
-POST /api/apps/{}/chat/cancel
-GET /api/apps/{}/chats
-DELETE /api/apps/{}/chats/{}
-POST /api/apps/{}/chats/{}
-GET /api/apps/{}/scripts/{}/chats
 GET /api/apps/{}/scripts/{}/compare
 GET /api/apps/{}/scripts/{}/revisions
 POST /api/apps/{}/scripts/{}/rollback
 POST /api/apps/{}/scripts/{}/runs/{}/repair
-POST /api/apps/{}/scripts/{}/sets
-DELETE /api/apps/{}/scripts/{}/sets/{}/{}
-POST /api/apps/{}/scripts/{}/sets/{}/{}

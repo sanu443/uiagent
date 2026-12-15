@@ -48,6 +48,33 @@ class Question(Exception):
         self.answer, self.data = answer, data
 
 
+def read_json(path: str, what: str) -> dict:
+    """The JSON object in a file, or on stdin for "-" (UTF-8 or UTF-16, with or without a BOM, as PowerShell writes)."""
+    if path == "-":
+        raw = getattr(sys.stdin, "buffer", sys.stdin).read() if sys.stdin else ""
+    else:
+        try:
+            with open(path, "rb") as f:
+                raw = f.read()
+        except OSError as e:
+            raise Failed(f"can't read {path}: {e.strerror or e}") from None
+    try:
+        data = json.loads(raw)
+    except ValueError as e:
+        raise Failed(f"{'stdin' if path == '-' else path} is not valid JSON: {e}") from None
+    if not isinstance(data, dict):
+        raise Failed(f"{what}: one JSON object is needed, not {type(data).__name__}")
+    return data
+
+
+def pairs(items: list) -> dict:
+    """What `--param NAME=VALUE ...` gave."""
+    bad = [x for x in items if "=" not in x]
+    if bad:
+        raise Failed(f"{bad[0]!r} is not NAME=VALUE")
+    return dict(x.split("=", 1) for x in items)
+
+
 class Parser(argparse.ArgumentParser):
     """argparse exits 2 on wrong usage, which here means "a question": exit 1. A token typed as an argument by
     mistake is not repeated in the message."""
