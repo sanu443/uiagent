@@ -1,0 +1,132 @@
+{
+ "id": "43035ff88b74",
+ "title": "Repair: New tab, type text, close without saving",
+ "script": "new-tab-type-text-close-without-saving",
+ "provider": "claude",
+ "model": "sonnet",
+ "tools": [
+  "ui_windows",
+  "ui_attach",
+  "ui_start",
+  "ui_snapshot",
+  "ui_find",
+  "ui_describe",
+  "ui_act",
+  "ui_menu",
+  "ui_wait",
+  "ui_verify",
+  "ui_read",
+  "ui_screenshot",
+  "ui_recipe_start",
+  "ui_recipe_save",
+  "ui_recipe_run",
+  "ui_map",
+  "ui_explore",
+  "ui_goto",
+  "ui_batch",
+  "ui_park",
+  "ui_capability",
+  "ui_learn",
+  "ui_note_screen",
+  "ui_note_capability",
+  "ui_note_online",
+  "ui_note_project",
+  "ui_log",
+  "ui_policy"
+ ],
+ "created": "2026-12-16 01:35:08",
+ "updated": "2026-12-16 01:35:09",
+ "messages": [
+  {
+   "role": "user",
+   "text": "The Test run of revision 4 (2026-12-16 01:34:43) failed at step 7: Answer No: discard the new tab\nExpected: window \"Save\" >> button \"Discard\" exists (to click it)\nFound: target not found: window \"Save\" >> button \"Discard\"; open windows now: '*new 2 - Notepad++', 'Save'\nValues: {\"project\": \"C:\\\\Users\\\\Administrator\\\\AppData\\\\Local\\\\Temp\\\\claude\\\\s\\\\375072392964\\\\scratchpad\\\\t09\\\\npp-play\", \"text\": \"Broken on purpose\"}\n\nFind the cause in the App Model or the live app, fix the Script and send the whole revised Script again in one uiagent-script block.",
+   "at": "2026-12-16 01:35:09"
+  },
+  {
+   "role": "assistant",
+   "provider": "claude",
+   "model": "claude-sonnet-5-5",
+   "parts": [
+    {
+     "t": "tool",
+     "id": "toolu_019trHkzMsDKvq5WyfkcrBy5",
+     "name": "ui_start",
+     "input": "{}",
+     "status": "done",
+     "output": "{\n \"pid\": 11132,\n \"process\": \"notepad++.exe\",\n \"window\": \"*new 2 - Notepad++\",\n \"started\": false\n}"
+    },
+    {
+     "t": "tool",
+     "id": "toolu_01Aw2gmGpb5BjTptTvjgEqML",
+     "name": "ui_snapshot",
+     "input": "{\n \"interactive_only\": false,\n \"max_nodes\": 120\n}",
+     "status": "done",
+     "output": "[app] app \"notepad++.exe\"\n  [e1] window \"*new 2 - Notepad++\" {disabled}\n    [e2] window \"Save\"\n      [e3] button \"Yes\"\n      [e4] button \"No\"\n      [e5] button \"Cancel\"\n      [e6] image\n      [e7] text \"Save file \\\"new 2\\\" ?\"\n      [e8] titlebar value=\"Save\"\n        [e9] button \"Close\"\n    [e10] pane \"Broken on purpose\"\n    [e11] tab \"Tab\"\n      [e12] tabitem \"new 1\"\n      [e13] tabitem \"new 2\" {selected}\n    [e14] statusbar\n      [e15] text \"Normal text file\"\n      [e16] text \"length: 17    lines: 1\"\n      [e17] text \"Ln: 1    Col: 18    Pos: 18\"\n      [e18] text \"Windows (CR LF)\"\n      [e19] text \"UTF-8\"\n      [e20] text \"INS\"\n    [e22] toolbar\n      [e23] button\n      [e24] button\n      [e25] button\n      [e26] button\n      [e27] button\n      [e28] button\n      [e29] button\n      [e30] button\n      [e31] button\n      [e32] button\n      [e33] button\n      [e34] button {disabled}\n      [e35] button\n      [e36] button\n      [e37] button\n      [e38] button\n      [e39] button\n      [e40] button\n      [e41] button\n      [e42] splitbutton\n      [e43] button\n      [e44] button\n      [e45] button\n      [e46] button\n      [e47] button\n      [e48] button\n      [e49] button {disabled}\n      [e50] button\n      [e51] button {disabled}\n      [e52] button {disabled}\n      [e53] button\n      [e54] button {disabled}\n    [e55] titlebar value=\"*new 2 - Notepad++\"\n      [e56] menubar \"System\" #MenuBar\n        [e57] menuitem \"System\" {collapsed}\n      [e58] button \"Minimize\"\n      [e59] button \"Maximize\"\n      [e60] button \"Close\"\n    [e61] menubar \"Application\" #MenuBar\n      [e62] menuitem \"File\" {collapsed}\n      [e63] menuitem \"Edit\" {collapsed}\n      [e64] menuitem \"Search\" {collapsed}\n      [e65] menuitem \"View\" {collapsed}\n      [e66] menuitem \"Encoding\" {collapsed}\n      [e67] menuitem \"Language\" {collapsed}\n      [e68] menuitem \"Settings\" {collapsed}\n      [e69] menuitem \"Tools\" {collapsed}\n      [e70] menuitem \"Macro\" {collapsed}\n      [e71] menuitem \"Run\" {collapsed}\n      [e72] menuitem \"Plugins\" {collapsed}\n      [e73] menuitem \"Window\" {collapsed}\n      [e74] menuitem \"?\" {collapsed}\n      [e75] menuitem \"＋\"\n      [e76] menuitem \"▼\" {collapsed}\n      [e77] menuitem \"✕\"\n# native menu bar: read it with ui_menu / menu(path), fire an item with act(action=\"menu\", value=\"File > ...\") (no focus or mouse needed)"
+    },
+    {
+     "t": "tool",
+     "id": "toolu_014ye1phnTMZdh4cZBu51wmy",
+     "name": "ui_log",
+     "input": "{\n \"kind\": \"plan\",\n \"text\": \"Repair: step 7 cannot find button \\\"Discard\\\" in Save dialog. Read the open dialog's real buttons, fix selector, check live in Sandbox.\"\n}",
+     "status": "done",
+     "output": "logged"
+    },
+    {
+     "t": "thought",
+     "text": "The Save dialog only offers Yes, No and Cancel, with no \"Discard\" option, which explains the failed run. I'll verify the fix on that same dialog, which also clears it.\n\n"
+    },
+    {
+     "t": "tool",
+     "id": "toolu_0128UteRTamGXSmqLpuL8ZVf",
+     "name": "ui_batch",
+     "input": "{\n \"steps\": [\n  {\n   \"do\": \"expect\",\n   \"expect\": [\n    {\n     \"target\": \"window \\\"Save\\\" >> text[name*=\\\"Save file \\\\\\\"new 2\\\"]\",\n     \"state\": \"exists\"\n    },\n    {\n     \"target\": \"pane[class=\\\"Scintilla\\\"]\",\n     \"text_contains\": \"Broken on purpose\"\n    }\n   ]\n  },\n  {\n   \"do\": \"click\",\n   \"target\": \"window \\\"Save\\\" >> button \\\"No\\\"\"\n  },\n  {\n   \"do\": \"wait\",\n   \"target\": \"window \\\"Save\\\"\",\n   \"state\": \"gone\"\n  },\n  {\n   \"do\": \"expect\",\n   \"expect\": [\n    {\n     \"target\": \"tabitem \\\"new 2\\\"\",\n     \"state\": \"gone\"\n    },\n    {\n     \"target\": \"window[name*=\\\"- Notepad++\\\"]\",\n     \"state\": \"exists\"\n    }\n   ]\n  }\n ]\n}",
+     "status": "done",
+     "output": "{\n \"ok\": false,\n \"report\": \"recipe 'batch': FAIL (0.0s)\\n  [FAIL]  0 expect     \\n        KeyError: 'checks'\",\n \"changes\": [\n  \"no visible change in the UI tree\"\n ]\n}"
+    },
+    {
+     "t": "tool",
+     "id": "toolu_018ESMW1gMTBeYY5JrBm1EhS",
+     "name": "ui_batch",
+     "input": "{\n \"steps\": [\n  {\n   \"do\": \"expect\",\n   \"checks\": [\n    {\n     \"target\": \"window \\\"Save\\\" >> text[name*=\\\"Save file \\\\\\\"new 2\\\"]\",\n     \"state\": \"exists\"\n    },\n    {\n     \"target\": \"pane[class=\\\"Scintilla\\\"]\",\n     \"text_contains\": \"Broken on purpose\"\n    }\n   ]\n  },\n  {\n   \"do\": \"click\",\n   \"target\": \"window \\\"Save\\\" >> button \\\"No\\\"\"\n  },\n  {\n   \"do\": \"wait\",\n   \"target\": \"window \\\"Save\\\"\",\n   \"state\": \"gone\"\n  },\n  {\n   \"do\": \"expect\",\n   \"checks\": [\n    {\n     \"target\": \"tabitem \\\"new 2\\\"\",\n     \"state\": \"gone\"\n    },\n    {\n     \"target\": \"window[name*=\\\"- Notepad++\\\"]\",\n     \"state\": \"exists\"\n    }\n   ]\n  }\n ]\n}",
+     "status": "done",
+     "output": "{\n \"ok\": true,\n \"report\": \"recipe 'batch': PASS (2.83s)\\n  [ok ]  0 expect     \\n  [ok ]  1 click      window \\\"Save\\\" >> button \\\"No\\\"  via invoke (call still blocked: it probably opened a modal dialog or menu)\\n  [ok ]  2 wait       window \\\"Save\\\"\\n  [ok ]  3 expect     \",\n \"changes\": [\n  \"- [e2] window \\\"Save\\\"\",\n  \"- [e13] tabitem \\\"new 2\\\" {selected}\",\n  \"~ [e1] window \\\"*new 2 - Notepad++\\\" {disabled}  ->  window \\\"new 1 - Notepad++\\\"\",\n  \"~ [e12] tabitem \\\"new 1\\\"  ->  tabitem \\\"new 1\\\" {selected}\",\n  \"~ [e16] text \\\"length: 17    lines: 1\\\"  ->  text \\\"length: 0    lines: 1\\\"\",\n  \"~ [e17] text \\\"Ln: 1    Col: 18    Pos: 18\\\"  ->  text \\\"Ln: 1    Col: 1    Pos: 1\\\"\",\n  \"~ [e25] button  ->  button {disabled}\",\n  \"~ [e26] button  ->  button {disabled}\",\n  \"~ [e33] button  ->  button {disabled}\",\n  \"~ [e39] button  ->  button {disabled}\",\n  \"~ [e40] button  ->  button {disabled}\",\n  \"~ [e55] titlebar value=\\\"*new 2 - Notepad++\\\"  ->  titlebar value=\\\"new 1 - Notepad++\\\"\"\n ]\n}"
+    },
+    {
+     "t": "text",
+     "text": "\"No\" works and only `new 2` closed. Before I send the fix I'll run the whole flow once, since steps 7 and 8 have never passed together with the earlier ones."
+    },
+    {
+     "t": "tool",
+     "id": "toolu_014vKPD3jRH2hogdi4UZc7Yj",
+     "name": "ui_batch",
+     "input": "{\n \"steps\": [\n  {\n   \"do\": \"menu\",\n   \"value\": \"File > New\"\n  },\n  {\n   \"do\": \"expect\",\n   \"checks\": [\n    {\n     \"target\": \"text \\\"length: 0    lines: 1\\\"\",\n     \"state\": \"exists\"\n    },\n    {\n     \"target\": \"window[name^=\\\"new \\\"]\",\n     \"state\": \"exists\"\n    }\n   ]\n  },\n  {\n   \"do\": \"type\",\n   \"target\": \"pane[class=\\\"Scintilla\\\"]\",\n   \"value\": \"Broken on purpose\",\n   \"expect\": [\n    {\n     \"target\": \"pane[class=\\\"Scintilla\\\"]\",\n     \"text_contains\": \"Broken on purpose\"\n    }\n   ]\n  },\n  {\n   \"do\": \"menu\",\n   \"value\": \"File > Close\"\n  },\n  {\n   \"do\": \"wait\",\n   \"target\": \"window \\\"Save\\\"\",\n   \"state\": \"exists\"\n  },\n  {\n   \"do\": \"expect\",\n   \"checks\": [\n    {\n     \"target\": \"window \\\"Save\\\" >> text[name*=\\\"Save file \\\\\\\"new \\\"]\",\n     \"state\": \"exists\"\n    },\n    {\n     \"target\": \"pane[class=\\\"Scintilla\\\"]\",\n     \"text_contains\": \"Broken on purpose\"\n    }\n   ]\n  },\n  {\n   \"do\": \"click\",\n   \"target\": \"window \\\"Save\\\" >> button \\\"No\\\"\"\n  },\n  {\n   \"do\": \"wait\",\n   \"target\": \"window \\\"Save\\\"\",\n   \"state\": \"gone\"\n  },\n  {\n   \"do\": \"expect\",\n   \"checks\": [\n    {\n     \"target\": \"window \\\"Save\\\"\",\n     \"state\": \"gone\"\n    },\n    {\n     \"target\": \"window[name*=\\\"- Notepad++\\\"]\",\n     \"state\": \"exists\"\n    }\n   ]\n  }\n ]\n}",
+     "status": "done",
+     "output": "{\n \"ok\": true,\n \"report\": \"recipe 'batch': PASS (4.7s)\\n  [ok ]  0 menu         via native_menu:wm_command\\n  [ok ]  1 expect     \\n  [ok ]  2 type       pane[class=\\\"Scintilla\\\"]  via wm_char\\n  [ok ]  3 menu         via native_menu:wm_command\\n  [ok ]  4 wait       window \\\"Save\\\"\\n  [ok ]  5 expect     \\n  [ok ]  6 click      window \\\"Save\\\" >> button \\\"No\\\"  via invoke (call still blocked: it probably opened a modal dialog or menu)\\n  [ok ]  7 wait       window \\\"Save\\\"\\n  [ok ]  8 expect     \",\n \"changes\": [\n  \"no visible change in the UI tree\"\n ]\n}"
+    },
+    {
+     "t": "tool",
+     "id": "toolu_01HmLLqkowyE8CPDiMgtSHYu",
+     "name": "ui_log",
+     "input": "{\n \"kind\": \"result\",\n \"ok\": true,\n \"text\": \"Cause: Save prompt has buttons Yes/No/Cancel, no \\\"Discard\\\". Changed step 7 to button \\\"No\\\"; full flow passed live in the Sandbox.\"\n}",
+     "status": "done",
+     "output": "logged"
+    },
+    {
+     "t": "text",
+     "text": "Step 7 was looking for a **Discard** button, but Notepad++'s Save question has **Yes**, **No** and **Cancel**. I changed that selector to `No` and nothing else.\n\nI ran the whole flow on the live app with \"Broken on purpose\" and every step passed. I also answered No to the Save question your failed run had left open, which closed `new 2` and discarded its test text.\n\n```uiagent-script\n{\n \"title\": \"New tab, type text, close without saving\",\n \"group\": \"Unsorted\",\n \"scope\": \"project\",\n \"params\": [\n  {\n   \"name\": \"project\",\n   \"label\": \"Project folder\",\n   \"kind\": \"folder\",\n   \"project\": true,\n   \"group\": \"Project\",\n   \"default\": \"C:\\\\Users\\\\Administrator\\\\AppData\\\\Local\\\\Temp\\\\claude\\\\s\\\\375072392964\\\\scratchpad\\\\t09\\\\npp-play\"\n  },\n  {\n   \"name\": \"text\",\n   \"label\": \"Text to type\",\n   \"kind\": \"text\",\n   \"required\": true,\n   \"default\": \"Hello from uiagent\",\n   \"group\": \"Text\",\n   \"target\": \"pane[class=\\\"Scintilla\\\"]\",\n   \"screen\": \"- Notepad++\"\n  }\n ],\n \"steps\": [\n  {\n   \"do\": \"menu\",\n   \"value\": \"File > New\",\n   \"say\": \"Open a new tab\"\n  },\n  {\n   \"do\": \"expect\",\n   \"say\": \"Make sure the active tab is untitled and empty before typing\",\n   \"checks\": [\n    {\n     \"target\": \"text \\\"length: 0    lines: 1\\\"\",\n     \"state\": \"exists\"\n    },\n    {\n     \"target\": \"window[name^=\\\"new \\\"]\",\n     \"state\": \"exists\"\n    }\n   ]\n  },\n  {\n   \"do\": \"type\",\n   \"target\": \"pane[class=\\\"Scintilla\\\"]\",\n   \"value\": \"${text}\",\n   \"say\": \"Type the text and check that it shows\",\n   \"expect\": [\n    {\n     \"target\": \"pane[class=\\\"Scintilla\\\"]\",\n     \"text_contains\": \"${text}\"\n    }\n   ]\n  },\n  {\n   \"do\": \"menu\",\n   \"value\": \"File > Close\",\n   \"say\": \"Close the tab\"\n  },\n  {\n   \"do\": \"wait\",\n   \"target\": \"window \\\"Save\\\"\",\n   \"state\": \"exists\"\n  },\n  {\n   \"do\": \"expect\",\n   \"say\": \"Make sure the Save question is about an untitled tab holding our text\",\n   \"checks\": [\n    {\n     \"target\": \"window \\\"Save\\\" >> text[name*=\\\"Save file \\\\\\\"new \\\"]\",\n     \"state\": \"exists\"\n    },\n    {\n     \"target\": \"pane[class=\\\"Scintilla\\\"]\",\n     \"text_contains\": \"${text}\"\n    }\n   ]\n  },\n  {\n   \"do\": \"click\",\n   \"target\": \"window \\\"Save\\\" >> button \\\"No\\\"\",\n   \"say\": \"Answer No: discard the new tab\",\n   \"danger\": \"Closes the tab and discards its unsaved text\"\n  },\n  {\n   \"do\": \"wait\",\n   \"target\": \"window \\\"Save\\\"\",\n   \"state\": \"gone\"\n  }\n ],\n \"postcondition\": [\n  {\n   \"target\": \"window \\\"Save\\\"\",\n   \"state\": \"gone\"\n  },\n  {\n   \"target\": \"window[name*=\\\"- Notepad++\\\"]\",\n   \"state\": \"exists\"\n  }\n ],\n \"project\": \"notepad-playground\",\n \"status\": \"draft\",\n \"app\": {}\n}\n```\n\nWhere the selectors came from:\n- `window \"Save\" >> button \"No\"`: live snapshot of the failed dialog, then clicked successfully twice (changed)\n- All other selectors: from revision 4, unchanged, and they passed in the full live run"
+    }
+   ],
+   "at": "2026-12-16 01:35:09",
+   "stats": {
+    "seconds": 29.8,
+    "turns": 8,
+    "cost_usd": 0.07534070000000001
+   },
+   "script": {
+    "id": "new-tab-type-text-close-without-saving",
+    "revision": 5
+   }
+  }
+ ],
+ "summary": null
+}

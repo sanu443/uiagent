@@ -89,7 +89,9 @@ real program). An app that then asks something stays open: exit 2, and `--force`
   `GetWindowThreadProcessId`) to a thread that isn't on it. Window messages don't cross desktops either, so `close`
   runs itself on the hidden one.
 - A uiagent killed in the middle of a run may leave an app that isn't recorded yet. `uiagent windows --background` shows it.
-- Not checked: a locked session, screenshots, apps that start through COM or a broker process.
+- A locked session works (ticket 09: Scripts and chats on Notepad++ and Eclipse). Focus and cursor can't be watched then, so
+  the integration tests' `Watch` fails in one.
+- Not checked: screenshots, apps that start through COM or a broker process.
 
 ## Tests
 

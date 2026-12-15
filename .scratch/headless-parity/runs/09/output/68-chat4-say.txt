@@ -1,0 +1,41 @@
+  [tool done] Grep { "pattern": "Preferences|Workspace|encoding|UTF", "output_mode": "content", "glob": "*.{md,json}",…
+  [tool done] ui_start {}
+  [tool done] ui_log { "kind": "plan", "text": "Read-only Script: Window > Preferences, select General > Workspace, veri…
+  [tool done] ui_batch { "steps": [ { "do": "menu", "value": "Window > Preferences..." }, { "do": "wait", "target": "windo…
+  [tool done] ui_batch { "steps": [ { "do": "expand", "target": "window \"Preferences\" >> treeitem \"General\"" }, { "do"…
+  [tool done] ui_snapshot { "root": "window \"Preferences\"" }
+The page shows it as "Other:" selected with UTF-8 in the combo box. I'll cancel, then run the exact Script steps from the start, including the checks.
+  [tool done] ui_batch { "steps": [ { "do": "click", "target": "window \"Preferences\" >> button \"Cancel\"" }, { "do": "w…
+  [tool done] ui_verify { "checks": [ { "target": "window \"Preferences\"", "state": "gone" } ] }
+  [tool done] ui_log { "kind": "result", "ok": true, "text": "Full sequence passed live: Workspace page has group \"Text…
+I tried this on the live app and every step passed. Eclipse shows the setting in the "Text file encoding" group, with **Other:** selected and **UTF-8** in the box next to it, so the Script checks both. Nothing was applied, and the dialog closed with Cancel.
+
+```uiagent-script
+{"title": "Check workspace text file encoding is UTF-8", "group": "Workspace", "scope": "project",
+ "params": [{"name": "project_path", "label": "Project folder", "kind": "folder", "project": true, "group": "Project",
+             "default": "C:\\Users\\Administrator\\AppData\\Local\\Temp\\claude\\s\\375072392964\\scratchpad\\t09\\t09ecl"}],
+ "steps": [
+  {"do": "menu", "value": "Window > Preferences...", "say": "Open Window > Preferences"},
+  {"do": "wait", "target": "window \"Preferences\""},
+  {"do": "expand", "target": "window \"Preferences\" >> treeitem \"General\"", "say": "Expand General"},
+  {"do": "select", "target": "window \"Preferences\" >> treeitem \"General\" >> treeitem \"Workspace\"", "say": "Open the General > Workspace page",
+   "expect": [{"target": "window \"Preferences\" >> group \"Text file encoding\"", "state": "exists"}]},
+  {"do": "expect", "say": "Check that the text file encoding is Other: UTF-8",
+   "checks": [{"target": "window \"Preferences\" >> group \"Text file encoding\" >> radio \"Other:\"", "state": "checked"},
+              {"target": "window \"Preferences\" >> group \"Text file encoding\" >> combobox", "value": "UTF-8"}]},
+  {"do": "click", "target": "window \"Preferences\" >> button \"Cancel\"", "say": "Close Preferences with Cancel"},
+  {"do": "wait", "target": "window \"Preferences\"", "state": "gone"}],
+ "postcondition": [{"target": "window \"Preferences\"", "state": "gone"}]}
+```
+
+Where the selectors came from:
+- **Menu `Window > Preferences...`**: App Model (`areas/unsorted.md`, status unknown until now), confirmed live.
+- **General and Workspace tree items, Cancel**: live snapshot, run live.
+- **"Text file encoding" group, "Other:" radio, UTF-8 combo box**: live snapshot, both checks passed live.
+- **Docs or guesses**: none.
+
+Notes:
+- I tested on the Eclipse that was already running and didn't restart it, so a run right after a fresh start is untested.
+- The check requires UTF-8 to be set explicitly. It fails if the workspace is switched to "Default", which on this machine is windows-1252.
+== Script draft saved: check-workspace-text-file-encoding-is-utf-8 revision 1 (Check workspace text file encoding is UTF-8)
+-- turn done in 56.9 s

@@ -27,6 +27,8 @@ UIA client (`UIAGENT_BACKEND` unset), headless only: no keyboard, no mouse, no f
 | Select / expand in the tree | `tab "Package Explorer" >> treeitem "src"`; `expand` the project | SelectionItem / ExpandCollapse |
 | Write a file's whole text | `window "Eclipse SDK" >> pane "Main.java" >> edit` (the StyledText editor) | ValuePattern: replaces the whole text |
 | Save | `button "Save (Ctrl+S)"` (toolbar) | Invoke |
+| Plain project | `File > New > Project...`, expand and select `treeitem "General" >> treeitem "Project"`, `button "&Next  "`, `edit "Project name:"` | UIA patterns (2026-12-16) |
+| Read a setting | `Window > Preferences...`, `treeitem "General" >> treeitem "Workspace"`, `group "Text file encoding" >> combobox` value, `button "Cancel"` | UIA patterns (2026-12-16) |
 
 ## Gotchas
 

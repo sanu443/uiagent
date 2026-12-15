@@ -1,0 +1,155 @@
+{
+ "id": "20261216-013648-934",
+ "at": "2026-12-16 01:36:48",
+ "script": "create-a-project-with-a-saved-text-file-project-",
+ "title": "Create a project with a saved text file (project stays in the workspace)",
+ "revision": 1,
+ "published": true,
+ "set": null,
+ "values": {
+  "workspace": "C:\\Users\\Administrator\\AppData\\Local\\Temp\\claude\\s\\375072392964\\scratchpad\\t09\\t09ecl",
+  "project": "T09Second",
+  "file": "second.txt",
+  "note": "Second run, 42"
+ },
+ "project": "eclipse-t09",
+ "test": false,
+ "started_app": true,
+ "ok": true,
+ "failed_step": null,
+ "seconds": 58.637,
+ "steps": [
+  {
+   "index": 0,
+   "text": "Open the New Project wizard",
+   "ok": true,
+   "seconds": 1.656
+  },
+  {
+   "index": 1,
+   "text": "Wait for New Project",
+   "ok": true,
+   "seconds": 1.653
+  },
+  {
+   "index": 2,
+   "text": "Expand General",
+   "ok": true,
+   "seconds": 3.912
+  },
+  {
+   "index": 3,
+   "text": "Choose General > Project",
+   "ok": true,
+   "seconds": 5.331
+  },
+  {
+   "index": 4,
+   "text": "Go to the project name page",
+   "ok": true,
+   "seconds": 3.313
+  },
+  {
+   "index": 5,
+   "text": "Wait for Project name:",
+   "ok": true,
+   "seconds": 1.634
+  },
+  {
+   "index": 6,
+   "text": "Type T09Second into Project name:",
+   "ok": true,
+   "seconds": 5.478
+  },
+  {
+   "index": 7,
+   "text": "Create the project",
+   "ok": true,
+   "seconds": 3.351
+  },
+  {
+   "index": 8,
+   "text": "Wait for New Project to close",
+   "ok": true,
+   "seconds": 1.614
+  },
+  {
+   "index": 9,
+   "text": "Wait for T09Second",
+   "ok": true,
+   "seconds": 1.212
+  },
+  {
+   "index": 10,
+   "text": "Open the New File dialog",
+   "ok": true,
+   "seconds": 0.931
+  },
+  {
+   "index": 11,
+   "text": "Wait for Create New File",
+   "ok": true,
+   "seconds": 1.475
+  },
+  {
+   "index": 12,
+   "text": "Put the file in the new project",
+   "ok": true,
+   "seconds": 3.727
+  },
+  {
+   "index": 13,
+   "text": "Type second.txt into File name:",
+   "ok": true,
+   "seconds": 5.295
+  },
+  {
+   "index": 14,
+   "text": "Create the file",
+   "ok": true,
+   "seconds": 3.308
+  },
+  {
+   "index": 15,
+   "text": "Wait for Create New File to close",
+   "ok": true,
+   "seconds": 3.029
+  },
+  {
+   "index": 16,
+   "text": "Wait for edit",
+   "ok": true,
+   "seconds": 1.297
+  },
+  {
+   "index": 17,
+   "text": "Write the note into the editor",
+   "ok": true,
+   "seconds": 4.186
+  },
+  {
+   "index": 18,
+   "text": "Save the file",
+   "ok": true,
+   "seconds": 2.296
+  },
+  {
+   "index": 19,
+   "text": "Check that second.txt exists",
+   "ok": true,
+   "seconds": 1.304
+  },
+  {
+   "index": 20,
+   "text": "Check that edit exists",
+   "ok": true,
+   "seconds": 1.341
+  },
+  {
+   "index": 21,
+   "text": "Check that Save (Ctrl+S) is disabled",
+   "ok": true,
+   "seconds": 1.294
+  }
+ ]
+}

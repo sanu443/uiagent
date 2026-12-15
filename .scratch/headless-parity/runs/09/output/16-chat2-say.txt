@@ -1,0 +1,113 @@
+  [tool done] Glob { "pattern": "**/*" }
+  [tool done] ui_capability { "query": "replace all text in Replace dialog" }
+  [tool done] Read { "file_path": "C:\\Users\\Administrator\\AppData\\Local\\Temp\\claude\\s\\375072392964\\scratchpad…
+  [tool done] Read { "file_path": "C:\\Users\\Administrator\\AppData\\Local\\Temp\\claude\\s\\375072392964\\scratchpad…
+  [tool done] Read { "file_path": "C:\\Users\\Administrator\\AppData\\Local\\Temp\\claude\\s\\375072392964\\scratchpad…
+  [tool done] Grep { "pattern": "replace", "-i": true, "path": "C:\\Users\\Administrator\\AppData\\Local\\Temp\\claude…
+  [tool done] ui_log { "kind": "plan", "text": "Replace dialog Script: File > New, assert empty untitled tab, type text,…
+  [tool done] ui_start {}
+  [tool done] ui_snapshot {}
+  [tool done] ui_menu { "path": "Search" }
+  [tool done] ui_batch { "steps": [ { "do": "menu", "value": "File > New" }, { "do": "expect", "expect": [ { "target": "te…
+Notepad++ is running and I've opened an empty test tab (`new 2`). Next I'll type the sample text and open the Replace dialog to see its fields and options.
+  [tool done] ui_batch { "steps": [ { "do": "expect", "checks": [ { "target": "text \"length: 0 lines: 1\"", "state": "exi…
+  [tool done] ui_batch { "steps": [ { "do": "set_value", "target": "window \"Replace\" >> edit \"Find what:\"", "value": "…
+  [tool done] ui_snapshot { "root": "window \"Replace\"" }
+  [tool done] ui_batch { "steps": [ { "do": "select", "target": "window \"Replace\" >> radio \"Normal\"", "expect": [ { "t…
+Worked on the first try: exact result `one dog, two dogs`. Now the last part, closing the tab and answering No, checking that the prompt is about `new 2` before clicking.
+  [tool done] ui_batch { "steps": [ { "do": "menu", "value": "File > Close" }, { "do": "wait", "target": "window \"Save\""…
+  [tool done] ui_batch { "steps": [ { "do": "menu", "value": "Search > Replace..." }, { "do": "wait", "target": "window \"…
+  [tool done] ui_snapshot { "max_depth": 3 }
+  [tool done] ui_batch { "steps": [ { "do": "menu", "value": "File > New" }, { "do": "expect", "checks": [ { "target": "te…
+That ending works cleanly. Last thing: I'll save what I learned about the Replace dialog to the App Model, since the leftover-state behavior isn't obvious.
+  [tool failed] ui_note_screen { "screen": "Replace", "purpose": "Search > Replace...: replace text in the current document (Repla… -> LookupError: screen 'Replace' is not in the App Model (the crawler never recorded it); explore it first (ask the user for an Exploration). Known screens: Colum…
+  [tool done] ui_log { "kind": "result", "ok": true, "text": "Workflow tried live, incl. Regex leftovers and Normal+whol…
+There's no recorded Replace screen to attach a card to, so I'll save it as a Capability instead.
+  [tool failed] ui_note_capability { "capability": { "name": "replace-all-in-active-tab", "goal": "Replace every occurrence of a word … -> AgentError: capability: the postcondition must show the result (one target with state exists), not only that a window closed
+  [tool done] ui_note_capability { "capability": { "name": "replace-all-in-active-tab", "goal": "Replace every occurrence of a word …
+One last detail: I've seen the `pane "one dog, two dogs"` selector pass as "gone", which would also happen if it never matched anything. Quick check that it matches while the text is there.
+  [tool done] ui_batch { "steps": [ { "do": "menu", "value": "File > New" }, { "do": "expect", "checks": [ { "target": "te…
+  [tool done] ui_snapshot { "max_depth": 3 }
+  [tool done] ui_batch { "steps": [ { "do": "menu", "value": "File > New" }, { "do": "expect", "checks": [ { "target": "te…
+  [tool done] ui_batch { "steps": [ { "do": "menu", "value": "Search > Replace..." }, { "do": "wait", "target": "window \"…
+  [tool done] ui_log { "kind": "result", "ok": true, "text": "Correction to the ending: the COMError recurred (2 runs) o…
+I ran the full sequence on your live Notepad++, starting with Regex mode and junk words left in the Replace dialog. It produced `one dog, two dogs`, closed the tab without saving and left only your original empty `new 1`.
+
+```uiagent-script
+{"title": "Replace all in a new tab, then discard it", "group": "Unsorted", "scope": "project",
+ "params": [
+  {"name": "project", "label": "Project folder", "kind": "folder", "project": true, "group": "Project",
+   "default": "C:\\Users\\Administrator\\AppData\\Local\\Temp\\claude\\s\\375072392964\\scratchpad\\t09\\npp-play"},
+  {"name": "text", "label": "Text to type", "kind": "text", "required": true, "default": "one cat, two cats", "group": "Text",
+   "target": "pane[class=\"Scintilla\"]", "screen": "- Notepad++"},
+  {"name": "find", "label": "Find what", "kind": "text", "required": true, "default": "cat", "group": "Replace",
+   "target": "window \"Replace\" >> edit \"Find what:\"", "screen": "Replace"},
+  {"name": "replace", "label": "Replace with", "kind": "text", "required": true, "default": "dog", "group": "Replace",
+   "target": "window \"Replace\" >> edit \"Replace with:\"", "screen": "Replace"},
+  {"name": "result", "label": "Expected result", "kind": "text", "required": true, "default": "one dog, two dogs", "group": "Check",
+   "target": "pane[class=\"Scintilla\"]", "screen": "- Notepad++"}],
+ "steps": [
+  {"do": "menu", "value": "File > New", "say": "Open a new tab"},
+  {"do": "expect", "say": "Make sure the active tab is untitled and empty before typing",
+   "checks": [{"target": "text \"length: 0    lines: 1\"", "state": "exists"},
+              {"target": "window[name^=\"new \"]", "state": "exists"}]},
+  {"do": "type", "target": "pane[class=\"Scintilla\"]", "value": "${text}", "say": "Type the text",
+   "expect": [{"target": "pane[class=\"Scintilla\"]", "name": "${text}"}]},
+  {"do": "menu", "value": "Search > Replace...", "say": "Open the Replace dialog"},
+  {"do": "wait", "target": "window \"Replace\""},
+  {"do": "select", "target": "window \"Replace\" >> radio \"Normal\"", "say": "Set Normal search mode (Regex mode disables some options)",
+   "expect": [{"target": "window \"Replace\" >> checkbox \"Match whole word only\"", "state": "enabled"}]},
+  {"do": "uncheck", "target": "window \"Replace\" >> checkbox \"Backward direction\"",
+   "expect": [{"target": "window \"Replace\" >> checkbox \"Backward direction\"", "state": "unchecked"}]},
+  {"do": "uncheck", "target": "window \"Replace\" >> checkbox \"Match whole word only\"",
+   "expect": [{"target": "window \"Replace\" >> checkbox \"Match whole word only\"", "state": "unchecked"}]},
+  {"do": "uncheck", "target": "window \"Replace\" >> checkbox \"Match case\"",
+   "expect": [{"target": "window \"Replace\" >> checkbox \"Match case\"", "state": "unchecked"}]},
+  {"do": "check", "target": "window \"Replace\" >> checkbox \"Wrap around\"",
+   "expect": [{"target": "window \"Replace\" >> checkbox \"Wrap around\"", "state": "checked"}]},
+  {"do": "uncheck", "target": "window \"Replace\" >> checkbox \"In selection\"",
+   "expect": [{"target": "window \"Replace\" >> checkbox \"In selection\"", "state": "unchecked"}]},
+  {"do": "set_value", "target": "window \"Replace\" >> edit \"Find what:\"", "value": "${find}",
+   "expect": [{"target": "window \"Replace\" >> edit \"Find what:\"", "value": "${find}"}]},
+  {"do": "set_value", "target": "window \"Replace\" >> edit \"Replace with:\"", "value": "${replace}",
+   "expect": [{"target": "window \"Replace\" >> edit \"Replace with:\"", "value": "${replace}"}]},
+  {"do": "expect", "say": "Make sure the active tab is our untitled tab with our text",
+   "checks": [{"target": "window[name^=\"*new \"]", "state": "exists"},
+              {"target": "pane[class=\"Scintilla\"]", "name": "${text}"}]},
+  {"do": "click", "target": "window \"Replace\" >> button \"Replace All\"", "say": "Replace all occurrences",
+   "danger": "Replace All changes the active document without asking"},
+  {"do": "close", "target": "window \"Replace\"", "say": "Close the Replace dialog"},
+  {"do": "wait", "target": "window \"Replace\"", "state": "gone"},
+  {"do": "expect", "say": "Check that the tab shows exactly the expected result",
+   "checks": [{"target": "pane[class=\"Scintilla\"]", "name": "${result}"}]},
+  {"do": "menu", "value": "File > Close", "say": "Close the tab"},
+  {"do": "wait", "target": "window \"Save\""},
+  {"do": "expect", "say": "Make sure the Save question is about our untitled tab",
+   "checks": [{"target": "window \"Save\" >> text[name*=\"Save file \\\"new \"]", "state": "exists"},
+              {"target": "window[name^=\"*new \"]", "state": "exists"},
+              {"target": "pane[class=\"Scintilla\"]", "name": "${result}"}]},
+  {"do": "keys", "target": "window \"Save\" >> button \"No\"", "value": "space", "say": "Answer No: discard the tab",
+   "danger": "Closes the tab and discards its unsaved text"},
+  {"do": "wait", "target": "window \"Save\"", "state": "gone"},
+  {"do": "wait", "target": "pane \"${result}\"", "state": "gone"}],
+ "postcondition": [
+  {"target": "window \"Save\"", "state": "gone"},
+  {"target": "pane \"${result}\"", "state": "gone"},
+  {"target": "window[name*=\"- Notepad++\"]", "state": "exists"}]}
+```
+
+Where the selectors came from:
+- **Saved Script, re-checked live:** File > New, the empty-tab check, the editor, File > Close and the Save prompt.
+- **Live snapshot and test runs:** Search > Replace and all the dialog's fields, options and buttons.
+- **Live test runs:** pressing Space on **No**. A normal click on No caused a COM error on the next step in 2 runs, while Space passed both times I tried it.
+- **Docs or guesses:** none.
+
+Notes on using it:
+- Matching ignores case and includes parts of words, so `cat` also changes `cats` and `Cat`.
+- If you change `text`, `find` or `replace`, change `result` too, because it's compared exactly.
+- If a check fails partway, the Script stops and can leave its `new N` tab open for you to look at.
+- The Script leaves the dialog's options at Normal, Wrap around on and the others off. It doesn't restore what you had before.
+
+I also saved the Replace part as a Capability, `replace-all-in-active-tab` (described, not yet verified by Practice).
+== Script draft saved: replace-all-in-a-new-tab-then-discard-it revision 1 (Replace all in a new tab, then discard it)
+-- turn done in 280.7 s

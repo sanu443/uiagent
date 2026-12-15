@@ -54,7 +54,8 @@ known cost or gap; **risk** = may misbehave, not proven either way. Evidence for
   mnemonic (typing "Salary" into the Sort dialog's combobox pressed "Add Level" on the "a"). Details:
   `workspace/documentation/excel/notes.md`.
 - Physical input (`keyboard`/`mouse`) needs an unlocked, interactive session and takes focus from the
-  user. Headless runs with the session locked are untested (A6).
+  user. Headless runs on the hidden desktop work with the session locked (2026-12-16); on the user's own desktop that is
+  untested (A6). Nobody can watch the focus or the cursor then: Windows reports neither.
 
 **Agent-authored Scripts in Studio** (Eclipse, ticket 06, 2026-12-15; report in
 `.scratch/agent-authored-scripts/runs/eclipse-06.md`)
@@ -67,6 +68,16 @@ known cost or gap; **risk** = may misbehave, not proven either way. Evidence for
   actions. The Backend used by Scripts is always `headless`, so a Script step never falls back to physical input.
 - The agent writes whole source files through the editor's ValuePattern (Eclipse StyledText): fine for a fixed
   text, but a Parameter value with `"` or `\` lands unescaped in the Java string.
+
+**Agent-made Scripts by commands only** (Notepad++ and Eclipse in the background, 2026-12-16; report in
+`.scratch/headless-parity/runs/09-agent-made-scripts.md`)
+- A chat on the playground makes a Project Script whose Parameter default is that PC's playground path. To use it
+  elsewhere, ask in its chat to make it general.
+- `script repair` opens its chat with the provider in the settings, not the one that wrote the Script.
+- A failed run leaves the app where it stopped. With a question open, `background close` may not be enough: `--force`
+  loses what is unsaved there.
+- Eclipse writes to the user's own files whatever its workspace: a log per start in its `configuration` folder and the
+  workspace's path in `~\.eclipse\org.eclipse.oomph.setup\setups\locations.setup`.
 
 **Memory**
 - Refs live only for one MCP session. The map and recipes are what persist.

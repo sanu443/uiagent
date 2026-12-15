@@ -32,6 +32,12 @@ import ctypes.wintypes  # noqa: E402
 
 AFTER_READ_SECONDS = 3.0     # how long Session.act waits out a tree that can't be read right after an action
 
+
+def _unreadable(e: Exception) -> bool:
+    """What UIA raises for a moment while a window opens or closes (comtypes' COMError, matched by name)."""
+    return isinstance(e, OSError) or type(e).__name__ == "COMError"
+
+
 _u32 = ctypes.windll.user32
 _SWP = 0x0001 | 0x0004 | 0x0010  # SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE
 
@@ -667,7 +673,7 @@ class Session:
             try:
                 return self._safe_snap(), None
             except Exception as e:  # noqa: BLE001 - only an unreadable moment is retried
-                if not (isinstance(e, OSError) or type(e).__name__ == "COMError"):
+                if not _unreadable(e):
                     raise
                 if time.time() >= end:
                     return None, f"{type(e).__name__}: {e}"
@@ -730,12 +736,18 @@ class Session:
         return True, f"ok: {n.line()}"
 
     def expect(self, conds: list, timeout: float = 5.0) -> dict:
-        """All conditions must hold; polls until `timeout` because trees lag behind actions."""
+        """All conditions must hold; polls until `timeout` because trees lag behind actions. A read that fails while a
+        window closes proves nothing, not even `gone`: read again."""
         deadline = time.time() + float(timeout)
         while True:
-            tree = self._safe_snap()
-            res = [self.check(c, tree) if tree is not None else
-                   ((c.get("state") == "gone"), "application closed") for c in conds]
+            try:
+                tree = self._safe_snap()
+                res = [self.check(c, tree) if tree is not None else
+                       ((c.get("state") == "gone"), "application closed") for c in conds]
+            except Exception as e:  # noqa: BLE001 - only an unreadable moment is waited out
+                if not _unreadable(e):
+                    raise
+                res = [(False, f"the app's UI could not be read: {type(e).__name__}: {e}")] * len(conds)
             ok = all(r[0] for r in res)
             if ok or time.time() >= deadline:
                 return {"ok": ok, "results": [r[1] for r in res]}

@@ -1,0 +1,11 @@
+Started Eclipse
+ok     1. Open Window > Preferences  (2.02 s)
+ok     2. Wait for Preferences  (3.07 s)
+ok     3. Expand General  (4.14 s)
+ok     4. Open the General > Workspace page  (7.35 s)
+ok     5. Check that the text file encoding is Other: UTF-8  (5.26 s)
+ok     6. Close Preferences with Cancel  (4.36 s)
+ok     7. Wait for Preferences to close  (2.28 s)
+ok     8. Check that Preferences is gone  (1.69 s)
+PASSED in 30.2 s  (run 20261216-014057-274)
+still running in the background: eclipse.exe (pid 22472): t09ecl - Eclipse IDE; `uiagent background close` closes it

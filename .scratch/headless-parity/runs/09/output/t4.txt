@@ -1,0 +1,1 @@
+Make a Script for Eclipse that only looks and changes nothing: open Window > Preferences, go to General > Workspace, check that the page shows its text file encoding setting with UTF-8 (whatever way the page shows it), then close the dialog with Cancel and check that it is gone. It runs on a freshly started Eclipse. Try it on the live app first, then give me the Script.

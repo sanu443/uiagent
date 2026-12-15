@@ -1,0 +1,145 @@
+{
+ "id": "f9de52cd128e",
+ "title": "Make a Script for Eclipse that only looks and ch",
+ "script": "check-workspace-text-file-encoding-is-utf-8",
+ "provider": "claude",
+ "model": "sonnet",
+ "tools": [
+  "ui_windows",
+  "ui_attach",
+  "ui_start",
+  "ui_snapshot",
+  "ui_find",
+  "ui_describe",
+  "ui_act",
+  "ui_menu",
+  "ui_wait",
+  "ui_verify",
+  "ui_read",
+  "ui_screenshot",
+  "ui_recipe_start",
+  "ui_recipe_save",
+  "ui_recipe_run",
+  "ui_map",
+  "ui_explore",
+  "ui_goto",
+  "ui_batch",
+  "ui_park",
+  "ui_capability",
+  "ui_learn",
+  "ui_note_screen",
+  "ui_note_capability",
+  "ui_note_online",
+  "ui_note_project",
+  "ui_log",
+  "ui_policy"
+ ],
+ "created": "2026-12-16 01:38:20",
+ "updated": "2026-12-16 01:38:50",
+ "messages": [
+  {
+   "role": "user",
+   "text": "Make a Script for Eclipse that only looks and changes nothing: open Window > Preferences, go to General > Workspace, check that the page shows its text file encoding setting with UTF-8 (whatever way the page shows it), then close the dialog with Cancel and check that it is gone. It runs on a freshly started Eclipse. Try it on the live app first, then give me the Script.",
+   "at": "2026-12-16 01:38:50"
+  },
+  {
+   "role": "assistant",
+   "provider": "claude",
+   "model": "claude-sonnet-5-5",
+   "parts": [
+    {
+     "t": "tool",
+     "id": "toolu_01H2xcbaFufLTyytZynw2Wpe",
+     "name": "Grep",
+     "input": "{\n \"pattern\": \"Preferences|Workspace|encoding|UTF\",\n \"output_mode\": \"content\",\n \"glob\": \"*.{md,json}\",\n \"head_limit\": 60\n}",
+     "status": "done",
+     "output": "areas\\unsorted.md:23:- menu `File > Switch Workspace > Other...` in Eclipse SDK: `pruned` (deny list; Goal: —)\nareas\\unsorted.md:91:- menu `Window > Preferences...` in Eclipse SDK: `unknown`\nchats\\f9de52cd128e.json:42:   \"text\": \"Make a Script for Eclipse that only looks and changes nothing: open Window > Preferences, go to General > Workspace, check that the page shows its text file encoding setting with UTF-8 (whatever way the page shows it), then close the dialog with Cancel and check that it is gone. It runs on a freshly started Eclipse. Try it on the live app first, then give me the Script.\",\nchats\\f9de52cd128e.json:54:     \"input\": \"{\\n \\\"pattern\\\": \\\"Preferences|Workspace|encoding|UTF\\\",\\n \\\"output_mode\\\": \\\"content\\\",\\n \\\"glob\\\": \\\"*.{md,json}\\\",\\n \\\"head_limit\\\": 60\\n}\",\ngraph.json:1213:  \"menu|File > Switch Workspace > Other...\": {\ngraph.json:1214:   \"id\": \"menu|File > Switch Workspace > Other...\",\ngraph.json:1217:   \"label\": \"File > Switch Workspace > Other...\",\ngraph.json:2235:  \"menu|Window > Preferences...\": {\ngraph.json:2236:   \"id\": \"menu|Window > Preferences...\",\ngraph.json:2239:   \"label\": \"Window > Preferences...\",\nruns\\20261216-013123-201.json:36:   \"label\": \"File > Switch Workspace > Other...\",\nscripts\\create-a-project-with-a-saved-text-file-project-\\chats\\356bd951a43b.json:200:[Omitted long matching line]\nscripts\\create-a-project-with-a-saved-text-file-project-\\revisions\\0001.json:18:    \"group\": \"Workspace\",\nscripts\\create-a-project-with-a-saved-text-file-project-\\script.json:13:   \"group\": \"Workspace\","
+    },
+    {
+     "t": "tool",
+     "id": "toolu_01AGiwzVpwtEHefTUYBovcSf",
+     "name": "ui_start",
+     "input": "{}",
+     "status": "done",
+     "output": "{\n \"pid\": 18248,\n \"process\": \"eclipse.exe\",\n \"window\": \"t09ecl - Eclipse IDE\",\n \"started\": false\n}"
+    },
+    {
+     "t": "tool",
+     "id": "toolu_016JYE2tjArY7gBVybsCDDnL",
+     "name": "ui_log",
+     "input": "{\n \"kind\": \"plan\",\n \"text\": \"Read-only Script: Window > Preferences, select General > Workspace, verify encoding UTF-8, Cancel, verify gone. Try live, snapshot for selectors.\"\n}",
+     "status": "done",
+     "output": "logged"
+    },
+    {
+     "t": "tool",
+     "id": "toolu_01KhHdQQFxHC87qXXWKxY3EJ",
+     "name": "ui_batch",
+     "input": "{\n \"steps\": [\n  {\n   \"do\": \"menu\",\n   \"value\": \"Window > Preferences...\"\n  },\n  {\n   \"do\": \"wait\",\n   \"target\": \"window \\\"Preferences\\\"\"\n  }\n ]\n}",
+     "status": "done",
+     "output": "{\n \"ok\": true,\n \"report\": \"recipe 'batch': PASS (2.77s)\\n  [ok ]  0 menu         via native_menu:wm_command\\n  [ok ]  1 wait       window \\\"Preferences\\\"\",\n \"changes\": [\n  \"+ [e189] window \\\"Preferences\\\" (+57 inside)\",\n  \"- [e163] toolbar \\\"Shows background operations in Progress view\\\"\",\n  \"~ [e4] window \\\"Eclipse SDK\\\" title=\\\"t09ecl - Eclipse IDE\\\"  ->  window \\\"Eclipse SDK\\\" title=\\\"t09ecl - Eclipse IDE\\\" {disabled}\",\n  \"~ [e37] tabitem \\\"Package Explorer\\\" {focused, selected}  ->  tabitem \\\"Package Explorer\\\" {selected}\"\n ],\n \"opened\": {\n  \"Preferences\": \"[e189] window \\\"Preferences\\\"\\n  [e195] edit \\\"type filter text\\\"\\n  [e199] treeitem \\\"General\\\" {collapsed, selected}\\n  [e200] treeitem \\\"Ant\\\" {collapsed}\\n  [e201] treeitem \\\"Gradle\\\" {collapsed}\\n  [e202] treeitem \\\"Help\\\" {collapsed}\\n  [e203] treeitem \\\"Install/Update\\\" {collapsed}\\n  [e204] treeitem \\\"Java\\\" {collapsed}\\n  [e205] treeitem \\\"Language Servers\\\" {collapsed}\\n  [e206] treeitem \\\"Maven\\\" {collapsed}\\n  [e207] treeitem \\\"Mylyn\\\" {collapsed}\\n  [e208] treeitem \\\"Oomph\\\" {collapsed}\\n  [e209] treeitem \\\"Run/Debug\\\" {collapsed}\\n  [e210] treeitem \\\"Terminal\\\" {collapsed}\\n  [e211] treeitem \\\"TextMate\\\" {collapsed}\\n  [e212] treeitem \\\"Version Control (Team)\\\" {collapsed}\\n  [e213] treeitem \\\"XML (Wild Web Developer)\\\" {collapsed}\\n  [e223] splitbutton \\\"Back\\\" {disabled}\\n  [e224] splitbutton \\\"Forward\\\" {disabled}\\n  [e225] button \\\"Additional Dialog Actions\\\"\\n  [e232] checkbox \\\"Always run in background\\\" {checked}\\n  [e233] checkbox \\\"Keep next/previous editor, view and perspectives dialog open\\\" {unchecked}\\n  [e234] checkbox \\\"Show heap status\\\" {unchecked}\\n  [e237] edit \\\"Initial maximum number of elements shown in views:\\\" value=\\\"1000\\\"\\n  [e238] checkbox \\\"Rename resource inline if available\\\" {checked}\\n  [e239] checkbox \\\"Initially show text filter in marker views\\\" {checked}\\n  [e242] edit \\\"Workbench save interval (in minutes):\\\" value=\\\"5\\\"\\n  [e244] radio \\\"Double click\\\" {checked, selected}\\n  [e245] radio \\\"Single click\\\" {unchecked}\\n  [e246] checkbox \\\"Select on hover\\\" {disabled, unchecked}\\n  [e247] checkbox \\\"Open when using arrow keys\\\" {disabled, unchecked}\\n  [e252] button \\\"Restore Defaults\\\"\\n  [e253] button \\\"Apply\\\"\\n  [e257] checkbox {unchecked}\\n  [e258] button\\n  [e259] button\\n  [e260] button\\n  [e262] button \\\"Apply and Close\\\"\\n  [e263] button \\\"Cancel\\\"\\n  [e264] titlebar value=\\\"Preferences\\\"\\n    [e265] menubar \\\"System\\\" #MenuBar\\n      [e266] menuitem \\\"System\\\" {collapsed}\\n    [e267] button \\\"Minimize\\\" {disabled}\\n    [e268] button \\\"Maximize\\\"\\n    [e269] button \\\"Close\\\"\"\n }\n}"
+    },
+    {
+     "t": "tool",
+     "id": "toolu_01BdPXubjaX9Dmy6phUf9MFV",
+     "name": "ui_batch",
+     "input": "{\n \"steps\": [\n  {\n   \"do\": \"expand\",\n   \"target\": \"window \\\"Preferences\\\" >> treeitem \\\"General\\\"\"\n  },\n  {\n   \"do\": \"select\",\n   \"target\": \"window \\\"Preferences\\\" >> treeitem \\\"Workspace\\\"\"\n  }\n ]\n}",
+     "status": "done",
+     "output": "{\n \"ok\": true,\n \"report\": \"recipe 'batch': PASS (7.86s)\\n  [ok ]  0 expand     window \\\"Preferences\\\" >> treeitem \\\"General\\\"  via expand\\n  [ok ]  1 select     window \\\"Preferences\\\" >> treeitem \\\"Workspace\\\"  via select\",\n \"changes\": [\n  \"+ [e281] treeitem \\\"Appearance\\\" {collapsed}\",\n  \"+ [e282] treeitem \\\"Compare/Patch\\\"\",\n  \"+ [e283] treeitem \\\"Content Types\\\"\",\n  \"+ [e284] treeitem \\\"Editors\\\" {collapsed}\",\n  \"+ [e285] treeitem \\\"Globalization\\\"\",\n  \"+ [e286] treeitem \\\"Keys\\\"\",\n  \"+ [e287] treeitem \\\"Link Handlers\\\"\",\n  \"+ [e288] treeitem \\\"Network Connections\\\" {collapsed}\",\n  \"+ [e289] treeitem \\\"Notifications\\\"\",\n  \"+ [e290] treeitem \\\"Perspectives\\\"\",\n  \"+ [e291] treeitem \\\"Project Natures\\\"\",\n  \"+ [e292] treeitem \\\"Quick Search\\\"\",\n  \"+ [e293] treeitem \\\"Search\\\"\",\n  \"+ [e294] treeitem \\\"Security\\\" {collapsed}\",\n  \"+ [e295] treeitem \\\"Startup and Shutdown\\\" {collapsed}\",\n  \"+ [e296] treeitem \\\"Tracing\\\"\",\n  \"+ [e297] treeitem \\\"UI Freeze Monitoring\\\"\",\n  \"+ [e298] treeitem \\\"Web Browser\\\"\",\n  \"+ [e299] treeitem \\\"Workspace\\\" {collapsed, selected}\",\n  \"+ [e300] splitbutton \\\"Back to General\\\"\",\n  \"+ [e301] pane \\\"See <a>Startup and Shutdown</a> for workspace startup and shutdown preferences.\\\"\",\n  \"+ [e302] checkbox \\\"Refresh using native hooks or polling\\\" {unchecked}\",\n  \"+ [e303] checkbox \\\"Refresh on access\\\" {checked}\",\n  \"+ [e304] checkbox \\\"Always close unrelated projects without prompt\\\" {unchecked}\",\n  \"+ [e308] pane (+8 inside)\",\n  \"… 10 more changes (take a snapshot)\"\n ]\n}"
+    },
+    {
+     "t": "tool",
+     "id": "toolu_017BLSkXmk1wH1GCisrQHKsi",
+     "name": "ui_snapshot",
+     "input": "{\n \"root\": \"window \\\"Preferences\\\"\"\n}",
+     "status": "done",
+     "output": "[e189] window \"Preferences\"\n  [e195] edit \"type filter text\"\n    [e196] image\n  [e198] tree\n    [e199] treeitem \"General\" {expanded}\n      [e281] treeitem \"Appearance\" {collapsed}\n      [e282] treeitem \"Compare/Patch\"\n      [e283] treeitem \"Content Types\"\n      [e284] treeitem \"Editors\" {collapsed}\n      [e285] treeitem \"Globalization\"\n      [e286] treeitem \"Keys\"\n      [e287] treeitem \"Link Handlers\"\n      [e288] treeitem \"Network Connections\" {collapsed}\n      [e289] treeitem \"Notifications\"\n      [e290] treeitem \"Perspectives\"\n      [e291] treeitem \"Project Natures\"\n      [e292] treeitem \"Quick Search\"\n      [e293] treeitem \"Search\"\n      [e294] treeitem \"Security\" {collapsed}\n      [e295] treeitem \"Startup and Shutdown\" {collapsed}\n      [e296] treeitem \"Tracing\"\n      [e297] treeitem \"UI Freeze Monitoring\"\n      [e298] treeitem \"Web Browser\"\n      [e299] treeitem \"Workspace\" {collapsed, selected}\n    [e200] treeitem \"Ant\" {collapsed}\n    [e201] treeitem \"Gradle\" {collapsed}\n    [e202] treeitem \"Help\" {collapsed}\n    [e203] treeitem \"Install/Update\" {collapsed}\n    [e204] treeitem \"Java\" {collapsed}\n    [e205] treeitem \"Language Servers\" {collapsed}\n    [e206] treeitem \"Maven\" {collapsed}\n    [e207] treeitem \"Mylyn\" {collapsed}\n    [e208] treeitem \"Oomph\" {collapsed}\n    [e209] treeitem \"Run/Debug\" {collapsed}\n    [e210] treeitem \"Terminal\" {collapsed}\n    [e211] treeitem \"TextMate\" {collapsed}\n    [e212] treeitem \"Version Control (Team)\" {collapsed}\n    [e213] treeitem \"XML (Wild Web Developer)\" {collapsed}\n  [e215] image\n  [e220] text \"Workspace\"\n  [e222] toolbar\n    [e300] splitbutton \"Back to General\"\n    [e224] splitbutton \"Forward\" {disabled}\n    [e225] button \"Additional Dialog Actions\"\n  [e226] image\n  [e301] pane \"See <a>Startup and Shutdown</a> for workspace startup and shutdown preferences.\"\n  [e302] checkbox \"Refresh using native hooks or polling\" {unchecked}\n  [e303] checkbox \"Refresh on access\" {checked}\n  [e304] checkbox \"Always close unrelated projects without prompt\" {unchecked}\n  [e306] text \"Workspace save interval (in minutes):\"\n  [e307] edit \"Workspace save interval (in minutes):\" value=\"5\"\n  [e309] group \"Window title\"\n    [e311] checkbox \"Show workspace name:\" {checked}\n    [e313] edit value=\"t09ecl\"\n    [e314] checkbox \"Show perspective name\" {unchecked}\n    [e316] checkbox \"Show full workspace path:\" {unchecked}\n    [e317] edit value=\"C:\\\\Users\\\\Administrator\\\\AppData\\\\Local\\\\Temp\\\\claude\\\\s\\\\375072392964\\\\scratchpad\\\\t09\\\\…\" {readonly}\n    [e318] checkbox \"Show product name\" {checked}\n    [e319] checkbox \"Show active editor name\" {checked}\n  [e321] text \"Open referenced projects when a project is opened:\"\n  [e322] combobox \"Open referenced projects when a project is opened:\" value=\"Prompt\" {collapsed}\n    [e324] button \"Open\" #DropDown\n  [e325] text \"Report unknown project nature as:\"\n  [e326] combobox \"Report unknown project nature as:\" value=\"Warning\" {collapsed}\n    [e328] button \"Open\" #DropDown\n  [e329] text \"Report missing project encoding as:\"\n  [e330] combobox \"Report missing project encoding as:\" value=\"Warning\" {collapsed}\n    [e332] button \"Open\" #DropDown\n  [e334] text \"Command for launching system explorer:\"\n  [e335] edit \"Command for launching system explorer:\" value=\"explorer /E,/select=\\\"${selected_resource_loc}\\\"\"\n  [e338] group \"Text file encoding\"\n    [e339] radio \"Default (windows-1252)\" {unchecked}\n    [e340] radio \"Other:\" {checked, selected}\n    [e341] combobox value=\"UTF-8\" {collapsed}\n      [e342] edit value=\"UTF-8\"\n      [e343] button \"Open\" #DropDown\n  [e345] group \"New text file line delimiter\"\n    [e346] radio \"Default (Windows)\" {checked, selected}\n    [e347] radio \"Other:\" {unchecked}\n    [e348] combobox value=\"Windows\" {disabled, collapsed}\n      [e350] button \"Open\" #DropDown\n  [e352] button \"Restore Defaults\"\n  [e353] button \"Apply\"\n  [e254] image\n  [e256] toolbar\n    [e257] checkbox {unchecked}\n    [e258] button\n    [e259] button\n    [e260] button\n  [e262] button\n… (256 more characters)"
+    },
+    {
+     "t": "text",
+     "text": "The page shows it as \"Other:\" selected with UTF-8 in the combo box. I'll cancel, then run the exact Script steps from the start, including the checks."
+    },
+    {
+     "t": "tool",
+     "id": "toolu_01N3QcjNn8ivqkLvUGvx8iBf",
+     "name": "ui_batch",
+     "input": "{\n \"steps\": [\n  {\n   \"do\": \"click\",\n   \"target\": \"window \\\"Preferences\\\" >> button \\\"Cancel\\\"\"\n  },\n  {\n   \"do\": \"wait\",\n   \"target\": \"window \\\"Preferences\\\"\",\n   \"state\": \"gone\"\n  },\n  {\n   \"do\": \"menu\",\n   \"value\": \"Window > Preferences...\"\n  },\n  {\n   \"do\": \"wait\",\n   \"target\": \"window \\\"Preferences\\\"\"\n  },\n  {\n   \"do\": \"expand\",\n   \"target\": \"window \\\"Preferences\\\" >> treeitem \\\"General\\\"\"\n  },\n  {\n   \"do\": \"select\",\n   \"target\": \"window \\\"Preferences\\\" >> treeitem \\\"General\\\" >> treeitem \\\"Workspace\\\"\",\n   \"expect\": [\n    {\n     \"target\": \"window \\\"Preferences\\\" >> group \\\"Text file encoding\\\"\",\n     \"state\": \"exists\"\n    }\n   ]\n  },\n  {\n   \"do\": \"expect\",\n   \"checks\": [\n    {\n     \"target\": \"window \\\"Preferences\\\" >> group \\\"Text file encoding\\\" >> radio \\\"Other:\\\"\",\n     \"state\": \"checked\"\n    },\n    {\n     \"target\": \"window \\\"Preferences\\\" >> group \\\"Text file encoding\\\" >> combobox\",\n     \"value\": \"UTF-8\"\n    }\n   ]\n  },\n  {\n   \"do\": \"click\",\n   \"target\": \"window \\\"Preferences\\\" >> button \\\"Cancel\\\"\"\n  },\n  {\n   \"do\": \"wait\",\n   \"target\": \"window \\\"Preferences\\\"\",\n   \"state\": \"gone\"\n  }\n ]\n}",
+     "status": "done",
+     "output": "{\n \"ok\": true,\n \"report\": \"recipe 'batch': PASS (21.75s)\\n  [ok ]  0 click      window \\\"Preferences\\\" >> button \\\"Cancel\\\"  via invoke (call still blocked: it probably opened a modal dialog or menu)\\n  [ok ]  1 wait       window \\\"Preferences\\\"\\n  [ok ]  2 menu         via native_menu:wm_command\\n  [ok ]  3 wait       window \\\"Preferences\\\"\\n  [ok ]  4 expand     window \\\"Preferences\\\" >> treeitem \\\"General\\\"  via expand\\n  [ok ]  5 select     window \\\"Preferences\\\" >> treeitem \\\"General\\\" >> treeitem \\\"Workspace\\\"  via select\\n  [ok ]  6 expect     \\n  [ok ]  7 click      window \\\"Preferences\\\" >> button \\\"Cancel\\\"  via invoke (call still blocked: it probably opened a modal dialog or menu)\\n  [ok ]  8 wait       window \\\"Preferences\\\"\",\n \"changes\": [\n  \"- [e189] window \\\"Preferences\\\"\",\n  \"~ [e4] window \\\"Eclipse SDK\\\" title=\\\"t09ecl - Eclipse IDE\\\" {disabled}  ->  window \\\"Eclipse SDK\\\" title=\\\"t09ecl - Eclipse IDE\\\"\"\n ]\n}"
+    },
+    {
+     "t": "tool",
+     "id": "toolu_01Ad4uMaBTd9MaU9QfD2S5FF",
+     "name": "ui_verify",
+     "input": "{\n \"checks\": [\n  {\n   \"target\": \"window \\\"Preferences\\\"\",\n   \"state\": \"gone\"\n  }\n ]\n}",
+     "status": "done",
+     "output": "{\n \"ok\": true,\n \"results\": [\n  \"window \\\"Preferences\\\" gone\"\n ]\n}"
+    },
+    {
+     "t": "tool",
+     "id": "toolu_018XneUipf7npgUFY24g24Pr",
+     "name": "ui_log",
+     "input": "{\n \"kind\": \"result\",\n \"ok\": true,\n \"text\": \"Full sequence passed live: Workspace page has group \\\"Text file encoding\\\" with radio \\\"Other:\\\" checked and combobox value UTF-8; Cancel closes the dialog. Nothing applied.\"\n}",
+     "status": "done",
+     "output": "logged"
+    },
+    {
+     "t": "text",
+     "text": "I tried this on the live app and every step passed. Eclipse shows the setting in the \"Text file encoding\" group, with **Other:** selected and **UTF-8** in the box next to it, so the Script checks both. Nothing was applied, and the dialog closed with Cancel.\n\n```uiagent-script\n{\"title\": \"Check workspace text file encoding is UTF-8\", \"group\": \"Workspace\", \"scope\": \"project\",\n \"params\": [{\"name\": \"project_path\", \"label\": \"Project folder\", \"kind\": \"folder\", \"project\": true, \"group\": \"Project\",\n             \"default\": \"C:\\\\Users\\\\Administrator\\\\AppData\\\\Local\\\\Temp\\\\claude\\\\s\\\\375072392964\\\\scratchpad\\\\t09\\\\t09ecl\"}],\n \"steps\": [\n  {\"do\": \"menu\", \"value\": \"Window > Preferences...\", \"say\": \"Open Window > Preferences\"},\n  {\"do\": \"wait\", \"target\": \"window \\\"Preferences\\\"\"},\n  {\"do\": \"expand\", \"target\": \"window \\\"Preferences\\\" >> treeitem \\\"General\\\"\", \"say\": \"Expand General\"},\n  {\"do\": \"select\", \"target\": \"window \\\"Preferences\\\" >> treeitem \\\"General\\\" >> treeitem \\\"Workspace\\\"\", \"say\": \"Open the General > Workspace page\",\n   \"expect\": [{\"target\": \"window \\\"Preferences\\\" >> group \\\"Text file encoding\\\"\", \"state\": \"exists\"}]},\n  {\"do\": \"expect\", \"say\": \"Check that the text file encoding is Other: UTF-8\",\n   \"checks\": [{\"target\": \"window \\\"Preferences\\\" >> group \\\"Text file encoding\\\" >> radio \\\"Other:\\\"\", \"state\": \"checked\"},\n              {\"target\": \"window \\\"Preferences\\\" >> group \\\"Text file encoding\\\" >> combobox\", \"value\": \"UTF-8\"}]},\n  {\"do\": \"click\", \"target\": \"window \\\"Preferences\\\" >> button \\\"Cancel\\\"\", \"say\": \"Close Preferences with Cancel\"},\n  {\"do\": \"wait\", \"target\": \"window \\\"Preferences\\\"\", \"state\": \"gone\"}],\n \"postcondition\": [{\"target\": \"window \\\"Preferences\\\"\", \"state\": \"gone\"}]}\n```\n\nWhere the selectors came from:\n- **Menu `Window > Preferences...`**: App Model (`areas/unsorted.md`, status unknown until now), confirmed live.\n- **General and Workspace tree items, Cancel**: live snapshot, run live.\n- **\"Text file encoding\" group, \"Other:\" radio, UTF-8 combo box**: live snapshot, both checks passed live.\n- **Docs or guesses**: none.\n\nNotes:\n- I tested on the Eclipse that was already running and didn't restart it, so a run right after a fresh start is untested.\n- The check requires UTF-8 to be set explicitly. It fails if the workspace is switched to \"Default\", which on this machine is windows-1252."
+    }
+   ],
+   "at": "2026-12-16 01:38:50",
+   "stats": {
+    "seconds": 56.9,
+    "turns": 10,
+    "cost_usd": 0.0765027
+   },
+   "script": {
+    "id": "check-workspace-text-file-encoding-is-utf-8",
+    "revision": 1
+   }
+  }
+ ],
+ "summary": null,
+ "project": "eclipse-t09"
+}

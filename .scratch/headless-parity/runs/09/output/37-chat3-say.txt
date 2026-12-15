@@ -1,0 +1,80 @@
+  [tool done] Read { "file_path": "C:\\Users\\Administrator\\AppData\\Local\\Temp\\claude\\s\\375072392964\\scratchpad…
+  [tool done] Glob { "pattern": "**/*" }
+  [tool done] ui_start { "app": "Eclipse" }
+  [tool done] ui_log { "kind": "plan", "text": "Author a Script: create General > Project, File > New > File, type note …
+  [tool done] ui_map {}
+  [tool done] ui_snapshot {}
+  [tool done] ui_act { "action": "menu", "value": "File > New > Project..." }
+  [tool done] ui_batch { "steps": [ { "do": "expand", "target": "window \"New Project\" >> treeitem \"General\"" }, { "do"…
+  [tool done] ui_batch { "steps": [ { "do": "set_value", "target": "window \"New Project\" >> edit \"Project name:\"", "va…
+  [tool done] ui_snapshot { "root": "tab \"Package Explorer\"" }
+The project part works live (`T09Try` is in Package Explorer). Next I'll try File > New > File, then typing into the editor and saving.
+  [tool done] ui_act { "action": "menu", "value": "File > New > File" }
+  [tool done] ui_batch { "steps": [ { "do": "set_value", "target": "window \"Create New File\" >> edit \"Enter or select t…
+  [tool done] ui_snapshot {}
+  [tool done] ui_batch { "steps": [ { "do": "type", "target": "window \"Eclipse SDK\" >> pane \"try.txt\" >> edit", "value…
+  [tool done] ui_batch { "steps": [ { "do": "menu", "value": "File > Save", "expect": [ { "target": "window \"Eclipse SDK\…
+  [tool done] Grep { "pattern": "Trying it out", "path": "C:\\Users\\Administrator\\AppData\\Local\\Temp\\claude\\s\\3…
+  [tool done] ui_note_capability { "capability": { "name": "create-project-with-text-file", "goal": "Create a General project with a…
+  [tool done] ui_log { "kind": "result", "ok": true, "text": "Tried live end to end with T09Try/try.txt: project, file, …
+I tried it on the live app as `T09Try` / `try.txt`: project created, file created, text typed and saved. Save greyed out afterwards, and the text is in the file on disk.
+
+```uiagent-script
+{"title": "Create a project with a saved text file (project stays in the workspace)",
+ "description": "Creates a General project, adds a text file to it, writes the note into the file and saves it. Nothing is cleaned up: the project stays in the workspace. Run it on a freshly started Eclipse, with a project name that doesn't exist yet.",
+ "group": "Unsorted",
+ "scope": "project",
+ "params": [
+  {"name": "workspace", "label": "Eclipse workspace", "kind": "folder", "project": true, "required": true, "group": "Workspace",
+   "default": "C:\\Users\\Administrator\\AppData\\Local\\Temp\\claude\\s\\375072392964\\scratchpad\\t09\\t09ecl"},
+  {"name": "project", "label": "Project name", "kind": "text", "default": "T09Demo", "required": true, "group": "New project",
+   "target": "window \"New Project\" >> edit \"Project name:\"", "screen": "New Project"},
+  {"name": "file", "label": "File name", "kind": "text", "default": "note.txt", "required": true, "group": "New file",
+   "target": "window \"Create New File\" >> edit \"File name:\"", "screen": "Create New File"},
+  {"name": "note", "label": "Text in the file", "kind": "text", "default": "Written by uiagent", "required": true, "group": "New file",
+   "target": "window \"Eclipse SDK\" >> pane \"${file}\" >> edit", "screen": "Eclipse SDK"}],
+ "steps": [
+  {"do": "menu", "value": "File > New > Project...", "say": "Open the New Project wizard"},
+  {"do": "wait", "target": "window \"New Project\""},
+  {"do": "expand", "target": "window \"New Project\" >> treeitem \"General\""},
+  {"do": "select", "target": "window \"New Project\" >> treeitem \"General\" >> treeitem \"Project\"", "say": "Choose General > Project",
+   "expect": [{"target": "window \"New Project\" >> button \"&Next  \"", "state": "enabled"}]},
+  {"do": "click", "target": "window \"New Project\" >> button \"&Next  \"", "say": "Go to the project name page"},
+  {"do": "wait", "target": "window \"New Project\" >> edit \"Project name:\""},
+  {"do": "set_value", "target": "window \"New Project\" >> edit \"Project name:\"", "value": "${project}",
+   "expect": [{"target": "window \"New Project\" >> button \"Finish\"", "state": "enabled"}]},
+  {"do": "click", "target": "window \"New Project\" >> button \"Finish\"", "say": "Create the project"},
+  {"do": "wait", "target": "window \"New Project\"", "state": "gone"},
+  {"do": "wait", "target": "tab \"Package Explorer\" >> treeitem \"${project}\""},
+  {"do": "menu", "value": "File > New > File", "say": "Open the New File dialog"},
+  {"do": "wait", "target": "window \"Create New File\""},
+  {"do": "set_value", "target": "window \"Create New File\" >> edit \"Enter or select the parent folder:\"", "value": "${project}", "say": "Put the file in the new project"},
+  {"do": "set_value", "target": "window \"Create New File\" >> edit \"File name:\"", "value": "${file}",
+   "expect": [{"target": "window \"Create New File\" >> button \"Finish\"", "state": "enabled"}]},
+  {"do": "click", "target": "window \"Create New File\" >> button \"Finish\"", "say": "Create the file"},
+  {"do": "wait", "target": "window \"Create New File\"", "state": "gone"},
+  {"do": "wait", "target": "window \"Eclipse SDK\" >> pane \"${file}\" >> edit"},
+  {"do": "type", "target": "window \"Eclipse SDK\" >> pane \"${file}\" >> edit", "value": "${note}", "say": "Write the note into the editor",
+   "expect": [{"target": "window \"Eclipse SDK\" >> pane \"${file}\" >> edit", "value": "${note}"},
+              {"target": "window \"Eclipse SDK\" >> button \"Save (Ctrl+S)\"", "state": "enabled"}]},
+  {"do": "menu", "value": "File > Save", "say": "Save the file",
+   "expect": [{"target": "window \"Eclipse SDK\" >> button \"Save (Ctrl+S)\"", "state": "disabled"}]}],
+ "postcondition": [
+  {"target": "tab \"Package Explorer\" >> treeitem \"${project}\" >> treeitem \"${file}\"", "state": "exists"},
+  {"target": "window \"Eclipse SDK\" >> pane \"${file}\" >> edit", "value": "${note}"},
+  {"target": "window \"Eclipse SDK\" >> button \"Save (Ctrl+S)\"", "state": "disabled"}]}
+```
+
+Where the selectors came from:
+- **New Project wizard** (General > Project, Next, Project name, Finish): live snapshot, and each step was run.
+- **Create New File dialog** (parent folder, File name, Finish): live snapshot, and each step was run.
+- **Editor, File > Save, tree item and Save-disabled check**: live snapshot, and each was run or checked on `T09Try` / `try.txt`.
+- **Docs or guesses**: none.
+
+Notes:
+- I tried the steps one by one but haven't run this Script as a whole with the defaults. I saved the steps as a Capability with status "described" (not verified).
+- "Saved" is checked by the Save button going grey. A Script step can't read the file on disk, though I did read it during the trial.
+- The note is typed as keystrokes, so keep it to one line without `{...}` key names.
+- **`T09Try` (with `try.txt`) from the trial is still in your workspace.** I didn't delete it; tell me if you want it removed. Because of it, Eclipse isn't in its fresh state right now.
+== Script draft saved: create-a-project-with-a-saved-text-file-project- revision 1 (Create a project with a saved text file (project stays in the workspace))
+-- turn done in 97.4 s

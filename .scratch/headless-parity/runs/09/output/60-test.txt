@@ -1,0 +1,13 @@
+   Started Notepad++
+Test run: 10 steps
+ok     1. Open a new tab  (0.88 s)
+ok     2. Make sure the active tab is untitled and empty before typing  (0.46 s)
+ok     3. Type the text and check that it shows  (1.08 s)
+ok     4. Close the tab  (0.60 s)
+ok     5. Wait for Save  (0.69 s)
+ok     6. Make sure the Save question is about an untitled tab holding our text  (1.43 s)
+ok     7. Answer No: discard the new tab  (2.45 s)
+ok     8. Wait for Save to close  (0.90 s)
+ok     9. Check that Save is gone  (0.46 s)
+ok    10. Check that - Notepad++ exists  (0.58 s)
+PASSED in 9.5 s  (run 20261216-013550-232)

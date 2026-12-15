@@ -1,0 +1,197 @@
+{
+ "revision": 1,
+ "at": "2026-12-16 01:33:51",
+ "source": "agent",
+ "chat": "356bd951a43b",
+ "script": {
+  "title": "Create a project with a saved text file (project stays in the workspace)",
+  "description": "Creates a General project, adds a text file to it, writes the note into the file and saves it. Nothing is cleaned up: the project stays in the workspace. Run it on a freshly started Eclipse, with a project name that doesn't exist yet.",
+  "group": "Unsorted",
+  "scope": "project",
+  "params": [
+   {
+    "name": "workspace",
+    "label": "Eclipse workspace",
+    "kind": "folder",
+    "project": true,
+    "required": true,
+    "group": "Workspace",
+    "default": "C:\\Users\\Administrator\\AppData\\Local\\Temp\\claude\\s\\375072392964\\scratchpad\\t09\\t09ecl"
+   },
+   {
+    "name": "project",
+    "label": "Project name",
+    "kind": "text",
+    "default": "T09Demo",
+    "required": true,
+    "group": "New project",
+    "target": "window \"New Project\" >> edit \"Project name:\"",
+    "screen": "New Project"
+   },
+   {
+    "name": "file",
+    "label": "File name",
+    "kind": "text",
+    "default": "note.txt",
+    "required": true,
+    "group": "New file",
+    "target": "window \"Create New File\" >> edit \"File name:\"",
+    "screen": "Create New File"
+   },
+   {
+    "name": "note",
+    "label": "Text in the file",
+    "kind": "text",
+    "default": "Written by uiagent",
+    "required": true,
+    "group": "New file",
+    "target": "window \"Eclipse SDK\" >> pane \"${file}\" >> edit",
+    "screen": "Eclipse SDK"
+   }
+  ],
+  "steps": [
+   {
+    "do": "menu",
+    "value": "File > New > Project...",
+    "say": "Open the New Project wizard"
+   },
+   {
+    "do": "wait",
+    "target": "window \"New Project\""
+   },
+   {
+    "do": "expand",
+    "target": "window \"New Project\" >> treeitem \"General\""
+   },
+   {
+    "do": "select",
+    "target": "window \"New Project\" >> treeitem \"General\" >> treeitem \"Project\"",
+    "say": "Choose General > Project",
+    "expect": [
+     {
+      "target": "window \"New Project\" >> button \"&Next  \"",
+      "state": "enabled"
+     }
+    ]
+   },
+   {
+    "do": "click",
+    "target": "window \"New Project\" >> button \"&Next  \"",
+    "say": "Go to the project name page"
+   },
+   {
+    "do": "wait",
+    "target": "window \"New Project\" >> edit \"Project name:\""
+   },
+   {
+    "do": "set_value",
+    "target": "window \"New Project\" >> edit \"Project name:\"",
+    "value": "${project}",
+    "expect": [
+     {
+      "target": "window \"New Project\" >> button \"Finish\"",
+      "state": "enabled"
+     }
+    ]
+   },
+   {
+    "do": "click",
+    "target": "window \"New Project\" >> button \"Finish\"",
+    "say": "Create the project"
+   },
+   {
+    "do": "wait",
+    "target": "window \"New Project\"",
+    "state": "gone"
+   },
+   {
+    "do": "wait",
+    "target": "tab \"Package Explorer\" >> treeitem \"${project}\""
+   },
+   {
+    "do": "menu",
+    "value": "File > New > File",
+    "say": "Open the New File dialog"
+   },
+   {
+    "do": "wait",
+    "target": "window \"Create New File\""
+   },
+   {
+    "do": "set_value",
+    "target": "window \"Create New File\" >> edit \"Enter or select the parent folder:\"",
+    "value": "${project}",
+    "say": "Put the file in the new project"
+   },
+   {
+    "do": "set_value",
+    "target": "window \"Create New File\" >> edit \"File name:\"",
+    "value": "${file}",
+    "expect": [
+     {
+      "target": "window \"Create New File\" >> button \"Finish\"",
+      "state": "enabled"
+     }
+    ]
+   },
+   {
+    "do": "click",
+    "target": "window \"Create New File\" >> button \"Finish\"",
+    "say": "Create the file"
+   },
+   {
+    "do": "wait",
+    "target": "window \"Create New File\"",
+    "state": "gone"
+   },
+   {
+    "do": "wait",
+    "target": "window \"Eclipse SDK\" >> pane \"${file}\" >> edit"
+   },
+   {
+    "do": "type",
+    "target": "window \"Eclipse SDK\" >> pane \"${file}\" >> edit",
+    "value": "${note}",
+    "say": "Write the note into the editor",
+    "expect": [
+     {
+      "target": "window \"Eclipse SDK\" >> pane \"${file}\" >> edit",
+      "value": "${note}"
+     },
+     {
+      "target": "window \"Eclipse SDK\" >> button \"Save (Ctrl+S)\"",
+      "state": "enabled"
+     }
+    ]
+   },
+   {
+    "do": "menu",
+    "value": "File > Save",
+    "say": "Save the file",
+    "expect": [
+     {
+      "target": "window \"Eclipse SDK\" >> button \"Save (Ctrl+S)\"",
+      "state": "disabled"
+     }
+    ]
+   }
+  ],
+  "postcondition": [
+   {
+    "target": "tab \"Package Explorer\" >> treeitem \"${project}\" >> treeitem \"${file}\"",
+    "state": "exists"
+   },
+   {
+    "target": "window \"Eclipse SDK\" >> pane \"${file}\" >> edit",
+    "value": "${note}"
+   },
+   {
+    "target": "window \"Eclipse SDK\" >> button \"Save (Ctrl+S)\"",
+    "state": "disabled"
+   }
+  ],
+  "project": "eclipse-t09",
+  "status": "draft",
+  "app": {}
+ }
+}

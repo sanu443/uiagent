@@ -436,7 +436,8 @@ the chat it came from), a save by hand (`user`) or a rollback (`rollback`, `from
 its old content as revision 1 (`earlier`) on its next save. Saving a Parameter file is not a revision.
 
 - **Compare** (`GET .../compare?a=1&b=2`, b defaults to the current draft): the two versions as lines (title,
-  one line per Parameter, the plain-language steps) with `op` `" "`, `-` or `+`.
+  one line per Parameter, the plain-language steps) with `op` `" "`, `-` or `+`. A step that keeps its words while its
+  selector or checks change is shown with what differs: `Answer No  [target: window "Save" >> button "No"]`.
 - **Roll back** (`POST .../rollback {revision}`): saves that revision's content again as the newest revision,
   so nothing is lost.
 - **Publish** (`POST .../publish {revision?}`, default the current draft) writes the pointer
@@ -614,6 +615,8 @@ clicked or asked before the user's OK**.
   only `start`, or `plan --yes`, runs it. `follow` prints each `line` until the job ends (and reconnects when the
   engine ends the stream after an hour); `cancel` works from any other command. Exit 1 when the job failed or was
   cancelled. Plans made in a chat and the jobs of `project import` / `app add --research` are listed and started the same way.
+- **An app that isn't running is started on its playground Project** when its `profile.json` has a start command
+  (`open_project`, else `new_instance`), as a Test run does; without a playground it starts plainly.
 - **An engine on the hidden desktop** ([background.md](background.md)) starts the app there (`default_backend`). When the
   app is open on the user's desktop, `POST .../start` answers 409 `already_open` before anything runs, until
   `{new_instance: true}` (`--new-instance`: the `new_instance` command line of the App Model's `profile.json`).

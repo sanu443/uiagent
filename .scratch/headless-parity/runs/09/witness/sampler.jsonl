@@ -1,0 +1,70 @@
+{"t": "01:15:53", "kind": "start", "desktop": "Default", "cursor": null}
+{"t": "01:15:53", "kind": "blind", "samples": 1}
+{"t": "01:15:53", "kind": "app-windows", "windows": []}
+{"t": "01:15:53", "kind": "beat", "samples": 1, "no_foreground": 1, "blind": 1, "cursor_moves": 0, "foreign": 0, "max_gap": 0.05, "cursor": null}
+{"t": "01:16:16", "kind": "app-windows", "windows": [["notepad++.exe", "uiagent-t09"]]}
+{"t": "01:16:53", "kind": "beat", "samples": 1178, "no_foreground": 1178, "blind": 1178, "cursor_moves": 0, "foreign": 0, "max_gap": 0.08, "cursor": null}
+{"t": "01:17:16", "kind": "app-windows", "windows": []}
+{"t": "01:17:28", "kind": "app-windows", "windows": [["eclipse.exe", "uiagent-t09"]]}
+{"t": "01:17:53", "kind": "beat", "samples": 2352, "no_foreground": 2352, "blind": 2352, "cursor_moves": 0, "foreign": 0, "max_gap": 0.08, "cursor": null}
+{"t": "01:18:42", "kind": "app-windows", "windows": []}
+{"t": "01:18:53", "kind": "beat", "samples": 3523, "no_foreground": 3523, "blind": 3523, "cursor_moves": 0, "foreign": 0, "max_gap": 0.08, "cursor": null}
+{"t": "01:19:15", "kind": "app-windows", "windows": [["notepad++.exe", "uiagent-t09"]]}
+{"t": "01:19:53", "kind": "beat", "samples": 4695, "no_foreground": 4695, "blind": 4695, "cursor_moves": 0, "foreign": 0, "max_gap": 0.08, "cursor": null}
+{"t": "01:20:53", "kind": "beat", "samples": 5869, "no_foreground": 5869, "blind": 5869, "cursor_moves": 0, "foreign": 0, "max_gap": 0.08, "cursor": null}
+{"t": "01:21:53", "kind": "beat", "samples": 7042, "no_foreground": 7042, "blind": 7042, "cursor_moves": 0, "foreign": 0, "max_gap": 0.08, "cursor": null}
+{"t": "01:22:53", "kind": "beat", "samples": 8218, "no_foreground": 8218, "blind": 8218, "cursor_moves": 0, "foreign": 0, "max_gap": 0.08, "cursor": null}
+{"t": "01:23:53", "kind": "beat", "samples": 9393, "no_foreground": 9393, "blind": 9393, "cursor_moves": 0, "foreign": 0, "max_gap": 0.08, "cursor": null}
+{"t": "01:24:53", "kind": "beat", "samples": 10568, "no_foreground": 10568, "blind": 10568, "cursor_moves": 0, "foreign": 0, "max_gap": 0.08, "cursor": null}
+{"t": "01:25:17", "kind": "app-windows", "windows": []}
+{"t": "01:25:28", "kind": "app-windows", "windows": [["notepad++.exe", "uiagent-t09"]]}
+{"t": "01:25:35", "kind": "app-windows", "windows": []}
+{"t": "01:25:48", "kind": "app-windows", "windows": [["notepad++.exe", "uiagent-t09"]]}
+{"t": "01:25:53", "kind": "beat", "samples": 11739, "no_foreground": 11739, "blind": 11739, "cursor_moves": 0, "foreign": 0, "max_gap": 0.08, "cursor": null}
+{"t": "01:25:56", "kind": "app-windows", "windows": []}
+{"t": "01:26:07", "kind": "app-windows", "windows": [["notepad++.exe", "uiagent-t09"]]}
+{"t": "01:26:14", "kind": "app-windows", "windows": []}
+{"t": "01:26:33", "kind": "app-windows", "windows": [["notepad++.exe", "uiagent-t09"]]}
+{"t": "01:26:53", "kind": "beat", "samples": 12913, "no_foreground": 12913, "blind": 12913, "cursor_moves": 0, "foreign": 0, "max_gap": 0.08, "cursor": null}
+{"t": "01:27:01", "kind": "app-windows", "windows": []}
+{"t": "01:27:11", "kind": "app-windows", "windows": [["notepad++.exe", "uiagent-t09"]]}
+{"t": "01:27:39", "kind": "app-windows", "windows": []}
+{"t": "01:27:53", "kind": "beat", "samples": 14089, "no_foreground": 14089, "blind": 14089, "cursor_moves": 0, "foreign": 0, "max_gap": 0.08, "cursor": null}
+{"t": "01:27:58", "kind": "app-windows", "windows": [["eclipse.exe", "uiagent-t09"]]}
+{"t": "01:28:53", "kind": "beat", "samples": 15267, "no_foreground": 15267, "blind": 15267, "cursor_moves": 0, "foreign": 0, "max_gap": 0.08, "cursor": null}
+{"t": "01:29:54", "kind": "beat", "samples": 16446, "no_foreground": 16446, "blind": 16446, "cursor_moves": 0, "foreign": 0, "max_gap": 0.08, "cursor": null}
+{"t": "01:30:54", "kind": "beat", "samples": 17624, "no_foreground": 17624, "blind": 17624, "cursor_moves": 0, "foreign": 0, "max_gap": 0.08, "cursor": null}
+{"t": "01:31:54", "kind": "beat", "samples": 18800, "no_foreground": 18800, "blind": 18800, "cursor_moves": 0, "foreign": 0, "max_gap": 0.08, "cursor": null}
+{"t": "01:32:31", "kind": "app-windows", "windows": [["eclipse.exe", "uiagent-t09"], ["notepad++.exe", "uiagent-t09"]]}
+{"t": "01:32:54", "kind": "beat", "samples": 19977, "no_foreground": 19977, "blind": 19977, "cursor_moves": 0, "foreign": 0, "max_gap": 0.08, "cursor": null}
+{"t": "01:33:54", "kind": "beat", "samples": 21154, "no_foreground": 21154, "blind": 21154, "cursor_moves": 0, "foreign": 0, "max_gap": 0.08, "cursor": null}
+{"t": "01:34:42", "kind": "app-windows", "windows": [["eclipse.exe", "uiagent-t09"]]}
+{"t": "01:34:54", "kind": "beat", "samples": 22325, "no_foreground": 22325, "blind": 22325, "cursor_moves": 0, "foreign": 0, "max_gap": 0.08, "cursor": null}
+{"t": "01:34:54", "kind": "app-windows", "windows": [["eclipse.exe", "uiagent-t09"], ["notepad++.exe", "uiagent-t09"]]}
+{"t": "01:35:19", "kind": "app-windows", "windows": [["notepad++.exe", "uiagent-t09"]]}
+{"t": "01:35:34", "kind": "app-windows", "windows": [["eclipse.exe", "uiagent-t09"], ["notepad++.exe", "uiagent-t09"]]}
+{"t": "01:35:47", "kind": "app-windows", "windows": [["eclipse.exe", "uiagent-t09"]]}
+{"t": "01:35:54", "kind": "beat", "samples": 23501, "no_foreground": 23501, "blind": 23501, "cursor_moves": 0, "foreign": 0, "max_gap": 0.08, "cursor": null}
+{"t": "01:36:01", "kind": "app-windows", "windows": [["eclipse.exe", "uiagent-t09"], ["notepad++.exe", "uiagent-t09"]]}
+{"t": "01:36:12", "kind": "app-windows", "windows": [["eclipse.exe", "uiagent-t09"]]}
+{"t": "01:36:23", "kind": "app-windows", "windows": [["eclipse.exe", "uiagent-t09"], ["notepad++.exe", "uiagent-t09"]]}
+{"t": "01:36:34", "kind": "app-windows", "windows": [["eclipse.exe", "uiagent-t09"]]}
+{"t": "01:36:47", "kind": "app-windows", "windows": []}
+{"t": "01:36:54", "kind": "beat", "samples": 24680, "no_foreground": 24680, "blind": 24680, "cursor_moves": 0, "foreign": 0, "max_gap": 0.08, "cursor": null}
+{"t": "01:37:01", "kind": "app-windows", "windows": [["eclipse.exe", "uiagent-t09"]]}
+{"t": "01:37:54", "kind": "beat", "samples": 25856, "no_foreground": 25856, "blind": 25856, "cursor_moves": 0, "foreign": 0, "max_gap": 0.09, "cursor": null}
+{"t": "01:38:18", "kind": "app-windows", "windows": []}
+{"t": "01:38:44", "kind": "app-windows", "windows": [["eclipse.exe", "uiagent-t09"]]}
+{"t": "01:38:54", "kind": "beat", "samples": 27033, "no_foreground": 27033, "blind": 27033, "cursor_moves": 0, "foreign": 0, "max_gap": 0.09, "cursor": null}
+{"t": "01:39:54", "kind": "beat", "samples": 28208, "no_foreground": 28208, "blind": 28208, "cursor_moves": 0, "foreign": 0, "max_gap": 0.09, "cursor": null}
+{"t": "01:40:01", "kind": "app-windows", "windows": []}
+{"t": "01:40:18", "kind": "app-windows", "windows": [["eclipse.exe", "uiagent-t09"]]}
+{"t": "01:40:54", "kind": "beat", "samples": 29385, "no_foreground": 29385, "blind": 29385, "cursor_moves": 0, "foreign": 0, "max_gap": 0.09, "cursor": null}
+{"t": "01:40:56", "kind": "app-windows", "windows": []}
+{"t": "01:41:10", "kind": "app-windows", "windows": [["eclipse.exe", "uiagent-t09"]]}
+{"t": "01:41:49", "kind": "app-windows", "windows": []}
+{"t": "01:41:54", "kind": "beat", "samples": 30563, "no_foreground": 30563, "blind": 30563, "cursor_moves": 0, "foreign": 0, "max_gap": 0.09, "cursor": null}
+{"t": "01:42:03", "kind": "app-windows", "windows": [["eclipse.exe", "uiagent-t09"]]}
+{"t": "01:42:54", "kind": "beat", "samples": 31738, "no_foreground": 31738, "blind": 31738, "cursor_moves": 0, "foreign": 0, "max_gap": 0.14, "cursor": null}
+{"t": "01:43:19", "kind": "app-windows", "windows": []}
+{"t": "01:43:21", "kind": "stop", "samples": 32268, "no_foreground": 32268, "blind": 32268, "cursor_moves": 0, "foreign": 0, "max_gap": 0.14}

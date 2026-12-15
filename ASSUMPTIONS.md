@@ -38,9 +38,9 @@ What this project is betting on. Updated whenever evidence changes.
 - Last checked: 2026-12-09
 
 ## A6: Headless actions keep working with the session locked (overnight runs)
-- Status: untested
-- Why we believe it: pattern calls and posted window messages do not depend on the input desktop. FanaticalTest reported that reads work while locked.
-- Last checked: 2026-12-09
+- Status: confirmed on the hidden desktop (`--background`), untested on the user's own
+- Why we believe it: pattern calls and posted window messages do not depend on the input desktop. On 2026-12-16 four Scripts and their Claude chats ran on Notepad++ and Eclipse while the session was locked (`.scratch/headless-parity/runs/09-agent-made-scripts.md`).
+- Last checked: 2026-12-16
 
 ## A7: A window's title identifies a screen across runs (GUI map key)
 - Status: shaky

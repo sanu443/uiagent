@@ -1,0 +1,29 @@
+closed eclipse.exe (pid 18248): t09ecl - Eclipse IDE
+ls: cannot access '/c/Users/Administrator/AppData/Local/Temp/claude/s/375072392964/scratchpad/t09/t09ecl': No such file or directory
+[69-e2-pub exit=0 0.3s]
+/c/Users/Administrator/AppData/Local/Temp/claude/s/375072392964/scratchpad/t09/t09ecl/.metadata/.plugins/org.eclipse.core.runtime/.settings/org.eclipse.core.resources.prefs:encoding=UTF-8
+/c/Users/Administrator/AppData/Local/Temp/claude/s/375072392964/scratchpad/t09/t09ecl/.metadata/.plugins/org.eclipse.core.runtime/.settings/org.eclipse.debug.ui.prefs:org.eclipse.debug.ui.PREF_LAUNCH_PERSPECTIVES=<?xml version\="1.0" encoding\="UTF-8" standalone\="no"?>\r\n<launchPerspectives/>\r\n
+/c/Users/Administrator/AppData/Local/Temp/claude/s/375072392964/scratchpad/t09/t09ecl/.metadata/.plugins/org.eclipse.core.runtime/.settings/org.eclipse.jdt.launching.prefs:org.eclipse.jdt.launching.PREF_VM_XML=<?xml version\="1.0" encoding\="UTF-8" standalone\="no"?>\r\n<vmSettings defaultVM\="57,org.eclipse.jdt.internal.debug.ui.launcher.StandardVMType13,1796973838383">\r\n    <vmType id\="org.eclipse.jdt.internal.debug.ui.launcher.StandardVMType">\r\n        <vm id\="1796973838383" name\="jre" path\="C\:\\Users\\Administrator\\tools\\eclipse\\plugins\\org.eclipse.justj.openjdk.hotspot.jre.full.win32.x86_64_25.0.5.v20261124-1128\\jre"/>\r\n        <vm id\="C\:\\Program Files\\Microsoft\\jdk-17.0.21.103-hotspot" name\="jdk-17.0.21.103-hotspot" path\="C\:\\Program Files\\Microsoft\\jdk-17.0.21.103-hotspot"/>\r\n    </vmType>\r\n</vmSettings>\r\n
+[70-e2-run1 exit=0 48.8s]
+settings changed while Eclipse ran (run 1):
+3c3
+< 07a77efcd93de06e3a4357d0f8b1198e8992fc003dec83376d8027dfa9ecee4c *org.eclipse.debug.ui.prefs
+---
+> 2e34e9497702a9394110cd3ef75cf9ca0f950a97a5c14e8d9a512042424ef6e9 *org.eclipse.debug.ui.prefs
+encoding=UTF-8
+projects on disk:
+closed eclipse.exe (pid 8128): t09ecl - Eclipse IDE
+ls: cannot access '/c/Users/Administrator/AppData/Local/Temp/claude/s/375072392964/scratchpad/t09/t09ecl': No such file or directory
+[70-e2-run1 exit=0 50.0s]
+settings changed while Eclipse ran (run 1):
+3c3
+< 07a77efcd93de06e3a4357d0f8b1198e8992fc003dec83376d8027dfa9ecee4c *org.eclipse.debug.ui.prefs
+---
+> 2e34e9497702a9394110cd3ef75cf9ca0f950a97a5c14e8d9a512042424ef6e9 *org.eclipse.debug.ui.prefs
+encoding=UTF-8
+projects on disk:
+closed eclipse.exe (pid 22472): t09ecl - Eclipse IDE
+ls: cannot access '/c/Users/Administrator/AppData/Local/Temp/claude/s/375072392964/scratchpad/t09/t09ecl': No such file or directory
+encoding=ISO-8859-1
+[72-e2-negative exit=1 49.5s]
+ALLDONE

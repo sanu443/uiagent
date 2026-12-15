@@ -1,0 +1,155 @@
+{
+ "id": "20261216-013522-251",
+ "at": "2026-12-16 01:35:22",
+ "script": "create-a-project-with-a-saved-text-file-project-",
+ "title": "Create a project with a saved text file (project stays in the workspace)",
+ "revision": 1,
+ "published": true,
+ "set": null,
+ "values": {
+  "workspace": "C:\\Users\\Administrator\\AppData\\Local\\Temp\\claude\\s\\375072392964\\scratchpad\\t09\\t09ecl",
+  "project": "T09Demo",
+  "file": "note.txt",
+  "note": "Written by uiagent"
+ },
+ "project": "eclipse-t09",
+ "test": false,
+ "started_app": true,
+ "ok": true,
+ "failed_step": null,
+ "seconds": 63.756,
+ "steps": [
+  {
+   "index": 0,
+   "text": "Open the New Project wizard",
+   "ok": true,
+   "seconds": 1.599
+  },
+  {
+   "index": 1,
+   "text": "Wait for New Project",
+   "ok": true,
+   "seconds": 1.514
+  },
+  {
+   "index": 2,
+   "text": "Expand General",
+   "ok": true,
+   "seconds": 3.997
+  },
+  {
+   "index": 3,
+   "text": "Choose General > Project",
+   "ok": true,
+   "seconds": 5.379
+  },
+  {
+   "index": 4,
+   "text": "Go to the project name page",
+   "ok": true,
+   "seconds": 3.314
+  },
+  {
+   "index": 5,
+   "text": "Wait for Project name:",
+   "ok": true,
+   "seconds": 1.644
+  },
+  {
+   "index": 6,
+   "text": "Type T09Demo into Project name:",
+   "ok": true,
+   "seconds": 6.311
+  },
+  {
+   "index": 7,
+   "text": "Create the project",
+   "ok": true,
+   "seconds": 4.103
+  },
+  {
+   "index": 8,
+   "text": "Wait for New Project to close",
+   "ok": true,
+   "seconds": 2.307
+  },
+  {
+   "index": 9,
+   "text": "Wait for T09Demo",
+   "ok": true,
+   "seconds": 1.339
+  },
+  {
+   "index": 10,
+   "text": "Open the New File dialog",
+   "ok": true,
+   "seconds": 0.936
+  },
+  {
+   "index": 11,
+   "text": "Wait for Create New File",
+   "ok": true,
+   "seconds": 1.52
+  },
+  {
+   "index": 12,
+   "text": "Put the file in the new project",
+   "ok": true,
+   "seconds": 3.737
+  },
+  {
+   "index": 13,
+   "text": "Type note.txt into File name:",
+   "ok": true,
+   "seconds": 5.842
+  },
+  {
+   "index": 14,
+   "text": "Create the file",
+   "ok": true,
+   "seconds": 4.093
+  },
+  {
+   "index": 15,
+   "text": "Wait for Create New File to close",
+   "ok": true,
+   "seconds": 3.967
+  },
+  {
+   "index": 16,
+   "text": "Wait for edit",
+   "ok": true,
+   "seconds": 1.508
+  },
+  {
+   "index": 17,
+   "text": "Write the note into the editor",
+   "ok": true,
+   "seconds": 4.324
+  },
+  {
+   "index": 18,
+   "text": "Save the file",
+   "ok": true,
+   "seconds": 2.353
+  },
+  {
+   "index": 19,
+   "text": "Check that note.txt exists",
+   "ok": true,
+   "seconds": 1.311
+  },
+  {
+   "index": 20,
+   "text": "Check that edit exists",
+   "ok": true,
+   "seconds": 1.311
+  },
+  {
+   "index": 21,
+   "text": "Check that Save (Ctrl+S) is disabled",
+   "ok": true,
+   "seconds": 1.345
+  }
+ ]
+}

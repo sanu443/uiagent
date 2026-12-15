@@ -85,12 +85,19 @@ def default_agent(app: dict):
 
 def default_backend(app: dict, new_instance: bool = False):
     """Start or attach to the app as a Script run does (studio/runs.py). An engine on the hidden desktop starts it there,
-    under the already-open rule (uiagent/background.py; `new_instance`: the user's answer)."""
+    under the already-open rule (uiagent/background.py; `new_instance`: the user's answer). An app that isn't running is
+    started on its playground Project when its profile says how (projects.py `start_command`): started plainly, Eclipse
+    stops at its launcher, which offers the user's own workspace."""
     from .. import script as SC
+    from . import projects as PJ
     from . import runs as R
     script = {"app": {"window": app.get("window") or "", "process": app.get("process") or ""}}
-    backend, _ = R.start_or_attach(app, script, lambda a, s: SC.backend_for(s),
-                                   lambda a: R.open_app(a, new_instance=new_instance))
+    project = PJ.playground(app)
+    command = PJ.start_command(app, project) if project else None
+    backend, started = R.start_or_attach(app, script, lambda a, s: SC.backend_for(s),
+                                         lambda a: R.open_app(a, command, new_instance))
+    if started and command:
+        PJ.note_started(app, project, getattr(backend, "pid", None))
     return backend
 
 

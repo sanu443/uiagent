@@ -1,0 +1,14 @@
+Started Notepad++
+ok     1. Open a new tab  (1.14 s)
+ok     2. Make sure the active tab is untitled and empty before typing  (1.30 s)
+ok     3. Type the text and check that it shows  (1.09 s)
+ok     4. Close the tab  (0.40 s)
+ok     5. Wait for Save  (0.29 s)
+ok     6. Make sure the Save question is about an untitled tab holding our text  (0.58 s)
+ok     7. Answer No: discard the new tab  (2.07 s)
+ok     8. Wait for Save to close  (0.64 s)
+ok     9. Check that Save is gone  (0.56 s)
+ok    10. Check that - Notepad++ exists  (0.59 s)
+PASSED in 8.7 s  (run 20261216-013613-105)
+still running in the background: eclipse.exe (pid 20932): t09ecl - T09Demo/note.txt - Eclipse IDE; `uiagent background close` closes it
+still running in the background: notepad++.exe (pid 14972): new 1 - Notepad++; `uiagent background close` closes it

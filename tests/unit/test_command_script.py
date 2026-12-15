@@ -90,6 +90,22 @@ def test_a_script_is_saved_from_stdin_and_a_broken_one_is_refused(cli, app, tmp_
     assert code == 1
 
 
+def test_comparing_shows_a_change_that_the_steps_text_hides(cli, app, saved):
+    """A repair that only corrects a selector: the step's own words ("say") stay the same."""
+    def script(button, state="gone"):
+        return {"title": "T", "steps": [{"do": "menu", "value": "File > Close"},
+                                        {"do": "click", "target": f'window "Save" >> button "{button}"', "say": "Answer No",
+                                         "expect": [{"target": 'window "Save"', "state": state}]}]}
+    sid = saved(script("Discard"))
+    saved(script("No"), "--id", sid)
+    diff = cli.json("script", "compare", app, sid, "1", "2")[1]["diff"]
+    assert [d["text"] for d in diff if d["op"] == "-"] == ['Answer No  [target: window "Save" >> button "Discard"]']
+    assert [d["text"] for d in diff if d["op"] == "+"] == ['Answer No  [target: window "Save" >> button "No"]']
+    saved(script("No", "disabled"), "--id", sid)
+    out = cli("script", "compare", app, sid, "2", "3")[1]
+    assert "- Answer No  [expect: " in out and "disabled" in out and "button" not in out
+
+
 def test_revisions_are_listed_shown_compared_rolled_back_and_published(cli, studio, app, saved):
     sid = saved(TWO)
     saved(dict(TWO, title="Quick project"), "--id", sid)

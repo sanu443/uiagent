@@ -1,0 +1,3 @@
+Studio asks first: dangerous steps:
+  step 7: Answer No: discard the new tab: Closes the tab and discards its unsaved text
+Run it again with --confirm.
