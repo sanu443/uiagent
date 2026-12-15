@@ -257,6 +257,8 @@ py -m uiagent report
 py -m uiagent mcp-config --strict --out uiagent-mcp.json   # copilot -p "..." --additional-mcp-config @uiagent-mcp.json
 ```
 
+With `--background` the app runs on a hidden desktop, out of your way ([docs/background.md](docs/background.md)).
+
 `test` runs one Script headlessly and writes a sanitized run log (paths, user and host names, IPs, IDs and, with
 `--strict`, UI text that may be data are replaced); on failure it prints a short failure report that is safe to
 read out. `report` rebuilds that report from the newest log. The MCP server writes the same log by default (one

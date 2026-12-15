@@ -6,7 +6,7 @@ Shared decisions and probe evidence: [spec](../spec.md).
 
 **Blocked by:** None (can start immediately)
 
-**Status:** ready-for-agent
+**Status:** done (2026-12-15)
 
 - [x] With no Studio running, one command registers Notepad++ and a second lists it
 - [x] The engine can be shown, started and stopped by command; stopping never ends an engine the user's Studio window is using without asking

@@ -1,0 +1,63 @@
+{
+ "title": "Type text in a new tab",
+ "group": "Tabs",
+ "description": "Opens a new tab, types the text, checks that it is there, then closes that tab without saving. The tabs and unsaved notes that were open stay as they were.",
+ "params": [
+  {
+   "name": "text",
+   "label": "Text to type",
+   "kind": "text",
+   "default": "Typed by uiagent in a new tab",
+   "required": true
+  }
+ ],
+ "steps": [
+  {
+   "do": "menu",
+   "value": "File > New",
+   "say": "Open a new tab"
+  },
+  {
+   "do": "wait",
+   "target": "window[name~=\"^new [0-9]+ - Notepad\"] >> pane[class=\"Scintilla\"][name=\"\"]",
+   "say": "Wait until the empty new tab is the one shown"
+  },
+  {
+   "do": "type",
+   "target": "window[name~=\"^new [0-9]+ - Notepad\"] >> pane[class=\"Scintilla\"][name=\"\"]",
+   "value": "${text}",
+   "say": "Type ${text}"
+  },
+  {
+   "do": "expect",
+   "target": "window[name~=\"^[*]new [0-9]+ - Notepad\"] >> pane[class=\"Scintilla\"][name=\"${text}\"]",
+   "say": "Check that the tab holds exactly the text"
+  },
+  {
+   "do": "menu",
+   "value": "File > Close",
+   "say": "Close the new tab"
+  },
+  {
+   "do": "click",
+   "target": "window \"Save\" >> button \"No\"",
+   "say": "Don't save it"
+  },
+  {
+   "do": "wait",
+   "target": "window \"Save\"",
+   "state": "gone"
+  }
+ ],
+ "postcondition": [
+  {
+   "target": "pane[class=\"Scintilla\"][name=\"${text}\"]",
+   "state": "gone"
+  }
+ ],
+ "status": "verified",
+ "app": {
+  "process": "notepad++.exe",
+  "window": " - Notepad\\+\\+"
+ }
+}
