@@ -182,6 +182,13 @@ def subst(x, params: dict):
     return x
 
 
+try:                                   # what UIA raises when a window vanishes during a read
+    from comtypes import COMError as _COMError
+    _UNREADABLE: tuple = (_COMError, OSError)
+except ImportError:                    # pragma: no cover - not Windows
+    _UNREADABLE = (OSError,)
+
+
 class Runner:
     """Deterministic runner of Capability steps on a Backend (Practice mode)."""
 
@@ -196,14 +203,23 @@ class Runner:
             self.main_hwnd = next((w.hwnd for w in root.children if self.b.menu_items(w)), root.children[0].hwnd)
         return next((w for w in root.children if w.hwnd == self.main_hwnd), root.children[0])
 
-    def snap(self):
-        root = self.b.snapshot()
+    def read(self):
+        """The app's tree. A moment with no window (an SWT editor opening) or a read that fails while a window
+        closes (UIA's COMError) is waited out up to the timeout, then the step fails in words."""
         end = self.b.now() + self.timeout
-        while not root.children:            # a moment with no window (an SWT editor opening): wait it out
+        while True:
+            try:
+                root, err = self.b.snapshot(), None
+            except _UNREADABLE as e:
+                root, err = None, e
+            if root is not None and root.children:
+                return root
             if self.b.now() >= end:
-                raise StepFailed("the app shows no window", [])
+                raise StepFailed(f"the app's UI could not be read: {err}" if err else "the app shows no window", [])
             self.b.sleep(self.poll)
-            root = self.b.snapshot()
+
+    def snap(self):
+        root = self.read()
         main = self.main(root)
         for w in root.children:
             if w is main:
