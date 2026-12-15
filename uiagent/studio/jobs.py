@@ -81,7 +81,7 @@ def default_backend(app: dict):
     from .. import script as SC
     from . import runs as R
     script = {"app": {"window": app.get("window") or "", "process": app.get("process") or ""}}
-    backend, _ = R.start_or_attach(app, script, lambda a, s: SC.backend_for(s), R.launch)
+    backend, _ = R.start_or_attach(app, script, lambda a, s: SC.backend_for(s), R.open_app)
     return backend
 
 

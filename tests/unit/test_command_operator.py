@@ -5,6 +5,7 @@ import time
 
 import pytest
 
+from uiagent import background as B
 from uiagent import commands
 
 from .commandline import Cli
@@ -237,3 +238,55 @@ def test_what_cannot_be_imported_or_exported_is_said(cli, studio, tmp_path):
     a, sid = published(studio, TWO)
     code, data = cli.json("operator", "export", a, sid, "--revision", "99", "--out", str(tmp_path / "x.zip"))
     assert code == 1 and "99" in data["error"] and not (tmp_path / "x.zip").exists()
+
+
+# ------------------------------------------------------------------------------------------- in the background
+
+@pytest.fixture
+def hidden(studio, monkeypatch):
+    """This engine is on the hidden desktop; `opened`: the apps it was told to start there; `windows`: all desktops'."""
+    class Hidden:
+        opened, windows = [], []
+    h = Hidden()
+    h.opened, h.windows = [], []
+    monkeypatch.setattr(B, "here", B.name)
+    monkeypatch.setattr(B, "windows", lambda: h.windows)
+    monkeypatch.setattr(B, "started", lambda: [{"pid": 7, "process": "fake.exe", "windows": []}] if h.opened else [])
+
+    def start_there(app, command=None, new_instance=False):
+        h.opened.append(new_instance)
+        studio.pc.running = True
+    monkeypatch.setattr(B, "_start_apart", start_there)
+    studio.httpd.engine = {"desktop": B.name()}
+    studio.httpd.app_launcher = None
+    studio.pc.running = False
+    return h
+
+
+def test_a_background_run_starts_the_app_there_and_says_what_stays_open(cli, studio, hidden):
+    a, sid = published(studio, TWO)
+    code, out, _ = cli("operator", "run", a, sid, "--background")
+    assert code == 0 and "PASSED" in out and hidden.opened == [False]
+    assert "fake.exe (pid 7)" in out and "uiagent background close" in out
+    assert cli.json("operator", "run", a, sid, "--background")[1]["still_open"][0]["pid"] == 7
+    studio.pc.apps[-1].dialogs.clear()                                  # a failed run says it too
+    code, data = cli.json("operator", "run", a, sid, "--background")
+    assert code == 1 and data["still_open"][0]["pid"] == 7 and data["steps"]
+
+
+def test_an_app_open_on_the_users_desktop_is_a_question_and_nothing_is_started(cli, studio, hidden):
+    a, sid = published(studio, TWO)
+    hidden.windows.append({"desktop": "Default", "hwnd": 1, "pid": 5, "process": "fake.exe", "title": "Main",
+                           "visible": True, "enabled": True})
+    code, data = cli.json("operator", "run", a, sid, "--background")
+    assert code == 2 and data["answer"] == "--background --new-instance" and "already open on your desktop" in data["question"]
+    assert hidden.opened == [] and cli.json("operator", "history", a, sid)[1]["runs"] == []
+    assert cli("operator", "run", a, sid, "--background", "--new-instance")[0] == 0 and hidden.opened == [True]
+
+
+def test_background_refuses_an_engine_on_the_users_desktop(cli, studio):
+    a, sid = published(studio, TWO)
+    studio.httpd.engine = {"desktop": "Default"}
+    code, data = cli.json("operator", "run", a, sid, "--background")
+    assert code == 1 and "engine stop" in data["error"] and studio.pc.apps == []
+    assert "--background" in cli("operator", "run", a, sid, "--new-instance")[2]

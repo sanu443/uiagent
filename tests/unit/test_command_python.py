@@ -1,5 +1,6 @@
 """`uiagent python ...` (an app's Python Scripts) against Studio's HTTP API (uiagent/commands/python.py)."""
 import json
+import time
 
 import pytest
 
@@ -82,3 +83,34 @@ def test_the_parameter_file_is_shown_and_changed_and_runs_use_it(cli, source):
     assert "hello Ana 1" in cli("python", "run", "fake", "tests/say_hello.py")[1]
     code, data = cli.json("python", "params", "fake", "tests/say_hello.py", "--param", "whom=x")
     assert code == 1 and "whom" in data["error"]
+
+
+def test_a_background_run_asks_first_when_the_app_is_open_on_the_users_desktop(cli, source, monkeypatch):
+    from uiagent import background as B
+    cli("python", "save", "fake", str(source))
+    assert cli("python", "run", "fake", "tests/say_hello.py", "--background")[0] == 1       # this engine is not there
+    monkeypatch.setattr(B, "here", B.name)
+    monkeypatch.setattr(B, "started", list)
+    monkeypatch.setattr("uiagent.studio.engine.ask", lambda url: {"url": url, "desktop": B.name()})
+    open_one = {"desktop": "Default", "hwnd": 1, "pid": 5, "process": "fake.exe", "title": "Main", "visible": True}
+    monkeypatch.setattr(B, "windows", lambda: [open_one])
+    code, data = cli.json("python", "run", "fake", "tests/say_hello.py", "--background")
+    assert code == 2 and data["answer"] == "--background --new-instance" and not data.get("output")
+    code, out, _ = cli("python", "run", "fake", "tests/say_hello.py", "--background", "--new-instance")
+    assert code == 0 and "hello World 1" in out
+
+
+def test_a_run_ends_with_its_script_though_a_program_it_started_stays_open(cli, tmp_path):
+    """A console program gets the Script's output pipe too, so the pipe stays open after the Script."""
+    stop, f = tmp_path / "stop", tmp_path / "leave.py"
+    f.write_text('# uiagent-script: {"title": "Leave", "group": "Tests"}\nimport subprocess, sys\n'
+                 f"subprocess.Popen([sys.executable, '-c', \"import os, time\\nfor _ in range(300):\\n"
+                 f" time.sleep(0.1)\\n if os.path.exists({stop.as_posix()!r}): break\"], stdout=sys.stdout)\n"
+                 "print('left it open')\n", encoding="utf-8")
+    cli("python", "save", "fake", str(f))
+    start = time.monotonic()
+    try:
+        code, out, _ = cli("python", "run", "fake", "tests/leave.py")
+        assert code == 0 and "left it open" in out and time.monotonic() - start < 15
+    finally:
+        stop.touch()

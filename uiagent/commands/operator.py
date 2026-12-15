@@ -4,7 +4,7 @@ from __future__ import annotations
 from pathlib import Path
 
 from ..studio.client import ApiError
-from . import Failed, Question, pairs, read_json
+from . import Failed, Question, background_options, pairs, read_json, run_in_background
 from .params import typed
 
 
@@ -22,6 +22,7 @@ def register(group) -> None:
     c.add_argument("--switch", choices=("open", "restart", "here"),
                    help="the app shows another Project: open this one in it, restart the app on it (unsaved work is "
                         "lost), or it is open after all")
+    background_options(c)
     c = _script(group.command("history", history, "this PC's runs of it, newest first; with RUN that one, step by step"),
                 draft=False)
     c.add_argument("run_id", nargs="?", metavar="RUN")
@@ -154,8 +155,13 @@ def _step(ctx, s: dict) -> None:
 
 
 def run(ctx, a) -> dict:
-    body = {**_request(ctx, a), "confirm": a.confirm, "switch": a.switch}
     data: dict = {"steps": [], "done": {}}
+    with run_in_background(ctx, a, data):
+        return _run(ctx, a, data)
+
+
+def _run(ctx, a, data: dict) -> dict:
+    body = {**_request(ctx, a), "confirm": a.confirm, "switch": a.switch, "new_instance": a.new_instance}
 
     def on(ev: dict) -> None:
         if ev["type"] == "status":

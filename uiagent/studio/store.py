@@ -357,9 +357,11 @@ def delete_script(a: dict, rel: str) -> None:
 
 
 def script_command(a: dict, rel: str, params: dict) -> list:
-    from ..frozen import python_command
+    from .. import background as B
+    from ..frozen import python_command, self_command
     p = _inside(_scripts_root(a), rel)
-    cmd = python_command(str(p))
+    # on the hidden desktop `run-py` remembers the apps the Script starts, for `uiagent background close`
+    cmd = self_command("run-py", str(p)) if B.here() == B.name() else python_command(str(p))
     for k, v in params.items():
         cmd += ["--param", f"{k}={v}"]
     return cmd

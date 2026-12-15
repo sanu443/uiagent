@@ -117,7 +117,7 @@ def open_playground(h, a: dict, chat: dict) -> bool:
     command = project and PJ.start_command(a, project)
     if not command or PP.attach(h, a) is not None:
         return False
-    launcher = getattr(h.server, "app_launcher", None) or R.launch
+    launcher = getattr(h.server, "app_launcher", None) or R.open_app
     attach = getattr(h.server, "backend_factory", None) or (lambda app, s: SC.backend_for(s))
     script = {"app": {"window": a.get("window") or "", "process": a.get("process") or ""}}
     try:

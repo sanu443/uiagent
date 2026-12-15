@@ -381,7 +381,11 @@ def start_command(a: dict, project: dict) -> Optional[list]:
 def restart(a: dict, project: dict) -> None:
     """Close the app and start it on the Project (the fallback, after the user accepted losing unsaved work): with
     the profile's start command, else the Project path as the only argument."""
+    from .. import background as B
     proc, exe = a.get("process") or "", a.get("exe") or ""
+    if B.here() == B.name():
+        B.close_here(a)
+        return B.start_apart(a, start_command(a, project) or [exe, project["path"]], new_instance=True)
     if proc:
         subprocess.run(["taskkill", "/IM", proc], capture_output=True)
         time.sleep(3)

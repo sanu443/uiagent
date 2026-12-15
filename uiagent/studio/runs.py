@@ -157,6 +157,16 @@ def launch(a: dict, command: Optional[list] = None) -> None:
     subprocess.Popen(command or [exe], cwd=str(Path(exe).parent))
 
 
+def open_app(a: dict, command: Optional[list] = None, new_instance: bool = False) -> None:
+    """`launch`, and on the hidden desktop (the engine runs there) under background mode's rules: an app open on the
+    user's desktop raises `background.AlreadyOpen` unless `new_instance`, and what starts is remembered, so that
+    `uiagent background close` closes it."""
+    from .. import background as B
+    if B.here() == B.name():
+        return B.start_apart(a, command, new_instance)
+    return launch(a, command)
+
+
 def start_or_attach(a: dict, script: dict, attach: Callable, start: Callable = launch,
                     wait: Optional[float] = None, sleep: Callable = time.sleep) -> tuple:
     """(backend, started): attach if the app runs, else start it and attach once it is up (`wait` seconds,

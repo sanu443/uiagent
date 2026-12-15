@@ -11,6 +11,8 @@ and do the normal thing there.
            cwd=None, env=None)              process, holds none of its pipes and isn't one of its tracked apps
     here() / name()                         the desktop this process is on / the hidden one's name (UIAGENT_DESKTOP)
     start(app, new_instance=False)          start a registered app on this desktop, under the already-open rule
+    start_apart(app, command, new_instance) the same from a process that lives on and starts other things too (the
+                                            engine on the hidden desktop): only the app is recorded
     check_open(app, new_instance=False)     only the rule: `AlreadyOpen` when the app is open on another desktop
     choose(app, use_open=False)             the desktop a run should be on (--use-open: where the app is open)
     track()                                 from now on remember the apps this process starts (also through launchers)
@@ -126,7 +128,12 @@ _proto(_k32.QueryInformationJobObject, W.BOOL, W.HANDLE, ctypes.c_int, ctypes.c_
 
 
 class AlreadyOpen(RuntimeError):
-    """The app is open on another desktop: the user is asked (exit 2), `FLAGS` are the answers."""
+    """The app is open on another desktop: the user is asked (exit 2), `FLAGS` are the answers. `what`: only the fact,
+    for a caller with other answers."""
+
+    def __init__(self, what: str, answers: str = ""):
+        super().__init__(f"{what} {answers}".strip())
+        self.what = what
 
 
 # ------------------------------------------------------------------ desktops
@@ -375,15 +382,17 @@ def check_open(app: dict, new_instance: bool = False) -> None:
     d, w = next(iter(found.items()))
     where = "your desktop" if d == USER_DESKTOP else f"the desktop {d!r}"
     raise AlreadyOpen(f"{app.get('name') or w['process']} is already open on {where} ({w['process']}, pid {w['pid']}), "
-                      "so it was not started in the background. Close it, or answer with a flag: "
+                      "so it was not started in the background.", "Close it, or answer with a flag: "
                       f"--use-open works in the open one, where it is; --new-instance starts a second one in the "
                       "background (an app that allows only one may hand that start over to the open one)")
 
 
-def start(app: dict, new_instance: bool = False, launch: Optional[Callable] = None) -> None:
+def start(app: dict, new_instance: bool = False, launch: Optional[Callable] = None,
+          command: Optional[list] = None) -> None:
     """Start a registered app (app.json / Studio's entry) on this desktop, or raise: `AlreadyOpen`, or RuntimeError
     when it can't start. `new_instance`: the user's answer; the app's profile.json `new_instance` is then the command
-    line, when there is one. `launch(app, command)`: how (studio/runs.py `launch`)."""
+    line, when there is one. `launch(app, command)`: how (studio/runs.py `launch`). `command`: the command line that
+    starts it on a Project."""
     from .studio.store import is_uri
     if is_uri(app.get("exe") or ""):
         raise RuntimeError(f"{app.get('name') or 'the app'} starts through the Windows shell ({app['exe']}), which "
@@ -391,12 +400,56 @@ def start(app: dict, new_instance: bool = False, launch: Optional[Callable] = No
     check_open(app, new_instance)
     if launch is None:
         from .studio.runs import launch
-    command = None
-    if new_instance and app.get("model_dir") and (Path(app["model_dir"]) / "profile.json").is_file():
+    if not command and new_instance and app.get("model_dir") and (Path(app["model_dir"]) / "profile.json").is_file():
         prof = json.loads((Path(app["model_dir"]) / "profile.json").read_text(encoding="utf-8-sig"))
         command = [str(x).replace("${app_exe}", app["exe"]) for x in prof.get("new_instance") or []] or None
     launch(app, command)
     save()
+
+
+def start_apart(app: dict, command: Optional[list] = None, new_instance: bool = False) -> None:
+    """`start` from the engine. `track` would also count the provider CLIs and MCP servers the engine starts, so a
+    uiagent of its own does it (`_start_for`); returns once the app shows a window."""
+    check_open(app, new_instance)
+    _start_apart(app, command, new_instance)
+
+
+def _start_apart(app: dict, command: Optional[list], new_instance: bool) -> None:
+    from .frozen import self_command
+    p = subprocess.run(self_command("background", "start"), capture_output=True, text=True, encoding="utf-8",
+                       errors="replace", input=json.dumps({"app": app, "command": command, "new_instance": new_instance}),
+                       env=_detached_env(None), creationflags=subprocess.CREATE_NO_WINDOW)
+    if p.returncode:
+        raise RuntimeError(p.stderr.strip()[-600:] or f"can't start {app.get('name')} in the background")
+
+
+def _start_for() -> int:
+    """`uiagent background start`: the other side of `_start_apart`; the request comes on stdin."""
+    r = json.loads(sys.stdin.buffer.read())
+    track()
+    try:
+        start(r["app"], r["new_instance"], command=r["command"])
+    except (OSError, RuntimeError) as e:
+        print(e, file=sys.stderr)
+        return 1
+    end = time.monotonic() + float(r["app"].get("start_timeout") or 60)
+    while time.monotonic() < end:                       # what a launcher starts is known once the app shows itself
+        mine = _children()
+        if not mine or any(w["pid"] in mine and w["desktop"] == here() and w["visible"] for w in windows()):
+            break
+        time.sleep(0.25)
+    save()
+    return 0
+
+
+def close_here(app: dict) -> None:
+    """End the copies of `app` on this desktop (Studio restarts it on another Project), never the user's own one."""
+    def open_here() -> set:
+        return {w["pid"] for w in windows() if w["desktop"] == here() and _is_app(app, w)}
+    if open_here():
+        close(open_here(), force=True, timeout=3)
+        if open_here():                                 # one that uiagent did not start
+            raise RuntimeError(f"could not close {app.get('name') or 'the app'} in the background")
 
 
 # ------------------------------------------------------------------ what uiagent started there
@@ -532,6 +585,8 @@ def line(a: dict) -> str:
 
 
 def main(argv) -> int:
+    if argv == ["start"]:
+        return _start_for()
     ap = argparse.ArgumentParser(prog="uiagent background", description="Apps uiagent started on the hidden desktop.")
     sub = ap.add_subparsers(dest="cmd", required=True)
     ls = sub.add_parser("list", help="the ones still running")

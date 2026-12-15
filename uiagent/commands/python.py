@@ -7,7 +7,7 @@ from pathlib import Path
 
 from ..script import TRUE, header
 from ..studio.store import script_path
-from . import Failed, Question, pairs, read_json
+from . import Failed, Question, background_options, pairs, read_json, run_in_background
 
 
 def register(group) -> None:
@@ -25,6 +25,7 @@ def register(group) -> None:
     _values(c)
     c = _script(group.command("run", run, "run it, printing its steps and output as they come"))
     _values(c)
+    background_options(c)
     _script(group.command("delete", delete, "delete it and its Parameter file"))
 
 
@@ -116,8 +117,13 @@ def params(ctx, a) -> dict:
 
 
 def run(ctx, a) -> dict:
-    given = _given(a, _read(ctx, a))
     data: dict = {"steps": [], "output": [], "exit": None}
+    with run_in_background(ctx, a, data):
+        return _run(ctx, a, data)
+
+
+def _run(ctx, a, data: dict) -> dict:
+    given = _given(a, _read(ctx, a))
 
     def on(ev: dict) -> None:
         if ev["type"] == "step":
@@ -129,7 +135,8 @@ def run(ctx, a) -> dict:
         elif ev["type"] == "exit":
             data.update(exit=ev["code"], seconds=ev["seconds"])
 
-    ctx.api.stream("/api/apps/{}/script/run", a.app, body={"path": a.path, "params": given}, on_event=on)
+    ctx.api.stream("/api/apps/{}/script/run", a.app, on_event=on,
+                   body={"path": a.path, "params": given, "new_instance": a.new_instance})
     if data["exit"]:
         raise Failed(f"FAILED (its exit code: {data['exit']})", **data)
     ctx.say(f"PASSED in {data['seconds']:.1f} s")

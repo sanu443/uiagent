@@ -19,7 +19,7 @@
   python -m uiagent report                                # failure report of the newest log
   python -m uiagent mcp-config --out uiagent-mcp.json         # Copilot CLI: --additional-mcp-config @uiagent-mcp.json
   python -m uiagent app list                              # Studio from the terminal: app, engine, provider, settings,
-                                                          # chat, script, params
+                                                          # chat, script, params, operator, python
                                                           # (uiagent/commands/; they start the engine themselves)
   uiagent.exe --version                                   # the commit this exe was built from (AGENT_MANUAL.md)
 """
@@ -105,11 +105,16 @@ def main(argv=None):
                            + (["--auto"] if a.auto else []))
     if a.cmd == "run-py":
         import runpy
+        from . import background as B
         sys.argv = [a.file, *a.rest]
+        if B.here() == B.name():                        # the apps it starts are nowhere to be seen: remember them
+            B.track()
         try:
             runpy.run_path(a.file, run_name="__main__")
         except SystemExit as e:
             return e.code if isinstance(e.code, int) else (0 if e.code is None else 1)
+        finally:
+            B.save()
         return 0
     if a.cmd == "run-script":
         from .studio.exchange import run_zip

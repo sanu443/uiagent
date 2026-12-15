@@ -25,6 +25,7 @@ one of the apps `save` records.
 | `uiagent test X --start` | app and run on the hidden desktop |
 | `windows`, `snapshot`, `find`, `describe`, `menu` | look at the hidden desktop instead of the user's |
 | `uiagent engine start` | the Studio engine there, and with it every app, provider CLI and MCP server it starts. One engine per data folder: an engine already running on another desktop must be stopped first (exit 1) |
+| `uiagent operator run`, `python run` | run a Studio Script through that engine; they start it there when none runs |
 | `uiagent background list` / `close [PID…] [--force]` | the apps left running there |
 
 ## The already-open rule
@@ -41,12 +42,21 @@ The app is recognised by its process or exe name; by window title only when neit
 the hidden desktop is attached to, as without `--background`. An app started through a URI (`ms-settings:`) is refused:
 the shell would open it on the user's desktop.
 
+The engine on the hidden desktop follows the same rule whenever it starts an app (`studio/runs.py` `open_app`: runs,
+playground chats, Exploration): the run routes answer 409 `already_open` and `--new-instance` is the flag. There is no
+`--use-open`: that engine can't reach the user's desktop. Restarting an app on another Project closes only the copy on
+the hidden desktop (`close_here`).
+
 ## What a run started
 
 `track()` puts the uiagent process in a Win32 job object, so whatever it starts is known, also through a launcher that
 exits. `save()` writes the ones still running to `%LOCALAPPDATA%\uiagent\background\<desktop>\<run>.json`, with
 their start time (a reused pid is not ours). `started()` reads that back; `close()` acts on nothing else. Apps stay
 open after a run, so the next one attaches quickly; `uiagent test` prints an `::open` line for each, pass or fail.
+
+The engine doesn't `track` itself, or its provider CLIs and MCP servers would count as apps. It starts an app through a
+short-lived `uiagent background start` (`start_apart`), which tracks, waits for the app's window and saves. A Python Script
+runs as `run-py`, which tracks itself on the hidden desktop.
 
 `close` posts `WM_CLOSE`, like a click on X. An app that then asks something stays open: exit 2, and `--force` ends it.
 
@@ -61,6 +71,8 @@ open after a run, so the next one attaches quickly; `uiagent test` prints an `::
 ## Tests
 
 `tests/unit/test_background.py` (the rule, the record, the commands, with faked desktops).
+`tests/integration/test_operator.py` (same variables): `operator` and `python` through a real engine on the hidden
+desktop: the Operator's flow on Notepad++ with export into a clean Studio, the question and `--new-instance`, Eclipse.
 `tests/integration/test_background.py` (`UIAGENT_BACKGROUND=1`, about 80 s; `UIAGENT_EXE=<path>` runs the built exe):
 the Notepad++ Script twice and the Eclipse Script once while the foreground window and cursor are watched, the reading
 commands, the question on a copy open on a second hidden desktop, that the hidden desktop has no mouse, a detached process after its

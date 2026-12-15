@@ -156,7 +156,8 @@ def _say(text: str) -> None:
     print(text, file=sys.stderr, flush=True)
 
 
-def _on_hidden(info: dict) -> dict:
+def on_hidden(info: dict) -> dict:
+    """`info` when that engine is on the hidden desktop, else EngineError."""
     from ..background import USER_DESKTOP, name
     on = info.get("desktop") or USER_DESKTOP
     if on != name():
@@ -171,7 +172,7 @@ def ensure(say: Callable[[str], None] = _say, background: bool = False) -> dict:
     hidden desktop; EngineError when it already runs on another."""
     info = running()
     if info:
-        return _on_hidden(info) if background else info
+        return on_hidden(info) if background else info
     log = studio_dir() / "engine.log"
     proc = _spawn(log, background)
     end = time.time() + START_TIMEOUT
@@ -179,7 +180,7 @@ def ensure(say: Callable[[str], None] = _say, background: bool = False) -> dict:
         info = running()
         if info:
             if background:
-                _on_hidden(info)
+                on_hidden(info)
             say(f"started the Studio engine without a window on {info['url']} (uiagent engine stop ends it)")
             return info
         if proc.poll():                             # 0: another command's engine came first, wait for that one

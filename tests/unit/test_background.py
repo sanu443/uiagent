@@ -132,6 +132,25 @@ def test_an_app_that_does_not_close_is_exit_2_and_force_ends_it(record, monkeypa
     assert B.started() == []
 
 
+def test_restarting_on_another_project_leaves_the_users_copy_alone(record, desks, monkeypatch, tmp_path):
+    from uiagent.studio import projects as PJ
+    desks.add("uiagent", pid=11)
+    desks.add("Default", pid=99)
+    asked, started = [], []
+
+    def ask(pid):
+        asked.append(pid)
+        record.pop(pid)
+        desks.list = [w for w in desks.list if w["pid"] != pid]
+    monkeypatch.setattr(B, "_ask_to_close", ask)
+    monkeypatch.setattr(B, "_start_apart", lambda app, command, new_instance: started.append(command))
+    monkeypatch.setattr(PJ.subprocess, "run", lambda *a, **k: pytest.fail("taskkill would close the user's copy"))
+    exe = r"C:\npp\notepad++.exe"
+    PJ.restart({"name": "Notepad++", "exe": exe, "process": "notepad++.exe", "model_dir": str(tmp_path)},
+               {"path": r"C:\work"})
+    assert asked == [11] and started == [[exe, r"C:\work"]]
+
+
 def test_close_refuses_a_process_uiagent_did_not_start(record, capsys):
     assert B.main(["close", "99"]) == 1
     assert "99" in capsys.readouterr().err and len(B.started()) == 2
