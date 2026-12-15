@@ -42,4 +42,5 @@ by Copilot, `set-up-a-small-java-project-2` by Claude); app facts: `workspace/do
   names the app (3a7d4fd).
 - Docs: `docs/studio.md`, `docs/limitations.md` (agent-authored Scripts, chat attach pin, caption), ASSUMPTIONS A9,
   `AGENTS.md` (tests), `workspace/AGENTS.md` (Eclipse app), `README.md` (`ui_attach`).
+- Commit closing the ticket: e9a9f58 (Scripts, chats, report, oracle/integration test, docs).
 - Cleanup: sandbox Eclipses, playground workspace, the run Studio and its folder, integration-test workspaces removed.
