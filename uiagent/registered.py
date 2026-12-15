@@ -3,7 +3,7 @@ background side of `ui_attach(launch=…)`.
 
     find(name) -> the app (app.json / Studio's entry), KeyError naming the registered ones
     start(session, app, new_instance=False) -> {pid, process, window, started}
-    launch(session, command, window, timeout)
+    launch(session, command, window, timeout, new_instance)
 
 Registered: the apps of this PC's Studio, then the workspace's `apps/<id>/app.json`. A Studio chat's server knows one
 app only, the chat's (UIAGENT_APP_*: studio/approvals.py). The already-open rule is background.py's; its question is put
@@ -16,6 +16,10 @@ import os
 import re
 
 from . import background as B
+
+
+SECOND = ("new_instance=true starts a second one here (an app that allows only one may hand that start over to the open "
+          "one); ")
 
 
 def _all() -> list:
@@ -70,21 +74,20 @@ def start(session, app: dict, new_instance: bool = False) -> dict:
     try:
         found, started = start_or_attach(app, {}, attach, launch_)
     except B.AlreadyOpen as e:
-        raise _asked(e, "new_instance=true starts a second one here (an app that allows only one may hand that start "
-                        "over to the open one); ") from None
+        raise _asked(e, SECOND) from None
     B.save()                                        # what a launcher started meanwhile
     return {**found, "started": started}
 
 
-def launch(session, command: str, window=None, timeout: float = 60) -> dict:
+def launch(session, command: str, window=None, timeout: float = 60, new_instance: bool = False) -> dict:
     """`Session.launch`; in the background under the already-open rule, and remembered for `uiagent background close`."""
     if B.here() != B.name():
         return session.launch(command, window=window, timeout=timeout)
     m = re.match(r'\s*(?:"([^"]+)"|(.+?\.exe)(?=\s|$)|(\S+))', command, re.I)
     try:
-        B.check_open({"exe": next(filter(None, m.groups())) if m else command})
+        B.check_open({"exe": next(filter(None, m.groups())) if m else command}, new_instance)
     except B.AlreadyOpen as e:
-        raise _asked(e, "") from None
+        raise _asked(e, SECOND) from None
     _track()
     try:
         return session.launch(command, window=window, timeout=timeout)

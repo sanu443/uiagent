@@ -14,6 +14,7 @@ and do the normal thing there.
     check_open(app, new_instance=False)     only the rule: `AlreadyOpen` when the app is open on another desktop
     choose(app, use_open=False)             the desktop a run should be on (--use-open: where the app is open)
     track()                                 from now on remember the apps this process starts (also through launchers)
+    outside()                               start a helper process that is not one of those apps
     save()                                  write down what is still running of them, for `started` / `close`
     started()                               apps uiagent started on the hidden desktop that still run
     close(pids=None, force=False)           close those, and only those
@@ -26,6 +27,7 @@ flags `--use-open` and `--new-instance` answer; nothing is started.
 from __future__ import annotations
 
 import argparse
+import contextlib
 import ctypes
 import json
 import os
@@ -431,6 +433,17 @@ def _let_leave(allowed: bool) -> None:
     if _job:
         limits = _JobLimits(flags=0x800 if allowed else 0)      # JOB_OBJECT_LIMIT_BREAKAWAY_OK
         _k32.SetInformationJobObject(_job, 9, ctypes.byref(limits), ctypes.sizeof(limits))
+
+
+@contextlib.contextmanager
+def outside():
+    """`with outside() as flags: Popen(…, creationflags=flags)`: a helper (a provider CLI), not an app, so `save` doesn't
+    record it and `close` never ends it."""
+    _let_leave(True)
+    try:
+        yield 0x01000000 if _job else 0                 # CREATE_BREAKAWAY_FROM_JOB
+    finally:
+        _let_leave(False)
 
 
 def _children() -> list:

@@ -1,0 +1,151 @@
+"""Explorations of an app and the other background jobs: plan, start, follow, cancel, show the report."""
+from __future__ import annotations
+
+import argparse
+import json
+
+from . import Failed, Question
+from ..studio.client import ApiError, EngineError
+
+
+def register(group) -> None:
+    c = group.command("plan", plan, "estimate an Exploration; it runs after `start`, or at once with --yes")
+    c.add_argument("app")
+    c.add_argument("--mode", choices=("general", "survey", "research"), default="general",
+                   help="general: the whole app, described by an LLM (default); survey: read the screens only, no LLM; "
+                        "research: web research by the provider CLI, then a Survey")
+    c.add_argument("--actions", type=_positive, help="stop after this many actions")
+    c.add_argument("--minutes", type=_positive, help="stop after this time")
+    c.add_argument("--depth", type=_positive, help="how many screens deep to go")
+    c.add_argument("--yes", action="store_true", help="start it at once, without a second command")
+    c.add_argument("--follow", action="store_true", help="with --yes: wait until it ends, as `follow` does")
+    _new_instance(c)
+    c = group.command("start", start, "run a plan (also one that the agent made in a chat)")
+    _job_args(c)
+    c.add_argument("--follow", action="store_true", help="wait until it ends, as `follow` does")
+    _new_instance(c)
+    c = group.command("list", list_jobs, "the app's jobs and plans, newest first")
+    c.add_argument("app")
+    c = group.command("show", show, "one job with its report")
+    _job_args(c)
+    c = group.command("cancel", cancel, "drop a plan, or stop a running job after its current action")
+    _job_args(c)
+    c = group.command("follow", follow_job, "print a running job's progress until it ends; exit 1 unless it is done")
+    _job_args(c)
+
+
+def _positive(text: str) -> int:
+    n = int(text)
+    if n < 1:
+        raise argparse.ArgumentTypeError("must be 1 or more")
+    return n
+
+
+def _new_instance(c) -> None:
+    c.add_argument("--new-instance", action="store_true",
+                   help="in the background, when the app is open on your desktop: start a second one")
+
+
+def _job_args(c) -> None:
+    c.add_argument("app")
+    c.add_argument("job", help="the job's id (uiagent explore list APP)")
+
+
+def _get(ctx, app: str, jid: str) -> dict:
+    return ctx.api.get("/api/apps/{}/jobs/{}", app, jid)["job"]
+
+
+def follow(ctx, app: str, jid: str) -> dict:
+    """Print the progress of a started job until it ends -> the job with its report. Every command that starts a job
+    uses it."""
+    shown = 0
+    while True:
+        n = 0
+
+        def event(ev):
+            nonlocal n, shown
+            n += 1
+            if n > shown:                           # a second connection gets every event again
+                shown = n
+                ctx.say(ev["line"])
+        try:
+            ctx.api.follow("/api/apps/{}/jobs/{}/events", app, jid, on_event=event)
+        except EngineError:
+            if _get(ctx, app, jid)["status"] == "running":
+                continue                            # the engine ends a stream after an hour, the job goes on
+        return _get(ctx, app, jid)
+
+
+def ended(job: dict) -> dict:
+    """The answer of a command that waited for `job`: exit 1 unless it did its work."""
+    if job["status"] != "done":
+        raise Failed(job["line"], job=job)
+    return {"job": job}
+
+
+def say_started(ctx, job: dict) -> None:
+    ctx.say(f"started: {job['title']}. Its progress: uiagent explore follow {job['app']} {job['id']}")
+
+
+def follow_job(ctx, a) -> dict:
+    if _get(ctx, a.app, a.job)["status"] == "awaiting_ok":
+        raise Failed(f"this plan was not started: uiagent explore start {a.app} {a.job}")
+    return ended(follow(ctx, a.app, a.job))
+
+
+def plan(ctx, a) -> dict:
+    if a.follow and not a.yes:
+        raise Failed("--follow needs --yes: a plan does not run by itself")
+    budget = {"actions": a.actions, "depth": a.depth, "seconds": a.minutes and 60 * a.minutes}
+    job = ctx.api.post("/api/apps/{}/explore", a.app,
+                       body={"mode": a.mode, "budget": {k: v for k, v in budget.items() if v}})["job"]
+    ctx.say(f"{job['title']}. {job['estimate']['text']}")
+    if a.yes:
+        return _start(ctx, a, job["id"])
+    ctx.say(f"Nothing runs until you start it: uiagent explore start {a.app} {job['id']}")
+    return {"job": job}
+
+
+def _start(ctx, a, jid: str) -> dict:
+    try:
+        job = ctx.api.post("/api/apps/{}/jobs/{}/start", a.app, jid, body={"new_instance": a.new_instance})["job"]
+    except ApiError as e:
+        if e.status == 409 and e.data.get("already_open"):
+            ctx.say(f"The plan is kept: uiagent explore start {a.app} {jid}")
+            raise Question(e.data["error"], "--new-instance", job=e.data["job"]) from None
+        raise
+    if a.follow:
+        return ended(follow(ctx, a.app, jid))
+    say_started(ctx, job)
+    return {"job": job}
+
+
+def start(ctx, a) -> dict:
+    return _start(ctx, a, a.job)
+
+
+def list_jobs(ctx, a) -> dict:
+    jobs = ctx.api.get("/api/apps/{}/jobs", a.app)["jobs"]
+    for j in jobs:
+        ctx.say(f"{j['id']:<16} {j['status']:<12} {j['line']}")
+    if not jobs:
+        ctx.say("no jobs since the engine started")
+    return {"jobs": jobs}
+
+
+def show(ctx, a) -> dict:
+    job = _get(ctx, a.app, a.job)
+    ctx.say(f"{job['status']}: {job['line']}")
+    if job["report"]:
+        ctx.say(json.dumps(job["report"], indent=1, ensure_ascii=False))
+    return {"job": job}
+
+
+def cancel(ctx, a) -> dict:
+    job = _get(ctx, a.app, a.job)
+    if job["status"] not in ("awaiting_ok", "running"):
+        ctx.say(f"it had already ended. {job['line']}")
+        return {"job": job}
+    job = ctx.api.post("/api/apps/{}/jobs/{}/cancel", a.app, a.job)["job"]
+    ctx.say(f"{job['title']} stops after its current action" if job["status"] == "running" else job["line"])
+    return {"job": job}

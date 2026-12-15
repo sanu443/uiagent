@@ -1,8 +1,9 @@
 # Background mode: apps on a hidden desktop
 
 Read this before changing or reusing `--background`. The code is `uiagent/background.py` (its docstring is the
-interface); `headless.py` (`uiagent test`), `__main__.py` (the reading commands, `mcp`), `registered.py` (the MCP tool `ui_start`) and
-`studio/engine.py` are its callers. Why it exists:
+interface). Its callers: `headless.py` (`uiagent test`), `__main__.py` (the reading commands, `mcp`), `registered.py` (the
+MCP tool `ui_start`), `sessions.py` (`uiagent call`), `studio/engine.py`, and Exploration jobs in an engine on the hidden
+desktop (`studio/jobs.py`, `default_backend`). Why it exists:
 headless actions never take the mouse or focus, but the app's own windows still open on the user's screen.
 
 ## How it works
@@ -61,6 +62,10 @@ passes stdio through to the server on the hidden desktop, and that one ends when
 
 ## What a run started
 
+Who calls `track`: a run, a session process, the MCP server at the first app it starts, and an engine on the hidden desktop when
+it starts (`studio/server.py` `main`); `start_or_attach` then calls `save`. A helper such as a provider CLI is started
+inside `outside()`, which keeps it out of the record, so `close` never ends it.
+
 `track()` puts the uiagent process in a Win32 job object, so whatever it starts is known, also through a launcher that
 exits. `save()` writes the ones still running to `%LOCALAPPDATA%\uiagent\background\<desktop>\<run>.json`, with
 their start time (a reused pid is not ours). `started()` reads that back; `close()` acts on nothing else. Apps stay
@@ -87,3 +92,4 @@ starter is gone, and the engine there with its login console on the user's deskt
 `tests/unit/test_mcp_background.py`: `ui_start`, the config entry and the chat, faked.
 `tests/integration/test_mcp_background.py` (same variables): every MCP tool over stdio there on the demo app, and with
 `UIAGENT_BACKGROUND_CHAT=1` two short Claude chats on Notepad++ (Claude Code with the config entry; a Studio chat).
+`tests/integration/test_explore_background.py` (same variables, about 3 min): a Survey of Notepad++ by an engine there.

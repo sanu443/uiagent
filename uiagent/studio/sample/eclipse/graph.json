@@ -103,55 +103,81 @@
  "frontier": {
   "f0": {
    "label": "File > New > Java Project",
-   "status": "seen"
+   "status": "seen",
+   "state": "eclipse-ide",
+   "kind": "menu"
   },
   "f1": {
    "label": "File > New > Class",
-   "status": "seen"
+   "status": "seen",
+   "state": "eclipse-ide",
+   "kind": "menu"
   },
   "f2": {
    "label": "Edit > Delete",
-   "status": "seen"
+   "status": "seen",
+   "state": "eclipse-ide",
+   "kind": "menu"
   },
   "f3": {
    "label": "Window > Preferences",
-   "status": "seen"
+   "status": "seen",
+   "state": "eclipse-ide",
+   "kind": "menu"
   },
   "f4": {
    "label": "File > Import...",
-   "status": "unknown"
+   "status": "unknown",
+   "state": "eclipse-ide",
+   "kind": "menu"
   },
   "f5": {
    "label": "File > New > Interface",
-   "status": "unknown"
+   "status": "unknown",
+   "state": "eclipse-ide",
+   "kind": "menu"
   },
   "f6": {
    "label": "Project > Properties",
-   "status": "pruned"
+   "status": "pruned",
+   "state": "eclipse-ide",
+   "kind": "menu"
   },
   "f7": {
    "label": "Preferences \u203a Appearance",
-   "status": "pruned"
+   "status": "pruned",
+   "state": "preferences",
+   "kind": "page"
   },
   "f8": {
    "label": "Preferences \u203a Languages",
-   "status": "pruned"
+   "status": "pruned",
+   "state": "preferences",
+   "kind": "page"
   },
   "f9": {
    "label": "Help > About",
-   "status": "seen"
+   "status": "seen",
+   "state": "eclipse-ide",
+   "kind": "menu"
   },
   "f10": {
    "label": "Search > Search...",
-   "status": "seen"
+   "status": "seen",
+   "state": "eclipse-ide",
+   "kind": "menu"
   },
   "f11": {
    "label": "Run > Run Configurations...",
-   "status": "unknown"
+   "status": "unknown",
+   "state": "eclipse-ide",
+   "kind": "menu"
   },
   "f12": {
    "label": "New Java Project \u203a Next >",
-   "status": "unknown"
+   "status": "unknown",
+   "state": "new-java-project",
+   "kind": "next"
   }
  }
 }

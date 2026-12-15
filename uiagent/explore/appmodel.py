@@ -57,6 +57,19 @@ def _dump(obj) -> str:
     return json.dumps(obj, indent=1, ensure_ascii=False)
 
 
+def _complete(graph: dict) -> None:
+    """Fill in what the crawler always writes and a hand-written graph.json may lack (the Eclipse sample, and what was
+    exported from it), so rendering and Exploration can read every item. A Frontier item that doesn't say where
+    it is gets a State that doesn't exist: Exploration finds it unreachable and never acts on it."""
+    for sid, st in graph["states"].items():
+        for k, v in (("title", sid), ("titles", []), ("via", []), ("dialog", sid), ("depth", 1), ("seen", 0)):
+            st.setdefault(k, v)
+    for n, (iid, it) in enumerate(graph["frontier"].items()):
+        for k, v in (("id", iid), ("state", ""), ("kind", "button"), ("label", iid), ("role", ""), ("depth", 1),
+                     ("order", n), ("status", "unknown")):
+            it.setdefault(k, v)
+
+
 class AppModel:
     def __init__(self, app: str, root: Optional[Path] = None, *, folder: Optional[Path] = None):
         """`<root>/<slug(app)>`, or the App Model in `folder` itself (Studio's per-app model_dir)."""
@@ -66,6 +79,7 @@ class AppModel:
         self.graph.setdefault("app", app)
         for k, v in (("states", {}), ("transitions", []), ("frontier", {}), ("skipped", []), ("stuck", [])):
             self.graph.setdefault(k, v)
+        _complete(self.graph)
         self.knowledge = _load(self.dir / "knowledge.json", {})
         for k, v in (("purpose", ""), ("areas", {}), ("terms", {}), ("goals", {}), ("cards", {})):
             self.knowledge.setdefault(k, v)
@@ -162,6 +176,7 @@ class AppModel:
 
     # ------------------------------------------------------------ storage
     def save(self) -> None:
+        _complete(self.graph)               # an import may have added items to it
         self.dir.mkdir(parents=True, exist_ok=True)
         _write(self.dir / "graph.json", _dump(self.graph))
         _write(self.dir / "knowledge.json", _dump(self.knowledge))

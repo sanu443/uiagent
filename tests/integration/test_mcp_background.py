@@ -162,21 +162,23 @@ TASK = ("Use only the uiagent tools. Start the registered app notepad-plus-plus 
 
 
 @pytest.fixture
-def npp():
-    """Notepad++, closed before and after, its tabs and unsaved notes the same."""
+def npp(tmp_path):
+    """Notepad++ registered as a separate instance with its own settings folder, so the user's tabs, notes and settings are
+    never involved. Skipped while the user has it open: the already-open rule would ask."""
     need_closed("notepad++.exe")
-    tabs, notes = npp_session()
+    before = npp_session()
+    d = tmp_path / "apps" / "notepad-plus-plus"
+    (d / "settings").mkdir(parents=True)
+    app = json.loads((ROOT / "workspace" / "apps" / "notepad-plus-plus" / "app.json").read_text(encoding="utf-8"))
+    (d / "npp.cmd").write_text(f'@start "" "{app["exe"]}" -multiInst -nosession "-settingsDir={d / "settings"}"\n')
+    app = {**app, "exe": str(d / "npp.cmd")}
+    (d / "app.json").write_text(json.dumps(app), encoding="utf-8")
     with Watch() as seen:
-        yield
+        yield app
         if B.started():
             cli("background", "close")
     seen.check("notepad++.exe")
-    tabs_after, notes_after = npp_session()
-    assert tabs_after == tabs and {f: h for f, h in notes_after.items() if f in notes} == notes
-    for f in notes_after.keys() - notes.keys():         # its auto-backup of the closed test tab
-        left = os.path.join(os.environ["APPDATA"], "Notepad++", "backup", f)
-        assert "uiagent-" in open(left, encoding="utf-8").read()
-        os.remove(left)
+    assert npp_session() == before
 
 
 @chat
@@ -185,7 +187,7 @@ def test_claude_code_types_and_reads_in_notepad_plus_plus(npp, tmp_path):
     cli("mcp-config", "--background", "--log", str(tmp_path / "log"), "--out", str(config))
     p = subprocess.run([shutil.which("claude"), "-p", TASK.format(text=text), "--mcp-config", str(config),
                         "--strict-mcp-config", "--tools", "", "--allowedTools", "mcp__uiagent", "--model", "sonnet",
-                        "--no-session-persistence"], cwd=tmp_path, capture_output=True, text=True, encoding="utf-8",
+                        "--no-session-persistence"], cwd=tmp_path, env=dict(os.environ, UIAGENT_WORKSPACE=str(tmp_path)), capture_output=True, text=True, encoding="utf-8",
                        timeout=400, stdin=subprocess.DEVNULL)
     assert f"READ: {text}" in p.stdout.replace("`", ""), p.stdout + p.stderr
     log = next((tmp_path / "log").glob("*.jsonl")).read_text(encoding="utf-8")
@@ -207,11 +209,10 @@ def test_a_studio_chat_works_in_the_background_and_asks_for_approval(npp, tmp_pa
                            encoding="utf-8", timeout=500)
         assert p.returncode == 0, p.stdout + p.stderr
         return json.loads(p.stdout)
-    app = json.loads((ROOT / "workspace" / "apps" / "notepad-plus-plus" / "app.json").read_text(encoding="utf-8"))
     text = f"uiagent-{uuid.uuid4().hex[:8]}"
     try:
         assert ui("engine", "start")["desktop"] != DESKTOP
-        a = Client(ui("engine", "status")["url"]).post("/api/apps", body={k: app[k] for k in ("name", "exe", "process", "window")})
+        a = Client(ui("engine", "status")["url"]).post("/api/apps", body={k: npp[k] for k in ("name", "exe", "process", "window")})
         ui("author", "new", a["id"], "--provider", "claude", "--model", "sonnet", "--background")
         said = ui("author", "say", f"Start the app, open a new tab (menu File > New) and type {text} into its text area. Then "
                                    "run the menu entry Run > Run... once; if it needs approval, stop and tell me. No Script.")

@@ -111,8 +111,9 @@ TOOLS = [
     ("ui_windows", "List top-level windows (title, process, pid).", _schema({"filter": S})),
     ("ui_attach", "Choose the application to work on: by window title regex, process name or pid. "
                   "Optionally launch it first (launch = command line). In a Studio chat it always attaches to the "
-                  "chat's app (its window pattern and process), never to another window.",
-     _schema({"window": S, "process": S, "pid": {"type": "integer"}, "launch": S, "timeout": N})),
+                  "chat's app (its window pattern and process), never to another window. new_instance=true: with launch, only "
+                  "after the user chose a second instance of an app that is open on their desktop.",
+     _schema({"window": S, "process": S, "pid": {"type": "integer"}, "launch": S, "timeout": N, "new_instance": B})),
     ("ui_start", "Start a registered app and attach to it; attaches only when it already runs. app = its id or name "
                  "(a wrong one lists them); in a Studio chat always the chat's app. In the background the app starts on "
                  "the hidden desktop; when the user has it open on theirs, nothing starts and you must ask the user. "
@@ -218,7 +219,7 @@ TOOLS = [
 
 
 NOTE_TOOLS = ("ui_note_screen", "ui_note_capability", "ui_note_online", "ui_note_project")
-GATED = ("ui_act", "ui_batch", "ui_recipe_run", "ui_goto", "ui_learn", "ui_start")
+GATED = ("ui_act", "ui_batch", "ui_recipe_run", "ui_goto", "ui_learn", "ui_start", "ui_attach")
 UNATTACHED = NOTE_TOOLS + ("ui_windows", "ui_attach", "ui_start", "ui_policy", "ui_recipe_start", "ui_recipe_save", "ui_log")
 
 
@@ -265,13 +266,14 @@ class Server:
                 raise PermissionError("recipes are saved inside the App Model (recipes/): give a file name only")
             a["path"] = str(p)
             return None, []
-        if name not in GATED or not os.environ.get("UIAGENT_SAFETY") or (name == "ui_start" and not a.get("new_instance")):
+        if name not in GATED or not os.environ.get("UIAGENT_SAFETY") or (
+                name in ("ui_start", "ui_attach") and not a.get("new_instance")):
             return None, []
         from .explore.gate import Gate
         gate = Gate.from_env(self._model())
         if name in ("ui_goto", "ui_learn"):         # tools that act by themselves: the whole call is the action
             return gate, [gate.check(name, name[3:], str(a.get("screen") or a.get("goal") or ""))]
-        if name == "ui_start":
+        if name in ("ui_start", "ui_attach"):
             return gate, [gate.check(name, "new_instance", os.environ.get("UIAGENT_APP_NAME") or "instance of the app")]
         if name == "ui_act":
             steps = [{"do": a.get("action"), "target": a.get("target"), "value": a.get("value")}]
@@ -350,7 +352,7 @@ class Server:
             pid = int(pinned) if pinned.isdigit() else a.get("pid")
             if a.get("launch") and not pinned:
                 from .registered import launch
-                return launch(s, a["launch"], window, a.get("timeout", 60))
+                return launch(s, a["launch"], window, a.get("timeout", 60), bool(a.get("new_instance")))
             return s.attach(window=window, pid=pid, process=process, timeout=a.get("timeout", 5))
         if name == "ui_start":
             from . import registered as RG

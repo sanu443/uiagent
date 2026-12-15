@@ -77,12 +77,19 @@ class RefRegistry:
                 counts[n.runtime_id] = counts.get(n.runtime_id, 0) + 1
         root.ref = "app"
         used: set = set()
+
+        def by_id(n):
+            return ("r",) + tuple(n.runtime_id) if n.runtime_id and counts[n.runtime_id] == 1 else None
+        # refs of elements that are still here: one that merely looks like such an element did must not take its ref
+        here = {self._map.get(by_id(n)) for n in root.descendants()}
         for n in root.descendants():  # parents are visited before children
-            rk = ("r",) + tuple(n.runtime_id) if n.runtime_id and counts[n.runtime_id] == 1 else None
+            rk = by_id(n)
             sk = _structural_key(n)
             ref = self._map.get(rk) if rk else None
             if ref is None or ref in used:
                 ref = self._map.get(sk)
+                if ref in here:
+                    ref = None
             if ref is None or ref in used:
                 ref = f"e{self._next}"
                 self._next += 1

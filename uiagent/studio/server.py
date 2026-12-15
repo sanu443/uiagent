@@ -96,7 +96,7 @@ bar); Edge can also install it as an app (it is a PWA). API (JSON unless noted):
   POST /api/apps/<id>/chat/cancel         {chat_id} -> {ok, running};  POST .../chat/reset {chat_id}
   POST /api/apps/<id>/script/params         {path, values} save the Script's Parameter file
   POST /api/apps/<id>/reveal              open the App Model folder in Explorer
-  POST /api/apps/<id>/explore             {mode: general|survey, budget?} -> {job}: a plan with its estimate, nothing runs
+  POST /api/apps/<id>/explore             {mode: general|survey|research, budget?} -> {job}: a plan with its estimate, nothing runs
   GET  .../jobs, .../jobs/<jid>           jobs (no report) / one with its report;  POST .../jobs/<jid>/start  the OK;
                                           POST .../jobs/<jid>/cancel;  GET .../jobs/<jid>/events  text/event-stream of
                                           status | progress | done, each with `line` (studio/jobs.py). A chat answer's
@@ -138,6 +138,7 @@ from http.server import BaseHTTPRequestHandler
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
+from .. import background as B
 from .. import script as SC
 from ..explore import exchange as XC
 from ..explore.backend import file_version
@@ -872,6 +873,8 @@ def main(argv=None) -> int:
         except OSError as e:
             print(f"port {port} is taken ({e}): choose another with --port", flush=True)
             return 1
+        if B.here() == B.name():
+            B.track()                               # the apps this engine starts can be closed: `uiagent background close`
         url = E.announce(httpd, a.auto)["url"] + "/"
         print(f"uiagent Studio {VERSION} on {url}  (Ctrl+C to stop)", flush=True)
         if not (a.no_window or a.auto):

@@ -196,3 +196,9 @@ def test_a_sandbox_chat_never_starts_the_app_itself(in_chat, monkeypatch):
     monkeypatch.setenv("UIAGENT_SAFETY", "sandbox")
     err, out = tool(in_chat, "ui_start")
     assert err and "playground" in out and in_chat.started == []
+
+
+def test_launch_takes_the_users_answer_too(app, desks):  # noqa: F811
+    desks.add("Default")
+    assert not tool(app, "ui_attach", launch=r'"C:\npp\notepad++.exe" a.txt', new_instance=True)[0]
+    assert app.started == [r'"C:\npp\notepad++.exe" a.txt']
