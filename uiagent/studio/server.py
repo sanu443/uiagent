@@ -88,7 +88,7 @@ bar); Edge can also install it as an app (it is a PWA). API (JSON unless noted):
                                           line|step|exit}
   GET  /api/tools                         uiagent MCP tools {name, description, kind: read|act}
   GET  /api/apps/<id>/chats               the app's own chats (not a Script's), newest first, without messages
-  POST /api/apps/<id>/chats               {script?, project?, provider?, model?, tools?, title?} a new chat on disk
+  POST /api/apps/<id>/chats               {script?, project?, provider?, model?, tools?, title?, background?} a new chat on disk
                                           (studio/chats.py); project: "New script" on a Project
   GET  /api/apps/<id>/chats/<cid>         the whole chat {.., messages, summary};  POST {title?, provider?, model?,
                                           tools?} change it;  DELETE remove it
@@ -641,7 +641,7 @@ class Handler(BaseHTTPRequestHandler):
             return self._json(e.payload, 409)
         except B.AlreadyOpen as e:
             rec.discard()
-            return self._json({"error": e.what, "already_open": True}, 409)
+            return self._json({"error": e.fact, "already_open": True}, 409)
         except Exception as e:  # noqa: BLE001 - the run could not start: recorded, then a 400
             rec.finish(f"{type(e).__name__}: {e}")
             raise RuntimeError(str(e)) from None
@@ -702,7 +702,7 @@ class Handler(BaseHTTPRequestHandler):
                              "tools": b.get("tools") if b.get("tools") is not None
                              else P.tool_names() if b.get("script") or b.get("for_script")   # Script chats act
                              else st["tools"],
-                             "title": b.get("title")}, b.get("script"))
+                             "title": b.get("title"), "background": b.get("background") is True}, b.get("script"))
         if b.get("project") and not b.get("script"):    # "New script" on a Project: its draft belongs to it
             chat["project"] = b["project"]
             CH.save(a, chat)
@@ -833,14 +833,15 @@ class Handler(BaseHTTPRequestHandler):
             try:
                 B.check_open(a, bool(b.get("new_instance")))
             except B.AlreadyOpen as e:
-                return self._json({"error": e.what, "already_open": True}, 409)
+                return self._json({"error": e.fact, "already_open": True}, 409)
         env = dict(os.environ, PYTHONPATH=str(P.REPO_ROOT), PYTHONIOENCODING="utf-8", PYTHONUNBUFFERED="1")
         self._sse_start()
         self._sse({"type": "line", "text": "> " + subprocess.list2cmdline(cmd[1:])})
         t0 = time.time()
-        proc = subprocess.Popen(cmd, cwd=a["model_dir"], stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                                text=True, encoding="utf-8", errors="replace", env=env,
-                                creationflags=P.NO_WINDOW)
+        with B.outside() as flags:                      # it isn't an app, and remembers the ones it starts (`run-py`)
+            proc = subprocess.Popen(cmd, cwd=a["model_dir"], stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                                    text=True, encoding="utf-8", errors="replace", env=env,
+                                    creationflags=P.NO_WINDOW | flags)
         for line in _output(proc):
             if line.startswith("::step "):
                 _, ok, secs, name = (line.split(" ", 3) + ["", ""])[:4]
@@ -907,6 +908,8 @@ def main(argv=None) -> int:
         except OSError as e:
             print(f"port {port} is taken ({e}): choose another with --port", flush=True)
             return 1
+        if B.here() == B.name():
+            B.track()                               # the apps this engine starts can be closed: `uiagent background close`
         url = E.announce(httpd, a.auto)["url"] + "/"
         print(f"uiagent Studio {VERSION} on {url}  (Ctrl+C to stop)", flush=True)
         if not (a.no_window or a.auto):

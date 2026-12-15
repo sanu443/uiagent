@@ -4,7 +4,7 @@ A session is a process (`uiagent session serve`) with one MCP `Server` in it, st
 desktop its app is on. Commands send it a tool call and print the answer. It ends by itself when its app closes, when
 no command came for `idle` minutes, or when its record is gone.
 
-    attach(name, args, background, idle, ...)  `ui_attach` in that session; starts its process when there is none
+    attach(name, args, background, idle, ...)  `ui_attach` (or `ui_start`) in that session; starts its process when there is none
     call(name, tool, args) -> reply            the tool's MCP result: {content, isError, ended?, question?}
     record(name) / sessions()                  one / every session: {name, running, desktop, process, app_pid, window,
                                                ended: why}
@@ -193,16 +193,16 @@ def call(name: str, tool: str, args: dict, background: bool = False) -> dict:
     return _ask(rec, {"op": "call", "tool": tool, "args": args})
 
 
-def attach(name: str, args: dict, background: bool = False, idle: float = IDLE, new_instance: bool = False,
+def attach(name: str, args: dict, background: bool = False, idle: float = IDLE, tool: str = "ui_attach",
            say: Callable[[str], None] = lambda text: None) -> dict:
-    """`ui_attach` with `args` in the session `name`, which is started when it isn't running."""
+    """`ui_attach` or `ui_start` with `args` in the session `name`, which is started when it isn't running."""
     rec = record(name)
     if not rec or not rec["running"]:
         rec = _start(name, B.name() if background else B.USER_DESKTOP, idle)
         new = True
     else:
         new = False
-    out = call(name, "ui_attach", {**args, **({"__new_instance__": True} if new_instance else {})}, background)
+    out = call(name, tool, args, background)
     if new and out.get("isError"):                      # the session is over already
         _drop_log(name)
     elif new:
@@ -337,7 +337,7 @@ def serve(name: str, pipe: str, idle: float = IDLE, server=None) -> int:
                 why = _closed(app)
                 reply = {"isError": True, "content": [], "ended": why}
             else:
-                reply = _tool(server, msg, hidden)
+                reply = _tool(server, msg)
                 pid = getattr(server.s, "pid", None)
                 if pid is None:                         # the first attach failed: nothing to keep
                     file.unlink(missing_ok=True)
@@ -345,7 +345,7 @@ def serve(name: str, pipe: str, idle: float = IDLE, server=None) -> int:
                     return 0
                 if not app or app.pid != pid:
                     app = _App(pid)
-                if msg["tool"] == "ui_attach" and not reply["isError"]:
+                if msg["tool"] in ("ui_attach", "ui_start") and not reply["isError"]:
                     rec.update(app_pid=pid, process=app.process, window=_window(reply))
                     if mine():
                         _write_json(file, rec)
@@ -390,23 +390,17 @@ def _cap(caller: str) -> str:
     return min((c for c in caps if c in POLICIES), key=POLICIES.index, default="")
 
 
-def _tool(server, msg: dict, hidden: bool) -> dict:
+def _tool(server, msg: dict) -> dict:
     """The tool call's MCP result, run in the caller's folder and under its policy cap."""
-    args, home, own = dict(msg["args"]), os.getcwd(), os.environ.get("UIAGENT_MAX_POLICY")
-    new_instance = args.pop("__new_instance__", False) or args.get("new_instance")
-    if hidden and args.get("launch") and not new_instance:
-        exe = re.match(r'\s*(?:"([^"]+)"|(\S+))', args["launch"])
-        try:
-            B.check_open({"exe": exe[1] or exe[2]} if exe else {})
-        except B.AlreadyOpen as e:
-            text = (f"{str(e).partition('. ')[0]}. Close it, attach to that one without --background, or start a second "
-                    "one in the background (an app that allows only one may hand that start over to the open one)")
-            return {"isError": True, "content": [{"type": "text", "text": text}], "question": "--new-instance"}
+    home, own = os.getcwd(), os.environ.get("UIAGENT_MAX_POLICY")
     try:
         os.environ["UIAGENT_MAX_POLICY"] = _cap(msg.get("cap") or "")
         if os.path.isdir(msg["cwd"]):
             os.chdir(msg["cwd"])
-        return server._tool(msg["tool"], args)
+        reply = server._tool(msg["tool"], msg["args"])
+        if reply.get("isError") and reply["content"][0].get("text", "").startswith("AlreadyOpen: "):   # registered.py
+            reply["question"] = "--new-instance"
+        return reply
     finally:
         os.chdir(home)                                  # don't keep the caller's folder in use
         if own is None:

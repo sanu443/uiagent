@@ -123,7 +123,7 @@ def run_in_background(ctx: Context, a, data: dict):
     except ApiError as e:                               # also without --background, on an engine that is there
         if not (isinstance(e.data, dict) and e.data.get("already_open")):
             raise
-        raise Question(f"{e.data['error']} Close it, or start a second one in the background with --new-instance (an app "
+        raise Question(f"{e.data['error']}. Close it, or start a second one in the background with --new-instance (an app "
                        "that allows only one may hand that over to the open one). To work in the open one: `uiagent "
                        "engine stop`, then run without --background.", "--background --new-instance",
                        already_open=True) from None

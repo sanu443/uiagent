@@ -181,6 +181,7 @@ def ensure(say: Callable[[str], None] = _say, background: bool = False) -> dict:
         if info:
             if background:
                 on_hidden(info)
+            _wait_if_second(proc, info)
             say(f"started the Studio engine without a window on {info['url']} (uiagent engine stop ends it)")
             return info
         if proc.poll():                             # 0: another command's engine came first, wait for that one
@@ -188,6 +189,16 @@ def ensure(say: Callable[[str], None] = _say, background: bool = False) -> dict:
         time.sleep(0.1)
     tail = log.read_text(encoding="utf-8", errors="replace").strip()[-600:] if log.exists() else ""
     raise EngineError(f"the Studio engine did not start (log: {log}): {tail}")
+
+
+def _wait_if_second(proc, info: dict) -> None:
+    """Commands started together each start an engine, and one wins. Wait until ours has given up: else it could take
+    over when the winner is stopped a moment later."""
+    from ..background import _parents
+    ours = proc.pid in (info["pid"], _parents().get(info["pid"]))       # the exe's unpacker is the engine's parent
+    end = time.time() + 15
+    while not ours and proc.poll() is None and time.time() < end:
+        time.sleep(0.05)
 
 
 def _spawn(log: Path, background: bool):

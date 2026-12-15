@@ -126,3 +126,10 @@ def test_a_turn_that_ends_in_an_error_fails_and_keeps_what_was_said(cli, studio,
     assert code == 1 and "Half an" in out and "the CLI stopped" in err
     code, data = cli.json("chat", "say", app, cid, "again")
     assert code == 1 and data["text"] == "Half an" and "the CLI stopped" in data["error"]
+
+
+def test_a_chat_is_put_in_the_background_and_back(studio, cli):
+    a = studio("POST", "/api/apps", {"name": "Fake"})[1]
+    chat = cli.json("chat", "new", a["id"], "--provider", "claude", "--background")[1]["chat"]
+    assert chat["background"] is True
+    assert cli.json("chat", "change", a["id"], chat["id"], "--no-background")[1]["chat"]["background"] is False

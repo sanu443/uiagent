@@ -7,6 +7,8 @@ Each chat runs its uiagent MCP server with `mcp_env(app, chat)`:
     UIAGENT_APPROVALS   this chat's approval requests: <Studio folder>/approvals/<app>/<chat>/
     UIAGENT_APP_WINDOW, UIAGENT_APP_PROCESS   the app's window pattern and process: `ui_attach` attaches only to a
                         window matching them (mcp_server.py), never to another program or another instance's window
+    UIAGENT_APP_NAME, UIAGENT_APP_EXE         what `ui_start` starts (registered.py)
+    UIAGENT_MCP_BACKGROUND   for a chat with `background`: the server, and the apps it starts, on the hidden desktop
     UIAGENT_APP_PID     in `sandbox`, the instance Studio started on the playground (`open_playground`, a Test run):
                         `ui_attach` attaches only to that process
 
@@ -16,7 +18,8 @@ Each chat runs its uiagent MCP server with `mcp_env(app, chat)`:
 the chat's `project`) is the app's playground (studio/projects.py, `playground: true`) AND the running app shows it
 now (`shows_on`: the run's attach and `project_probe`, else a window title with its path or name, else the instance
 Studio started on it; checked at every turn); else `ask`, so on a real Project, an unknown one or with the app not running every state-changing action
-waits for the user. This is the one place that decides; a Project feature only has to set the chat's `project`.
+waits for the user. A `background` chat acts on the hidden desktop: what the engine sees on another one says nothing about it, so such a chat
+is `ask` unless the engine runs there too (`uiagent engine start --background`). This is the one place that decides; a Project feature only has to set the chat's `project`.
 
 Routes (`/api/apps/<id>/approvals...`):
 
@@ -43,6 +46,8 @@ BRIEF = {
     "sandbox": "Safety: this chat works in a Sandbox (the app's playground Project): you may act freely, including "
                "OK/Finish/Save, to try workflows end to end.",
 }
+HIDDEN = ("This chat works in the background: its app runs on a hidden desktop, where the user doesn't see it and you don't "
+          "see the user's windows. Start it with ui_start. If the user has it open, ask what to do, never decide it.")
 KNOWLEDGE = ("Write down what you learn with the ui_note_* tools (Screen cards, Capabilities, online facts, Project "
              "profile entries) when they are enabled: the App Model renders them like Exploration's output. You "
              "never write files directly.")
@@ -60,11 +65,17 @@ def chat_project(a: dict, chat: dict):
     return pid
 
 
+def elsewhere(chat: dict) -> bool:
+    """The chat acts on the hidden desktop and this engine is on another one."""
+    from .. import background as B
+    return bool(chat.get("background")) and B.here() != B.name()
+
+
 def safety_mode(a: dict, chat: dict, shows=None) -> str:
     """`sandbox` only when the chat's Project is the playground AND the app shows it now (`shows(project)`, the
     server's check through the run's attach and `project_probe`); everything else is `ask`."""
     pid = chat_project(a, chat)
-    if not pid or shows is None:
+    if not pid or shows is None or elsewhere(chat):
         return "ask"
     from . import projects as PJ
     try:
@@ -83,6 +94,9 @@ def mcp_env(a: dict, chat: dict, shows=None) -> dict:
     return {"UIAGENT_APP_MODEL": a["model_dir"], "UIAGENT_SAFETY": mode,
             "UIAGENT_APPROVALS": str(folder(a, chat["id"])),
             "UIAGENT_APP_WINDOW": a.get("window") or "", "UIAGENT_APP_PROCESS": a.get("process") or "",
+            "UIAGENT_APP_NAME": a.get("name") or "", "UIAGENT_APP_EXE": a.get("exe") or "",
+            **({"UIAGENT_MCP_BACKGROUND": "1"} if chat.get("background") else {}),
+            **({"UIAGENT_DESKTOP": os.environ["UIAGENT_DESKTOP"]} if os.environ.get("UIAGENT_DESKTOP") else {}),
             **({"UIAGENT_APP_PID": str(pid)} if mode == "sandbox" and (pid := _playground_pid(a, chat)) else {}),
             **({"UIAGENT_MAX_POLICY": os.environ["UIAGENT_MAX_POLICY"]} if os.environ.get("UIAGENT_MAX_POLICY") else {})}
 
@@ -115,7 +129,7 @@ def open_playground(h, a: dict, chat: dict) -> bool:
     from . import runs as R
     project = _playground(a, chat)
     command = project and PJ.start_command(a, project)
-    if not command or PP.attach(h, a) is not None:
+    if not command or elsewhere(chat) or PP.attach(h, a) is not None:
         return False
     launcher = getattr(h.server, "app_launcher", None) or R.open_app
     attach = getattr(h.server, "backend_factory", None) or (lambda app, s: SC.backend_for(s))
@@ -153,7 +167,8 @@ def for_chat(a: dict, chat: dict, shows=None) -> dict:
 
 
 def brief(a: dict) -> str:
-    return BRIEF[a.get("safety") or "ask"] + " " + KNOWLEDGE
+    hidden = (a.get("mcp_env") or {}).get("UIAGENT_MCP_BACKGROUND")
+    return " ".join([BRIEF[a.get("safety") or "ask"], *([HIDDEN] if hidden else []), KNOWLEDGE])
 
 
 def announce(h, a: dict, chat: dict, m: dict) -> None:

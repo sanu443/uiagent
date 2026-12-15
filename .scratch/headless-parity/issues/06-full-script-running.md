@@ -34,10 +34,9 @@ Shared decisions and probe evidence: [spec](../spec.md).
 - **No `--use-open` there**: an engine on the hidden desktop can't reach an app on the user's. The question says how to
   run in the open app instead.
 - `studio/runs.py` `open_app` is how the engine starts an app (runs, playground chats, Exploration). On the hidden desktop
-  it goes through `background.start_apart`: a short-lived `uiagent background start` tracks the app alone, because an
-  engine that tracked itself would count provider CLIs and MCP servers as apps. The run routes answer 409 `already_open`
+  it is `background.start`, recorded by the engine's own `track` (ticket 04). The run routes answer 409 `already_open`
   until `new_instance`.
-- `run-py` on the hidden desktop tracks what its Script starts. Restarting an app on another Project there closes only
+- `run-py` on the hidden desktop tracks what its Script starts; the engine starts it `outside()` its own record. Restarting an app on another Project there closes only
   the copy on that desktop (the old `taskkill /IM` would have hit the user's copy).
 - Value order: Parameter file < `--again RUN` < `--params-file` < `--param`. `params.typed` refuses unknown names.
 

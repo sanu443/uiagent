@@ -37,6 +37,7 @@ import time
 from pathlib import Path
 from typing import Callable, Optional
 
+from .. import background as B
 from .. import script as SC
 from . import runs as R
 from . import scripts as SS
@@ -381,11 +382,10 @@ def start_command(a: dict, project: dict) -> Optional[list]:
 def restart(a: dict, project: dict) -> None:
     """Close the app and start it on the Project (the fallback, after the user accepted losing unsaved work): with
     the profile's start command, else the Project path as the only argument."""
-    from .. import background as B
     proc, exe = a.get("process") or "", a.get("exe") or ""
     if B.here() == B.name():
         B.close_here(a)
-        return B.start_apart(a, start_command(a, project) or [exe, project["path"]], new_instance=True)
+        return B.start(a, new_instance=True, command=start_command(a, project) or [exe, project["path"]])
     if proc:
         subprocess.run(["taskkill", "/IM", proc], capture_output=True)
         time.sleep(3)
@@ -426,7 +426,9 @@ def ensure_open(a: dict, project: dict, backend, switch: Optional[str], reattach
 
     if switch == "restart":
         restarter(a, project)
-        return reattach(), f"Restarted {app} with {project['name']}"
+        backend = reattach()
+        B.save()                                        # what a launcher started, as in runs.start_or_attach
+        return backend, f"Restarted {app} with {project['name']}"
     if (switch == "open" or (started and not cur)) and can:
         if opened():
             return backend, f"Opened {project['name']} in {app}"

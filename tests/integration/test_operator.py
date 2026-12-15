@@ -9,7 +9,7 @@ import pytest
 from uiagent import background as B
 
 from .conftest import DEMO, ROOT
-from .test_background import DESKTOP, Watch, cli, hidden, need_closed, npp_session, pytestmark  # noqa: F401
+from .test_background import DESKTOP, Watch, cli, hidden, need_closed, notepad, pytestmark  # noqa: F401
 
 APPS = ROOT / "workspace" / "apps"
 NPP = "notepad-plus-plus"
@@ -50,20 +50,6 @@ def published(app, script):
     sid = js("script", "save", app, str(APPS / app / "scripts" / script / "script.json"))["script"]["id"]
     js("script", "publish", app, sid)
     return sid
-
-
-@pytest.fixture
-def notepad(tmp_path):
-    """A workspace whose Notepad++ is a second instance with its own settings folder (`--new-instance` starts it), never
-    the user's normal session, which stays exactly as it was."""
-    need_closed("notepad++.exe")
-    before = npp_session()
-    shutil.copytree(APPS / NPP, tmp_path / "apps" / NPP)
-    (tmp_path / "settings").mkdir()
-    (tmp_path / "apps" / NPP / "profile.json").write_text(json.dumps({"new_instance": [
-        "${app_exe}", "-multiInst", "-nosession", f"-settingsDir={tmp_path / 'settings'}"]}), encoding="utf-8")
-    yield tmp_path
-    assert npp_session() == before
 
 
 def test_the_whole_operator_flow_on_notepad_plus_plus_unseen(notepad, studio, tmp_path):

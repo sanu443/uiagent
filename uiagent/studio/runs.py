@@ -29,6 +29,7 @@ import time
 from pathlib import Path
 from typing import Callable, Optional
 
+from .. import background as B
 from .. import script as SC
 from . import scripts as SS
 from .store import _read_json, _write_json, is_uri, start_uri
@@ -163,7 +164,7 @@ def open_app(a: dict, command: Optional[list] = None, new_instance: bool = False
     `uiagent background close` closes it."""
     from .. import background as B
     if B.here() == B.name():
-        return B.start_apart(a, command, new_instance)
+        return B.start(a, new_instance, command=command)
     return launch(a, command)
 
 
@@ -180,7 +181,9 @@ def start_or_attach(a: dict, script: dict, attach: Callable, start: Callable = l
     end = time.monotonic() + float(wait if wait is not None else a.get("start_timeout") or 60)
     while True:
         try:
-            return attach(a, script), True
+            backend = attach(a, script)
+            B.save()                                # in the background: the app, also when a launcher started it
+            return backend, True
         except Exception as e:  # noqa: BLE001 - AppNotRunning, or a half-made window's UIA error
             if time.monotonic() >= end:
                 raise RuntimeError(f"started {a.get('exe')}, but it did not come up: {e}") from None

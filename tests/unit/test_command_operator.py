@@ -253,10 +253,11 @@ def hidden(studio, monkeypatch):
     monkeypatch.setattr(B, "windows", lambda: h.windows)
     monkeypatch.setattr(B, "started", lambda: [{"pid": 7, "process": "fake.exe", "windows": []}] if h.opened else [])
 
-    def start_there(app, command=None, new_instance=False):
+    def start_there(app, new_instance=False, launch=None, command=None):
+        B.check_open(app, new_instance)
         h.opened.append(new_instance)
         studio.pc.running = True
-    monkeypatch.setattr(B, "_start_apart", start_there)
+    monkeypatch.setattr(B, "start", start_there)
     studio.httpd.engine = {"desktop": B.name()}
     studio.httpd.app_launcher = None
     studio.pc.running = False

@@ -225,7 +225,7 @@ def test_mcp_server_logs_by_default_and_off_turns_it_off(tmp_path):
 def test_mcp_config_turns_the_log_on(tmp_path):
     from uiagent.headless import mcp_config
     c = mcp_config(str(tmp_path), strict=True)["mcpServers"]["uiagent"]
-    assert c["type"] == "local" and c["args"][-1] == "mcp" and c["tools"] == ["*"]
+    assert c["type"] == "stdio" and c["args"][-1] == "mcp" and c["tools"] == ["*"]
     assert c["env"]["UIAGENT_LOG"] == str(tmp_path) and c["env"]["UIAGENT_LOG_STRICT"] == "1"
     assert c["env"]["PYTHONPATH"] == str(ROOT)        # from source; the frozen exe leaves PYTHONPATH out
 

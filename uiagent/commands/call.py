@@ -1,7 +1,7 @@
 """Drive an app step by step: every MCP tool as a command, with the same name, arguments and result.
 
 The commands are made from the one tool list (`mcp_server.TOOLS`), so a new tool or argument appears here by itself.
-`ui_attach` starts a session (uiagent/sessions.py) that keeps the attachment and the refs for the next commands."""
+`ui_attach` or `ui_start` starts a session (uiagent/sessions.py) that keeps the attachment and the refs for the next commands."""
 from __future__ import annotations
 
 import argparse
@@ -20,6 +20,7 @@ from .. import sessions as S
 from ..mcp_server import NOTE_TOOLS, TOOLS, Server
 
 ALONE = NOTE_TOOLS + ("ui_windows",)        # work without an attached app, so without a session too
+STARTS = ("ui_attach", "ui_start")          # attach, so start the session when there is none
 SCHEMAS = {name: schema for name, _, schema in TOOLS}
 
 
@@ -33,12 +34,9 @@ def register(group) -> None:
         c.add_argument("--args", metavar="JSON", help="the arguments as one JSON object, or @FILE, or - for stdin")
         c.add_argument("--session", default="default", metavar="NAME", help="which attachment (default: default)")
         c.add_argument("--background", action="store_true", help="the app is on the hidden desktop")
-        if tool == "ui_attach":
+        if tool in STARTS:
             c.add_argument("--idle", type=float, default=S.IDLE, metavar="MINUTES",
                            help="a new session ends after this long without a command (default %(default)g)")
-            if "new_instance" not in schema["properties"]:
-                c.add_argument("--new-instance", action="store_true", help="--launch in the background although the "
-                                                                           "app is open on your desktop")
         if tool == "ui_screenshot":
             c.add_argument("--out", metavar="FILE", help="where to write the PNG (default: a new file in %%TEMP%%)")
 
@@ -97,8 +95,8 @@ def _result(a, reply: dict):
 def run(ctx, a) -> dict:
     args = _arguments(a)
     try:
-        if a.tool == "ui_attach":
-            reply = S.attach(a.session, args, a.background, a.idle, getattr(a, "new_instance", False),
+        if a.tool in STARTS:
+            reply = S.attach(a.session, args, a.background, a.idle, a.tool,
                              say=lambda text: print(text, file=sys.stderr, flush=True))
         elif a.tool in ALONE and not (S.record(a.session) or {}).get("running"):
             if a.background and B.here() != B.name():

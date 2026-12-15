@@ -639,11 +639,13 @@ function toolsPopHtml(c) {
     <div class="grp">${icon("eye")}Read the live app and the App Model</div>${read.map(opt).join("")}
     ${learn.length ? `<div class="grp">${icon("book")}Write what it learned into the App Model</div>${learn.map(opt).join("")}` : ""}
     <div class="grp">${icon("pointer")}Act on the live app <span class="badge act">changes the app</span></div>${act.map(opt).join("")}
+    <div class="grp">${icon("eye")}Where it works</div><label class="tool-opt"><input type="checkbox" id="chatBackground" ${c.background ? "checked" : ""}><b>In the background</b><span>The agent starts and drives the app on a hidden desktop, never on your screen.</span></label>
     <div class="foot">The App Model files are always readable. No shell, no file writes.
       <button class="btn sm" id="toolsDefault">Use for new chats</button></div>
   </div>`;
 }
 function bindToolsPop(c) {
+  $("#chatBackground").onchange = e => { updateChatCfg({ background: e.target.checked }); renderComposer(); };
   const apply = tools => { updateChatCfg({ tools }); renderComposer(); };
   $$("[data-tool]").forEach(cb => cb.onchange = () => apply($$("[data-tool]").filter(x => x.checked).map(x => x.dataset.tool)));
   $$("[data-preset]").forEach(b => b.onclick = () => apply(
@@ -657,7 +659,7 @@ async function sendChat(auto) {
   if (!text || S.busy) return;
   let chat = curChat();
   if (!chat.id) {  // the first message creates the chat on disk
-    try { chat = await api.post(chatsUrl(), { provider: chat.provider, model: chat.model, tools: chat.tools, script: chat.script || null, project: chat.project || null }); }
+    try { chat = await api.post(chatsUrl(), { provider: chat.provider, model: chat.model, tools: chat.tools, script: chat.script || null, project: chat.project || null, background: !!chat.background }); }
     catch (e) { return toast(e.message, "bad"); }
     delete chat.messages; chat.title = text.replace(/\s+/g, " ").slice(0, 48); chat.forScript = S.pending?.forScript;
     S.chat = chat; S.chatId = chat.id; S.pending = null;

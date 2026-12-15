@@ -143,12 +143,29 @@ def test_restarting_on_another_project_leaves_the_users_copy_alone(record, desks
         record.pop(pid)
         desks.list = [w for w in desks.list if w["pid"] != pid]
     monkeypatch.setattr(B, "_ask_to_close", ask)
-    monkeypatch.setattr(B, "_start_apart", lambda app, command, new_instance: started.append(command))
+    monkeypatch.setattr("uiagent.studio.runs.launch", lambda app, command=None: started.append(command))
     monkeypatch.setattr(PJ.subprocess, "run", lambda *a, **k: pytest.fail("taskkill would close the user's copy"))
     exe = r"C:\npp\notepad++.exe"
     PJ.restart({"name": "Notepad++", "exe": exe, "process": "notepad++.exe", "model_dir": str(tmp_path)},
                {"path": r"C:\work"})
     assert asked == [11] and started == [[exe, r"C:\work"]]
+
+
+def test_restarting_closes_an_app_recorded_under_its_launcher(record, desks, monkeypatch, tmp_path):
+    """notepad++.exe (13) behind a .cmd (11) that waits for it: the record knows the app by the .cmd."""
+    record[13] = 300
+    (tmp_path / "uiagent" / "background" / "uiagent" / "cmd.json").write_text(
+        '[{"pid": 11, "since": 100, "process": "cmd.exe"},'
+        ' {"pid": 13, "since": 300, "process": "notepad++.exe", "parent": 11}]', encoding="utf-8")
+    (tmp_path / "uiagent" / "background" / "uiagent" / "run.json").unlink()
+    desks.add("uiagent", pid=13)
+
+    def ask(pid):
+        record.pop(pid, None)
+        desks.list = [w for w in desks.list if w["pid"] != pid]
+    monkeypatch.setattr(B, "_ask_to_close", ask)
+    B.close_here(NPP)
+    assert desks.list == [] and set(record) == {12}
 
 
 def test_close_refuses_a_process_uiagent_did_not_start(record, capsys):
@@ -251,3 +268,16 @@ def test_a_started_apps_own_helper_processes_are_not_listed_while_it_runs(record
     assert [a["pid"] for a in B.started()] == [11]
     del record[11]
     assert [a["pid"] for a in B.started()] == [12]
+
+
+def test_an_app_started_through_a_wrapper_that_stays_is_closed_with_it(record, desks, monkeypatch):
+    """`app.cmd` waits for the app: the window belongs to its child."""
+    (B._records() / "run.json").write_text('[{"pid": 11, "since": 100, "process": "cmd.exe", "parent": 5},'
+                                           ' {"pid": 12, "since": 200, "process": "app.exe", "parent": 11}]', encoding="utf-8")
+    desks.add("uiagent", process="app.exe", pid=12, title="App")
+    assert B.started() == [{"pid": 11, "process": "cmd.exe", "windows": ["App"]}]
+    asked = []
+    monkeypatch.setattr(B, "_ask_to_close", asked.append)
+    monkeypatch.setattr(B, "_kill", record.pop)
+    closed, still = B.close(force=True, timeout=0)
+    assert sorted(asked) == [11, 12] and [a["pid"] for a in closed] == [11] and still == [] and B.started() == []

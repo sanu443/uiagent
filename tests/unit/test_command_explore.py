@@ -174,8 +174,6 @@ def hidden(studio, monkeypatch):
     from uiagent.studio import runs as R
     desks = FakeDesktops(monkeypatch)
     desks.launched = []
-    monkeypatch.setattr(B, "_start_apart",              # in a process of its own; here in this one
-                        lambda app, command, new_instance: B.start(app, new_instance, command=command))
     studio.httpd.explore_backend = None
 
     def launch(app, command=None):
