@@ -119,3 +119,13 @@ def test_a_script_chat_of_a_playground_project_script_inherits_its_project(studi
     studio.fake.turns = ["ok"]
     say(studio, a, chat, "try it")
     assert studio.opened[-1]["mcp_env"]["UIAGENT_SAFETY"] == "sandbox"
+
+
+def test_a_chats_tools_are_pinned_to_the_apps_own_windows(studio):
+    # another instance of the same program (the user's own work) must never be the one the chat attaches to
+    a = studio("POST", "/api/apps", {"name": "Fake", "exe": r"C:\fake\fake.exe", "window": "^play - Fake$"})[1]
+    chat = studio("POST", f"/api/apps/{a['id']}/chats", {"provider": "claude", "for_script": True})[1]
+    studio.fake.turns = ["ok"]
+    say(studio, a, chat, "look")
+    env = studio.opened[-1]["mcp_env"]
+    assert env["UIAGENT_APP_WINDOW"] == "^play - Fake$" and env["UIAGENT_APP_PROCESS"] == "fake.exe"

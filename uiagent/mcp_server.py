@@ -85,7 +85,8 @@ CHECK = {"type": "object", "properties": {
 TOOLS = [
     ("ui_windows", "List top-level windows (title, process, pid).", _schema({"filter": S})),
     ("ui_attach", "Choose the application to work on: by window title regex, process name or pid. "
-                  "Optionally launch it first (launch = command line).",
+                  "Optionally launch it first (launch = command line). In a Studio chat it always attaches to the "
+                  "chat's app (its window pattern and process), never to another window.",
      _schema({"window": S, "process": S, "pid": {"type": "integer"}, "launch": S, "timeout": N})),
     ("ui_snapshot", "Compact outline of the app's UI tree (all its windows and dialogs). Each line: "
                     "[ref] role \"name\" #automationId label=... value=... {states}. Unnamed layout "
@@ -261,10 +262,14 @@ class Server:
         if name == "ui_windows":
             return s.windows(a.get("filter"))
         if name == "ui_attach":
+            import os
+            # a Studio chat is about one app: its window pattern and process replace the agent's, so another
+            # program, or another instance of the same one (the user's own work), is never attached
+            window = os.environ.get("UIAGENT_APP_WINDOW") or a.get("window")
+            process = os.environ.get("UIAGENT_APP_PROCESS") or a.get("process")
             if a.get("launch"):
-                return s.launch(a["launch"], window=a.get("window"), timeout=a.get("timeout", 60))
-            return s.attach(window=a.get("window"), pid=a.get("pid"), process=a.get("process"),
-                            timeout=a.get("timeout", 5))
+                return s.launch(a["launch"], window=window, timeout=a.get("timeout", 60))
+            return s.attach(window=window, pid=a.get("pid"), process=process, timeout=a.get("timeout", 5))
         if name == "ui_snapshot":
             kw = {k: a[k] for k in ("max_depth", "max_nodes", "interactive_only", "include_offscreen") if k in a}
             return s.snapshot(root=a.get("root"), **kw)

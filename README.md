@@ -114,7 +114,7 @@ Claude Code: `claude mcp add uiagent -- py -m uiagent mcp` (run from the repo fo
 | Tool | What it does |
 |---|---|
 | `ui_windows` | list top-level windows |
-| `ui_attach` | pick the app (window title regex / process / pid), optionally `launch` it |
+| `ui_attach` | pick the app (window title regex / process / pid), optionally `launch` it; in a Studio chat, always the chat's app window |
 | `ui_snapshot` | compact outline of all the app's windows and dialogs (`root`, `interactive_only`, `max_nodes`, `max_depth`) |
 | `ui_find` | elements matching a selector, each with its stable selector |
 | `ui_describe` | relations of one element: path, label, siblings, children, actions, selector |

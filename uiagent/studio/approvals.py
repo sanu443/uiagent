@@ -5,6 +5,8 @@ Each chat runs its uiagent MCP server with `mcp_env(app, chat)`:
     UIAGENT_APP_MODEL   the app's App Model folder (the ui_note_* tools write there, recipes go to its recipes/)
     UIAGENT_SAFETY      `sandbox` or `ask` (`safety_mode`): see uiagent/explore/gate.py
     UIAGENT_APPROVALS   this chat's approval requests: <Studio folder>/approvals/<app>/<chat>/
+    UIAGENT_APP_WINDOW, UIAGENT_APP_PROCESS   the app's window pattern and process: `ui_attach` attaches only to a
+                        window matching them (mcp_server.py), never to another program or another instance's window
 
 `safety_mode`: `sandbox` only when the chat's Project (`chat_project`: a Script chat's is its Script's Project, else
 the chat's `project`) is the app's playground (studio/projects.py, `playground: true`) AND the running app shows it
@@ -73,7 +75,8 @@ def folder(a: dict, chat_id: str) -> Path:
 
 def mcp_env(a: dict, chat: dict, shows=None) -> dict:
     return {"UIAGENT_APP_MODEL": a["model_dir"], "UIAGENT_SAFETY": safety_mode(a, chat, shows),
-            "UIAGENT_APPROVALS": str(folder(a, chat["id"]))}
+            "UIAGENT_APPROVALS": str(folder(a, chat["id"])),
+            "UIAGENT_APP_WINDOW": a.get("window") or "", "UIAGENT_APP_PROCESS": a.get("process") or ""}
 
 
 def shows_on(h, a: dict):

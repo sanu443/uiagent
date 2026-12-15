@@ -170,7 +170,10 @@ from disk with the next message, so the chat goes on.
 
 Ticket 13 (`studio/approvals.py`, `explore/gate.py`, `explore/knowledge.py`). Each chat's uiagent MCP server is
 started with `mcp_env(app, chat)`: `UIAGENT_APP_MODEL` (the app's App Model folder), `UIAGENT_SAFETY` and
-`UIAGENT_APPROVALS` (`<Studio folder>/approvals/<app>/<chat>/`). A change of safety mode restarts the chat's CLI
+`UIAGENT_APPROVALS` (`<Studio folder>/approvals/<app>/<chat>/`), `UIAGENT_APP_WINDOW` / `UIAGENT_APP_PROCESS` (the
+app's window pattern and process: `ui_attach` uses them in place of the agent's, so a chat never attaches to another
+program or to another instance of the same one, such as the user's own Eclipse beside the playground's; register the
+app with a window pattern only its playground instance matches). A change of safety mode restarts the chat's CLI
 conversation, like a tool change.
 
 - **Safety mode** (`safety_mode`): `sandbox` only when the chat's Project (a Script chat's is its Script's

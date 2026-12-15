@@ -199,3 +199,34 @@ def test_the_agent_has_no_general_file_write(model, tmp_path):
     assert err and "App Model" in out and not (tmp_path / "elsewhere.json").exists()
     err, out = tool(srv, "ui_recipe_save", path="mine.json")
     assert not err and (model / "recipes" / "mine.json").exists()
+
+
+# ------------------------------------------------------------------------------- the chat's own app only
+
+class AttachSession(FakeSession):
+    def attach(self, window=None, pid=None, process=None, timeout=0.0):
+        self.done.append(("attach", window, pid, process))
+        return {"pid": 7, "process": process, "window": "play - Fake"}
+
+    def launch(self, command, window=None, timeout=60.0):
+        self.done.append(("launch", command, window))
+        return {"pid": 7, "process": "fake.exe", "window": "play - Fake"}
+
+
+def test_a_chat_attaches_only_to_its_apps_window(model, monkeypatch):
+    # the user's own instance of the same program ("work - Fake") must stay out of reach of the chat's agent
+    monkeypatch.setenv("UIAGENT_APP_WINDOW", "^play - Fake$")
+    monkeypatch.setenv("UIAGENT_APP_PROCESS", "fake.exe")
+    s = AttachSession()
+    err, out = tool(Server(s), "ui_attach", window="work - Fake")
+    assert not err and s.done[-1] == ("attach", "^play - Fake$", None, "fake.exe")
+    tool(Server(s), "ui_attach", pid=99)
+    assert s.done[-1] == ("attach", "^play - Fake$", 99, "fake.exe")      # a pid of another window: no match
+    tool(Server(s), "ui_attach", launch="fake.exe")
+    assert s.done[-1] == ("launch", "fake.exe", "^play - Fake$")
+
+
+def test_outside_studio_attach_is_as_asked(model):
+    s = AttachSession()
+    tool(Server(s), "ui_attach", window="work - Fake", process="other.exe")
+    assert s.done[-1] == ("attach", "work - Fake", None, "other.exe")
