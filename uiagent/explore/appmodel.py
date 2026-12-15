@@ -303,6 +303,8 @@ class AppModel:
 def action_text(a: dict) -> str:
     if a.get("do") == "menu":
         return f"menu {a.get('path')}"
+    if a.get("do") == "path":                       # a main-window path (ribbon: "Insert > Table")
+        return f"path {a.get('path')}"
     s = f"{a.get('do')} {a.get('role', '')} \"{a.get('label', '')}\"".replace("  ", " ")
     if a.get("value") not in (None, ""):
         s += f" = {a['value']!r}"

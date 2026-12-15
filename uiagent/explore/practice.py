@@ -19,7 +19,7 @@ Capability format (capabilities/<name>.json), steps in the recipe step format:
      "status": "verified", "verified_on": {"app_version": "4.38", "date": "2026-12-11"},
      "screens": ["<sid>", ...], "attempts": 1, "last_failure": null}
 
-Step `do`: menu (value = path), context_menu (target + value = item path, contextmenu.py), click, set_value, select, toggle, check, uncheck, expand, close, wait
+Step `do`: menu (value = path), context_menu (target + value = item path, contextmenu.py), click, set_value, type, keys (keystrokes posted to the target, keymsg.py), select, toggle, check, uncheck, expand, close, wait
 (state exists | gone, timeout).
 """
 from __future__ import annotations
@@ -110,8 +110,8 @@ class WorkspaceSandbox:
     reset(): stop the app the backend is attached to (only if its command line names `workspace`:
     a user's own instance is refused, never killed), replace `workspace` with a copy of `template`
     (or an empty folder), run `restart` (`${app_exe}`, `${workspace}` substituted, %VARS% expanded),
-    attach the backend to the new process (no process attached yet: give `exe`), and wait until a window with a menu bar is up, then `settle`
-    seconds. Only a folder at least three levels deep, not the home folder, is accepted as a workspace.
+    attach the backend to the new process (no process attached yet: give `exe`), and wait until a window with a menu bar is up
+    (or, with `"ready": selector`, until that selector matches: apps without a menu bar), then `settle` seconds. Only a folder at least three levels deep, not the home folder, is accepted as a workspace.
     """
 
     def __init__(self, spec: dict, backend, procs=None, exe: Optional[str] = None):
@@ -156,9 +156,11 @@ class WorkspaceSandbox:
         else:
             self.b.pid = new
         end = self.b.now() + float(self.spec.get("wait", 120))
+        ready = self.spec.get("ready")          # a selector, for apps with no menu bar (Excel: "#A1")
         while True:
             try:
-                if any(self.b.menu_items(w) for w in self.b.snapshot().children):
+                root = self.b.snapshot()
+                if select(root, ready) if ready else any(self.b.menu_items(w) for w in root.children):
                     break
             except Exception:  # noqa: BLE001 - the app is still starting
                 pass
@@ -314,12 +316,13 @@ def report(before, after) -> list:
 
 
 def context_of(model: AppModel) -> dict:
-    """What the agent knows to write a Capability: screens (meaning + controls) and Transitions."""
+    """What the agent knows to write a Capability: screens (meaning, constraints, controls) and Transitions."""
     g, k = model.graph, model.knowledge
     screens = []
     for sid, st in g["states"].items():
         card = k["cards"].get(sid, {})
         screens.append({"state": sid, "title": st["title"], "purpose": card.get("purpose", ""),
+                        "constraints": card.get("constraints", []),
                         "controls": st.get("controls", [])[:60], "fields": st.get("fields", {}),
                         "reach": [model.transition_name(t) for t in model._transitions(st.get("via", []))]})
     return {"app": model.app, "areas": model.known_areas(), "screens": screens,

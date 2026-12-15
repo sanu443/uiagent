@@ -19,8 +19,10 @@ report = practice("eclipse", backend, agent, "create a Java project", sandbox=No
 `reset()`, or declare one in the profile (`CommandSandbox`).
 
 1. `agent.propose_capability(goal, context)`: `context` = the known areas (to pick the Capability's
-   area from), every State (title, purpose, controls, measured fields, how to reach it by Transition
-   name) and the verified Capabilities.
+   area from), every State (title, purpose, its Screen card's constraints, controls, measured fields, how to reach it by
+   Transition name) and the verified Capabilities. The prompt tells the agent to follow the constraints: a
+   card that says what does not work there (Excel's Sort dialog lists, noted from a chat or by hand with
+   `knowledge.note_screen`) steers it to what does.
 2. Each attempt: `sandbox.reset()`, then the `Runner` executes the steps (params substituted from each
    param's `example`) and checks the postcondition by polling the tree. Practice is the only mode that
    may press OK/Finish/Apply; every other deny-listed menu path or button (the Survey's `DENY` plus the
@@ -62,7 +64,8 @@ For apps that keep their state in a workspace folder, name it instead (`Workspac
 Each reset stops the process the backend is attached to, replaces `workspace` with a copy of
 `template` (or an empty folder), runs `restart` (`${app_exe}` = the stopped app's exe, `%VARS%`
 expanded), calls `backend.attach(new_pid)`, and waits for a window with a menu bar plus `settle`
-seconds. A workspace less than three folders deep, or the home folder, is refused (`PracticeRefused`).
+seconds. An app without a native menu bar (Excel's ribbon) names a selector instead: `"ready": "#A1"`
+waits until it matches in the main window. A workspace less than three folders deep, or the home folder, is refused (`PracticeRefused`).
 The attached app is stopped only if its command line names the sandbox workspace: an instance the user
 started on their own workspace is refused (`PracticeRefused`), never killed. So `ui_learn` needs the
 app started on the sandbox workspace, or no app attached.

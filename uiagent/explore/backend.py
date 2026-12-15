@@ -56,12 +56,14 @@ def stable_aid(n: Node) -> str:
 
 
 def own_controls(win: Node) -> list:
-    """Descendants of a window, not of windows nested in it, not of its title bar."""
+    """Descendants of a window, not of other top-level windows nested in it (owned dialogs), not of its title
+    bar. A child window inside it (Office draws a dialog's content in a NetUIHWND child) is part of it."""
+    from ..guimap import is_toplevel
     out = []
 
     def rec(n):
         for c in n.children:
-            if c.role == "titlebar" or (c.role == "window" and c.hwnd and c.hwnd != win.hwnd):
+            if c.role == "titlebar" or (c.role == "window" and c.hwnd and c.hwnd != win.hwnd and is_toplevel(c)):
                 continue
             out.append(c)
             rec(c)

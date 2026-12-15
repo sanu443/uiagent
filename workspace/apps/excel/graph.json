@@ -1,0 +1,3133 @@
+{
+ "app": "Microsoft Excel",
+ "states": {
+  "XLMAIN:9ae751ab83": {
+   "title": "salaries - Excel",
+   "titles": [
+    "salaries - Excel"
+   ],
+   "cls": "XLMAIN",
+   "status": "described",
+   "via": [],
+   "dialog": "XLMAIN:9ae751ab83",
+   "depth": 0,
+   "seen": 1,
+   "controls": [
+    {
+     "role": "window",
+     "label": "Document Recovery",
+     "actions": []
+    },
+    {
+     "role": "list",
+     "label": "Excel has recovered the following files.  Save the ones you wish to keep.",
+     "actions": []
+    },
+    {
+     "role": "link",
+     "label": "Which file do I want to save?",
+     "actions": [
+      "click",
+      "set_value"
+     ]
+    },
+    {
+     "role": "button",
+     "label": "Close",
+     "actions": [
+      "click"
+     ]
+    },
+    {
+     "role": "button",
+     "label": "Accessibility Checker Accessibility: Good to go",
+     "actions": [
+      "click"
+     ]
+    },
+    {
+     "role": "button",
+     "label": "Normal",
+     "actions": [
+      "click",
+      "toggle"
+     ]
+    },
+    {
+     "role": "button",
+     "label": "Page Layout",
+     "actions": [
+      "click",
+      "toggle"
+     ]
+    },
+    {
+     "role": "button",
+     "label": "Page Break Preview",
+     "actions": [
+      "click",
+      "toggle"
+     ]
+    },
+    {
+     "role": "button",
+     "label": "Zoom Out",
+     "actions": [
+      "click"
+     ]
+    },
+    {
+     "role": "slider",
+     "label": "Zoom",
+     "actions": [
+      "set_value",
+      "set_range"
+     ]
+    },
+    {
+     "role": "button",
+     "label": "Zoom Out",
+     "actions": [
+      "click"
+     ]
+    },
+    {
+     "role": "button",
+     "label": "Zoom In",
+     "actions": [
+      "click"
+     ]
+    },
+    {
+     "role": "button",
+     "label": "Zoom In",
+     "actions": [
+      "click"
+     ]
+    },
+    {
+     "role": "toolbar",
+     "label": "Quick Access Toolbar",
+     "actions": []
+    },
+    {
+     "role": "button",
+     "label": "Save",
+     "actions": [
+      "click"
+     ]
+    },
+    {
+     "role": "splitbutton",
+     "label": "Undo",
+     "actions": [
+      "click",
+      "expand"
+     ],
+     "enabled": false
+    },
+    {
+     "role": "button",
+     "label": "Undo",
+     "actions": [
+      "click"
+     ],
+     "enabled": false
+    },
+    {
+     "role": "menuitem",
+     "label": "More Options",
+     "actions": [
+      "click",
+      "expand"
+     ],
+     "enabled": false
+    },
+    {
+     "role": "splitbutton",
+     "label": "Redo",
+     "actions": [
+      "click",
+      "expand"
+     ],
+     "enabled": false
+    },
+    {
+     "role": "button",
+     "label": "Redo",
+     "actions": [
+      "click"
+     ],
+     "enabled": false
+    },
+    {
+     "role": "menuitem",
+     "label": "More Options",
+     "actions": [
+      "click",
+      "expand"
+     ],
+     "enabled": false
+    },
+    {
+     "role": "menuitem",
+     "label": "Customize Quick Access Toolbar",
+     "actions": [
+      "click",
+      "expand"
+     ]
+    },
+    {
+     "role": "menuitem",
+     "label": "Type to search and use the up and down arrow keys to navigate",
+     "actions": [
+      "click",
+      "expand"
+     ]
+    },
+    {
+     "role": "edit",
+     "label": "Microsoft search",
+     "actions": [
+      "set_value"
+     ]
+    },
+    {
+     "role": "menuitem",
+     "label": "Mihai Teisanu",
+     "actions": [
+      "click",
+      "expand"
+     ]
+    },
+    {
+     "role": "button",
+     "label": "Minimize",
+     "actions": [
+      "click"
+     ]
+    },
+    {
+     "role": "button",
+     "label": "Restore Down",
+     "actions": [
+      "click"
+     ]
+    },
+    {
+     "role": "button",
+     "label": "Close",
+     "actions": [
+      "click"
+     ]
+    },
+    {
+     "role": "button",
+     "label": "File Tab",
+     "actions": [
+      "click"
+     ]
+    },
+    {
+     "role": "tab",
+     "label": "Ribbon Tabs",
+     "actions": [
+      "click",
+      "collapse"
+     ]
+    },
+    {
+     "role": "tabitem",
+     "label": "Home",
+     "actions": [
+      "click",
+      "select"
+     ]
+    },
+    {
+     "role": "tabitem",
+     "label": "Insert",
+     "actions": [
+      "click",
+      "select"
+     ]
+    },
+    {
+     "role": "tabitem",
+     "label": "Page Layout",
+     "actions": [
+      "click",
+      "select"
+     ]
+    },
+    {
+     "role": "tabitem",
+     "label": "Formulas",
+     "actions": [
+      "click",
+      "select"
+     ]
+    },
+    {
+     "role": "tabitem",
+     "label": "Data",
+     "actions": [
+      "click",
+      "select"
+     ]
+    },
+    {
+     "role": "tabitem",
+     "label": "Review",
+     "actions": [
+      "click",
+      "select"
+     ]
+    },
+    {
+     "role": "tabitem",
+     "label": "View",
+     "actions": [
+      "click",
+      "select"
+     ]
+    },
+    {
+     "role": "tabitem",
+     "label": "Help",
+     "actions": [
+      "click",
+      "select"
+     ]
+    },
+    {
+     "role": "menuitem",
+     "label": "Share",
+     "actions": [
+      "click",
+      "expand"
+     ]
+    },
+    {
+     "role": "splitbutton",
+     "label": "Paste",
+     "actions": [
+      "click",
+      "set_value",
+      "expand"
+     ]
+    },
+    {
+     "role": "button",
+     "label": "Paste",
+     "actions": [
+      "click"
+     ]
+    },
+    {
+     "role": "menuitem",
+     "label": "More Options",
+     "actions": [
+      "click",
+      "expand"
+     ]
+    },
+    {
+     "role": "button",
+     "label": "Cut",
+     "actions": [
+      "click"
+     ]
+    },
+    {
+     "role": "splitbutton",
+     "label": "Copy",
+     "actions": [
+      "click",
+      "set_value",
+      "expand"
+     ]
+    },
+    {
+     "role": "button",
+     "label": "Copy",
+     "actions": [
+      "click"
+     ]
+    },
+    {
+     "role": "menuitem",
+     "label": "More Options",
+     "actions": [
+      "click",
+      "expand"
+     ]
+    },
+    {
+     "role": "button",
+     "label": "Format Painter",
+     "actions": [
+      "click",
+      "toggle"
+     ]
+    },
+    {
+     "role": "button",
+     "label": "Office Clipboard...",
+     "actions": [
+      "click"
+     ]
+    },
+    {
+     "role": "combobox",
+     "label": "Font",
+     "actions": [
+      "click",
+      "set_value",
+      "expand"
+     ]
+    },
+    {
+     "role": "edit",
+     "label": "Font",
+     "actions": [
+      "set_value"
+     ]
+    },
+    {
+     "role": "button",
+     "label": "Open",
+     "actions": [
+      "click"
+     ]
+    },
+    {
+     "role": "combobox",
+     "label": "Font Size",
+     "actions": [
+      "click",
+      "set_value",
+      "expand"
+     ]
+    },
+    {
+     "role": "edit",
+     "label": "Font Size",
+     "actions": [
+      "set_value"
+     ]
+    },
+    {
+     "role": "button",
+     "label": "Open",
+     "actions": [
+      "click"
+     ]
+    },
+    {
+     "role": "button",
+     "label": "Increase Font Size",
+     "actions": [
+      "click"
+     ]
+    },
+    {
+     "role": "button",
+     "label": "Decrease Font Size",
+     "actions": [
+      "click"
+     ]
+    },
+    {
+     "role": "button",
+     "label": "Bold",
+     "actions": [
+      "click",
+      "toggle"
+     ]
+    },
+    {
+     "role": "button",
+     "label": "Italic",
+     "actions": [
+      "click",
+      "toggle"
+     ]
+    },
+    {
+     "role": "splitbutton",
+     "label": "Underline",
+     "actions": [
+      "click",
+      "toggle",
+      "set_value",
+      "expand"
+     ]
+    },
+    {
+     "role": "button",
+     "label": "Underline",
+     "actions": [
+      "click",
+      "toggle"
+     ]
+    },
+    {
+     "role": "menuitem",
+     "label": "More Options",
+     "actions": [
+      "click",
+      "expand"
+     ]
+    },
+    {
+     "role": "splitbutton",
+     "label": "Borders",
+     "actions": [
+      "click",
+      "set_value",
+      "expand"
+     ]
+    },
+    {
+     "role": "button",
+     "label": "Bottom Border",
+     "actions": [
+      "click"
+     ]
+    },
+    {
+     "role": "menuitem",
+     "label": "More Options",
+     "actions": [
+      "click",
+      "expand"
+     ]
+    },
+    {
+     "role": "splitbutton",
+     "label": "Fill Color",
+     "actions": [
+      "click",
+      "set_value",
+      "expand"
+     ]
+    },
+    {
+     "role": "button",
+     "label": "Fill Color RGB(255, 255, 0)",
+     "actions": [
+      "click"
+     ]
+    },
+    {
+     "role": "menuitem",
+     "label": "More Options",
+     "actions": [
+      "click",
+      "expand"
+     ]
+    },
+    {
+     "role": "splitbutton",
+     "label": "Font Color",
+     "actions": [
+      "click",
+      "set_value",
+      "expand"
+     ]
+    },
+    {
+     "role": "button",
+     "label": "Font Color RGB(255, 0, 0)",
+     "actions": [
+      "click"
+     ]
+    },
+    {
+     "role": "menuitem",
+     "label": "More Options",
+     "actions": [
+      "click",
+      "expand"
+     ]
+    },
+    {
+     "role": "button",
+     "label": "Format Cell Font",
+     "actions": [
+      "click"
+     ]
+    },
+    {
+     "role": "button",
+     "label": "Top Align",
+     "actions": [
+      "click",
+      "toggle"
+     ]
+    },
+    {
+     "role": "button",
+     "label": "Middle Align",
+     "actions": [
+      "click",
+      "toggle"
+     ]
+    },
+    {
+     "role": "button",
+     "label": "Bottom Align",
+     "actions": [
+      "click",
+      "toggle"
+     ]
+    },
+    {
+     "role": "menuitem",
+     "label": "Orientation",
+     "actions": [
+      "click",
+      "expand"
+     ]
+    },
+    {
+     "role": "button",
+     "label": "Align Left",
+     "actions": [
+      "click",
+      "toggle"
+     ]
+    },
+    {
+     "role": "button",
+     "label": "Center",
+     "actions": [
+      "click",
+      "toggle"
+     ]
+    },
+    {
+     "role": "button",
+     "label": "Align Right",
+     "actions": [
+      "click",
+      "toggle"
+     ]
+    },
+    {
+     "role": "button",
+     "label": "Decrease Indent",
+     "actions": [
+      "click"
+     ]
+    },
+    {
+     "role": "button",
+     "label": "Increase Indent",
+     "actions": [
+      "click"
+     ]
+    },
+    {
+     "role": "button",
+     "label": "Wrap Text",
+     "actions": [
+      "click",
+      "toggle"
+     ]
+    },
+    {
+     "role": "splitbutton",
+     "label": "Merge  Center",
+     "actions": [
+      "click",
+      "toggle",
+      "set_value",
+      "expand"
+     ]
+    },
+    {
+     "role": "button",
+     "label": "Merge  Center",
+     "actions": [
+      "click",
+      "toggle"
+     ]
+    },
+    {
+     "role": "menuitem",
+     "label": "More Options",
+     "actions": [
+      "click",
+      "expand"
+     ]
+    },
+    {
+     "role": "button",
+     "label": "Format Cell Alignment",
+     "actions": [
+      "click"
+     ]
+    },
+    {
+     "role": "combobox",
+     "label": "Number Format",
+     "actions": [
+      "click",
+      "set_value",
+      "expand"
+     ]
+    },
+    {
+     "role": "edit",
+     "label": "Number Format",
+     "actions": [
+      "set_value"
+     ]
+    },
+    {
+     "role": "button",
+     "label": "Open",
+     "actions": [
+      "click"
+     ]
+    },
+    {
+     "role": "splitbutton",
+     "label": "Accounting Number Format",
+     "actions": [
+      "click",
+      "set_value",
+      "expand"
+     ]
+    },
+    {
+     "role": "button",
+     "label": "Accounting Number Format",
+     "actions": [
+      "click"
+     ]
+    },
+    {
+     "role": "menuitem",
+     "label": "More Options",
+     "actions": [
+      "click",
+      "expand"
+     ]
+    },
+    {
+     "role": "button",
+     "label": "Percent Style",
+     "actions": [
+      "click"
+     ]
+    },
+    {
+     "role": "button",
+     "label": "Comma Style",
+     "actions": [
+      "click"
+     ]
+    },
+    {
+     "role": "button",
+     "label": "Increase Decimal",
+     "actions": [
+      "click"
+     ]
+    },
+    {
+     "role": "button",
+     "label": "Decrease Decimal",
+     "actions": [
+      "click"
+     ]
+    },
+    {
+     "role": "button",
+     "label": "Format Cell Number",
+     "actions": [
+      "click"
+     ]
+    },
+    {
+     "role": "menuitem",
+     "label": "Conditional Formatting",
+     "actions": [
+      "click",
+      "expand"
+     ]
+    },
+    {
+     "role": "menuitem",
+     "label": "Format as Table",
+     "actions": [
+      "click",
+      "expand"
+     ]
+    },
+    {
+     "role": "menuitem",
+     "label": "CellStylesGallery",
+     "actions": [
+      "click",
+      "expand"
+     ]
+    },
+    {
+     "role": "datagrid",
+     "label": "Cell Styles",
+     "actions": []
+    },
+    {
+     "role": "button",
+     "label": "Row up",
+     "actions": [
+      "click"
+     ],
+     "enabled": false
+    },
+    {
+     "role": "button",
+     "label": "Row Down",
+     "actions": [
+      "click"
+     ]
+    },
+    {
+     "role": "button",
+     "label": "Cell Styles",
+     "actions": [
+      "click",
+      "expand"
+     ]
+    },
+    {
+     "role": "splitbutton",
+     "label": "Insert",
+     "actions": [
+      "click",
+      "set_value",
+      "expand"
+     ]
+    },
+    {
+     "role": "button",
+     "label": "Insert Cells",
+     "actions": [
+      "click"
+     ]
+    },
+    {
+     "role": "menuitem",
+     "label": "More Options",
+     "actions": [
+      "click",
+      "expand"
+     ]
+    },
+    {
+     "role": "splitbutton",
+     "label": "Delete",
+     "actions": [
+      "click",
+      "set_value",
+      "expand"
+     ]
+    },
+    {
+     "role": "button",
+     "label": "Delete Cells...",
+     "actions": [
+      "click"
+     ]
+    },
+    {
+     "role": "menuitem",
+     "label": "More Options",
+     "actions": [
+      "click",
+      "expand"
+     ]
+    },
+    {
+     "role": "menuitem",
+     "label": "Format",
+     "actions": [
+      "click",
+      "expand"
+     ]
+    },
+    {
+     "role": "splitbutton",
+     "label": "AutoSum",
+     "actions": [
+      "click",
+      "set_value",
+      "expand"
+     ]
+    },
+    {
+     "role": "button",
+     "label": "Sum",
+     "actions": [
+      "click"
+     ]
+    },
+    {
+     "role": "menuitem",
+     "label": "More Options",
+     "actions": [
+      "click",
+      "expand"
+     ]
+    },
+    {
+     "role": "menuitem",
+     "label": "Fill",
+     "actions": [
+      "click",
+      "expand"
+     ]
+    },
+    {
+     "role": "menuitem",
+     "label": "Clear",
+     "actions": [
+      "click",
+      "expand"
+     ]
+    },
+    {
+     "role": "menuitem",
+     "label": "Sort  Filter",
+     "actions": [
+      "click",
+      "expand"
+     ]
+    },
+    {
+     "role": "menuitem",
+     "label": "Find  Select",
+     "actions": [
+      "click",
+      "expand"
+     ]
+    },
+    {
+     "role": "button",
+     "label": "Add‑ins",
+     "actions": [
+      "click",
+      "toggle"
+     ]
+    },
+    {
+     "role": "button",
+     "label": "Collapse the Ribbon",
+     "actions": [
+      "click"
+     ]
+    },
+    {
+     "role": "combobox",
+     "label": "Name Box",
+     "actions": [
+      "set_value",
+      "expand"
+     ]
+    },
+    {
+     "role": "edit",
+     "label": "Name Box",
+     "actions": [
+      "set_value"
+     ]
+    },
+    {
+     "role": "button",
+     "label": "Open",
+     "actions": [
+      "click"
+     ]
+    },
+    {
+     "role": "edit",
+     "label": "Formula Bar",
+     "actions": []
+    },
+    {
+     "role": "button",
+     "label": "Line up",
+     "actions": [
+      "click"
+     ]
+    },
+    {
+     "role": "button",
+     "label": "Page down",
+     "actions": [
+      "click"
+     ]
+    },
+    {
+     "role": "button",
+     "label": "Line down",
+     "actions": [
+      "click"
+     ]
+    },
+    {
+     "role": "button",
+     "label": "Column left",
+     "actions": [
+      "click"
+     ]
+    },
+    {
+     "role": "button",
+     "label": "Page right",
+     "actions": [
+      "click"
+     ]
+    },
+    {
+     "role": "button",
+     "label": "Column right",
+     "actions": [
+      "click"
+     ]
+    },
+    {
+     "role": "tab",
+     "label": "salaries",
+     "actions": []
+    },
+    {
+     "role": "button",
+     "label": "Scroll Left",
+     "actions": [
+      "click"
+     ],
+     "enabled": false
+    },
+    {
+     "role": "button",
+     "label": "Scroll Right",
+     "actions": [
+      "click"
+     ],
+     "enabled": false
+    },
+    {
+     "role": "button",
+     "label": "Add Sheet",
+     "actions": [
+      "click"
+     ]
+    },
+    {
+     "role": "tabitem",
+     "label": "Sheet1",
+     "actions": [
+      "click",
+      "select"
+     ]
+    },
+    {
+     "role": "datagrid",
+     "label": "Grid",
+     "actions": []
+    }
+   ]
+  },
+  "NUIDialog:d7f2ebb3f4": {
+   "title": "Create Table",
+   "titles": [
+    "Create Table"
+   ],
+   "cls": "NUIDialog",
+   "status": "described",
+   "via": [
+    "t369c437c03"
+   ],
+   "dialog": "NUIDialog:d7f2ebb3f4",
+   "depth": 1,
+   "seen": 1,
+   "controls": [
+    {
+     "role": "window",
+     "label": "Create Table",
+     "actions": []
+    },
+    {
+     "role": "edit",
+     "label": "Where is the data for your table?",
+     "actions": [
+      "set_value"
+     ]
+    },
+    {
+     "role": "checkbox",
+     "label": "My table has headers",
+     "actions": [
+      "click",
+      "toggle"
+     ]
+    },
+    {
+     "role": "button",
+     "label": "OK",
+     "actions": [
+      "click"
+     ]
+    },
+    {
+     "role": "button",
+     "label": "Cancel",
+     "actions": [
+      "click"
+     ]
+    }
+   ],
+   "fields": {
+    "Where is the data for your table?": {
+     "required": false,
+     "source": "measured",
+     "accepted": [
+      "$A$1:$C$7",
+      "bad/name?",
+      "has space"
+     ],
+     "rejected": []
+    }
+   }
+  },
+  "NUIDialog:3d78f9e913": {
+   "title": "Sort",
+   "titles": [
+    "Sort"
+   ],
+   "cls": "NUIDialog",
+   "status": "described",
+   "via": [
+    "t2327e6e8b8"
+   ],
+   "dialog": "NUIDialog:3d78f9e913",
+   "depth": 1,
+   "seen": 1,
+   "controls": [
+    {
+     "role": "window",
+     "label": "Sort",
+     "actions": []
+    },
+    {
+     "role": "button",
+     "label": "Add Level",
+     "actions": [
+      "click"
+     ]
+    },
+    {
+     "role": "button",
+     "label": "Delete Level",
+     "actions": [
+      "click"
+     ]
+    },
+    {
+     "role": "button",
+     "label": "Copy Level",
+     "actions": [
+      "click"
+     ]
+    },
+    {
+     "role": "button",
+     "label": "Move Up",
+     "actions": [
+      "click"
+     ],
+     "enabled": false
+    },
+    {
+     "role": "button",
+     "label": "Move Down",
+     "actions": [
+      "click"
+     ],
+     "enabled": false
+    },
+    {
+     "role": "button",
+     "label": "Options...",
+     "actions": [
+      "click"
+     ]
+    },
+    {
+     "role": "checkbox",
+     "label": "My data has headers",
+     "actions": [
+      "click",
+      "toggle"
+     ]
+    },
+    {
+     "role": "combobox",
+     "label": "Sort by",
+     "actions": [
+      "set_value",
+      "expand"
+     ]
+    },
+    {
+     "role": "button",
+     "label": "Open",
+     "actions": [
+      "click"
+     ]
+    },
+    {
+     "role": "combobox",
+     "label": "Sort On",
+     "actions": [
+      "set_value",
+      "expand"
+     ]
+    },
+    {
+     "role": "button",
+     "label": "Open",
+     "actions": [
+      "click"
+     ]
+    },
+    {
+     "role": "combobox",
+     "label": "Order",
+     "actions": [
+      "set_value",
+      "expand"
+     ]
+    },
+    {
+     "role": "button",
+     "label": "Open",
+     "actions": [
+      "click"
+     ]
+    },
+    {
+     "role": "button",
+     "label": "OK",
+     "actions": [
+      "click"
+     ]
+    },
+    {
+     "role": "button",
+     "label": "Cancel",
+     "actions": [
+      "click"
+     ]
+    }
+   ],
+   "fields": {
+    "Sort by": {
+     "required": false,
+     "source": "measured",
+     "accepted": [
+      "bad/name?",
+      "has space"
+     ],
+     "rejected": []
+    },
+    "Sort On": {
+     "required": false,
+     "source": "measured",
+     "accepted": [
+      "Cell Values",
+      "bad/name?",
+      "has space"
+     ],
+     "rejected": []
+    },
+    "Order": {
+     "required": false,
+     "source": "measured",
+     "accepted": [
+      "A to Z",
+      "bad/name?",
+      "has space"
+     ],
+     "rejected": []
+    }
+   }
+  },
+  "XLMAIN:13a622c242": {
+   "title": "salaries - Excel",
+   "titles": [
+    "salaries - Excel"
+   ],
+   "cls": "XLMAIN",
+   "status": "described",
+   "via": [
+    "tb84ad336be"
+   ],
+   "dialog": "XLMAIN:13a622c242",
+   "depth": 1,
+   "seen": 1,
+   "controls": [
+    {
+     "role": "window",
+     "label": "Document Recovery",
+     "actions": []
+    },
+    {
+     "role": "list",
+     "label": "Excel has recovered the following files.  Save the ones you wish to keep.",
+     "actions": []
+    },
+    {
+     "role": "link",
+     "label": "Which file do I want to save?",
+     "actions": [
+      "click",
+      "set_value"
+     ]
+    },
+    {
+     "role": "button",
+     "label": "Close",
+     "actions": [
+      "click"
+     ]
+    },
+    {
+     "role": "button",
+     "label": "Accessibility Checker Accessibility: Good to go",
+     "actions": [
+      "click"
+     ]
+    },
+    {
+     "role": "button",
+     "label": "Normal",
+     "actions": [
+      "click",
+      "toggle"
+     ]
+    },
+    {
+     "role": "button",
+     "label": "Page Layout",
+     "actions": [
+      "click",
+      "toggle"
+     ]
+    },
+    {
+     "role": "button",
+     "label": "Page Break Preview",
+     "actions": [
+      "click",
+      "toggle"
+     ]
+    },
+    {
+     "role": "button",
+     "label": "Zoom Out",
+     "actions": [
+      "click"
+     ]
+    },
+    {
+     "role": "slider",
+     "label": "Zoom",
+     "actions": [
+      "set_value",
+      "set_range"
+     ]
+    },
+    {
+     "role": "button",
+     "label": "Zoom Out",
+     "actions": [
+      "click"
+     ]
+    },
+    {
+     "role": "button",
+     "label": "Zoom In",
+     "actions": [
+      "click"
+     ]
+    },
+    {
+     "role": "button",
+     "label": "Zoom In",
+     "actions": [
+      "click"
+     ]
+    },
+    {
+     "role": "toolbar",
+     "label": "Quick Access Toolbar",
+     "actions": []
+    },
+    {
+     "role": "button",
+     "label": "Save",
+     "actions": [
+      "click"
+     ]
+    },
+    {
+     "role": "splitbutton",
+     "label": "Undo",
+     "actions": [
+      "click",
+      "expand"
+     ],
+     "enabled": false
+    },
+    {
+     "role": "button",
+     "label": "Undo",
+     "actions": [
+      "click"
+     ],
+     "enabled": false
+    },
+    {
+     "role": "menuitem",
+     "label": "More Options",
+     "actions": [
+      "click",
+      "expand"
+     ],
+     "enabled": false
+    },
+    {
+     "role": "splitbutton",
+     "label": "Redo",
+     "actions": [
+      "click",
+      "expand"
+     ],
+     "enabled": false
+    },
+    {
+     "role": "button",
+     "label": "Redo",
+     "actions": [
+      "click"
+     ],
+     "enabled": false
+    },
+    {
+     "role": "menuitem",
+     "label": "More Options",
+     "actions": [
+      "click",
+      "expand"
+     ],
+     "enabled": false
+    },
+    {
+     "role": "menuitem",
+     "label": "Customize Quick Access Toolbar",
+     "actions": [
+      "click",
+      "expand"
+     ]
+    },
+    {
+     "role": "menuitem",
+     "label": "Type to search and use the up and down arrow keys to navigate",
+     "actions": [
+      "click",
+      "expand"
+     ]
+    },
+    {
+     "role": "edit",
+     "label": "Microsoft search",
+     "actions": [
+      "set_value"
+     ]
+    },
+    {
+     "role": "menuitem",
+     "label": "Mihai Teisanu",
+     "actions": [
+      "click",
+      "expand"
+     ]
+    },
+    {
+     "role": "button",
+     "label": "Minimize",
+     "actions": [
+      "click"
+     ]
+    },
+    {
+     "role": "button",
+     "label": "Restore Down",
+     "actions": [
+      "click"
+     ]
+    },
+    {
+     "role": "button",
+     "label": "Close",
+     "actions": [
+      "click"
+     ]
+    },
+    {
+     "role": "button",
+     "label": "File Tab",
+     "actions": [
+      "click"
+     ]
+    },
+    {
+     "role": "tab",
+     "label": "Ribbon Tabs",
+     "actions": [
+      "click",
+      "collapse"
+     ]
+    },
+    {
+     "role": "tabitem",
+     "label": "Home",
+     "actions": [
+      "click",
+      "select"
+     ]
+    },
+    {
+     "role": "tabitem",
+     "label": "Insert",
+     "actions": [
+      "click",
+      "select"
+     ]
+    },
+    {
+     "role": "tabitem",
+     "label": "Page Layout",
+     "actions": [
+      "click",
+      "select"
+     ]
+    },
+    {
+     "role": "tabitem",
+     "label": "Formulas",
+     "actions": [
+      "click",
+      "select"
+     ]
+    },
+    {
+     "role": "tabitem",
+     "label": "Data",
+     "actions": [
+      "click",
+      "select"
+     ]
+    },
+    {
+     "role": "tabitem",
+     "label": "Review",
+     "actions": [
+      "click",
+      "select"
+     ]
+    },
+    {
+     "role": "tabitem",
+     "label": "View",
+     "actions": [
+      "click",
+      "select"
+     ]
+    },
+    {
+     "role": "tabitem",
+     "label": "Help",
+     "actions": [
+      "click",
+      "select"
+     ]
+    },
+    {
+     "role": "menuitem",
+     "label": "Share",
+     "actions": [
+      "click",
+      "expand"
+     ]
+    },
+    {
+     "role": "splitbutton",
+     "label": "PivotTable",
+     "actions": [
+      "click",
+      "set_value",
+      "expand"
+     ]
+    },
+    {
+     "role": "button",
+     "label": "PivotTable",
+     "actions": [
+      "click"
+     ]
+    },
+    {
+     "role": "menuitem",
+     "label": "More Options",
+     "actions": [
+      "click",
+      "expand"
+     ]
+    },
+    {
+     "role": "button",
+     "label": "Recommended PivotTables",
+     "actions": [
+      "click"
+     ]
+    },
+    {
+     "role": "button",
+     "label": "Table",
+     "actions": [
+      "click"
+     ]
+    },
+    {
+     "role": "menuitem",
+     "label": "Pictures",
+     "actions": [
+      "click",
+      "expand"
+     ]
+    },
+    {
+     "role": "menuitem",
+     "label": "Shapes",
+     "actions": [
+      "click",
+      "expand"
+     ]
+    },
+    {
+     "role": "button",
+     "label": "Icons",
+     "actions": [
+      "click"
+     ]
+    },
+    {
+     "role": "splitbutton",
+     "label": "3D Models",
+     "actions": [
+      "click",
+      "set_value",
+      "expand"
+     ]
+    },
+    {
+     "role": "button",
+     "label": "3D Models",
+     "actions": [
+      "click"
+     ]
+    },
+    {
+     "role": "menuitem",
+     "label": "More Options",
+     "actions": [
+      "click",
+      "expand"
+     ]
+    },
+    {
+     "role": "button",
+     "label": "SmartArt...",
+     "actions": [
+      "click"
+     ]
+    },
+    {
+     "role": "menuitem",
+     "label": "Screenshot",
+     "actions": [
+      "click",
+      "expand"
+     ]
+    },
+    {
+     "role": "button",
+     "label": "Recommended Charts",
+     "actions": [
+      "click"
+     ]
+    },
+    {
+     "role": "menuitem",
+     "label": "Insert Column or Bar Chart",
+     "actions": [
+      "click",
+      "expand"
+     ]
+    },
+    {
+     "role": "menuitem",
+     "label": "Insert Line or Area Chart",
+     "actions": [
+      "click",
+      "expand"
+     ]
+    },
+    {
+     "role": "menuitem",
+     "label": "Insert Pie or Doughnut Chart",
+     "actions": [
+      "click",
+      "expand"
+     ]
+    },
+    {
+     "role": "menuitem",
+     "label": "Insert Hierarchy Chart",
+     "actions": [
+      "click",
+      "expand"
+     ]
+    },
+    {
+     "role": "menuitem",
+     "label": "Insert Statistic Chart",
+     "actions": [
+      "click",
+      "expand"
+     ]
+    },
+    {
+     "role": "menuitem",
+     "label": "Insert Scatter (X, Y) or Bubble Chart",
+     "actions": [
+      "click",
+      "expand"
+     ]
+    },
+    {
+     "role": "menuitem",
+     "label": "Insert Waterfall, Funnel, Stock, Surface, or Radar Chart",
+     "actions": [
+      "click",
+      "expand"
+     ]
+    },
+    {
+     "role": "menuitem",
+     "label": "Insert Combo Chart",
+     "actions": [
+      "click",
+      "expand"
+     ]
+    },
+    {
+     "role": "menuitem",
+     "label": "Maps",
+     "actions": [
+      "click",
+      "expand"
+     ]
+    },
+    {
+     "role": "splitbutton",
+     "label": "PivotChart",
+     "actions": [
+      "click",
+      "set_value",
+      "expand"
+     ]
+    },
+    {
+     "role": "button",
+     "label": "PivotChart",
+     "actions": [
+      "click"
+     ]
+    },
+    {
+     "role": "menuitem",
+     "label": "More Options",
+     "actions": [
+      "click",
+      "expand"
+     ]
+    },
+    {
+     "role": "button",
+     "label": "Recommended Charts",
+     "actions": [
+      "click"
+     ]
+    },
+    {
+     "role": "button",
+     "label": "Line",
+     "actions": [
+      "click"
+     ]
+    },
+    {
+     "role": "button",
+     "label": "Column",
+     "actions": [
+      "click"
+     ]
+    },
+    {
+     "role": "button",
+     "label": "Win/Loss",
+     "actions": [
+      "click"
+     ]
+    },
+    {
+     "role": "button",
+     "label": "Slicer...",
+     "actions": [
+      "click"
+     ]
+    },
+    {
+     "role": "button",
+     "label": "Timeline",
+     "actions": [
+      "click"
+     ]
+    },
+    {
+     "role": "button",
+     "label": "Link",
+     "actions": [
+      "click"
+     ]
+    },
+    {
+     "role": "button",
+     "label": "Text Box",
+     "actions": [
+      "click",
+      "toggle"
+     ]
+    },
+    {
+     "role": "button",
+     "label": "Header  Footer...",
+     "actions": [
+      "click"
+     ]
+    },
+    {
+     "role": "menuitem",
+     "label": "WordArt",
+     "actions": [
+      "click",
+      "expand"
+     ]
+    },
+    {
+     "role": "splitbutton",
+     "label": "Signature Line",
+     "actions": [
+      "click",
+      "set_value",
+      "expand"
+     ]
+    },
+    {
+     "role": "button",
+     "label": "Signature Line",
+     "actions": [
+      "click"
+     ]
+    },
+    {
+     "role": "menuitem",
+     "label": "More Options",
+     "actions": [
+      "click",
+      "expand"
+     ]
+    },
+    {
+     "role": "button",
+     "label": "Object...",
+     "actions": [
+      "click"
+     ]
+    },
+    {
+     "role": "splitbutton",
+     "label": "Equation",
+     "actions": [
+      "click",
+      "set_value",
+      "expand"
+     ]
+    },
+    {
+     "role": "button",
+     "label": "Equation",
+     "actions": [
+      "click"
+     ]
+    },
+    {
+     "role": "menuitem",
+     "label": "More Options",
+     "actions": [
+      "click",
+      "expand"
+     ]
+    },
+    {
+     "role": "button",
+     "label": "Symbol...",
+     "actions": [
+      "click"
+     ]
+    },
+    {
+     "role": "button",
+     "label": "Collapse the Ribbon",
+     "actions": [
+      "click"
+     ]
+    },
+    {
+     "role": "combobox",
+     "label": "Name Box",
+     "actions": [
+      "set_value",
+      "expand"
+     ]
+    },
+    {
+     "role": "edit",
+     "label": "Name Box",
+     "actions": [
+      "set_value"
+     ]
+    },
+    {
+     "role": "button",
+     "label": "Open",
+     "actions": [
+      "click"
+     ]
+    },
+    {
+     "role": "edit",
+     "label": "Formula Bar",
+     "actions": []
+    },
+    {
+     "role": "button",
+     "label": "Line up",
+     "actions": [
+      "click"
+     ]
+    },
+    {
+     "role": "button",
+     "label": "Page down",
+     "actions": [
+      "click"
+     ]
+    },
+    {
+     "role": "button",
+     "label": "Line down",
+     "actions": [
+      "click"
+     ]
+    },
+    {
+     "role": "button",
+     "label": "Column left",
+     "actions": [
+      "click"
+     ]
+    },
+    {
+     "role": "button",
+     "label": "Page right",
+     "actions": [
+      "click"
+     ]
+    },
+    {
+     "role": "button",
+     "label": "Column right",
+     "actions": [
+      "click"
+     ]
+    },
+    {
+     "role": "tab",
+     "label": "salaries",
+     "actions": []
+    },
+    {
+     "role": "button",
+     "label": "Scroll Left",
+     "actions": [
+      "click"
+     ],
+     "enabled": false
+    },
+    {
+     "role": "button",
+     "label": "Scroll Right",
+     "actions": [
+      "click"
+     ],
+     "enabled": false
+    },
+    {
+     "role": "button",
+     "label": "Add Sheet",
+     "actions": [
+      "click"
+     ]
+    },
+    {
+     "role": "tabitem",
+     "label": "Sheet1",
+     "actions": [
+      "click",
+      "select"
+     ]
+    },
+    {
+     "role": "datagrid",
+     "label": "Grid",
+     "actions": []
+    }
+   ],
+   "fields": {
+    "Microsoft search": {
+     "required": false,
+     "source": "measured",
+     "accepted": [
+      "Search",
+      "bad/name?",
+      "has space"
+     ],
+     "rejected": []
+    },
+    "Name Box": {
+     "required": false,
+     "source": "measured",
+     "accepted": [
+      "bad/name?",
+      "has space"
+     ],
+     "rejected": []
+    }
+   }
+  },
+  "XLMAIN:2c8dc9fe4b": {
+   "title": "salaries - Excel",
+   "titles": [
+    "salaries - Excel"
+   ],
+   "cls": "XLMAIN",
+   "status": "described",
+   "via": [
+    "t79570a1140"
+   ],
+   "dialog": "XLMAIN:2c8dc9fe4b",
+   "depth": 1,
+   "seen": 1,
+   "controls": [
+    {
+     "role": "window",
+     "label": "Document Recovery",
+     "actions": []
+    },
+    {
+     "role": "list",
+     "label": "Excel has recovered the following files.  Save the ones you wish to keep.",
+     "actions": []
+    },
+    {
+     "role": "link",
+     "label": "Which file do I want to save?",
+     "actions": [
+      "click",
+      "set_value"
+     ]
+    },
+    {
+     "role": "button",
+     "label": "Close",
+     "actions": [
+      "click"
+     ]
+    },
+    {
+     "role": "button",
+     "label": "Accessibility Checker Accessibility: Good to go",
+     "actions": [
+      "click"
+     ]
+    },
+    {
+     "role": "button",
+     "label": "Normal",
+     "actions": [
+      "click",
+      "toggle"
+     ]
+    },
+    {
+     "role": "button",
+     "label": "Page Layout",
+     "actions": [
+      "click",
+      "toggle"
+     ]
+    },
+    {
+     "role": "button",
+     "label": "Page Break Preview",
+     "actions": [
+      "click",
+      "toggle"
+     ]
+    },
+    {
+     "role": "button",
+     "label": "Zoom Out",
+     "actions": [
+      "click"
+     ]
+    },
+    {
+     "role": "slider",
+     "label": "Zoom",
+     "actions": [
+      "set_value",
+      "set_range"
+     ]
+    },
+    {
+     "role": "button",
+     "label": "Zoom Out",
+     "actions": [
+      "click"
+     ]
+    },
+    {
+     "role": "button",
+     "label": "Zoom In",
+     "actions": [
+      "click"
+     ]
+    },
+    {
+     "role": "button",
+     "label": "Zoom In",
+     "actions": [
+      "click"
+     ]
+    },
+    {
+     "role": "toolbar",
+     "label": "Quick Access Toolbar",
+     "actions": []
+    },
+    {
+     "role": "button",
+     "label": "Save",
+     "actions": [
+      "click"
+     ]
+    },
+    {
+     "role": "splitbutton",
+     "label": "Undo",
+     "actions": [
+      "click",
+      "expand"
+     ],
+     "enabled": false
+    },
+    {
+     "role": "button",
+     "label": "Undo",
+     "actions": [
+      "click"
+     ],
+     "enabled": false
+    },
+    {
+     "role": "menuitem",
+     "label": "More Options",
+     "actions": [
+      "click",
+      "expand"
+     ],
+     "enabled": false
+    },
+    {
+     "role": "splitbutton",
+     "label": "Redo",
+     "actions": [
+      "click",
+      "expand"
+     ],
+     "enabled": false
+    },
+    {
+     "role": "button",
+     "label": "Redo",
+     "actions": [
+      "click"
+     ],
+     "enabled": false
+    },
+    {
+     "role": "menuitem",
+     "label": "More Options",
+     "actions": [
+      "click",
+      "expand"
+     ],
+     "enabled": false
+    },
+    {
+     "role": "menuitem",
+     "label": "Customize Quick Access Toolbar",
+     "actions": [
+      "click",
+      "expand"
+     ]
+    },
+    {
+     "role": "menuitem",
+     "label": "Type to search and use the up and down arrow keys to navigate",
+     "actions": [
+      "click",
+      "expand"
+     ]
+    },
+    {
+     "role": "edit",
+     "label": "Microsoft search",
+     "actions": [
+      "set_value"
+     ]
+    },
+    {
+     "role": "menuitem",
+     "label": "Mihai Teisanu",
+     "actions": [
+      "click",
+      "expand"
+     ]
+    },
+    {
+     "role": "button",
+     "label": "Minimize",
+     "actions": [
+      "click"
+     ]
+    },
+    {
+     "role": "button",
+     "label": "Restore Down",
+     "actions": [
+      "click"
+     ]
+    },
+    {
+     "role": "button",
+     "label": "Close",
+     "actions": [
+      "click"
+     ]
+    },
+    {
+     "role": "button",
+     "label": "File Tab",
+     "actions": [
+      "click"
+     ]
+    },
+    {
+     "role": "tab",
+     "label": "Ribbon Tabs",
+     "actions": [
+      "click",
+      "collapse"
+     ]
+    },
+    {
+     "role": "tabitem",
+     "label": "Home",
+     "actions": [
+      "click",
+      "select"
+     ]
+    },
+    {
+     "role": "tabitem",
+     "label": "Insert",
+     "actions": [
+      "click",
+      "select"
+     ]
+    },
+    {
+     "role": "tabitem",
+     "label": "Page Layout",
+     "actions": [
+      "click",
+      "select"
+     ]
+    },
+    {
+     "role": "tabitem",
+     "label": "Formulas",
+     "actions": [
+      "click",
+      "select"
+     ]
+    },
+    {
+     "role": "tabitem",
+     "label": "Data",
+     "actions": [
+      "click",
+      "select"
+     ]
+    },
+    {
+     "role": "tabitem",
+     "label": "Review",
+     "actions": [
+      "click",
+      "select"
+     ]
+    },
+    {
+     "role": "tabitem",
+     "label": "View",
+     "actions": [
+      "click",
+      "select"
+     ]
+    },
+    {
+     "role": "tabitem",
+     "label": "Help",
+     "actions": [
+      "click",
+      "select"
+     ]
+    },
+    {
+     "role": "menuitem",
+     "label": "Share",
+     "actions": [
+      "click",
+      "expand"
+     ]
+    },
+    {
+     "role": "menuitem",
+     "label": "Get Data",
+     "actions": [
+      "click",
+      "expand"
+     ]
+    },
+    {
+     "role": "button",
+     "label": "From Text/CSV",
+     "actions": [
+      "click"
+     ]
+    },
+    {
+     "role": "button",
+     "label": "From Web",
+     "actions": [
+      "click"
+     ]
+    },
+    {
+     "role": "button",
+     "label": "From Table/Range",
+     "actions": [
+      "click"
+     ]
+    },
+    {
+     "role": "button",
+     "label": "Recent Sources",
+     "actions": [
+      "click"
+     ]
+    },
+    {
+     "role": "button",
+     "label": "Existing Connections",
+     "actions": [
+      "click"
+     ]
+    },
+    {
+     "role": "splitbutton",
+     "label": "Refresh All",
+     "actions": [
+      "click",
+      "set_value",
+      "expand"
+     ]
+    },
+    {
+     "role": "button",
+     "label": "Refresh All",
+     "actions": [
+      "click"
+     ]
+    },
+    {
+     "role": "menuitem",
+     "label": "More Options",
+     "actions": [
+      "click",
+      "expand"
+     ]
+    },
+    {
+     "role": "button",
+     "label": "Queries  Connections",
+     "actions": [
+      "click",
+      "toggle"
+     ]
+    },
+    {
+     "role": "button",
+     "label": "Properties",
+     "actions": [
+      "click"
+     ],
+     "enabled": false
+    },
+    {
+     "role": "button",
+     "label": "Workbook Links",
+     "actions": [
+      "click"
+     ],
+     "enabled": false
+    },
+    {
+     "role": "button",
+     "label": "Sort A to Z",
+     "actions": [
+      "click"
+     ]
+    },
+    {
+     "role": "button",
+     "label": "Sort Z to A",
+     "actions": [
+      "click"
+     ]
+    },
+    {
+     "role": "button",
+     "label": "Sort...",
+     "actions": [
+      "click"
+     ]
+    },
+    {
+     "role": "button",
+     "label": "Filter",
+     "actions": [
+      "click",
+      "toggle"
+     ]
+    },
+    {
+     "role": "button",
+     "label": "Clear",
+     "actions": [
+      "click"
+     ],
+     "enabled": false
+    },
+    {
+     "role": "button",
+     "label": "Reapply",
+     "actions": [
+      "click"
+     ],
+     "enabled": false
+    },
+    {
+     "role": "button",
+     "label": "Advanced...",
+     "actions": [
+      "click"
+     ]
+    },
+    {
+     "role": "button",
+     "label": "Text to Columns...",
+     "actions": [
+      "click"
+     ]
+    },
+    {
+     "role": "button",
+     "label": "Flash Fill",
+     "actions": [
+      "click"
+     ]
+    },
+    {
+     "role": "button",
+     "label": "Remove Duplicates",
+     "actions": [
+      "click"
+     ]
+    },
+    {
+     "role": "splitbutton",
+     "label": "Data Validation...",
+     "actions": [
+      "click",
+      "set_value",
+      "expand"
+     ]
+    },
+    {
+     "role": "button",
+     "label": "Data Validation...",
+     "actions": [
+      "click"
+     ]
+    },
+    {
+     "role": "menuitem",
+     "label": "More Options",
+     "actions": [
+      "click",
+      "expand"
+     ]
+    },
+    {
+     "role": "button",
+     "label": "Consolidate...",
+     "actions": [
+      "click"
+     ]
+    },
+    {
+     "role": "menuitem",
+     "label": "Data Model",
+     "actions": [
+      "click",
+      "expand"
+     ]
+    },
+    {
+     "role": "menuitem",
+     "label": "What-If Analysis",
+     "actions": [
+      "click",
+      "expand"
+     ]
+    },
+    {
+     "role": "button",
+     "label": "Forecast Sheet",
+     "actions": [
+      "click"
+     ]
+    },
+    {
+     "role": "splitbutton",
+     "label": "Group...",
+     "actions": [
+      "click",
+      "set_value",
+      "expand"
+     ]
+    },
+    {
+     "role": "button",
+     "label": "Group...",
+     "actions": [
+      "click"
+     ]
+    },
+    {
+     "role": "menuitem",
+     "label": "More Options",
+     "actions": [
+      "click",
+      "expand"
+     ]
+    },
+    {
+     "role": "splitbutton",
+     "label": "Ungroup...",
+     "actions": [
+      "click",
+      "set_value",
+      "expand"
+     ]
+    },
+    {
+     "role": "button",
+     "label": "Ungroup...",
+     "actions": [
+      "click"
+     ]
+    },
+    {
+     "role": "menuitem",
+     "label": "More Options",
+     "actions": [
+      "click",
+      "expand"
+     ]
+    },
+    {
+     "role": "button",
+     "label": "Subtotal",
+     "actions": [
+      "click"
+     ]
+    },
+    {
+     "role": "button",
+     "label": "Show Detail",
+     "actions": [
+      "click"
+     ],
+     "enabled": false
+    },
+    {
+     "role": "button",
+     "label": "Hide Detail",
+     "actions": [
+      "click"
+     ],
+     "enabled": false
+    },
+    {
+     "role": "button",
+     "label": "Group and Outline Settings",
+     "actions": [
+      "click"
+     ]
+    },
+    {
+     "role": "button",
+     "label": "Collapse the Ribbon",
+     "actions": [
+      "click"
+     ]
+    },
+    {
+     "role": "combobox",
+     "label": "Name Box",
+     "actions": [
+      "set_value",
+      "expand"
+     ]
+    },
+    {
+     "role": "edit",
+     "label": "Name Box",
+     "actions": [
+      "set_value"
+     ]
+    },
+    {
+     "role": "button",
+     "label": "Open",
+     "actions": [
+      "click"
+     ]
+    },
+    {
+     "role": "edit",
+     "label": "Formula Bar",
+     "actions": []
+    },
+    {
+     "role": "button",
+     "label": "Line up",
+     "actions": [
+      "click"
+     ]
+    },
+    {
+     "role": "button",
+     "label": "Page down",
+     "actions": [
+      "click"
+     ]
+    },
+    {
+     "role": "button",
+     "label": "Line down",
+     "actions": [
+      "click"
+     ]
+    },
+    {
+     "role": "button",
+     "label": "Column left",
+     "actions": [
+      "click"
+     ]
+    },
+    {
+     "role": "button",
+     "label": "Page right",
+     "actions": [
+      "click"
+     ]
+    },
+    {
+     "role": "button",
+     "label": "Column right",
+     "actions": [
+      "click"
+     ]
+    },
+    {
+     "role": "tab",
+     "label": "salaries",
+     "actions": []
+    },
+    {
+     "role": "button",
+     "label": "Scroll Left",
+     "actions": [
+      "click"
+     ],
+     "enabled": false
+    },
+    {
+     "role": "button",
+     "label": "Scroll Right",
+     "actions": [
+      "click"
+     ],
+     "enabled": false
+    },
+    {
+     "role": "button",
+     "label": "Add Sheet",
+     "actions": [
+      "click"
+     ]
+    },
+    {
+     "role": "tabitem",
+     "label": "Sheet1",
+     "actions": [
+      "click",
+      "select"
+     ]
+    },
+    {
+     "role": "datagrid",
+     "label": "Grid",
+     "actions": []
+    }
+   ],
+   "fields": {
+    "Microsoft search": {
+     "required": false,
+     "source": "measured",
+     "accepted": [
+      "Search",
+      "bad/name?",
+      "has space"
+     ],
+     "rejected": []
+    },
+    "Name Box": {
+     "required": false,
+     "source": "measured",
+     "accepted": [
+      "bad/name?",
+      "has space"
+     ],
+     "rejected": []
+    }
+   }
+  },
+  "bosa_sdm_XL9:9bfcbcb8b5": {
+   "title": "Sort Options",
+   "titles": [
+    "Sort Options"
+   ],
+   "cls": "bosa_sdm_XL9",
+   "status": "described",
+   "via": [
+    "t2327e6e8b8",
+    "tcb755f1e0d"
+   ],
+   "dialog": "bosa_sdm_XL9:9bfcbcb8b5",
+   "depth": 2,
+   "seen": 1,
+   "controls": [
+    {
+     "role": "button",
+     "label": "OK",
+     "actions": [
+      "click"
+     ]
+    },
+    {
+     "role": "button",
+     "label": "Cancel",
+     "actions": [
+      "click"
+     ]
+    },
+    {
+     "role": "checkbox",
+     "label": "Case sensitive",
+     "actions": [
+      "click",
+      "toggle"
+     ]
+    },
+    {
+     "role": "radio",
+     "label": "Sort top to bottom",
+     "actions": [
+      "click",
+      "select"
+     ]
+    },
+    {
+     "role": "radio",
+     "label": "Sort left to right",
+     "actions": [
+      "click",
+      "select"
+     ]
+    }
+   ]
+  }
+ },
+ "transitions": [
+  {
+   "id": "t369c437c03",
+   "from": "XLMAIN:9ae751ab83",
+   "action": {
+    "do": "path",
+    "path": "Insert > Table"
+   },
+   "outcome": "opened",
+   "to": "NUIDialog:d7f2ebb3f4",
+   "status": "seen",
+   "secs": 5.43,
+   "count": 1
+  },
+  {
+   "id": "t2327e6e8b8",
+   "from": "XLMAIN:9ae751ab83",
+   "action": {
+    "do": "path",
+    "path": "Data > Sort..."
+   },
+   "outcome": "opened",
+   "to": "NUIDialog:3d78f9e913",
+   "status": "seen",
+   "secs": 2.51,
+   "count": 1
+  },
+  {
+   "id": "tb84ad336be",
+   "from": "XLMAIN:9ae751ab83",
+   "action": {
+    "do": "path",
+    "path": "Insert"
+   },
+   "outcome": "changed_state",
+   "to": "XLMAIN:13a622c242",
+   "status": "seen",
+   "secs": 2.47,
+   "count": 1
+  },
+  {
+   "id": "t79570a1140",
+   "from": "XLMAIN:9ae751ab83",
+   "action": {
+    "do": "path",
+    "path": "Data"
+   },
+   "outcome": "changed_state",
+   "to": "XLMAIN:2c8dc9fe4b",
+   "status": "seen",
+   "secs": 2.28,
+   "count": 1
+  },
+  {
+   "id": "t81b85de382",
+   "from": "XLMAIN:9ae751ab83",
+   "action": {
+    "do": "path",
+    "path": "Home"
+   },
+   "outcome": "no_change",
+   "to": null,
+   "status": "seen",
+   "secs": 2.41,
+   "count": 1
+  },
+  {
+   "id": "tcb755f1e0d",
+   "from": "NUIDialog:3d78f9e913",
+   "action": {
+    "do": "invoke",
+    "role": "button",
+    "label": "Options..."
+   },
+   "outcome": "opened",
+   "to": "bosa_sdm_XL9:9bfcbcb8b5",
+   "status": "seen",
+   "secs": 2.1,
+   "count": 1
+  },
+  {
+   "id": "tfb6d3067b1",
+   "from": "NUIDialog:d7f2ebb3f4",
+   "action": {
+    "do": "set_value",
+    "role": "edit",
+    "label": "Where is the data for your table?",
+    "value": "=$A$1:$C$7"
+   },
+   "outcome": "no_change",
+   "to": null,
+   "status": "seen",
+   "secs": 3.19,
+   "count": 1
+  },
+  {
+   "id": "t15178a0137",
+   "from": "NUIDialog:3d78f9e913",
+   "action": {
+    "do": "set_value",
+    "role": "combobox",
+    "label": "Sort by",
+    "value": "uiagent1"
+   },
+   "outcome": "no_change",
+   "to": null,
+   "status": "seen",
+   "secs": 3.89,
+   "count": 1
+  },
+  {
+   "id": "t12b5ce6ded",
+   "from": "NUIDialog:3d78f9e913",
+   "action": {
+    "do": "set_value",
+    "role": "combobox",
+    "label": "Order",
+    "value": "uiagent1"
+   },
+   "outcome": "no_change",
+   "to": null,
+   "status": "seen",
+   "secs": 3.27,
+   "count": 1
+  },
+  {
+   "id": "tf85c9e55c3",
+   "from": "NUIDialog:3d78f9e913",
+   "action": {
+    "do": "set_value",
+    "role": "combobox",
+    "label": "Sort On",
+    "value": "uiagent1"
+   },
+   "outcome": "no_change",
+   "to": null,
+   "status": "seen",
+   "secs": 3.56,
+   "count": 1
+  }
+ ],
+ "frontier": {
+  "control|Insert": {
+   "id": "control|Insert",
+   "state": "XLMAIN:9ae751ab83",
+   "kind": "control",
+   "label": "Insert",
+   "role": "path",
+   "depth": 1,
+   "status": "seen",
+   "order": 0,
+   "rank": 2,
+   "triaged_for": "make the data an Excel table and sort it by a column (ribbon Insert and Data tabs, Create Table and Sort dialogs)",
+   "outcome": "changed_state"
+  },
+  "control|Insert > Table": {
+   "id": "control|Insert > Table",
+   "state": "XLMAIN:9ae751ab83",
+   "kind": "control",
+   "label": "Insert > Table",
+   "role": "path",
+   "depth": 1,
+   "status": "seen",
+   "order": 1,
+   "rank": 0,
+   "triaged_for": "make the data an Excel table and sort it by a column (ribbon Insert and Data tabs, Create Table and Sort dialogs)",
+   "outcome": "opened"
+  },
+  "control|Data": {
+   "id": "control|Data",
+   "state": "XLMAIN:9ae751ab83",
+   "kind": "control",
+   "label": "Data",
+   "role": "path",
+   "depth": 1,
+   "status": "seen",
+   "order": 2,
+   "rank": 3,
+   "triaged_for": "make the data an Excel table and sort it by a column (ribbon Insert and Data tabs, Create Table and Sort dialogs)",
+   "outcome": "changed_state"
+  },
+  "control|Data > Sort...": {
+   "id": "control|Data > Sort...",
+   "state": "XLMAIN:9ae751ab83",
+   "kind": "control",
+   "label": "Data > Sort...",
+   "role": "path",
+   "depth": 1,
+   "status": "seen",
+   "order": 3,
+   "rank": 1,
+   "triaged_for": "make the data an Excel table and sort it by a column (ribbon Insert and Data tabs, Create Table and Sort dialogs)",
+   "outcome": "opened"
+  },
+  "control|Home": {
+   "id": "control|Home",
+   "state": "XLMAIN:9ae751ab83",
+   "kind": "control",
+   "label": "Home",
+   "role": "path",
+   "depth": 1,
+   "status": "seen",
+   "order": 4,
+   "triaged_for": "make the data an Excel table and sort it by a column (ribbon Insert and Data tabs, Create Table and Sort dialogs)",
+   "outcome": "no_change"
+  },
+  "NUIDialog:d7f2ebb3f4|input|Where is the data for your table?": {
+   "id": "NUIDialog:d7f2ebb3f4|input|Where is the data for your table?",
+   "state": "NUIDialog:d7f2ebb3f4",
+   "kind": "input",
+   "label": "Where is the data for your table?",
+   "role": "edit",
+   "depth": 1,
+   "status": "seen",
+   "order": 5,
+   "rank": 0,
+   "triaged_for": "make the data an Excel table and sort it by a column (ribbon Insert and Data tabs, Create Table and Sort dialogs)",
+   "outcome": "no_change"
+  },
+  "NUIDialog:3d78f9e913|button|Options...": {
+   "id": "NUIDialog:3d78f9e913|button|Options...",
+   "state": "NUIDialog:3d78f9e913",
+   "kind": "button",
+   "label": "Options...",
+   "role": "button",
+   "depth": 2,
+   "status": "seen",
+   "order": 6,
+   "triaged_for": "make the data an Excel table and sort it by a column (ribbon Insert and Data tabs, Create Table and Sort dialogs)",
+   "outcome": "opened"
+  },
+  "NUIDialog:3d78f9e913|input|Sort by": {
+   "id": "NUIDialog:3d78f9e913|input|Sort by",
+   "state": "NUIDialog:3d78f9e913",
+   "kind": "input",
+   "label": "Sort by",
+   "role": "combobox",
+   "depth": 1,
+   "status": "seen",
+   "order": 7,
+   "rank": 0,
+   "triaged_for": "make the data an Excel table and sort it by a column (ribbon Insert and Data tabs, Create Table and Sort dialogs)",
+   "outcome": "no_change"
+  },
+  "NUIDialog:3d78f9e913|input|Sort On": {
+   "id": "NUIDialog:3d78f9e913|input|Sort On",
+   "state": "NUIDialog:3d78f9e913",
+   "kind": "input",
+   "label": "Sort On",
+   "role": "combobox",
+   "depth": 1,
+   "status": "seen",
+   "order": 8,
+   "rank": 2,
+   "triaged_for": "make the data an Excel table and sort it by a column (ribbon Insert and Data tabs, Create Table and Sort dialogs)",
+   "outcome": "no_change"
+  },
+  "NUIDialog:3d78f9e913|input|Order": {
+   "id": "NUIDialog:3d78f9e913|input|Order",
+   "state": "NUIDialog:3d78f9e913",
+   "kind": "input",
+   "label": "Order",
+   "role": "combobox",
+   "depth": 1,
+   "status": "seen",
+   "order": 9,
+   "rank": 1,
+   "triaged_for": "make the data an Excel table and sort it by a column (ribbon Insert and Data tabs, Create Table and Sort dialogs)",
+   "outcome": "no_change"
+  }
+ },
+ "skipped": [],
+ "stuck": [],
+ "home": "XLMAIN:9ae751ab83",
+ "app_version": "16.0.17932.21216"
+}

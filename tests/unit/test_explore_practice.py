@@ -240,3 +240,42 @@ def test_practice_refuses_a_deny_listed_step_and_never_runs_it(tmp_path):
     cap = cap_file(tmp_path)
     assert cap["status"] != "verified" and "deny list" in cap["last_failure"]["error"]
     assert "File > Delete Project..." not in fired
+
+
+class Ribbon(Restartable):
+    """An app with no menu bar (Excel): its window is ready once the workbook shows a cell."""
+
+    def __init__(self, pid, ready_after=2):
+        super().__init__(pid)
+        self.snaps, self.ready_after = 0, ready_after
+
+    def snapshot(self):
+        self.snaps += 1
+        kids = [Node(role="dataitem", name="A1", aid="A1")] if self.snaps > self.ready_after else []
+        return Node(role="app", children=[Node(role="window", name="Book1 - Excel", hwnd=1, children=kids)])
+
+    def menu_items(self, w):
+        return []
+
+
+def test_workspace_sandbox_waits_for_the_profiles_ready_selector_on_an_app_without_a_menu_bar(tmp_path):
+    ws = tmp_path / "sandbox" / "ws"
+    b = Ribbon(42)
+    sb = WorkspaceSandbox({"workspace": str(ws), "restart": ["excel.exe", "/x", "/p", "${workspace}"],
+                           "ready": "#A1", "settle": 0, "wait": 60}, b, procs=Procs(ws=str(ws)))
+    sb.reset()
+    assert b.snaps == 3 and b.t < 60                          # waited until A1 showed, not for a menu bar
+
+
+def test_the_agent_writing_a_capability_sees_what_screen_cards_say_does_not_work(tmp_path):
+    from uiagent.explore import knowledge
+    from uiagent.explore.appmodel import AppModel
+    app = make_app()
+    explore("fake", app, agent=StubAgent(), models=tmp_path, wait=0)
+    knowledge.note_screen(AppModel("fake", tmp_path), "New Project",
+                          constraints=["The Name box ignores set_value; type the name instead."])
+    agent = StubAgent(propose=good_cap)
+    practice("fake", app, agent, GOAL, sandbox=Sandbox(app), models=tmp_path)
+    screens = agent.calls[0][1]["context"]["screens"]
+    card = next(s for s in screens if s["title"] == "New Project")
+    assert card["constraints"] == ["The Name box ignores set_value; type the name instead."]

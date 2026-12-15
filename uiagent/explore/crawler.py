@@ -37,8 +37,10 @@ NEXT = re.compile(r"^next\s*>?$", re.I)
 DISMISS = ("cancel", "close", "no")
 # Selecting a tab or a tree page, or typing into a field, only changes the view: the deny list
 # applies to items that trigger something.
-ACTING_KINDS = {"menu", "button", "next"}
-PRIORITY = {"menu": 0, "tab": 1, "page": 1, "button": 2, "input": 3, "next": 4}
+ACTING_KINDS = {"menu", "control", "button", "next"}
+PRIORITY = {"menu": 0, "control": 0, "tab": 1, "page": 1, "button": 2, "input": 3, "next": 4}
+# A main-window path part is acted on by role: a tab is selected, a menu or split button expanded, else invoked.
+PATH_ROLES = ("tabitem", "button", "splitbutton", "menuitem", "listitem", "hyperlink", "checkbox")
 SAMPLE = "uiagent1"
 READ_WAIT = 1.5                # seconds a tab, page or input gets to show a change
 
@@ -205,6 +207,10 @@ class Crawler:
         for mi in self.b.menu_items(main):
             if mi.path.rstrip().endswith(("...", "…")) or mi.path in extra:
                 self.add_item(home, "menu", mi.path, "menuitem", 1, key=f"menu|{mi.path}", enabled=mi.enabled)
+        # apps with no native menu bar (a ribbon, a toolbar): the profile names main-window paths to try,
+        # "Insert > Table" = select the Insert tab, then press Table (`fire_path`)
+        for path in self.prof.get("main_controls", []):
+            self.add_item(home, "control", path, "path", 1, key=f"control|{path}")
 
     def add_window_items(self, sid: str, win: Node) -> None:
         st = self.m.graph["states"][sid]
@@ -300,6 +306,14 @@ class Crawler:
     # ================================================================ items
     def run_item(self, item: dict) -> None:
         self.tried.add(item["id"])
+        if item["kind"] == "control":
+            self.go_home()
+            main, root = self.main_now()
+            try:
+                self.step(item, main, root, {"do": "path", "path": item["label"]})
+            except LookupError as e:          # a part not on screen (another app version, a hidden tab)
+                item.update(status="seen", outcome=f"not found: {e}")
+            return
         if item["kind"] == "menu":
             if item.get("enabled") is False:
                 item.update(status="seen", outcome="disabled")
@@ -381,6 +395,8 @@ class Crawler:
         wait = self.wait if item.get("kind") in ("menu", "button", "next") else min(self.wait, READ_WAIT)
         if action["do"] == "menu":
             self.b.invoke_menu(win, action["path"])
+        elif action["do"] == "path":
+            self.fire_path(action["path"])
         else:
             self.act(node, action["do"], action.get("value"))
         self.actions += 1
@@ -425,6 +441,13 @@ class Crawler:
                     outcome, change = "changed", "; ".join(lines)
                 if action["do"] == "set_value":
                     self.trail[src_hwnd] = trail + [tid]
+        if outcome == "no_change" and src_hwnd == self.main_hwnd and action["do"] == "path" and same is not None \
+                and fingerprint(same) != g["home"]:            # (the tab may already have been shown before)
+            # the main window now shows another page (a ribbon tab): a State of its own, reached by this path
+            self.start_episode()
+            dst, _ = self.record_state(same, via=[tid], dialog=None, depth=1)
+            self.start_episode(dst)
+            outcome, change = "changed_state", f"the main window now shows {action['path']!r}"
         self.record_transition(tid, src, action, outcome, dst, secs)
         if item.get("id") in g["frontier"]:
             item.update(status="seen", outcome=outcome)
@@ -582,6 +605,12 @@ class Crawler:
         if a["do"] == "menu":
             src, root = self.main_now()
             self.b.invoke_menu(src, a["path"])
+        elif a["do"] == "path":
+            src, root = self.main_now()
+            try:
+                self.fire_path(a["path"], replay=True)
+            except LookupError:
+                return None
         else:
             src = next((w for w in reversed(root.children) if w.hwnd in self.windows
                         and find_control(w, a["role"], a["label"]) is not None), None)
@@ -607,6 +636,28 @@ class Crawler:
             if sid in self.m.graph["states"]:
                 self.trail[same.hwnd] = list(self.m.graph["states"][sid]["via"])
         return same
+
+    def fire_path(self, path: str, replay: bool = False) -> None:
+        """Act along a main-window path ("Insert > Table"): each part is the visible control with that label
+        (a tab is selected, an expandable menu or split button expanded, anything else invoked); every part
+        goes through `act`, so the deny and never-press lists hold."""
+        parts = [p.strip() for p in path.split(">") if p.strip()]
+        for k, part in enumerate(parts):
+            main, _ = self.main_now()
+            hits = [n for n in main.walk() if n.role in PATH_ROLES and label_of(n) == part and not n.offscreen
+                    and n.enabled and n.actions]
+            if not hits:
+                raise LookupError(f"no control {part!r} on the main window (path {path!r})")
+            n = sorted(hits, key=lambda x: PATH_ROLES.index(x.role))[0]
+            if n.role == "tabitem" and "select" in n.patterns:
+                do = "select"
+            elif k < len(parts) - 1 and "expand" in n.patterns:
+                do = "expand"
+            else:
+                do = "invoke"
+            self.act(n, do, replay=replay)
+            if k < len(parts) - 1:
+                self.b.sleep(min(self.wait, READ_WAIT))
 
     def go_home(self) -> None:
         """Dismiss every window but the main one (latest first). Ends the Episode."""

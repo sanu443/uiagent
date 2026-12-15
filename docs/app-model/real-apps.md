@@ -28,11 +28,28 @@ by handle) and decoration windows (untitled, nothing to act on: tooltips; or a `
 | `deny` | extra regex added to the deny list |
 | `allow` | regex that overrides the deny list (e.g. `File > Import\.\.\.`) |
 | `extra_menu` | menu paths to explore even without `...` |
+| `main_controls` | paths of main-window controls to explore when the app has no native menu (a ribbon): `"Data"`, `"Data > Sort..."`. Each part is a control name: a tab is selected, an expandable control expanded, the last part invoked ([survey.md](survey.md#frontier-and-exploration-order)) |
 | `inputs` | `[{"window": regex, "values": {field: value}}]` used when the Survey fills inputs |
 | `system_windows` | extra regex of window titles to treat as system dialogs |
 | `max_tree_pages` | tree pages per dialog (default 12) |
 | `sandbox` | how to reset the app to a throwaway state; required by Practice ([practice.md](practice.md#sandbox-in-the-profile)) |
 | `probe_values` | values the Required-field probe tries per field (default `bad/name?`, `has space`) |
+
+## What Excel taught the crawler (2026-12-15)
+
+Excel has no native menu bar, so the Frontier was empty: the profile's `main_controls`
+paths (`workspace/apps/excel/profile.json`) give it ribbon tabs and dialog launchers instead.
+A ribbon tab that a path selects becomes its own State (a main-window page; the tab-page States
+share the window title). Office draws dialog bodies (Sort, Create Table) in a child `NetUIHWND`
+window, so `own_controls` now skips only nested *top-level* windows. The Sandbox restarts Excel
+with `/x /p <workspace> <workspace>\salaries.xlsx` and waits for `ready: "#A1"`. Run: 6 States
+(main, Insert and Data tab pages, Create Table, Sort, Sort Options), 10 actions, 2 Describe calls,
+77k tokens, 481 s. Practice then verified `sort-salary-largest-first` (select the Salary cell, Data tab,
+`button#SortDescendingExcel`) on its first attempt (18k tokens, 33 s), but only after three facts went on the
+Screen cards as constraints (the Sort dialog's lists can't be set headless; a cell is made active by
+`select dataitem#C2`, not by typing into the Name Box; the sort buttons change name with the cell type, so
+target their AutomationId). Before that, four Practice runs of 3 attempts each failed on exactly those
+(about 32k tokens each). Limits: `docs/limitations.md` (M8, E3).
 
 ## What real apps taught the crawler (Eclipse, 2026-12-11)
 

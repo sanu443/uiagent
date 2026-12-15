@@ -1,0 +1,23 @@
+{
+ "_note": "Exploration profile for Excel (uiagent docs/app-model/real-apps.md#profile). Excel has no native menu bar: the Survey's main-window Frontier is `main_controls` (ribbon paths: select the tab, press the button). The Sandbox restarts Excel on a fresh copy of excel-template (salaries.xlsx: Name/Department/Salary and 6 rows, plain cells, made by the table-and-sort steps up to the table); /p names the workspace on the command line so only that instance is ever stopped.",
+ "main_controls": [
+  "Insert",
+  "Insert > Table",
+  "Data",
+  "Data > Sort...",
+  "Home"
+ ],
+ "deny": "^file tab$|^share$|^comments$|^close$|^minimize$|^restore down$|^maximize$",
+ "system_windows": "Save As|Open|Microsoft Excel",
+ "inputs": [
+  {"window": "^Create Table$", "values": {"Where is the data for your table?": "=$A$1:$C$7"}}
+ ],
+ "sandbox": {
+  "workspace": "%LOCALAPPDATA%\\uiagent\\sandbox\\excel-ws",
+  "template": "%LOCALAPPDATA%\\uiagent\\sandbox\\excel-template",
+  "restart": ["${app_exe}", "/x", "/p", "${workspace}", "${workspace}\\salaries.xlsx"],
+  "ready": "#A1",
+  "wait": 60,
+  "settle": 3
+ }
+}

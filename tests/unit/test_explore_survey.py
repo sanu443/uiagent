@@ -4,7 +4,7 @@ import re
 
 from uiagent.explore import Budget, explore
 
-from .fakeapp import FakeApp, btn, dialog, edit, main_window
+from .fakeapp import FakeApp, btn, dialog, edit, main_window, opens, page
 
 
 def small_app(**kw):
@@ -344,3 +344,63 @@ def test_a_snapshot_that_misses_the_main_window_once_is_retried(tmp_path):
     app.snapshot = flaky
     rep = explore("fake", app, models=tmp_path)
     assert rep["stopped"] is None and rep["states_found"] == 3
+
+
+# ------------------------------------------------------------- ribbon apps (agent-authored-scripts ticket 05)
+
+def ribbon(selected="Home"):
+    tabs = [("tabitem", t, {"patterns": ("select",), "selected": t == selected}) for t in ("Home", "Insert", "Data")]
+    groups = {"Home": [btn("Copy")], "Insert": [btn("Table"), btn("PivotTable")], "Data": [btn("Sort...")]}
+    return ("window", "Book1 - Excel", {"cls": "XLMAIN"}, [*tabs, ("pane", "Lower Ribbon", {}, groups[selected])])
+
+
+def ribbon_app():
+    """A window with no native menu bar: a ribbon whose tab decides which buttons exist (Excel)."""
+    def shows(tab):
+        return lambda app, win, node, action, value: page(ribbon(tab))(app, win, node, action, value)
+    return FakeApp(main=ribbon(), menus={},
+                   dialogs={"Create Table": dialog("Create Table", edit("Where is the data for your table?"),
+                                                   btn("OK")),
+                            "Sort": dialog("Sort", btn("Add Level"), btn("OK"))},
+                   rules={("Book1 - Excel", t, "select"): shows(t) for t in ("Home", "Insert", "Data")}
+                   | {("Book1 - Excel", "Table"): opens("Create Table"), ("Book1 - Excel", "Sort..."): opens("Sort")})
+
+
+def test_a_ribbon_app_is_surveyed_through_the_profiles_main_window_paths(tmp_path):
+    """No menu bar: the profile's `main_controls` ("Insert > Table": select the tab, press the button) are the
+    Frontier of the main window; a tab that changes the main window is a State of its own (a Screen card for the
+    ribbon tab), and the dialogs a path opens are recorded and dismissed with Cancel, never OK."""
+    app = ribbon_app()
+    prof = {"main_controls": ["Insert", "Insert > Table", "Data", "Data > Sort...", "Home > Save"]}
+    rep = explore("fake", app, models=tmp_path, profile=prof)
+    g = graph(tmp_path)
+    assert sorted(s["title"] for s in g["states"].values() if s["title"] != "Book1 - Excel") == ["Create Table", "Sort"]
+    pages = [s for s in g["states"].values() if s["title"] == "Book1 - Excel"]
+    assert len(pages) == 3                                    # home + the Insert and Data ribbon tabs
+    assert "OK" not in app.fired() and app.open_names() == ["Book1 - Excel"]
+    assert {"Table", "Sort..."} <= set(app.fired())
+    assert "Save" not in app.fired() and any(s["label"] == "Home > Save" for s in rep["skipped"])
+    assert explore("fake", ribbon_app(), models=tmp_path, profile=prof)["actions"] == 0   # nothing left to try
+
+
+def test_a_dialog_drawn_in_a_child_window_keeps_its_controls():
+    """Office dialogs (Excel's Sort) put their content in a NetUIHWND child window: it belongs to the dialog."""
+    from uiagent.explore.backend import controls_summary
+    from .fakes import app as fake_root
+    root = fake_root(("window", "Sort", {"hwnd": 0x7FFF0001, "cls": "NUIDialog"}, [
+        ("window", "Sort", {"hwnd": 0x7FFF0002, "cls": "NetUIHWNDElement"}, [
+            ("button", "Add Level", {"patterns": ("invoke",)}), ("button", "OK", {"patterns": ("invoke",)})])]))
+    sort = root.children[0]
+    assert [c["label"] for c in controls_summary(sort)] == ["Add Level", "OK"]
+
+
+def test_a_ribbon_tab_already_shown_by_an_earlier_path_still_becomes_its_own_state(tmp_path):
+    """Triage may run "Insert > Table" before "Insert": the tab is then already selected, and selecting it again
+    changes nothing on screen; it is still a page other than home. Each path is its own Transition."""
+    app = ribbon_app()
+    explore("fake", app, models=tmp_path,
+            profile={"main_controls": ["Insert > Table", "Insert", "Data > Sort...", "Data"]})
+    g = graph(tmp_path)
+    assert len([s for s in g["states"].values() if s["title"] == "Book1 - Excel"]) == 3
+    paths = [t["action"]["path"] for t in g["transitions"] if t["action"]["do"] == "path"]
+    assert sorted(paths) == ["Data", "Data > Sort...", "Insert", "Insert > Table"]

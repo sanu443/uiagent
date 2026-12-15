@@ -15,6 +15,17 @@ Every step is headless (no focus change, no physical input). Methods: Invoke (Bl
 Save), SelectionItem (ribbon tabs, the header cell), Toggle (My table has headers), ValuePattern only to clear the
 file name box, `WM_CHAR`/`WM_KEYDOWN` posted to a window (`type`, `keys`) for the cells, F12 and the file name.
 
+## App Model (Exploration, 2026-12-15)
+
+`apps/excel/` holds an App Model built by a Studio Exploration job (Goal: make the data an Excel table and sort it)
+and Practice. Profile `apps/excel/profile.json`: `main_controls` (Insert, Insert > Table, Data, Data > Sort...,
+Home: Excel has no native menu), a deny list for the File tab, Share, Comments and the window buttons, Save As /
+Open / "Microsoft Excel" as system windows, and a Sandbox that restarts Excel as `excel.exe /x /p <ws>
+<ws>\salaries.xlsx` on a fresh copy of `%LOCALAPPDATA%\uiagent\sandbox\excel-template` (a plain Name/Department/
+Salary sheet), ready when `#A1` shows. States: the workbook window, the Insert and Data tab pages, Create Table,
+Sort, Sort Options. Verified Capability: `sort-salary-largest-first`. Screen cards carry the constraints below
+(Sort dialog lists, Name Box, sort button names), which Practice needed to succeed (uiagent limitations.md E3).
+
 ## Verified 2026-12-15 (native client, `headless` policy)
 
 | What | Selector / action | Result |
@@ -31,7 +42,8 @@ file name box, `WM_CHAR`/`WM_KEYDOWN` posted to a window (`type`, `keys`) for th
 | Close | `close` on the main window (WM_CLOSE) | A saved workbook closes with no prompt; an unsaved one asks (`button "Don't Save"`) |
 | First-run popup on the Data tab | `window "Need to import data?" >> button "Got it"` | Appears once per Windows user; not seen in the 2026-12-15 runs (dismissed earlier). A Script has no "if present" step, so a fresh user profile would show it over the ribbon |
 | Cell context menu | `context_menu dataitem#B2 "Insert..."` | Headless: the Apps key posted to the grid opens the menu in the UIA tree (ticket 03). About 12 s |
-| Name Box | `combobox "Name Box" >> edit "Name Box"` (aid 1001, like the Save As file name box) | Found; not used |
+| Name Box | `combobox "Name Box" >> edit "Name Box"` (aid 1001, like the Save As file name box) | **Don't `type` into it**: it has no window of its own, so the keystrokes go to the grid and overwrite the active cell. To move to a cell, `select dataitem#C2` |
+| Sort buttons' names | `button#SortAscendingExcel` / `#SortDescendingExcel` | Named "Sort A to Z" / "Sort Z to A" when the active cell holds text, "Sort Smallest to Largest" / "Sort Largest to Smallest" when it holds a number: target the AutomationId |
 
 ## Limits and gotchas
 

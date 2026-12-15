@@ -22,12 +22,14 @@ Part of the [App Model guide](../app-model.md). Read it to change what the crawl
 ### Frontier and exploration order
 
 Items come from the main window's native menu (leaves ending in `...`, plus the profile's
-`extra_menu`) and from each recorded dialog State. The next item is the lowest
+`extra_menu`), from the profile's `main_controls` paths (apps without a native menu, e.g. a ribbon)
+and from each recorded dialog State. The next item is the lowest
 `(kind priority, Triage rank, discovery order)`, so the cheap and safe information comes first:
 
 | Priority | Kind | Action | Item id (dedup) |
 |---|---|---|---|
 | 0 | `menu` | fire the menu path from the main window | `menu\|<path>` |
+| 0 | `control` | follow a `main_controls` path in the main window (`Crawler.fire_path`: select tabs, expand, invoke the last part); a main-window page it shows (a ribbon tab) becomes a State | `control\|<path>` |
 | 1 | `tab`, `page` (tree item with SelectionItem) | select: read-only view change | `<dialog State>\|tab\|<label>`, one per dialog |
 | 2 | `button` ending in `...` | invoke: opens a nested dialog (depth + 1) | `<State>\|button\|<label>` |
 | 3 | `input` (edit/combobox with Value) | set the profile's value for that window, else `uiagent1` | `<State>\|input\|<label>` |

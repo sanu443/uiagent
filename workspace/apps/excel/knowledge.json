@@ -1,0 +1,194 @@
+{
+ "purpose": "",
+ "areas": {
+  "Insert": {
+   "summary": "Ribbon tab that adds tables, PivotTables, charts, pictures and other objects to the workbook.",
+   "status": "described"
+  },
+  "Data": {
+   "summary": "Ribbon tab for working with data, including sorting, filtering, importing and outlining.",
+   "status": "described"
+  },
+  "Workbook": {
+   "summary": "Main Excel window: ribbon, formula bar, sheet grid and sheet tabs.",
+   "status": "described"
+  }
+ },
+ "terms": {},
+ "goals": {
+  "sort the data by Salary (column C), largest first; Dan's 7300 should then be the first row": {
+   "status": "verified",
+   "capability": "sort-salary-largest-first"
+  }
+ },
+ "cards": {
+  "NUIDialog:d7f2ebb3f4": {
+   "purpose": "Turns a cell range into an Excel table. It opens from Insert > Table.",
+   "area": "Insert",
+   "fields": [
+    {
+     "name": "Where is the data for your table?",
+     "meaning": "The cell range that becomes the table."
+    },
+    {
+     "name": "My table has headers",
+     "meaning": "When checked, the first row of the range is used as column headers."
+    }
+   ],
+   "constraints": [],
+   "danger": [
+    "OK converts the chosen range into a table, which changes the worksheet."
+   ],
+   "updated": "2026-12-15"
+  },
+  "NUIDialog:3d78f9e913": {
+   "purpose": "Sort dialog. Defines one or more sort levels and applies them to the selected data.",
+   "area": "Data",
+   "fields": [
+    {
+     "name": "Sort by",
+     "meaning": "The column to sort by for this level."
+    },
+    {
+     "name": "Sort On",
+     "meaning": "What to sort on for this level."
+    },
+    {
+     "name": "Order",
+     "meaning": "The sort order for this level."
+    },
+    {
+     "name": "My data has headers",
+     "meaning": "When checked, the first row is treated as headers and is not sorted."
+    }
+   ],
+   "constraints": [
+    "Move Up and Move Down are disabled when only one level exists.",
+    "Options... opens the Sort Options dialog.",
+    "Its Sort by and Order lists can't be set without a real keyboard: set_value or select shows the item, but OK then answers 'All sort criteria must have a column specified'. To sort by one column, don't use this dialog: select a cell of that column, then press Sort A to Z or Sort Z to A on the Data tab."
+   ],
+   "danger": [
+    "OK sorts the data and reorders rows on the sheet.",
+    "Delete Level removes a sort level from the dialog."
+   ],
+   "updated": "2026-12-15",
+   "source": "chat"
+  },
+  "XLMAIN:13a622c242": {
+   "purpose": "Main Excel window for the workbook 'salaries', with the Insert ribbon tab shown. A Document Recovery pane lists recovered files.",
+   "area": "Workbook",
+   "fields": [
+    {
+     "name": "Name Box",
+     "meaning": "Shows or sets the selected cell or range."
+    },
+    {
+     "name": "Formula Bar",
+     "meaning": "Shows the contents of the selected cell."
+    },
+    {
+     "name": "Microsoft search",
+     "meaning": "Searches Excel commands and help."
+    },
+    {
+     "name": "Zoom",
+     "meaning": "Sets the zoom level of the sheet."
+    }
+   ],
+   "constraints": [
+    "Undo and Redo were disabled when the crawler saw this window.",
+    "Scroll Left and Scroll Right for the sheet tabs were disabled.",
+    "To make a cell active, select it by its address: select dataitem#C2 (cells are dataitems whose AutomationId is the address; their value is the cell text). Don't type into the Name Box: the keystrokes land in the active cell and overwrite it."
+   ],
+   "danger": [
+    "Save writes the workbook to disk.",
+    "Add Sheet creates a new worksheet.",
+    "Insert ribbon commands (Table, PivotTable, charts, pictures, shapes, text box, and others) add objects to the workbook.",
+    "Close closes the window."
+   ],
+   "updated": "2026-12-15",
+   "source": "chat"
+  },
+  "XLMAIN:2c8dc9fe4b": {
+   "purpose": "Main Excel window for the workbook 'salaries' with the Data ribbon tab selected. It shows commands for getting, sorting, filtering and outlining data, plus the sheet grid. A Document Recovery pane is also open.",
+   "area": "Data",
+   "fields": [
+    {
+     "name": "Name Box",
+     "meaning": "Shows the address or name of the selected cell or range. Type a reference here to go to it."
+    },
+    {
+     "name": "Formula Bar",
+     "meaning": "Shows the content of the selected cell. The crawler saw no actions on it."
+    },
+    {
+     "name": "Microsoft search",
+     "meaning": "Search box for finding Excel commands and help."
+    },
+    {
+     "name": "Zoom",
+     "meaning": "Slider that sets the zoom level of the sheet."
+    }
+   ],
+   "constraints": [
+    "Undo and Redo are disabled, so no edits have been made yet.",
+    "Properties and Workbook Links are disabled.",
+    "Clear and Reapply (filter) are disabled.",
+    "Show Detail and Hide Detail are disabled.",
+    "The Document Recovery pane lists recovered files that may need to be saved.",
+    "To make a cell active, select it by its address: select dataitem#C2 (cells are dataitems whose AutomationId is the address; their value is the cell text). Don't type into the Name Box: the keystrokes land in the active cell and overwrite it.",
+    "The two sort buttons on the Data tab change name with the active cell: 'Sort A to Z' / 'Sort Z to A' for text, 'Sort Smallest to Largest' / 'Sort Largest to Smallest' for numbers. Target them by AutomationId: button#SortAscendingExcel, button#SortDescendingExcel."
+   ],
+   "danger": [
+    "Sort A to Z and Sort Z to A reorder the data on the sheet.",
+    "Sort... opens the Sort dialog, which reorders data.",
+    "Remove Duplicates deletes rows.",
+    "Text to Columns splits cell contents into other cells.",
+    "Flash Fill fills cells with values.",
+    "Subtotal, Consolidate, Group... and Ungroup... change the sheet's data or structure.",
+    "Data Validation... changes the rules for which values cells accept.",
+    "Filter hides rows.",
+    "Refresh All reloads data from connections.",
+    "Get Data, From Text/CSV, From Web and From Table/Range import data into the workbook.",
+    "Add Sheet creates a new worksheet.",
+    "Save writes the workbook to disk."
+   ],
+   "updated": "2026-12-15",
+   "source": "chat"
+  },
+  "bosa_sdm_XL9:9bfcbcb8b5": {
+   "purpose": "Sort Options dialog. Sets case sensitivity and sort direction for the Sort dialog.",
+   "area": "Data",
+   "fields": [
+    {
+     "name": "Case sensitive",
+     "meaning": "When checked, the sort treats uppercase and lowercase letters as different."
+    },
+    {
+     "name": "Sort top to bottom",
+     "meaning": "Sorts rows."
+    },
+    {
+     "name": "Sort left to right",
+     "meaning": "Sorts columns."
+    }
+   ],
+   "constraints": [
+    "You can choose only one of Sort top to bottom and Sort left to right."
+   ],
+   "danger": [],
+   "updated": "2026-12-15"
+  },
+  "XLMAIN:9ae751ab83": {
+   "purpose": "The workbook window: the grid of cells (columns A, B, C …, rows 1, 2, 3 …) under the ribbon, whose tabs (Home, Insert, Data …) each show their own buttons.",
+   "area": "Workbook",
+   "fields": [],
+   "constraints": [
+    "To make a cell active, select it by its address: select dataitem#C2 (cells are dataitems whose AutomationId is the address; their value is the cell text). Don't type into the Name Box: the keystrokes land in the active cell and overwrite it."
+   ],
+   "danger": [],
+   "updated": "2026-12-15",
+   "source": "chat"
+  }
+ }
+}

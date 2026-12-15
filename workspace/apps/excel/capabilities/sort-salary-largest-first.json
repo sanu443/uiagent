@@ -1,0 +1,52 @@
+{
+ "name": "sort-salary-largest-first",
+ "goal": "Sort the data by Salary (column C), largest first, so Dan's 7300 becomes the first data row.",
+ "area": "Data",
+ "params": {
+  "sort_cell": {
+   "example": "C2",
+   "description": "Address of a cell in the Salary column, used to pick the column to sort by."
+  },
+  "top_salary": {
+   "example": "7300",
+   "description": "The largest salary. After the sort it should be in the first data row (C2)."
+  }
+ },
+ "preconditions": [
+  "The workbook 'salaries' is open in Excel, in the window 'salaries - Excel'.",
+  "The data has headers in row 1 and salaries in column C."
+ ],
+ "steps": [
+  {
+   "do": "select",
+   "target": "window \"salaries - Excel\" >> dataitem#${sort_cell}"
+  },
+  {
+   "do": "select",
+   "target": "window \"salaries - Excel\" >> tabitem \"Data\""
+  },
+  {
+   "do": "wait",
+   "target": "window \"salaries - Excel\" >> button#SortDescendingExcel",
+   "state": "exists"
+  },
+  {
+   "do": "click",
+   "target": "window \"salaries - Excel\" >> button#SortDescendingExcel"
+  }
+ ],
+ "postcondition": [
+  {
+   "target": "window \"salaries - Excel\" >> dataitem#C2[value=\"${top_salary}\"]",
+   "state": "exists"
+  }
+ ],
+ "screens": [],
+ "attempts": 1,
+ "status": "verified",
+ "last_failure": null,
+ "verified_on": {
+  "app_version": "16.0.17932.21216",
+  "date": "2026-12-15"
+ }
+}

@@ -54,3 +54,4 @@ blocks `bridge.exe` on this PC, so nothing here built or ran it (ASSUMPTIONS A9 
   map), `docs/limitations.md`, `ASSUMPTIONS.md` A2/A9, `README.md` (ui_act, input policy), `docs/studio.md` (steps,
   start-or-attach), `uiagent/mcp_server.py` (INSTRUCTIONS, ui_act), Studio's agent prompt (`store.system_prompt`).
 - Unit suite: 300 passed.
+- Commit: e951136.
