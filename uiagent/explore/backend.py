@@ -175,6 +175,10 @@ class PywinautoBackend:
             A.expand(node)
         elif action == "set_value":
             A.set_value(node, value or "")
+        elif action in ("type", "keys"):             # posted window messages, headless (uiagent/keymsg.py)
+            from .. import keymsg
+            how = keymsg.type_into if action == "type" else keymsg.keys_into
+            how(node, value or "", select=A.select)
         elif action == "close":
             A.close_window(node)
         else:

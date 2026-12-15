@@ -60,6 +60,10 @@ Slow path: ui_snapshot -> ui_act -> ui_verify, one step at a time.
   selects the target, opens its context menu by window message (no mouse) and chooses the item. Native
   Win32 popups (Eclipse, Win32 apps) are fired through their menu handle; others (Office) through UIA.
   The result's method says which; if the control opens no menu, policy "keyboard" tries Shift+F10.
+- Typing: act(action="type", target=..., value="text") posts the characters to the control's window
+  (headless; "\n" = Enter, "\t" = Tab, "{F12}" a named key); action="keys" sends single keys ("enter",
+  "f12"). Some apps (Excel cells, file dialogs) report set_value as done but ignore it: if a value does not
+  stick when read back, use type.
 - Dialogs are separate windows of the same app and appear in the same snapshot.
 - When a target is missing or ambiguous, the error lists the closest candidates and
   their selectors.
@@ -99,7 +103,8 @@ TOOLS = [
                     "available actions, stable selector.", _schema({"target": S}, ["target"])),
     ("ui_act", "Perform an action and return what changed in the tree. Actions: "
                + ", ".join(sorted(ACTIONS)) + ". value is the text for set_value/type, the key spec for keys "
-               "('ctrl+s', 'alt+f n'), the menu path for menu, the item path for context_menu (the target's "
+               "('f12', 'down enter'; chords like 'ctrl+s' need policy keyboard; under headless type/keys post "
+               "window messages to the control's window),the menu path for menu, the item path for context_menu (the target's "
                "right-click menu, opened without the mouse). expect: checks verified after the action.",
      _schema({"action": {"type": "string", "enum": sorted(ACTIONS)}, "target": S, "value": S,
               "expect": {"type": "array", "items": CHECK},

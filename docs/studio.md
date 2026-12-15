@@ -211,8 +211,9 @@ A Script is a **step list** ([adr/0003](adr/0003-script-is-a-step-list.md)) in t
  "postcondition": [{"target": "tab \"Package Explorer\" >> treeitem \"${project}\"", "state": "exists"}]}
 ```
 
-- **Steps:** the Practice Runner's `do`s (`menu`, `click`, `set_value`, `select`, `toggle`, `check`/`uncheck`,
-  `expand`, `close`, `wait` with `state` exists/gone) plus `expect` (one condition, or `checks: [...]`);
+- **Steps:** the Practice Runner's `do`s (`menu`, `context_menu`, `click`, `set_value`, `type` and `keys`
+  (keystrokes posted to the target's window, headless: `uiagent/keymsg.py`), `select`, `toggle`,
+  `check`/`uncheck`, `expand`, `close`, `wait` with `state` exists/gone) plus `expect` (one condition, or `checks: [...]`);
   an action may carry recipe-style `expect` conditions checked right after it. States: exists, gone,
   enabled, disabled, checked, unchecked (and `value`). `timeout` per step or condition (default 10 s).
 - **Parameters** (`params`): typed and tied to a control, see [Parameters](#parameters). A Capability's
@@ -313,7 +314,8 @@ before named sets becomes the Author set "Default".
    `confirm: true` → 409 `{danger}`; nothing runs.
 2. `runs.start_or_attach`: attach (the `backend_factory`); if the app is not running (`AppNotRunning`),
    start it from its path (the server's `app_launcher(app)`, default `runs.launch`: the app's `exe`) and
-   attach once it is up (the app's `start_timeout`, default 60 s). The stream then begins with `status`
+   attach once it is up (the app's `start_timeout`, default 60 s; while it comes up any attach error counts as
+   "not up yet": a just-started Excel failed its first UIA call with a COM error). The stream then begins with `status`
    ("Started …").
 3. The step events stream; `done` carries `run`, the id of the record written on this PC
    (`<local_dir>/runs/<id>.json`: when, revision, published, set, values, `started_app`, per-step results

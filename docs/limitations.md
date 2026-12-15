@@ -41,9 +41,18 @@ known cost or gap; **risk** = may misbehave, not proven either way. Evidence for
   second, without focus change. The command goes to the control's top-level window: an app whose popup belongs to
   the control itself would ignore it (none seen yet). Controls that react to neither message need `keyboard`
   (Shift+F10). Opening and reading Office's menu takes several seconds (each check snapshots the whole window).
-- Grid cells (Excel, checked 2026-12-15) take a value headlessly through `set_value`, but the app stays in
-  cell-edit mode afterwards, and commands that need a committed cell (Excel's ribbon Sort) stay disabled. Typing
-  into a cell needs `keyboard`. Details: `workspace/documentation/excel/notes.md`.
+- **A pattern call that succeeds is not proof** (Excel, checked 2026-12-15). `set_value` on an Excel cell, on the
+  Save As dialog's file name box, and SelectionItem `select` on the items of a NetUI combobox (Excel's Sort dialog)
+  all return without error and change what the UIA tree shows, but the app's own data does not change. The
+  headless way that works is the keyboard's, as posted window messages: `type` (characters as `WM_CHAR`, `\n` and
+  `\t` as Enter/Tab, `{F12}`-style named keys) and `keys` (single named keys) under `headless`
+  (`uiagent/keymsg.py`). They go to the control's own window, else its nearest ancestor's (Excel's grid has none in
+  UIA; its XLDESK/XLMAIN ancestors pass the characters to the active cell), after selecting the control through
+  UIA. Posted messages are fire-and-forget: a Script reads the value back with `expect`. Limits: no chords (a
+  posted message can't hold Ctrl/Alt down; those need `keyboard`), a pause of 0.25 s after each key (Excel drops
+  the first character typed right after Tab/Enter otherwise), and in a dialog a plain letter can fire a button's
+  mnemonic (typing "Salary" into the Sort dialog's combobox pressed "Add Level" on the "a"). Details:
+  `workspace/documentation/excel/notes.md`.
 - Physical input (`keyboard`/`mouse`) needs an unlocked, interactive session and takes focus from the
   user. Headless runs with the session locked are untested (A6).
 
@@ -88,6 +97,11 @@ Found by the end-to-end Eclipse runs (2026-12-11, `.scratch/semantic-exploration
   that never names its Project in a title makes every Project run ask ("may have another Project open") until the user
   answers "It is open, run", unless the App Model's profile has an `open_project` start command or an open-Project
   Capability. A chat counts as a Sandbox only while the app shows the playground Project the same way.
+  Document apps whose playground is a folder of files never show it (Excel's title is "Book1 - Excel" or
+  "<file name> - Excel", never the folder, checked 2026-12-15): a chat on Excel's playground is always in `ask`
+  mode, and every Test run there is answered 409 "may have another Project open" until the Author says it is
+  open (`switch: here`; the Author client's `--switch here`). Not fixed: naming the folder after a word in the
+  title (a folder called "Excel") would make every Excel window count as the Sandbox, real work included.
 - UI text goes straight into the model's context: document contents, web pages in embedded browsers,
   and file names are all read by the model. Text written to look like instructions (prompt
   injection) can reach it this way.

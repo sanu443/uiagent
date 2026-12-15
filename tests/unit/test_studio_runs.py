@@ -99,6 +99,23 @@ def test_run_starts_the_app_from_its_path_when_it_is_not_running_and_attaches_wh
     assert projects(studio.pc.apps[-1]) == ["Alpha", "Beta"]
 
 
+def test_an_app_still_coming_up_is_waited_for_when_attaching_fails_with_another_error(studio):
+    """Excel, just started, made the first attach fail with a COM error ("An event was unable to invoke any of the
+    subscribers") instead of "not running": Studio waits for it as for an app that isn't up yet (ticket 02)."""
+    a, [sid] = app_with(studio, TWO)
+    studio.pc.running = False
+    attach, fails = studio.pc.attach, []
+
+    def flaky(app, script):
+        if studio.pc.running and not fails:
+            fails.append(1)
+            raise OSError(-2147220991, "An event was unable to invoke any of the subscribers")
+        return attach(app, script)
+    studio.httpd.backend_factory = flaky
+    evs = run(studio, a, sid, {"values": {"name": "Alpha"}})
+    assert fails and evs[-1]["ok"] is True and projects(studio.pc.apps[-1]) == ["Alpha"]
+
+
 def test_the_preview_is_the_step_list_with_the_values_filled_in_and_calls_no_llm(studio):
     a, [sid] = app_with(studio, TWO)
     code, pre = studio("POST", f"/api/apps/{a['id']}/scripts/{sid}/preview",

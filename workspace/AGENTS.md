@@ -27,7 +27,7 @@ architecture to fit one app: record the limit instead.
 | App | Status |
 |---|---|
 | `windows-settings` | Blocked on this PC: Settings is a UWP app and its page content is not visible to UI Automation from here (see `documentation/windows-settings/notes.md`). `display/read_main_display.py` is written but unverified |
-| `excel` | Notes only (`documentation/excel/notes.md`): ribbon, cells and the start screen work headlessly; cell edit mode blocks Sort. No app folder or Scripts yet |
+| `excel` | Working, headless (`documentation/excel/notes.md`). `table-and-sort` (step list, verified 2026-12-15): a blank workbook, a 6-row Name/Department/Salary table made an Excel Table, sorted by a column, saved as a file. Cells and the Save As file name are typed by posted keystrokes (`type`), not `set_value`. Playground: `%LOCALAPPDATA%\uiagent\sandbox\excel-playground` (scratch workbooks) |
 
 Eclipse has no app folder here yet: its verified workflows are the repo's `recipes/eclipse_*.json` and the
 Studio sample (`uiagent/studio/sample/eclipse/`).

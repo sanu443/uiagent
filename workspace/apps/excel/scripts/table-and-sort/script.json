@@ -1,0 +1,171 @@
+{
+ "title": "Salary table, sorted and saved",
+ "group": "Tables",
+ "status": "verified",
+ "app": {
+  "window": "Excel$",
+  "process": "EXCEL.EXE"
+ },
+ "description": "New blank workbook, a 6-row Name/Department/Salary table made an Excel Table, sorted by one column, saved as a file. UIA and window messages only (no COM, no physical input).",
+ "params": [
+  {
+   "name": "path",
+   "label": "Save as (full path of the .xlsx)",
+   "kind": "text",
+   "group": "File",
+   "default": "C:\\Users\\Administrator\\AppData\\Local\\uiagent\\sandbox\\excel-playground\\uiagent-test-salaries.xlsx",
+   "target": "window \"Save As\" >> edit#1001",
+   "screen": "Save As"
+  },
+  {
+   "name": "sort_column",
+   "label": "Sort by column",
+   "kind": "choice",
+   "options": [
+    "Name",
+    "Department",
+    "Salary"
+   ],
+   "default": "Salary",
+   "group": "Sort"
+  },
+  {
+   "name": "direction",
+   "label": "Sort direction",
+   "kind": "choice",
+   "options": [
+    "Descending",
+    "Ascending"
+   ],
+   "default": "Descending",
+   "group": "Sort"
+  }
+ ],
+ "steps": [
+  {
+   "do": "click",
+   "target": "window \"Excel\" >> listitem \"Blank workbook\"",
+   "say": "Open a blank workbook (start screen)"
+  },
+  {
+   "do": "wait",
+   "target": "dataitem#A1",
+   "timeout": 20
+  },
+  {
+   "do": "type",
+   "target": "dataitem#A1",
+   "value": "Name\tDepartment\tSalary\nAna\tSales\t4200\nBogdan\tIT\t6100\nCarmen\tHR\t3900\nDan\tIT\t7300\nElena\tSales\t5000\nFlorin\tHR\t4600\n",
+   "say": "Type the table (Name, Department, Salary and 6 rows) from A1, cell by cell"
+  },
+  {
+   "do": "expect",
+   "checks": [
+    {
+     "target": "#A1",
+     "value": "Name"
+    },
+    {
+     "target": "#C7",
+     "value": "4600"
+    }
+   ]
+  },
+  {
+   "do": "select",
+   "target": "tabitem#TabInsert",
+   "say": "Open the Insert tab"
+  },
+  {
+   "do": "click",
+   "target": "button#TableInsertExcel",
+   "say": "Click Table"
+  },
+  {
+   "do": "wait",
+   "target": "window \"Create Table\""
+  },
+  {
+   "do": "expect",
+   "target": "window \"Create Table\" >> edit[name=\"Where is the data for your table?\"]",
+   "value": "$A$1:$C$7",
+   "say": "Check that Excel picked the range A1:C7"
+  },
+  {
+   "do": "check",
+   "target": "window \"Create Table\" >> checkbox \"My table has headers\""
+  },
+  {
+   "do": "click",
+   "target": "window \"Create Table\" >> button \"OK\""
+  },
+  {
+   "do": "wait",
+   "target": "window \"Create Table\"",
+   "state": "gone"
+  },
+  {
+   "do": "select",
+   "target": "headeritem[value=\"${sort_column}\"]",
+   "say": "Select the ${sort_column} header cell"
+  },
+  {
+   "do": "select",
+   "target": "tabitem#TabData",
+   "say": "Open the Data tab"
+  },
+  {
+   "do": "click",
+   "target": "button#Sort${direction}Excel",
+   "say": "Sort ${direction}"
+  },
+  {
+   "do": "keys",
+   "target": "headeritem[value=\"${sort_column}\"]",
+   "value": "f12",
+   "say": "Back on the ${sort_column} header cell, open Save As (F12)"
+  },
+  {
+   "do": "wait",
+   "target": "window \"Save As\"",
+   "timeout": 15
+  },
+  {
+   "do": "set_value",
+   "target": "window \"Save As\" >> edit#1001",
+   "value": "",
+   "say": "Clear the file name"
+  },
+  {
+   "do": "type",
+   "target": "window \"Save As\" >> edit#1001",
+   "value": "${path}",
+   "say": "Type the file name ${path}"
+  },
+  {
+   "do": "expect",
+   "target": "window \"Save As\" >> edit#1001",
+   "value": "${path}"
+  },
+  {
+   "do": "click",
+   "target": "window \"Save As\" >> button \"Save\""
+  },
+  {
+   "do": "wait",
+   "target": "window \"Save As\"",
+   "state": "gone",
+   "timeout": 20
+  }
+ ],
+ "postcondition": [
+  {
+   "target": "#A1",
+   "value": "Name"
+  },
+  {
+   "target": "window \"Save As\"",
+   "state": "gone"
+  }
+ ]
+}

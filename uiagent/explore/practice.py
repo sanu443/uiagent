@@ -36,7 +36,8 @@ from .appmodel import AppModel, models_dir
 from .backend import fingerprint, label_of, window_title
 from .crawler import DENY, NEVER_IN_SURVEY, change_lines
 
-ACTIONS = {"click": "invoke", "invoke": "invoke", "set_value": "set_value", "select": "select",
+ACTIONS = {"click": "invoke", "invoke": "invoke", "set_value": "set_value", "type": "type", "keys": "keys",
+           "select": "select",
            "toggle": "toggle", "check": "toggle", "uncheck": "toggle", "expand": "expand", "close": "close"}
 
 

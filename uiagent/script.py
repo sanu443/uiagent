@@ -13,6 +13,10 @@ A Script is a step list in the Capability step schema (uiagent/explore/practice.
                {"do": "expect", "target": "treeitem \\"${project}\\"", "state": "exists"}],
      "postcondition": [{"target": "treeitem \\"${project}\\"", "state": "exists"}]}
 
+Step kinds (`STEPS`): click/invoke, set_value, type (text posted as keystrokes to the target's window,
+headless: `\\n` Enter, `\\t` Tab, `{F12}`; uiagent/keymsg.py), keys (single named keys: "f12", "down enter"),
+select, toggle, check/uncheck, expand, close, menu, context_menu, wait, expect.
+
 - `normalize(script)` validates and fills defaults (a Capability's `{name: {example}}` params are accepted).
 - `say(step)` / `steps_text(script, values)`: the plain-language step list Studio shows.
 - Typed Parameters (kind, target, screen, options, group): `coerce`, `problems` (validation), `concrete` (the
@@ -105,7 +109,8 @@ def step(name: str):
 # ------------------------------------------------------------------ step lists
 
 PLACEHOLDER = re.compile(r"\$\{(\w+)\}")
-ACTION_STEPS = ("click", "invoke", "set_value", "select", "toggle", "check", "uncheck", "expand", "close")
+ACTION_STEPS = ("click", "invoke", "set_value", "type", "keys", "select", "toggle", "check", "uncheck", "expand",
+                "close")
 STEPS = ACTION_STEPS + ("menu", "context_menu", "wait", "expect")
 STATES = ("exists", "gone", "enabled", "disabled", "checked", "unchecked")
 
@@ -165,6 +170,8 @@ def normalize(script: dict) -> dict:
             raise ValueError(f"step {i}: a menu step needs `value` (File > New > ...)")
         if s["do"] == "context_menu" and not (s.get("value") or s.get("path")):
             raise ValueError(f"step {i}: a context_menu step needs `value` (the item path, New > Folder)")
+        if s["do"] in ("type", "keys") and not str(s.get("value") or ""):
+            raise ValueError(f"step {i}: a {s['do']} step needs a `value` (the text, or the keys: enter, f12)")
         if s["do"] != "menu" and not s.get("target") and not s.get("checks"):
             raise ValueError(f"step {i}: a {s['do']} step needs a `target` selector")
     post = script.get("postcondition") or []
@@ -353,7 +360,8 @@ def say(step: dict, values: Optional[dict] = None) -> str:
     text = {"menu": f"Choose {step.get('value') or step.get('path') or ''}",
             "context_menu": f"Right-click {name} and choose {step.get('value') or step.get('path') or ''}",
             "click": f"Click {name}", "invoke": f"Click {name}",
-            "set_value": f"Type {val} into {name}", "select": f"Select {name}",
+            "set_value": f"Type {val} into {name}", "type": f"Type {val} into {name}",
+            "keys": f"Press {val} in {name}", "select": f"Select {name}",
             "toggle": f"Toggle {name}",
             "check": f"Tick {name}" + (f" if {val}, else untick it" if "value" in step else ""),
             "uncheck": f"Untick {name}" + (f" if {val}, else tick it" if "value" in step else ""),

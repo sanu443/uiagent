@@ -374,6 +374,13 @@ class Session:
             method = A.scroll_into_view(node)
         elif action == "set_range":
             method = A.set_range(node, value)
+        elif action in ("keys", "type") and node is not None and not A.allows(policy, "keyboard"):
+            from . import keymsg            # headless: posted window messages to the control's window
+            how = keymsg.type_into if action == "type" else keymsg.keys_into
+            try:
+                method = how(node, str(value), select=lambda n: A.select(n, policy=policy))
+            except ValueError as e:         # a chord: needs the real keyboard
+                raise A.ActionError(f"{e}") from None
         elif action == "keys":
             method = A.keys(node, str(value), policy=policy)
         elif action == "type":

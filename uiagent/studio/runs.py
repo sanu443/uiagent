@@ -160,7 +160,8 @@ def launch(a: dict, command: Optional[list] = None) -> None:
 def start_or_attach(a: dict, script: dict, attach: Callable, start: Callable = launch,
                     wait: Optional[float] = None, sleep: Callable = time.sleep) -> tuple:
     """(backend, started): attach if the app runs, else start it and attach once it is up (`wait` seconds,
-    default the app's `start_timeout` or 60)."""
+    default the app's `start_timeout` or 60). While the app is coming up any attach error counts as "not up yet":
+    a window still being made can fail UIA calls (Excel: a COM error) instead of being missing."""
     try:
         return attach(a, script), False
     except SC.AppNotRunning:
@@ -170,7 +171,7 @@ def start_or_attach(a: dict, script: dict, attach: Callable, start: Callable = l
     while True:
         try:
             return attach(a, script), True
-        except SC.AppNotRunning as e:
+        except Exception as e:  # noqa: BLE001 - AppNotRunning, or a half-made window's UIA error
             if time.monotonic() >= end:
                 raise RuntimeError(f"started {a.get('exe')}, but it did not come up: {e}") from None
             sleep(1.0)

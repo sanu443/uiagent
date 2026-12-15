@@ -118,7 +118,7 @@ Claude Code: `claude mcp add uiagent -- py -m uiagent mcp` (run from the repo fo
 | `ui_snapshot` | compact outline of all the app's windows and dialogs (`root`, `interactive_only`, `max_nodes`, `max_depth`) |
 | `ui_find` | elements matching a selector, each with its stable selector |
 | `ui_describe` | relations of one element: path, label, siblings, children, actions, selector |
-| `ui_act` | `click`, `set_value`, `select` (with `value` = option text), `check`, `uncheck`, `toggle`, `expand`, `collapse`, `focus`, `scroll_into_view`, `set_range`, `close`, `menu`, `context_menu` (target + `value` = item path: opens its right-click menu by window message, no mouse), `keys`, `type`, `double_click`, `right_click` (physical); returns the change report; optional `expect` |
+| `ui_act` | `click`, `set_value`, `select` (with `value` = option text), `check`, `uncheck`, `toggle`, `expand`, `collapse`, `focus`, `scroll_into_view`, `set_range`, `close`, `menu`, `context_menu` (target + `value` = item path: opens its right-click menu by window message, no mouse), `keys`, `type` (under `headless` posted to the control's window as `WM_CHAR` / `WM_KEYDOWN`: characters, `\n` = Enter, `\t` = Tab, `{F12}`; `keys` single keys only, chords need `keyboard`), `double_click`, `right_click` (physical); returns the change report; optional `expect` |
 | `ui_menu` | read a native menu bar or submenu without opening it |
 | `ui_wait` / `ui_verify` | wait for / check states by reading the tree |
 | `ui_read` | full text of an element |
@@ -182,7 +182,11 @@ Attributes: `name id class value role help label text title accel`.
 | `keyboard` | + bring window to front, keystrokes | controls without patterns, shortcuts |
 | `mouse` | + click at an element's centre (from the tree, never from pixels) | last resort for custom-drawn controls |
 
-Every result says which method was used (`invoke`, `value`, `toggle`, `native_menu:wm_command`, `input:keyboard`, ...).
+Every result says which method was used (`invoke`, `value`, `toggle`, `native_menu:wm_command`, `wm_char`, `input:keyboard`, ...).
+
+A pattern call can succeed while the app ignores it (Excel's cells and its Save As file name box take `set_value`
+but keep their old data): use `type`, which posts the keystrokes as window messages, and check the value with
+`expect` ([docs/limitations.md](docs/limitations.md)).
 
 ## GUI map: learn an app once
 
