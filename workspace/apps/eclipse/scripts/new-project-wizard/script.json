@@ -1,0 +1,43 @@
+{
+ "title": "Start Eclipse and open the New Project wizard",
+ "group": "Checks",
+ "description": "From a closed Eclipse: accepts the workspace the launcher offers, opens File > New > Project... in the workbench and cancels it. Changes nothing in the workspace. Needs the workspace dialog that Eclipse shows at its start.",
+ "steps": [
+  {
+   "do": "click",
+   "target": "window \"Eclipse IDE Launcher\" >> button \"Launch\"",
+   "timeout": 60,
+   "say": "Launch the workspace the launcher offers"
+  },
+  {
+   "do": "wait",
+   "target": "window[title$=\"Eclipse IDE\"] >> menubar",
+   "timeout": 180,
+   "say": "Wait for the workbench"
+  },
+  {
+   "do": "menu",
+   "value": "File > New > Project..."
+  },
+  {
+   "do": "wait",
+   "target": "window \"New Project\"",
+   "timeout": 30
+  },
+  {
+   "do": "click",
+   "target": "window \"New Project\" >> button \"Cancel\""
+  }
+ ],
+ "postcondition": [
+  {
+   "target": "window \"New Project\"",
+   "state": "gone"
+  }
+ ],
+ "status": "verified",
+ "app": {
+  "process": "eclipse.exe",
+  "window": "Eclipse"
+ }
+}

@@ -2,11 +2,14 @@
 
   uiagent test <target> [--param k=v] [--params-file F] [--start] [--strict | --names-only] [--redact FILE] [--log PATH]
                [--goal TEXT] [--json]
+               [--background [--use-open | --new-instance]]
       Runs one Script and writes a sanitized run log (uiagent/runlog.py). <target>: a script.json, a Script folder,
       a Python Script (.py), or `<app>/<script>` under the workspace (`--workspace`, UIAGENT_WORKSPACE, else the
       repo's workspace/; the exe carries the workspace's apps). `--start` starts the app from its app.json `exe`
       when it is not running. `--params-file`: a JSON object of Parameter values kept on this PC. On failure it
-      prints the Markdown failure report. Exit code: 0 passed, 1 a step failed, 2 the app or Script was not found.
+      prints the Markdown failure report. Exit code: 0 passed, 1 a step failed, 2 the app or Script was not found, or a
+      question to answer with a flag. `--background`: the whole run, app included, on a hidden desktop
+      (uiagent/background.py); apps it leaves running are printed as `::open` lines.
   uiagent report <log file or folder> [--goal TEXT] [--commit TEXT]
       The failure report of a log (a folder: its newest log), then the self-check on stderr.
   uiagent mcp-config [--log PATH] [--strict | --names-only] [--redact FILE] [--out FILE]
@@ -64,13 +67,22 @@ def resolve(target: str, workspace: Optional[str] = None) -> tuple:
         f = parent / "app.json"
         if f.is_file():
             try:
-                app = json.loads(f.read_text(encoding="utf-8-sig"))
+                app = {"model_dir": str(parent), **json.loads(f.read_text(encoding="utf-8-sig"))}
             except ValueError:
                 pass
             break
         if parent.name == "apps":
             break
     return ("py" if p.suffix == ".py" else "steps"), p, app
+
+
+def _app_info(path: Path, app: dict) -> dict:
+    """The app of a Script: its app.json, with what the Script itself says about its app on top."""
+    try:
+        own = json.loads(path.read_text(encoding="utf-8-sig")).get("app") if path.suffix != ".py" else None
+    except (ValueError, OSError, AttributeError):       # reported when the Script is loaded
+        own = None
+    return dict(app, **{k: v for k, v in (own or {}).items() if v})
 
 
 def _print(line: str, out=None) -> None:
@@ -90,7 +102,9 @@ def _say(ev: dict, as_json: bool) -> None:
     elif k == "script.done":
         _print(f"::done {'PASSED' if ev.get('ok') else 'FAILED'} {ev.get('seconds', 0):.2f}s")
     elif k == "run.error":
-        _print(f"::error {ev.get('error')}")
+        _print(f"::{'question' if ev.get('stage') == 'question' else 'error'} {ev.get('error')}")
+    elif k == "run.open":
+        _print(f"::open {ev.get('app')} still runs in the background; `uiagent background close` closes it")
 
 
 def _finish(log: L.RunLog, ok: bool, goal: str) -> None:
@@ -120,7 +134,28 @@ def test_main(argv) -> int:
     ap.add_argument("--goal", default=os.environ.get("UIAGENT_TEST_GOAL", ""), help="one sentence, for the report")
     ap.add_argument("--timeout", type=float, default=10.0, help="seconds a step waits for its control")
     ap.add_argument("--json", action="store_true", help="print the sanitized events as JSON lines")
+    ap.add_argument("--background", action="store_true",
+                    help="start and drive the app on a hidden desktop, away from your screen, focus and mouse")
+    answer = ap.add_mutually_exclusive_group()
+    answer.add_argument("--use-open", action="store_true",
+                        help="with --background, when the app is already open: run in it, where it is")
+    answer.add_argument("--new-instance", action="store_true",
+                        help="with --background, when the app is already open: start a second one in the background")
     a = ap.parse_args(argv)
+    if (a.use_open or a.new_instance) and not a.background:
+        ap.error("--use-open and --new-instance go with --background")
+    hidden = False                                  # this process is on the hidden desktop and the run belongs there
+    if a.background:
+        from . import background as B
+        try:
+            _, path, app = resolve(a.target, a.workspace)
+            desktop = B.choose(_app_info(path, app), a.use_open)
+        except FileNotFoundError:
+            desktop = B.here()                      # reported below
+        if B.here() != desktop:
+            return B.run(["test", *argv], desktop)
+        hidden = desktop == B.name()
+        a.start = a.start and hidden                # --use-open: the app is open, never start one on the user's desktop
 
     san = L.Sanitizer.from_env(strict=a.strict or None, redact_file=a.redact, names_only=a.names_only or None)
     log = L.RunLog.from_env("test", a.log or log_target(), san)        # a test run always logs, even with =off
@@ -132,12 +167,32 @@ def test_main(argv) -> int:
         return 2
     log.event("run.start", target=f"{path.parent.name}/{path.name}", script_kind=kind, goal=a.goal,
               commit=L.commit(), strict=san.strict, names_only=san.names_only, start=a.start)
-    if kind == "py":
-        return _run_py(a, path, log)
-    return _run_steps(a, path, app, log)
+    if not hidden:
+        return _run(a, kind, path, app, log)
+    return _run_hidden(a, kind, path, app, log)
 
 
-def _run_steps(a, path: Path, app: dict, log: L.RunLog) -> int:
+def _run(a, kind: str, path: Path, app: dict, log: L.RunLog, launch=None) -> int:
+    return _run_py(a, path, log) if kind == "py" else _run_steps(a, path, app, log, launch)
+
+
+def _run_hidden(a, kind: str, path: Path, app: dict, log: L.RunLog) -> int:
+    """The run on the hidden desktop: the already-open rule first, and at the end what is left running there."""
+    from . import background as B
+    try:
+        B.check_open(_app_info(path, app), a.new_instance)
+        B.track()
+        return _run(a, kind, path, app, log, launch=lambda info: B.start(info, a.new_instance))
+    except B.AlreadyOpen as e:
+        _say(log.event("run.error", stage="question", error=str(e), flags=list(B.FLAGS)), a.json)
+        return 2
+    finally:
+        B.save()
+        for x in B.started():
+            _say(log.event("run.open", app=f"{x['process']} (pid {x['pid']})", windows=x["windows"]), a.json)
+
+
+def _run_steps(a, path: Path, app: dict, log: L.RunLog, launch=None) -> int:
     from . import script as SC
     try:
         script = json.loads(path.read_text(encoding="utf-8-sig"))
@@ -152,8 +207,8 @@ def _run_steps(a, path: Path, app: dict, log: L.RunLog) -> int:
     try:
         if a.start:
             from .studio.runs import start_or_attach
-            info = dict(app, **{k: v for k, v in (script.get("app") or {}).items() if v})
-            backend, started = start_or_attach(info, script, lambda _a, s: SC.backend_for(s))
+            backend, started = start_or_attach(_app_info(path, app), script, lambda _a, s: SC.backend_for(s),
+                                               **({"start": launch} if launch else {}))
             if started:
                 log.event("run.started_app")
         else:

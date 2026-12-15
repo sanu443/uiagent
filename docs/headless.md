@@ -38,8 +38,9 @@ record the mode, and `report` reads it back so its self-check matches.
 `--names-only`, `--start` (start the
 app from its `app.json` `exe` when it isn't running, `studio/runs.py` `start_or_attach`), `--strict`,
 `--redact FILE`, `--log PATH`, `--goal TEXT` (or `UIAGENT_TEST_GOAL`), `--timeout S` (per step, default 10),
-`--json`. It prints `::step ok|fail` lines (sanitized), the log's path on stderr, and on failure the report.
-Exit code: 0 passed, 1 a step failed, 2 the Script or the app was not found.
+`--background` (the whole run on a hidden desktop, with `--use-open` / `--new-instance` when the app is already
+open: [background.md](background.md)), `--json`. It prints `::step ok|fail` lines (sanitized), the log's path on stderr, and on failure the report.
+Exit code: 0 passed, 1 a step failed, 2 the Script or the app was not found, or a `::question` to answer with a flag.
 
 A step-list Script runs through `script.run(..., diagnose=True)`: a failed step also carries `screen`, the app's
 interactive controls at that moment (`runlog.screen_of`). A Python Script runs as a child process with
@@ -105,7 +106,8 @@ git commit hash and message in the report are uiagent's own (`RAW_FIELDS`).
 One JSON object per line: `{"t": "12:03:04.512", "s": 1.234, "src": "test"|"mcp"|"py", "kind": …, …}`. Kinds:
 `run.start` (target, goal, commit, strict, names_only), `run.started_app`, `script.start` (`script_title`, total, steps),
 `script.step` (index, text, ok, seconds; a failure adds expected, found, change, screen), `script.done`,
-`py.step`, `run.done`, `run.error` (stage: load / launch / run), `mcp.init`, `mcp.call` (a failed one on the app
+`py.step`, `run.done`, `run.error` (stage: load / launch / run / question, the last with `flags`), `run.open` (an app left running in the
+background), `mcp.init`, `mcp.call` (a failed one on the app
 adds `screen`), `agent.plan` / `agent.step` / `agent.finding` (`text`), `agent.result` (`text`, `ok`, and
 `screen` when not ok).
 

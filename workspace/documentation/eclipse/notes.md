@@ -56,3 +56,7 @@ UIA client (`UIAGENT_BACKEND` unset), headless only: no keyboard, no mouse, no f
   the first run's editor still open (second project name); the saved file compiled and printed `Forta Stiinta`.
   Limits: the Java project must not exist yet (the wizard's Finish stays disabled); `message` is not escaped
   (no `"` or `\`).
+- `new-project-wizard` (step list, verified 2026-12-15 on the hidden desktop, 22 s): starts from a **closed** Eclipse,
+  presses Launch in "Eclipse IDE Launcher" (the workspace it offers), opens File > New > Project... and cancels. It fails
+  at its first step when Eclipse is already up. `WM_CLOSE` on the workbench ended Eclipse with no question, and its
+  WebView2 helper processes with it.

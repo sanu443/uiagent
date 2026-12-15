@@ -1,0 +1,447 @@
+"""Background mode: apps run and are driven on a hidden Win32 desktop, so the user's screen, focus and mouse are
+never involved (docs/background.md).
+
+A process belongs to the desktop it was started on, its children inherit that, and UI Automation only sees the
+windows of the caller's own desktop. So background mode is: start uiagent itself again on the hidden desktop (`run`)
+and do the normal thing there.
+
+    run(args, desktop=None) -> exit code    `uiagent <args>` on that desktop (default: the hidden one), same stdio,
+                                            environment and folder as this process; waits for it
+    here() / name()                         the desktop this process is on / the hidden one's name (UIAGENT_DESKTOP)
+    start(app, new_instance=False)          start a registered app on this desktop, under the already-open rule
+    check_open(app, new_instance=False)     only the rule: `AlreadyOpen` when the app is open on another desktop
+    choose(app, use_open=False)             the desktop a run should be on (--use-open: where the app is open)
+    track()                                 from now on remember the apps this process starts (also through launchers)
+    save()                                  write down what is still running of them, for `started` / `close`
+    started()                               apps uiagent started on the hidden desktop that still run
+    close(pids=None, force=False)           close those, and only those
+    main(argv)                              `uiagent background list | close`
+
+The already-open rule: a window can't move between desktops, and a single-instance app may hand a second start over
+to the copy that is open, on the user's screen. So an app open on another desktop is a question (exit 2) that the
+flags `--use-open` and `--new-instance` answer; nothing is started.
+"""
+from __future__ import annotations
+
+import argparse
+import ctypes
+import json
+import os
+import re
+import subprocess
+import sys
+import threading
+import time
+from ctypes import wintypes as W
+from pathlib import Path
+from typing import Callable, Optional
+
+USER_DESKTOP = "Default"
+FLAGS = ("--use-open", "--new-instance")
+WM_CLOSE = 0x0010
+
+_u32 = ctypes.WinDLL("user32", use_last_error=True)
+_k32 = ctypes.WinDLL("kernel32", use_last_error=True)
+_ENUM_DESKTOPS = ctypes.WINFUNCTYPE(W.BOOL, W.LPWSTR, W.LPARAM)
+_ENUM_WINDOWS = ctypes.WINFUNCTYPE(W.BOOL, W.HWND, W.LPARAM)
+
+
+class _StartupInfo(ctypes.Structure):
+    _fields_ = [("cb", W.DWORD), ("lpReserved", W.LPWSTR), ("lpDesktop", W.LPWSTR), ("lpTitle", W.LPWSTR),
+                ("dwX", W.DWORD), ("dwY", W.DWORD), ("dwXSize", W.DWORD), ("dwYSize", W.DWORD),
+                ("dwXCountChars", W.DWORD), ("dwYCountChars", W.DWORD), ("dwFillAttribute", W.DWORD),
+                ("dwFlags", W.DWORD), ("wShowWindow", W.WORD), ("cbReserved2", W.WORD),
+                ("lpReserved2", ctypes.c_void_p), ("hStdInput", W.HANDLE), ("hStdOutput", W.HANDLE),
+                ("hStdError", W.HANDLE)]
+
+
+class _ProcessInfo(ctypes.Structure):
+    _fields_ = [("hProcess", W.HANDLE), ("hThread", W.HANDLE), ("dwProcessId", W.DWORD), ("dwThreadId", W.DWORD)]
+
+
+class _ProcessEntry(ctypes.Structure):
+    _fields_ = [("dwSize", W.DWORD), ("cntUsage", W.DWORD), ("pid", W.DWORD), ("heap", ctypes.c_size_t),
+                ("module", W.DWORD), ("threads", W.DWORD), ("parent", W.DWORD), ("priority", W.LONG),
+                ("flags", W.DWORD), ("exe", W.WCHAR * 260)]
+
+
+def _proto(fn, res, *args):
+    fn.restype, fn.argtypes = res, args
+
+
+_proto(_u32.CreateDesktopW, W.HANDLE, W.LPCWSTR, ctypes.c_void_p, ctypes.c_void_p, W.DWORD, W.DWORD, ctypes.c_void_p)
+_proto(_u32.OpenDesktopW, W.HANDLE, W.LPCWSTR, W.DWORD, W.BOOL, W.DWORD)
+_proto(_u32.CloseDesktop, W.BOOL, W.HANDLE)
+_proto(_u32.GetThreadDesktop, W.HANDLE, W.DWORD)
+_proto(_u32.SetThreadDesktop, W.BOOL, W.HANDLE)
+_proto(_u32.GetProcessWindowStation, W.HANDLE)
+_proto(_u32.GetUserObjectInformationW, W.BOOL, W.HANDLE, ctypes.c_int, ctypes.c_void_p, W.DWORD, ctypes.c_void_p)
+_proto(_u32.EnumDesktopsW, W.BOOL, W.HANDLE, _ENUM_DESKTOPS, W.LPARAM)
+_proto(_u32.EnumDesktopWindows, W.BOOL, W.HANDLE, _ENUM_WINDOWS, W.LPARAM)
+_proto(_u32.GetWindowThreadProcessId, W.DWORD, W.HWND, ctypes.POINTER(W.DWORD))
+_proto(_u32.GetWindowTextW, ctypes.c_int, W.HWND, W.LPWSTR, ctypes.c_int)
+_proto(_u32.IsWindowVisible, W.BOOL, W.HWND)
+_proto(_u32.IsWindowEnabled, W.BOOL, W.HWND)
+_proto(_u32.PostMessageW, W.BOOL, W.HWND, W.UINT, W.WPARAM, W.LPARAM)
+_proto(_k32.CreateProcessW, W.BOOL, W.LPCWSTR, W.LPWSTR, ctypes.c_void_p, ctypes.c_void_p, W.BOOL, W.DWORD,
+       ctypes.c_void_p, W.LPCWSTR, ctypes.POINTER(_StartupInfo), ctypes.POINTER(_ProcessInfo))
+_proto(_k32.OpenProcess, W.HANDLE, W.DWORD, W.BOOL, W.DWORD)
+_proto(_k32.TerminateProcess, W.BOOL, W.HANDLE, W.UINT)
+_proto(_k32.WaitForSingleObject, W.DWORD, W.HANDLE, W.DWORD)
+_proto(_k32.GetExitCodeProcess, W.BOOL, W.HANDLE, ctypes.POINTER(W.DWORD))
+_proto(_k32.GetProcessTimes, W.BOOL, W.HANDLE, *[ctypes.POINTER(W.FILETIME)] * 4)
+_proto(_k32.QueryFullProcessImageNameW, W.BOOL, W.HANDLE, W.DWORD, W.LPWSTR, ctypes.POINTER(W.DWORD))
+_proto(_k32.CloseHandle, W.BOOL, W.HANDLE)
+_proto(_k32.GetCurrentProcess, W.HANDLE)
+_proto(_k32.GetStdHandle, W.HANDLE, W.DWORD)
+_proto(_k32.DuplicateHandle, W.BOOL, W.HANDLE, W.HANDLE, W.HANDLE, ctypes.POINTER(W.HANDLE), W.DWORD, W.BOOL, W.DWORD)
+_proto(_k32.CreateToolhelp32Snapshot, W.HANDLE, W.DWORD, W.DWORD)
+_proto(_k32.Process32FirstW, W.BOOL, W.HANDLE, ctypes.POINTER(_ProcessEntry))
+_proto(_k32.Process32NextW, W.BOOL, W.HANDLE, ctypes.POINTER(_ProcessEntry))
+_proto(_k32.CreateJobObjectW, W.HANDLE, ctypes.c_void_p, W.LPCWSTR)
+_proto(_k32.AssignProcessToJobObject, W.BOOL, W.HANDLE, W.HANDLE)
+_proto(_k32.QueryInformationJobObject, W.BOOL, W.HANDLE, ctypes.c_int, ctypes.c_void_p, W.DWORD, ctypes.c_void_p)
+
+
+class AlreadyOpen(RuntimeError):
+    """The app is open on another desktop: the user is asked (exit 2), `FLAGS` are the answers."""
+
+
+# ------------------------------------------------------------------ desktops
+
+def name() -> str:
+    """The hidden desktop's name. `UIAGENT_DESKTOP` gives another one (runs that must not meet)."""
+    return os.environ.get("UIAGENT_DESKTOP") or "uiagent"
+
+
+def here() -> str:
+    """The name of the desktop this process is on."""
+    buf = ctypes.create_unicode_buffer(256)
+    h = _u32.GetThreadDesktop(_k32.GetCurrentThreadId())
+    return buf.value if _u32.GetUserObjectInformationW(h, 2, buf, ctypes.sizeof(buf), None) else ""   # UOI_NAME
+
+
+def _process(pid: int, access: int = 0x1000):           # PROCESS_QUERY_LIMITED_INFORMATION
+    return _k32.OpenProcess(access, False, pid)
+
+
+def _process_name(pid: int) -> str:
+    h = _process(pid)
+    if not h:
+        return ""
+    try:
+        buf, size = ctypes.create_unicode_buffer(1024), W.DWORD(1024)
+        return os.path.basename(buf.value) if _k32.QueryFullProcessImageNameW(h, 0, buf, ctypes.byref(size)) else ""
+    finally:
+        _k32.CloseHandle(h)
+
+
+def running_since(pid: int) -> Optional[int]:
+    """When the process `pid` started (a FILETIME), or None when no such process runs."""
+    h = _process(pid, 0x1000 | 0x100000)                # + SYNCHRONIZE
+    if not h:
+        return None
+    try:
+        if _k32.WaitForSingleObject(h, 0) == 0:         # exited, kept only by someone's handle
+            return None
+        t = [W.FILETIME() for _ in range(4)]
+        if not _k32.GetProcessTimes(h, *[ctypes.byref(x) for x in t]):
+            return None
+        return t[0].dwHighDateTime << 32 | t[0].dwLowDateTime
+    finally:
+        _k32.CloseHandle(h)
+
+
+def windows() -> list:
+    """Every top-level window on every desktop of this session: {desktop, hwnd, pid, process, title, visible,
+    enabled}. Win32 only, so it sees other desktops too (UI Automation doesn't)."""
+    desktops, out = [], []
+    _u32.EnumDesktopsW(_u32.GetProcessWindowStation(), _ENUM_DESKTOPS(lambda d, _: desktops.append(d) or True), 0)
+    for d in desktops:
+        t = threading.Thread(target=_windows_on, args=(d, out))     # only a thread on a desktop can ask about its
+        t.start()                                                   # windows, and a new thread can still be moved
+        t.join()
+    return out
+
+
+def _windows_on(desktop: str, out: list) -> None:
+    h = _u32.OpenDesktopW(desktop, 0, False, 0x0041)    # DESKTOP_READOBJECTS | DESKTOP_ENUMERATE
+    if not h:                                           # Winlogon's and other protected desktops
+        return
+    home, found, names = _u32.GetThreadDesktop(_k32.GetCurrentThreadId()), [], {}
+    if _u32.SetThreadDesktop(h):
+        _u32.EnumDesktopWindows(h, _ENUM_WINDOWS(lambda w, _: found.append(w) or True), 0)
+    for w in found:
+        pid, buf = W.DWORD(), ctypes.create_unicode_buffer(512)
+        _u32.GetWindowThreadProcessId(w, ctypes.byref(pid))
+        _u32.GetWindowTextW(w, buf, 512)
+        if pid.value not in names:
+            names[pid.value] = _process_name(pid.value)
+        out.append({"desktop": desktop, "hwnd": w, "pid": pid.value, "process": names[pid.value], "title": buf.value,
+                    "visible": bool(_u32.IsWindowVisible(w)), "enabled": bool(_u32.IsWindowEnabled(w))})
+    _u32.SetThreadDesktop(home)                         # a desktop in use can't be closed
+    _u32.CloseDesktop(h)
+
+
+def _std_handles() -> list:
+    """Inheritable copies of this process's stdin, stdout and stderr (None where it has none)."""
+    me, out = _k32.GetCurrentProcess(), []
+    for n in (-10, -11, -12):
+        h, dup = _k32.GetStdHandle(n & 0xFFFFFFFF), W.HANDLE()
+        ok = h and h != W.HANDLE(-1).value and _k32.DuplicateHandle(me, h, me, ctypes.byref(dup), 0, True, 2)
+        out.append(dup if ok else None)                 # 2: DUPLICATE_SAME_ACCESS
+    return out
+
+
+def run(args, desktop: Optional[str] = None) -> int:
+    """`uiagent <args>` on `desktop` (made when missing), with this process's stdio; returns its exit code."""
+    from .frozen import self_command
+    desktop = desktop or name()
+    for s in (sys.stdout, sys.stderr):
+        if s is not None:
+            s.flush()
+    hdesk = _u32.CreateDesktopW(desktop, None, None, 0, 0x10000000, None)     # GENERIC_ALL; opens an existing one
+    if not hdesk:
+        raise OSError(f"can't make the desktop {desktop!r}: {ctypes.WinError(ctypes.get_last_error())}")
+    std, pi = _std_handles(), _ProcessInfo()
+    si = _StartupInfo(cb=ctypes.sizeof(_StartupInfo), lpDesktop="WinSta0\\" + desktop, dwFlags=0x100)  # USESTDHANDLES
+    si.hStdInput, si.hStdOutput, si.hStdError = std
+    try:
+        cmd = ctypes.create_unicode_buffer(subprocess.list2cmdline([str(x) for x in self_command(*args)]))
+        if not _k32.CreateProcessW(None, cmd, None, None, True, 0, None, None, ctypes.byref(si), ctypes.byref(pi)):
+            raise OSError(f"can't start uiagent on the desktop {desktop!r}: "
+                          f"{ctypes.WinError(ctypes.get_last_error())}")
+        try:
+            while _k32.WaitForSingleObject(pi.hProcess, 200) == 0x102:        # WAIT_TIMEOUT: lets Ctrl+C in
+                pass
+            code = W.DWORD()
+            _k32.GetExitCodeProcess(pi.hProcess, ctypes.byref(code))
+            return ctypes.c_int32(code.value).value
+        finally:
+            _k32.CloseHandle(pi.hThread)
+            _k32.CloseHandle(pi.hProcess)
+    finally:
+        for h in std:
+            if h is not None:
+                _k32.CloseHandle(h)
+        _u32.CloseDesktop(hdesk)                        # the desktop lives on while a process is on it
+
+
+# ------------------------------------------------------------------ the already-open rule
+
+def _is_app(app: dict, w: dict) -> bool:
+    exe = (app.get("exe") or "").strip('" ')
+    uri = bool(re.match(r"[\w.+-]{2,}:", exe))
+    known = {x.lower() for x in (app.get("process"), None if uri else os.path.basename(exe)) if x}
+    if known and not uri:
+        return w["process"].lower() in known
+    if known and w["process"].lower() not in known:
+        return False
+    return bool(app.get("window") and re.search(app["window"], w["title"], re.I))
+
+
+def _open_on(app: dict) -> dict:
+    """{desktop: its first window (a visible one first)} of the running app."""
+    out = {}
+    for w in sorted((w for w in windows() if _is_app(app, w)), key=lambda w: not (w["visible"] and w["title"])):
+        out.setdefault(w["desktop"], w)
+    return out
+
+
+def choose(app: dict, use_open: bool = False) -> str:
+    """The desktop a background run of `app` should be on: the hidden one, or with `use_open` (the user's answer
+    `--use-open`) the one the app is open on, unless it is on the hidden one already."""
+    found = _open_on(app) if use_open else {}
+    return name() if not found or name() in found else (USER_DESKTOP if USER_DESKTOP in found else next(iter(found)))
+
+
+def check_open(app: dict, new_instance: bool = False) -> None:
+    """Raise `AlreadyOpen` when the app runs on another desktop and not on this one."""
+    found = _open_on(app)
+    if new_instance or not found or here() in found:
+        return
+    d, w = next(iter(found.items()))
+    where = "your desktop" if d == USER_DESKTOP else f"the desktop {d!r}"
+    raise AlreadyOpen(f"{app.get('name') or w['process']} is already open on {where} ({w['process']}, pid {w['pid']}), "
+                      "so it was not started in the background. Close it, or answer with a flag: "
+                      f"--use-open works in the open one, where it is; --new-instance starts a second one in the "
+                      "background (an app that allows only one may hand that start over to the open one)")
+
+
+def start(app: dict, new_instance: bool = False, launch: Optional[Callable] = None) -> None:
+    """Start a registered app (app.json / Studio's entry) on this desktop, or raise: `AlreadyOpen`, or RuntimeError
+    when it can't start. `new_instance`: the user's answer; the app's profile.json `new_instance` is then the command
+    line, when there is one. `launch(app, command)`: how (studio/runs.py `launch`)."""
+    from .studio.store import is_uri
+    if is_uri(app.get("exe") or ""):
+        raise RuntimeError(f"{app.get('name') or 'the app'} starts through the Windows shell ({app['exe']}), which "
+                           "opens it on your desktop: it can't run in the background")
+    check_open(app, new_instance)
+    if launch is None:
+        from .studio.runs import launch
+    command = None
+    if new_instance and app.get("model_dir") and (Path(app["model_dir"]) / "profile.json").is_file():
+        prof = json.loads((Path(app["model_dir"]) / "profile.json").read_text(encoding="utf-8-sig"))
+        command = [str(x).replace("${app_exe}", app["exe"]) for x in prof.get("new_instance") or []] or None
+    launch(app, command)
+    save()
+
+
+# ------------------------------------------------------------------ what uiagent started there
+
+_job = None             # the job object this process is in since `track`: its children are, whoever starts them
+
+
+def _records() -> Path:
+    base = os.environ.get("LOCALAPPDATA") or str(Path.home())
+    return Path(base) / "uiagent" / "background" / name()
+
+
+def track() -> None:
+    """From now on every process this one starts, directly or through a launcher that exits, is known to `save`."""
+    global _job
+    if _job:
+        return
+    job = _k32.CreateJobObjectW(None, None)             # no limits: the apps outlive this process
+    if not job or not _k32.AssignProcessToJobObject(job, _k32.GetCurrentProcess()):
+        raise OSError(f"can't track the apps started in the background: {ctypes.WinError(ctypes.get_last_error())}")
+    _job = job
+
+
+def _children() -> list:
+    """The running processes started since `track`."""
+    if not _job:
+        return []
+
+    class Ids(ctypes.Structure):
+        _fields_ = [("assigned", W.DWORD), ("count", W.DWORD), ("ids", ctypes.c_size_t * 4096)]
+    ids = Ids()
+    _k32.QueryInformationJobObject(_job, 3, ctypes.byref(ids), ctypes.sizeof(ids), None)   # BasicProcessIdList
+    return [int(p) for p in ids.ids[:ids.count] if p != os.getpid()]
+
+
+def _parents() -> dict:
+    """{pid: the pid that started it} of every process."""
+    out, e = {}, _ProcessEntry(dwSize=ctypes.sizeof(_ProcessEntry))
+    h = _k32.CreateToolhelp32Snapshot(0x2, 0)           # TH32CS_SNAPPROCESS
+    more = _k32.Process32FirstW(h, ctypes.byref(e))
+    while more:
+        out[e.pid] = e.parent
+        more = _k32.Process32NextW(h, ctypes.byref(e))
+    _k32.CloseHandle(h)
+    return out
+
+
+def save() -> None:
+    """Write down the apps this process started that still run (one file per process: no locking between runs)."""
+    if not _job:
+        return
+    parent = _parents()
+    apps = [{"pid": p, "since": running_since(p), "process": _process_name(p), "parent": parent.get(p)}
+            for p in _children()]
+    apps = [a for a in apps if a["since"] and a["process"].lower() != "conhost.exe"]
+    f = _records() / f"{os.getpid()}-{running_since(os.getpid())}.json"
+    if apps:
+        f.parent.mkdir(parents=True, exist_ok=True)
+        f.write_text(json.dumps(apps), encoding="utf-8")
+    else:
+        f.unlink(missing_ok=True)
+
+
+def started() -> list:
+    """Apps uiagent started on the hidden desktop that still run: {pid, process, windows: [titles]}. An app's own
+    helper processes (Eclipse's WebView2) are listed only once the app itself is gone."""
+    alive, shown = {}, {}
+    for f in sorted(_records().glob("*.json")):
+        try:
+            apps = [a for a in json.loads(f.read_text(encoding="utf-8")) if running_since(a["pid"]) == a["since"]]
+        except (OSError, ValueError, KeyError, TypeError):
+            continue
+        if not apps:
+            f.unlink(missing_ok=True)
+        alive.update({a["pid"]: a for a in apps})
+    alive = {p: a["process"] for p, a in alive.items() if a.get("parent") not in alive}
+    if alive:
+        for w in windows():
+            if w["desktop"] == name() and w["visible"] and w["title"]:
+                shown.setdefault(w["pid"], []).append(w["title"])
+    return [{"pid": p, "process": proc, "windows": shown.get(p, [])} for p, proc in alive.items()]
+
+
+def _ask_to_close(pid: int) -> None:
+    for w in windows():
+        if w["pid"] == pid and w["desktop"] == here() and w["visible"] and w["enabled"]:
+            _u32.PostMessageW(w["hwnd"], WM_CLOSE, 0, 0)
+
+
+def _kill(pid: int) -> None:
+    h = _process(pid, 0x0001)                           # PROCESS_TERMINATE
+    if h:
+        _k32.TerminateProcess(h, 1)
+        _k32.CloseHandle(h)
+
+
+def close(pids=None, force: bool = False, timeout: float = 20.0) -> tuple:
+    """(closed, still open) of `started()` (`pids`: only these), each as a person's click on X would; `force` ends
+    the ones still running after `timeout`. Runs on the hidden desktop: window messages don't cross desktops."""
+    apps = [a for a in started() if not pids or a["pid"] in pids]
+    for a in apps:
+        _ask_to_close(a["pid"])
+
+    def left():
+        run_ = {a["pid"]: a for a in started()}
+        return [run_[a["pid"]] for a in apps if a["pid"] in run_]
+
+    def wait(seconds):
+        end = time.monotonic() + seconds
+        while left() and time.monotonic() < end:
+            time.sleep(0.25)
+    wait(timeout)
+    if force and left():
+        for a in left():
+            _kill(a["pid"])
+        wait(5)
+    still = left()
+    gone = {a["pid"] for a in still}
+    return [a for a in apps if a["pid"] not in gone], still
+
+
+# ------------------------------------------------------------------ the command
+
+def line(a: dict) -> str:
+    return f"{a['process']} (pid {a['pid']})" + (": " + " | ".join(a["windows"]) if a["windows"] else "")
+
+
+def main(argv) -> int:
+    ap = argparse.ArgumentParser(prog="uiagent background", description="Apps uiagent started on the hidden desktop.")
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    ls = sub.add_parser("list", help="the ones still running")
+    cl = sub.add_parser("close", help="close them, and nothing else (exit 2: one is still open, e.g. asking to save)")
+    cl.add_argument("pid", nargs="*", type=int, help="only these (default: all)")
+    cl.add_argument("--force", action="store_true", help="end the ones that don't close; unsaved work is lost")
+    cl.add_argument("--timeout", type=float, default=20.0, help="seconds to wait for them (default 20)")
+    for p in (ls, cl):
+        p.add_argument("--json", action="store_true")
+    a = ap.parse_args(argv)
+    apps = started()
+    if a.cmd == "list":
+        print(json.dumps(apps, ensure_ascii=False) if a.json else
+              "\n".join(line(x) for x in apps) or "nothing is running in the background")
+        return 0
+    other = [p for p in a.pid if p not in {x["pid"] for x in apps}]
+    if other:
+        print(f"not started in the background by uiagent (or already closed): {', '.join(map(str, other))}",
+              file=sys.stderr)
+        return 1
+    if apps and here() != name():
+        return run(["background", *argv])
+    closed, still = close(a.pid, a.force, a.timeout)
+    if a.json:
+        print(json.dumps({"closed": closed, "open": still}, ensure_ascii=False))
+    else:
+        print("\n".join([f"closed {line(x)}" for x in closed] + [f"still open: {line(x)}" for x in still])
+              or "nothing is running in the background")
+    if still and not a.json:
+        print("still open after the wait: it may be asking something. --force ends it; unsaved work is lost",
+              file=sys.stderr)
+    return 2 if still else 0
