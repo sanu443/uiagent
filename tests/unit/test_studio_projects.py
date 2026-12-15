@@ -282,3 +282,83 @@ def test_an_unknown_project_open_is_asked_about_not_run_on(studio, dirs):  # noq
     gamma = str(dirs / "work" / "gamma")
     code, stream = studio("POST", f"{url}/run", {"values": {"name": "P9", "where": gamma}})
     assert code == 200 and events(stream)[-1]["ok"] and projects(studio.pc.app) == ["P9"]
+
+
+# ------------------------------------------------------------------------------ an app that never names its Project
+
+class Untitled(PC):
+    """An app whose window title names its document, never the Project folder (Excel: "Book1 - Excel"); each
+    start is a new process (pid)."""
+
+    def __init__(self):
+        super().__init__()
+        self.app, self.next_pid = None, 4000
+
+    def launch(self, app, command=None):
+        self.launches.append(command)
+        self.app = project_app()
+        self.app.main.root.name = "Book1 - Fake"
+        self.next_pid += 1
+        self.app.pid = self.next_pid
+
+
+def untitled(studio, dirs, monkeypatch):  # noqa: F811
+    from uiagent.studio import projects as PJ
+    monkeypatch.setattr(PJ, "process_started", lambda pid: 100.0 + pid)     # every fake pid is a live process
+    studio.pc = Untitled()
+    a = studio("POST", "/api/apps", {"name": "Fake", "exe": r"C:\fake\fake.exe"})[1]
+    # its Projects are folders of documents: nothing to open, a new instance is the Project's (Excel: /x)
+    (Path(a["model_dir"]) / "profile.json").write_text(json.dumps({"new_instance": ["${app_exe}", "/x"]}))
+    (dirs / "play").mkdir()
+    play = studio("POST", f"/api/apps/{a['id']}/projects", {"name": "Play", "path": str(dirs / "play"),
+                                                            "playground": True})[1]
+    return a, play
+
+
+def test_the_instance_studio_started_on_the_playground_counts_as_showing_it(studio, dirs, monkeypatch):  # noqa: F811
+    a, play = untitled(studio, dirs, monkeypatch)
+    sid = studio("POST", f"/api/apps/{a['id']}/scripts", {"script": GENERAL})[1]["id"]
+    url = f"/api/apps/{a['id']}/scripts/{sid}/run"
+    code, stream = studio("POST", url, {"project": play["id"], "values": {"name": "T1"}})
+    assert code == 200 and events(stream)[-1]["ok"], stream                 # Studio started it on the playground
+    code, stream = studio("POST", url, {"project": play["id"], "values": {"name": "T2"}})
+    assert code == 200 and events(stream)[-1]["ok"], stream                 # still that instance: no question
+    assert studio.pc.launches == [[r"C:\fake\fake.exe", "/x"]]
+
+    studio.pc.launch(a)                                                     # the user's own instance now
+    code, ask = studio("POST", url, {"project": play["id"], "values": {"name": "T3"}})
+    assert code == 409 and ask["project_open"]["unknown"]
+
+
+def test_a_playground_chat_starts_the_app_on_it_and_is_pinned_to_that_instance(studio, dirs, monkeypatch):  # noqa: F811
+    a, play = untitled(studio, dirs, monkeypatch)
+    opened, factory = [], studio.httpd.conversation_factory
+    studio.httpd.conversation_factory = lambda app, *rest: (opened.append(app), factory(app, *rest))[1]
+    chat = studio("POST", f"/api/apps/{a['id']}/chats", {"provider": "claude", "project": play["id"]})[1]
+    studio.fake.turns = ["ok", "ok"]
+    studio.say(a["id"], chat["id"], "try it end to end")
+    assert studio.pc.launches == [[r"C:\fake\fake.exe", "/x"]]
+    env = opened[-1]["mcp_env"]
+    assert env["UIAGENT_SAFETY"] == "sandbox" and env["UIAGENT_APP_PID"] == str(studio.pc.app.pid)
+
+    studio.pc.launch(a)                                                     # another instance (not Studio's)
+    studio.say(a["id"], chat["id"], "go on")
+    env = opened[-1]["mcp_env"]
+    assert env["UIAGENT_SAFETY"] == "ask" and "UIAGENT_APP_PID" not in env
+
+
+def test_a_chat_on_a_real_project_never_starts_the_app(studio, dirs, monkeypatch):  # noqa: F811
+    a, play = untitled(studio, dirs, monkeypatch)
+    (dirs / "real").mkdir()
+    real = studio("POST", f"/api/apps/{a['id']}/projects", {"name": "Real", "path": str(dirs / "real")})[1]
+    chat = studio("POST", f"/api/apps/{a['id']}/chats", {"provider": "claude", "project": real["id"]})[1]
+    studio.fake.turns = ["ok"]
+    studio.say(a["id"], chat["id"], "look")
+    assert studio.pc.launches == []
+
+
+def test_a_process_is_known_by_its_pid_and_start_time():
+    import os
+    from uiagent.studio.projects import process_started
+    assert process_started(os.getpid()) == process_started(os.getpid()) is not None
+    assert process_started(None) is None and process_started(0x7FFFFFF0) is None

@@ -173,7 +173,8 @@ started with `mcp_env(app, chat)`: `UIAGENT_APP_MODEL` (the app's App Model fold
 `UIAGENT_APPROVALS` (`<Studio folder>/approvals/<app>/<chat>/`), `UIAGENT_APP_WINDOW` / `UIAGENT_APP_PROCESS` (the
 app's window pattern and process: `ui_attach` uses them in place of the agent's, so a chat never attaches to another
 program or to another instance of the same one, such as the user's own Eclipse beside the playground's; register the
-app with a window pattern only its playground instance matches), and `UIAGENT_MAX_POLICY` when Studio has it (no
+app with a window pattern only its playground instance matches; in `sandbox`, `UIAGENT_APP_PID` pins it to the
+instance Studio started on the playground, when it did), and `UIAGENT_MAX_POLICY` when Studio has it (no
 keyboard/mouse fallback for the chat's agent: README, Input policy). A change of safety mode restarts the chat's CLI
 conversation, like a tool change, and a provider may restart the MCP server between turns: a pinned server that is
 not attached attaches to the chat's app again by itself before any tool that needs it (`Server._reattach`), so the
@@ -181,7 +182,8 @@ agent's next action does not fail with "no application attached".
 
 - **Safety mode** (`safety_mode`): `sandbox` only when the chat's Project (a Script chat's is its Script's
   Project) is the app's playground (`projects.py`, `playground: true`) **and** the running app shows it now
-  (`shows_on`: the run's attach and `project_probe`, else a window title with its path or name; checked every turn);
+  (`shows_on`: the run's attach and `project_probe`, else a window title with its path or name, else the instance
+  Studio started on it, below; checked every turn);
   else `ask` (a real Project, another or unknown Project open, the app not running). In `ask`, `ui_goto` and `ui_learn` (they act by
   themselves) always wait for approval, and `ui_act` / `ui_batch` / `ui_recipe_run`
   refuse any action that changes state (OK, Finish, Apply, Save, Delete, Run, Flash …, such a menu entry,
@@ -190,6 +192,11 @@ agent's next action does not fail with "no application attached".
   the chat shows "Needs your OK: …" with **Approve once** / **Don't** (`POST .../approvals/<rid> {chat,
   approve}`), and Approve sends "Approved. Go on." so the agent tries the same action again, which then runs
   once (the approval is spent only when the action ran; one that failed before pressing anything keeps it). In `sandbox` everything runs. The brief (`approvals.brief`) tells the agent which mode it is in.
+- **The app started on the playground** (`approvals.open_playground`): at a turn of a chat on the playground
+  Project, with the app not running and a start command in the App Model profile (`open_project`, or
+  `new_instance`), Studio starts the app there as a Test run would and remembers that process
+  (`projects.note_started`: pid + process start time, `<Studio folder>/started/<app>.json`). A chat on any other
+  Project never starts the app.
 - **Knowledge writers**: `ui_note_screen`, `ui_note_capability`, `ui_note_online`, `ui_note_project` write
   structured entries; the App Model re-renders its pages. The agent still has no file writes; `ui_recipe_save`
   in a Studio chat saves only under the App Model's `recipes/`.
@@ -351,8 +358,11 @@ Project per app can be the **playground** (`playground: true`): the app's Sandbo
   (`projects.from_values`), so a path typed into it counts too: a registered Project, else an unregistered one
   named by its folder (`by_path`, `project: null` in the record).
 - **Starting the app on the target**: when the app isn't running, Studio starts it with the App Model's start
-  command when its `profile.json` has one (`"open_project": ["${app_exe}", "-data", "${project}"]`,
-  `projects.start_command`; the server's `app_launcher(app, command)`), and trusts it. Without one it starts the
+  command when its `profile.json` has one (`"open_project": ["${app_exe}", "-data", "${project}"]`, else
+  `"new_instance": ["${app_exe}", "/x"]` for an app whose Projects are folders of documents with nothing to open, such
+  as Excel's scratch folder; `projects.start_command`; the server's `app_launcher(app, command)`), and trusts it.
+  It remembers the instance it started (`projects.note_started`), so later runs and chats on that Project find it
+  open even when no window title names it (`detect` falls back to `started_on`). Without one it starts the
   app plainly; if nothing is open then, it runs the open-Project Capability (status "Opened …"); with no Capability
   either → 409 `project_open {open: null, started: true, can_open: false}` explaining that Studio can't open the
   Project: no step runs on an app with no Project. The user opens it by hand and answers `switch: "here"`.

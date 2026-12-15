@@ -612,6 +612,8 @@ class Handler(BaseHTTPRequestHandler):
             rec.finish(f"{type(e).__name__}: {e}")
             raise RuntimeError(str(e)) from None
         rec.rec["started_app"] = started
+        if started and command:                         # this instance shows the Project even if no title says so
+            PJ.note_started(a, project, getattr(backend, "pid", None))
         self._sse_start()
         if started:
             self._sse({"type": "status", "text": f"Started {a.get('name')}"})
@@ -690,6 +692,7 @@ class Handler(BaseHTTPRequestHandler):
         chat.update(provider=prov, tools=tools)
         model = chat.get("model") or None
         convs = self._convs()
+        AP.open_playground(self, a, chat)               # a playground chat: the app started on it when it isn't running
         conv = convs.get(AP.for_chat(a, chat, AP.shows_on(self, a)), chat["id"], prov, model, tools, self._factory())   # + safety mode
         earlier = CH.history(chat)
         if not chat["messages"] and chat.get("title") in (None, "", "New chat"):

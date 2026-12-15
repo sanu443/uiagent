@@ -19,8 +19,9 @@ run's target is the marked Parameter's value (`from_values`: a registered Projec
 folder name). When the app isn't running, it is started with the App Model profile's `"open_project"` command line
 (`start_command`) when there is one; started plainly with nothing open, the open-Project Capability opens the target,
 and with neither the run is refused (`Ask`). After attaching, `detect` reads which Project the app has open (a
-registered Project whose path, else folder name, is in a window title); nothing detected and no title showing the
-target (`shows`) counts as an unknown Project open. Another or unknown one open -> `Ask` (the server answers 409
+registered Project whose path, else folder name, is in a window title; else the Project Studio started this very
+process on with the start command, `note_started` / `started_on`, for apps whose titles name only a document);
+nothing detected and no title showing the target (`shows`) counts as an unknown Project open. Another or unknown one open -> `Ask` (the server answers 409
 `project_open`) unless the request says `switch` ("here": the user saw the target is open, run):
 "open" runs the App Model's open-Project Capability (`capabilities/*.json` with `"opens_project": true`; its Parameter
 marked `project`, else its first one, gets the path) in the running app; "restart" (only after the user saw the
@@ -271,8 +272,61 @@ def shows(backend, project: dict) -> bool:
     return bool(word) and any(word.search(t.lower()) for t in titles)
 
 
+def process_started(pid) -> Optional[float]:
+    """When process `pid` started (Win32 GetProcessTimes, 100 ns units), None when no such process runs. With the
+    pid it names one process: a later process that reuses the pid has another start time."""
+    if not pid:
+        return None
+    import ctypes
+    from ctypes import wintypes
+    k32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    k32.OpenProcess.restype = wintypes.HANDLE
+    h = k32.OpenProcess(0x1000, False, int(pid))          # PROCESS_QUERY_LIMITED_INFORMATION
+    if not h:
+        return None
+    try:
+        code, times = wintypes.DWORD(), [wintypes.FILETIME() for _ in range(4)]
+        if not k32.GetExitCodeProcess(h, ctypes.byref(code)) or code.value != 259:     # STILL_ACTIVE
+            return None
+        if not k32.GetProcessTimes(h, *(ctypes.byref(x) for x in times)):
+            return None
+        return float((times[0].dwHighDateTime << 32) | times[0].dwLowDateTime)
+    finally:
+        k32.CloseHandle(h)
+
+
+def _started_file(a: dict) -> Path:
+    return studio_dir() / "started" / f"{slug(a['id'])}.json"
+
+
+def note_started(a: dict, project: dict, pid) -> None:
+    """Studio just started the app on `project` (the profile's start command) as process `pid`: remember it, so
+    that instance counts as showing the Project while it runs (`started_on`), for apps whose window titles name a
+    document and never the Project folder (Excel: "Book1 - Excel")."""
+    when = process_started(pid)
+    if when is not None:
+        _write_json(_started_file(a), {"pid": int(pid), "started": when, "path": project["path"],
+                                       "at": time.strftime("%Y-%m-%d %H:%M:%S")})
+
+
+def started_on(a: dict, pid) -> Optional[str]:
+    """The Project path Studio started process `pid` on, when it is still that process; else None."""
+    rec = _read_json(_started_file(a), {}) or {}
+    if not pid or rec.get("pid") != pid or rec.get("started") is None:
+        return None
+    return rec.get("path") if process_started(pid) == rec["started"] else None
+
+
+def started_pid(a: dict, project: dict) -> Optional[int]:
+    """The process Studio started on `project` and which still runs, else None (pins a chat's MCP server to it)."""
+    rec = _read_json(_started_file(a), {}) or {}
+    pid = rec.get("pid")
+    return pid if pid and same(started_on(a, pid), project["path"]) else None
+
+
 def detect(a: dict, backend) -> Optional[str]:
-    """The path of the registered Project the running app shows in a window title (path first, then folder name)."""
+    """The path of the registered Project the running app shows in a window title (path first, then folder name);
+    with no title naming one, the Project Studio started this very process on (`started_on`)."""
     titles = _titles(backend)
     low = [t.lower() for t in titles]
     items = list_projects(a)
@@ -283,7 +337,8 @@ def detect(a: dict, backend) -> Optional[str]:
         word = re.compile(r"(?<![\w.])" + re.escape(Path(p["path"]).name.lower()) + r"(?![\w.])")
         if any(word.search(t) for t in low):
             return p["path"]
-    return None
+    path = started_on(a, getattr(backend, "pid", None))
+    return next((p["path"] for p in items if same(p["path"], path)), None)
 
 
 def capability(a: dict) -> Optional[dict]:
@@ -309,10 +364,15 @@ def open_in_app(a: dict, backend, project: dict) -> bool:
 
 def start_command(a: dict, project: dict) -> Optional[list]:
     """The command line that starts the app on `project`, when the App Model's profile (`profile.json`) says how:
-    `"open_project": ["${app_exe}", "-data", "${project}"]`; None when it doesn't."""
+    `"open_project": ["${app_exe}", "-data", "${project}"]`; else `"new_instance": ["${app_exe}", "/x"]`, for an app
+    whose Projects are folders of documents with nothing to open (Excel and its scratch folder): a new instance
+    started for the Project is that Project's (`note_started`). None when the profile says neither."""
     prof = _read_json(Path(a["model_dir"]) / "profile.json", {}) or {}
-    cmd = prof.get("open_project") if isinstance(prof, dict) else None
+    prof = prof if isinstance(prof, dict) else {}
+    cmd = prof.get("open_project")
     if not isinstance(cmd, list) or not cmd or not any("${project}" in str(x) for x in cmd):
+        cmd = prof.get("new_instance")
+    if not isinstance(cmd, list) or not cmd:
         return None
     vals = {"app_exe": a.get("exe") or "", "project": project["path"]}
     return [re.sub(r"\$\{(\w+)\}", lambda m: str(vals.get(m.group(1), m.group(0))), str(x)) for x in cmd]

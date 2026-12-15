@@ -60,7 +60,7 @@ known cost or gap; **risk** = may misbehave, not proven either way. Evidence for
 `.scratch/agent-authored-scripts/runs/eclipse-06.md`)
 - A Test run does not reset the Sandbox. "Fresh start" (app closed, playground recopied from its template) is done
   outside Studio; Studio then starts the app on the playground only when the App Model has a `profile.json` with an
-  `open_project` command, which no route or agent tool writes (set by hand; `workspace/apps/eclipse/profile.json`).
+  `open_project` (or `new_instance`) command, which no route or agent tool writes (set by hand; `workspace/apps/eclipse/profile.json`).
 - Chats of one app share its App Model, its Scripts and the per-process GUI map: the second chat (Claude) found the
   first one's (Copilot's) draft and Screen cards. A provider comparison on the same app is not blind.
 - A run record has no method per step (pattern, native menu, context menu, keys); finding it needs instrumenting the
@@ -117,10 +117,14 @@ Found by the end-to-end Eclipse runs (2026-12-11, `.scratch/semantic-exploration
   answers "It is open, run", unless the App Model's profile has an `open_project` start command or an open-Project
   Capability. A chat counts as a Sandbox only while the app shows the playground Project the same way.
   Document apps whose playground is a folder of files never show it (Excel's title is "Book1 - Excel" or
-  "<file name> - Excel", never the folder, checked 2026-12-15): a chat on Excel's playground is always in `ask`
-  mode, and every Test run there is answered 409 "may have another Project open" until the Author says it is
-  open (`switch: here`; the Author client's `--switch here`). Not fixed: naming the folder after a word in the
-  title (a folder called "Excel") would make every Excel window count as the Sandbox, real work included.
+  "<file name> - Excel", never the folder, checked 2026-12-15). For them the profile's `new_instance` command
+  (`["${app_exe}", "/x"]`) lets Studio start a new instance for the playground (a Test run, or a chat on the playground
+  with the app not running) and remember it by pid and process start time (`projects.note_started`); while that
+  instance runs, `detect` names the playground for it, so its Test runs don't ask and its chats are `sandbox`,
+  pinned to that pid (`UIAGENT_APP_PID`). Limits: a workbook the user opens *in that instance* is inside the
+  Sandbox too; an instance the user started (or Studio's after it was closed and the pid reused) counts as an
+  unknown Project, as before (`ask`, `switch: here`); and the check attaches to the first window matching the app's
+  pattern, so with the user's own Excel open beside it the chat may stay in `ask` (the safe side).
 - UI text goes straight into the model's context: document contents, web pages in embedded browsers,
   and file names are all read by the model. Text written to look like instructions (prompt
   injection) can reach it this way.

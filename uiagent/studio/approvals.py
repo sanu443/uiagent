@@ -7,11 +7,15 @@ Each chat runs its uiagent MCP server with `mcp_env(app, chat)`:
     UIAGENT_APPROVALS   this chat's approval requests: <Studio folder>/approvals/<app>/<chat>/
     UIAGENT_APP_WINDOW, UIAGENT_APP_PROCESS   the app's window pattern and process: `ui_attach` attaches only to a
                         window matching them (mcp_server.py), never to another program or another instance's window
+    UIAGENT_APP_PID     in `sandbox`, the instance Studio started on the playground (`open_playground`, a Test run):
+                        `ui_attach` attaches only to that process
+
+`open_playground`: a chat on the playground with the app not running starts it there (profile `open_project`).
 
 `safety_mode`: `sandbox` only when the chat's Project (`chat_project`: a Script chat's is its Script's Project, else
 the chat's `project`) is the app's playground (studio/projects.py, `playground: true`) AND the running app shows it
-now (`shows_on`: the run's attach and `project_probe`, else a window title with its path or name; checked at every
-turn); else `ask`, so on a real Project, an unknown one or with the app not running every state-changing action
+now (`shows_on`: the run's attach and `project_probe`, else a window title with its path or name, else the instance
+Studio started on it; checked at every turn); else `ask`, so on a real Project, an unknown one or with the app not running every state-changing action
 waits for the user. This is the one place that decides; a Project feature only has to set the chat's `project`.
 
 Routes (`/api/apps/<id>/approvals...`):
@@ -75,10 +79,54 @@ def folder(a: dict, chat_id: str) -> Path:
 
 
 def mcp_env(a: dict, chat: dict, shows=None) -> dict:
-    return {"UIAGENT_APP_MODEL": a["model_dir"], "UIAGENT_SAFETY": safety_mode(a, chat, shows),
+    mode = safety_mode(a, chat, shows)
+    return {"UIAGENT_APP_MODEL": a["model_dir"], "UIAGENT_SAFETY": mode,
             "UIAGENT_APPROVALS": str(folder(a, chat["id"])),
             "UIAGENT_APP_WINDOW": a.get("window") or "", "UIAGENT_APP_PROCESS": a.get("process") or "",
+            **({"UIAGENT_APP_PID": str(pid)} if mode == "sandbox" and (pid := _playground_pid(a, chat)) else {}),
             **({"UIAGENT_MAX_POLICY": os.environ["UIAGENT_MAX_POLICY"]} if os.environ.get("UIAGENT_MAX_POLICY") else {})}
+
+
+def _playground(a: dict, chat: dict):
+    from . import projects as PJ
+    pid = chat_project(a, chat)
+    try:
+        project = PJ.get(a, pid) if pid else None
+    except KeyError:
+        return None
+    return project if project and project.get("playground") else None
+
+
+def _playground_pid(a: dict, chat: dict):
+    """The instance Studio started on the chat's playground, still running: the chat attaches only to it."""
+    from . import projects as PJ
+    project = _playground(a, chat)
+    return PJ.started_pid(a, project) if project else None
+
+
+def open_playground(h, a: dict, chat: dict) -> bool:
+    """A chat on the playground Project with the app not running: start the app on the playground with the App
+    Model profile's start command (`open_project`), as a Test run does, and remember that instance
+    (`projects.note_started`). Nothing happens on any other Project, without a start command, or while the app runs.
+    True when it started the app."""
+    from .. import script as SC
+    from . import projectprofile as PP
+    from . import projects as PJ
+    from . import runs as R
+    project = _playground(a, chat)
+    command = project and PJ.start_command(a, project)
+    if not command or PP.attach(h, a) is not None:
+        return False
+    launcher = getattr(h.server, "app_launcher", None) or R.launch
+    attach = getattr(h.server, "backend_factory", None) or (lambda app, s: SC.backend_for(s))
+    script = {"app": {"window": a.get("window") or "", "process": a.get("process") or ""}}
+    try:
+        backend, started = R.start_or_attach(a, script, attach, lambda app: launcher(app, command))
+    except Exception:  # noqa: BLE001 - not startable here: the chat stays in `ask`
+        return False
+    if started:
+        PJ.note_started(a, project, getattr(backend, "pid", None))
+    return started
 
 
 def shows_on(h, a: dict):
