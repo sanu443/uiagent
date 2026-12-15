@@ -13,6 +13,19 @@ Apps: Eclipse and Excel are the test targets. vFlash is the real target, but no 
 needs a licence). Its readiness is predicted from what worked on both test apps (see
 [limitations.md](limitations.md)).
 
+## Ideas borrowed from UFO²
+
+From `../../ufo-eval/docs/ufo-vs-uiagent-ideas.md` (2026-12-15), which says why each is borrowed, how UFO does it
+and what was not taken (vision fallback, multi-app planning, app APIs, a prompt-only safety guard). Not built yet;
+each belongs to a direction above:
+
+| Idea | Direction | What it means in uiagent | Cost |
+|---|---|---|---|
+| Sub-tasks | 1 | Steps carry an optional `part` name, each part ending with an `expect`; the agent proposes the task as named parts and Studio reports a failure by part | small |
+| Check the Script against what was agreed | 1 | Before Publish, one LLM call compares the chat's agreed task with the Script's steps and postcondition and lists what is missing; a warning, never a block. Runs stay judged by the tree | small |
+| Save what worked | 3 | Publishing a Script after a passing Test run writes it into the App Model as a verified Capability (plus Screen cards), so the next chat on the app starts from it | medium |
+| Task description ↔ what the user did | 2 | The pairing UFO keeps from a demonstration; uiagent records live UIA events instead and makes a replayable Script draft (already the plan of direction 2) | large |
+
 Not on the roadmap: any app's COM or scripting API in place of UIA. Microsoft UFO² was evaluated and is
-not used to run Scripts: `../../ufo-eval/docs/findings.md`; its ideas may be borrowed (ticket 04 of the spec).
+not used to run Scripts: `../../ufo-eval/docs/findings.md`; the ideas worth borrowing are listed above.
 Power Automate Desktop was ruled out on 2026-12-15 (ASSUMPTIONS A1).

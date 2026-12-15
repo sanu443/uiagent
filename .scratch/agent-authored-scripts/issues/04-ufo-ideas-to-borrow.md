@@ -4,8 +4,12 @@
 
 **Blocked by:** None (can start immediately)
 
-**Status:** ready-for-agent
+**Status:** done (2026-12-15)
 
-- [ ] Every idea in the list has limit / how UFO does it / verdict / cost
-- [ ] Ideas marked "borrow" are added to uiagent's roadmap (or a follow-up spec) in the right direction, not implemented here
-- [ ] The UFO evaluation folder's map lists the new file
+- [x] Every idea in the list has limit / how UFO does it / verdict / cost
+- [x] Ideas marked "borrow" are added to uiagent's roadmap (or a follow-up spec) in the right direction, not implemented here
+- [x] The UFO evaluation folder's map lists the new file
+
+## Comments
+
+2026-12-15: `ufo-eval/docs/ufo-vs-uiagent-ideas.md`. Eight ideas (the seven named plus demonstrations), each with uiagent's limit, UFO's module, verdict and cost. Borrowed: sub-tasks as Script structure (direction 1), checking the Script against what was agreed before Publish (1), saving what worked into the App Model on Publish (3), the task-description pairing of demonstrations (2). Not borrowed: vision fallback (breaks headless and determinism, needs a GPU model), multi-app planning (not needed yet), app APIs through MCP (out of scope; the shape to use if vFlash's DLL API is ever wanted), UFO's prompt-only safety guard (uiagent's gate is stronger). Listed in uiagent's `docs/roadmap.md`, "Ideas borrowed from UFO²". ufo-eval's map lists the file.
