@@ -6,7 +6,7 @@ Shared decisions and probe evidence: [spec](../spec.md).
 
 **Blocked by:** 01 (Run a Script in the background), 02 (The engine starts itself, plus the parity test)
 
-**Status:** ready-for-agent
+**Status:** done (2026-12-16)
 
 - [x] A published Script can be previewed and run by command with a Parameter file and single overrides; each step is printed as it happens
 - [x] Invalid values, dangerous steps and another open Project stop the run before anything happens, with exit 2 or 1 and the flag or field to fix
