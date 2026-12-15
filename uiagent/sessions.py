@@ -203,7 +203,9 @@ def attach(name: str, args: dict, background: bool = False, idle: float = IDLE, 
     else:
         new = False
     out = call(name, "ui_attach", {**args, **({"__new_instance__": True} if new_instance else {})}, background)
-    if new and not out.get("isError"):
+    if new and out.get("isError"):                      # the session is over already
+        _drop_log(name)
+    elif new:
         say(f"session {name!r} started{' in the background' if background else ''}; it ends when the app closes, after "
             f"{idle:g} minutes without a command, or with: uiagent session detach {name}")
     return out
@@ -246,11 +248,17 @@ def detach(name: str) -> dict:
         if running:
             B._kill(rec["pid"])
     _file(name).unlink(missing_ok=True)
-    try:
-        (folder() / f"{name}.log").unlink(missing_ok=True)
-    except OSError:                                     # its process is just closing it
-        pass
+    _drop_log(name)
     return rec
+
+
+def _drop_log(name: str) -> None:
+    end = time.monotonic() + 3
+    while time.monotonic() < end:
+        try:
+            return (folder() / f"{name}.log").unlink(missing_ok=True)
+        except OSError:                                 # its process is just ending
+            time.sleep(0.05)
 
 
 # ------------------------------------------------------------------ the session's process

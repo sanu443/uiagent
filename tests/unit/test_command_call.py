@@ -382,3 +382,4 @@ def test_a_real_session_process_starts_answers_and_leaves_nothing(tmp_path, monk
     assert code == 1 and "no window matches" in err
     until(lambda: began[0].poll() is not None)
     assert began[0].poll() == 0 and S.sessions() == []
+    assert list(S.folder().iterdir()) == []
