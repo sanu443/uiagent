@@ -114,7 +114,7 @@ def run(ctx, a) -> dict:
         if reply.get("question"):
             raise Question(str(result), reply["question"])
         if reply.get("ended"):
-            raise Failed(f"session {a.session!r} ended: {reply['ended']}. Attach again: {S.ATTACH}")
+            raise Failed(f"session {a.session!r} ended: {reply['ended']}. Attach again: {S.how_to_attach(a.session)}")
         raise Failed(str(result))
     ctx.say(result if isinstance(result, str) else json.dumps(result, indent=1, ensure_ascii=False))
     if isinstance(result, dict) and result.get("ok") is False or \

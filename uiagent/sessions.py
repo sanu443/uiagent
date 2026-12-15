@@ -39,7 +39,6 @@ from .runlog import OFF
 IDLE = 120.0                # minutes without a command after which a session ends
 TICK = 1.0                  # seconds between looks at the app while no command comes
 START_TIMEOUT = 60          # the one-file exe unpacks itself first
-ATTACH = "uiagent call ui_attach"
 
 _adv = ctypes.WinDLL("advapi32", use_last_error=True)
 
@@ -137,15 +136,19 @@ def sessions() -> list:
     return [r for r in (record(f.stem) for f in sorted(folder().glob("*.json"))) if r]
 
 
+def how_to_attach(name: str) -> str:
+    return "uiagent call ui_attach" + (f" --session {name}" if name != "default" else "")
+
+
 def _live(name: str) -> dict:
     """The running session `name`, or SessionError saying why there is none."""
     rec = record(name)
     if rec and rec["running"]:
         return rec
     if rec:
-        raise SessionError(f"session {name!r} ended: {rec['ended']}. Attach again: {ATTACH}")
+        raise SessionError(f"session {name!r} ended: {rec['ended']}. Attach again: {how_to_attach(name)}")
     others = ", ".join(r["name"] for r in sessions() if r["running"])
-    raise SessionError(f"no session {name!r} (running: {others or 'none'}). Attach first: {ATTACH}")
+    raise SessionError(f"no session {name!r} (running: {others or 'none'}). Attach first: {how_to_attach(name)}")
 
 
 # ------------------------------------------------------------------ the commands' side

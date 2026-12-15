@@ -339,6 +339,16 @@ def test_the_pipe_is_for_this_user_only(cli):
     assert who == sid or who == "LA" and sid.endswith("-500")      # LA: SDDL's short name of that account
 
 
+def test_the_pipe_refuses_network_clients(cli):
+    """Through \\\\localhost the same user counts as a network client (a stdlib pipe lets that in)."""
+    import _winapi as W
+    cli("call", "ui_attach", "--window", "One")
+    path = S.address(S.record("default")["pipe"]).replace("\\\\.\\", "\\\\localhost\\")
+    with pytest.raises(OSError):
+        W.CreateFile(path, W.GENERIC_READ | W.GENERIC_WRITE, 0, 0, W.OPEN_EXISTING, 0, 0)
+    assert cli("call", "ui_snapshot")[0] == 0
+
+
 def test_a_pipe_of_another_process_is_not_trusted(cli, monkeypatch):
     cli("call", "ui_attach", "--window", "One")
     with monkeypatch.context() as m:
