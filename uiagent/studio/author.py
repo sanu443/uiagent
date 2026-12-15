@@ -15,7 +15,7 @@ headlessly"). Standard library only; it uses only routes the Studio page uses.
   py -m uiagent author approve [RID] | deny [RID]             answer one (default: the only pending one)
   py -m uiagent author script [--code]                        the current Script: steps in plain words, revision,
                                                               published, needs a passing run; --code its Python
-  py -m uiagent author test-run [--param k=v ...] [--confirm] [--real] [--switch open|restart|here]
+  py -m uiagent author test-run [--param k=v ...] [--set SCOPE/ID] [--confirm] [--real] [--switch open|restart|here]
                                                               a Test run (on the playground); prints each step,
                                                               expected vs found on a failure
   py -m uiagent author publish [--revision N]
@@ -38,7 +38,7 @@ import sys
 from pathlib import Path
 from typing import Optional, TextIO
 
-from ..commands import Failed, Parser, Question, finish
+from ..commands import Failed, Parser, Question, finish, pairs
 from .client import ApiError, Client
 
 
@@ -67,6 +67,14 @@ def _short(v, n: int = 100) -> str:
     s = v if isinstance(v, str) else json.dumps(v, ensure_ascii=False)
     s = " ".join(s.split())
     return s if len(s) <= n else s[: n - 1] + "…"
+
+
+def playground(client: Client, app: str) -> dict:
+    """The app's playground Project."""
+    for x in client.get("/api/apps/{}/projects", app)["projects"]:
+        if x.get("playground"):
+            return x
+    raise Failed(f"{app} has no playground Project (add one in Studio, or POST .../projects)")
 
 
 class Author:
@@ -110,10 +118,7 @@ class Author:
     def new(self, a) -> dict:
         project = a.project
         if a.playground:
-            plays = [x for x in self.c.get("/api/apps/{}/projects", a.app)["projects"] if x.get("playground")]
-            if not plays:
-                raise Failed(f"{a.app} has no playground Project (add one in Studio, or POST .../projects)")
-            project = plays[0]["id"]
+            project = playground(self.c, a.app)["id"]
         body = {"provider": a.provider, "for_script": True, "script": a.script, "project": project}
         if a.background:
             body["background"] = True
@@ -229,6 +234,10 @@ class Author:
             code = self.c.get("/api/apps/{}/scripts/{}/code", self.st["app"], self.st["script"])["code"]
             self.p(code)
             return {"code": code}
+        return {"script": self.show()}
+
+    def show(self) -> dict:
+        """Print the current Script in plain words."""
         s = self.c.get("/api/apps/{}/scripts/{}", self.st["app"], self.st["script"])
         title = (s.get("script") or {}).get("title") or s.get("title") or self.st["script"]
         pub = f"published revision {s['published']}" if s.get("published") else "not published"
@@ -239,12 +248,13 @@ class Author:
             self.p("Parameters: " + ", ".join(f"{x['name']}={x.get('default', '')!r}" for x in params))
         for i, line in enumerate(s.get("steps_text") or [], 1):
             self.p(f"{i:>3}. {line}")
-        return {"script": s}
+        return s
 
     def test_run(self, a) -> dict:
         self.need("app", "script")
-        values = dict(kv.split("=", 1) for kv in a.param)
-        body = {"test": True, "values": values}
+        body = {"test": True, "values": pairs(a.param)}
+        if a.set:
+            body["set"] = a.set
         if self.st.get("project"):
             body["project"] = self.st["project"]
         if a.confirm:
@@ -277,7 +287,7 @@ class Author:
                     self.p(f"FAILED: could not run: {ev['error']}")
                 else:
                     secs = f" in {ev['seconds']:.1f} s" if ev.get("seconds") is not None else ""
-                    self.p(("PASSED" if ev.get("ok") else f"FAILED at step {ev.get('failed_step')}") + secs
+                    self.p(("PASSED" if ev.get("ok") else f"FAILED at step {ev['failed_step'] + 1}") + secs
                            + (f"  (run {ev['run']})" if ev.get("run") else ""))
 
         try:
@@ -319,6 +329,16 @@ class Author:
         return dict(self.st)
 
 
+def test_run_options(p: argparse.ArgumentParser) -> None:
+    """The options of a Test run (`Author.test_run`), also those of `uiagent script test-run`."""
+    p.add_argument("--param", action="append", default=[], metavar="NAME=VALUE", help="a value for this run only")
+    p.add_argument("--set", metavar="SCOPE/ID", help="run with this Parameter file (default: the default one)")
+    p.add_argument("--confirm", action="store_true", help="run the dangerous steps Studio listed")
+    p.add_argument("--real", action="store_true", help="run on a real Project, after Studio's warning")
+    p.add_argument("--switch", choices=("open", "restart", "here"),
+                   help="another Project is open: open the target in the app, restart the app on it, or run here")
+
+
 def parser() -> argparse.ArgumentParser:
     ap = Parser(prog="uiagent author", description="Drive Studio as the Author, with no browser.")
     ap.add_argument("--url", default=os.environ.get("UIAGENT_STUDIO_URL"),
@@ -348,10 +368,7 @@ def parser() -> argparse.ArgumentParser:
     sc = sub.add_parser("script")
     sc.add_argument("--code", action="store_true")
     t = sub.add_parser("test-run")
-    t.add_argument("--param", action="append", default=[], help="name=value")
-    t.add_argument("--confirm", action="store_true", help="run the dangerous steps Studio listed")
-    t.add_argument("--real", action="store_true", help="Test-run on a real Project after Studio's warning")
-    t.add_argument("--switch", choices=("open", "restart", "here"))
+    test_run_options(t)
     pb = sub.add_parser("publish")
     pb.add_argument("--revision", type=int)
     sub.add_parser("status")

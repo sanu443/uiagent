@@ -24,6 +24,7 @@ class FakeConversation:
     def __init__(self, fake, system, tools, model):
         self.fake, self.system, self.tools, self.model = fake, system, list(tools), model
         self.sent: list = []
+        self.cancelled = False
         self.proc = None
         self.models, self.current_model = [], model
 
@@ -33,6 +34,7 @@ class FakeConversation:
     def send(self, text):
         from uiagent.studio.chats import SUMMARY_SYSTEM
         self.sent.append(text)
+        self.cancelled = False
         if self.system == SUMMARY_SYSTEM:
             turn = self.fake.summary
         else:
@@ -43,11 +45,13 @@ class FakeConversation:
             if callable(ev):            # a test's look at Studio in the middle of the turn
                 ev()
                 continue
+            if self.cancelled:
+                break
             yield ev
         yield {"type": "done", "stats": {"seconds": 0.1}}
 
     def cancel(self):
-        pass
+        self.cancelled = True
 
     def close(self):
         if self.proc:
