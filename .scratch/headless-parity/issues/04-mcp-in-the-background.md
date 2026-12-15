@@ -6,7 +6,7 @@ Shared decisions and probe evidence: [spec](../spec.md).
 
 **Blocked by:** 01 (Run a Script in the background)
 
-**Status:** ready-for-agent
+**Status:** done (2026-12-16)
 
 - [x] Claude Code, started with that config, starts Notepad++ in the background, types text and reads it back
 - [x] The MCP handshake and all tools work over stdio on the hidden desktop, from source and from the exe
