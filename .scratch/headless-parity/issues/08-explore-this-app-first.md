@@ -6,7 +6,7 @@ Shared decisions and probe evidence: [spec](../spec.md).
 
 **Blocked by:** 04 (MCP in the background), 05 (Full Script creation from the terminal), 07 (Projects, Exploration and App Model from the terminal)
 
-**Status:** ready-for-agent
+**Status:** done (2026-12-16)
 
 - [x] At a terminal it is a question; with no one to answer, exit 2 names the two flags that answer it
 - [x] An agent using MCP is told the app has no App Model and to ask the user before exploring; it never explores on its own
