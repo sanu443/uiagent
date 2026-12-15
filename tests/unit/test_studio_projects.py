@@ -205,6 +205,19 @@ def test_the_same_project_open_runs_without_asking(studio, dirs):  # noqa: F811
     assert code == 200 and events(stream)[-1]["ok"] and "File > Open Project..." not in studio.pc.app.fired()
 
 
+
+def test_the_project_in_the_win32_caption_counts_when_the_uia_name_is_the_product(studio, dirs):  # noqa: F811
+    # SWT (Eclipse) reports "Eclipse SDK" as the shell's UIA Name; only its Win32 caption names the workspace
+    studio.pc.app = project_app()
+    studio.pc.app.main.root.name = "Fake SDK"
+    studio.pc.app.main.root.title = f"Fake - {dirs / 'work' / 'alpha'}"
+    a, alpha, beta = setup(studio, dirs)
+    sid = studio("POST", f"/api/apps/{a['id']}/scripts", {"script": GENERAL})[1]["id"]
+    code, stream = studio("POST", f"/api/apps/{a['id']}/scripts/{sid}/run",
+                          {"project": alpha["id"], "values": {"name": "P4"}})
+    assert code == 200 and events(stream)[-1]["ok"], stream
+
+
 # ------------------------------------------------------------------------------ the target Project on a fresh start
 
 def test_a_fresh_start_passes_the_project_path_when_the_app_model_says_how(studio, dirs):  # noqa: F811

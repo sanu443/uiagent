@@ -256,7 +256,9 @@ def same(x: Optional[str], y: Optional[str]) -> bool:
 
 
 def _titles(backend) -> list:
-    return [str(w.name or "") for w in backend.snapshot().children]
+    """Each window's UIA Name and its Win32 caption (`title`): SWT names the shell after the product
+    ("Eclipse SDK"); only the caption shows the workspace."""
+    return [t for w in backend.snapshot().children for t in {str(w.name or ""), str(w.title or "")} if t]
 
 
 def shows(backend, project: dict) -> bool:
