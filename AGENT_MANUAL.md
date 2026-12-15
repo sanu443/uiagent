@@ -38,6 +38,10 @@ uiagent.exe app      list | find NAME | add NAME | add [NAME] --exe PATH | chang
 uiagent.exe engine   status | start [--background] | stop [--force]
 uiagent.exe provider status [P] [--deep] | login P [--host H] | token copilot [--env NAME] [--host H] | logout P | models P
 uiagent.exe settings show | set KEY=VALUE... | tools
+uiagent.exe chat     list APP | new APP ... | show | say APP CHAT TEXT | change | cancel | reset | delete
+uiagent.exe script   list APP | show | code | save APP FILE [--id S] | delete | revisions | compare | rollback | publish
+                     | test-run | repair APP SCRIPT RUN
+uiagent.exe params   list | create APP SCRIPT NAME ... | change APP SCRIPT SCOPE/ID ... | delete
 uiagent.exe author   apps | projects [APP] | new APP ... | use CHAT | say TEXT | approvals | approve | deny
                      | script [--code] | test-run ... | publish | status
 ```
@@ -203,7 +207,7 @@ It writes one run log per server process (`UIAGENT_LOG=off` switches that off).
 ### `run RECIPE.json`, `run-script X.zip`
 Replay a recorded recipe, or a Script exported from Studio. Exit 0 passed, 1 failed, 2 no app.
 
-### Studio from the terminal: `app`, `engine`, `provider`, `settings`, `author`
+### Studio from the terminal: `app`, `engine`, `provider`, `settings`, `chat`, `script`, `params`, `author`
 What the Studio GUI does, without it. `uiagent.exe <group> --help` and `uiagent.exe <group> <command> --help` list every
 option. They share one background process, the engine: the first command that needs it starts it without a window and
 says so on stderr; the next ones use it. Nothing has to be started by hand.
@@ -233,6 +237,22 @@ uiagent.exe engine stop                               # exit 2 while a Studio wi
 
 `author` makes a Script by talking to the LLM in a Studio chat: `author new APP`, `author say "..."`, `author script`,
 `author test-run`, `author publish`. It remembers the chat between calls.
+
+`chat`, `script` and `params` do the same and more, with the app and the chat or Script named in each call:
+
+```
+uiagent.exe script save editor draft.json             # a new Script from JSON (see SCRIPTS), no LLM; prints its id
+uiagent.exe script show editor new-tab --out d.json   # edit d.json, then: script save editor d.json --id new-tab
+uiagent.exe script test-run editor new-tab --param name=Demo   # on the playground Project; exit 2 asks first
+uiagent.exe script repair editor new-tab RUN          # a failed run (its id was printed) into a new chat
+uiagent.exe chat say editor CHAT ""                   # sends it to the agent, which answers with a new revision
+uiagent.exe script publish editor new-tab             # refused until a run of the agent's repair has passed
+uiagent.exe script revisions editor new-tab           # also: compare editor new-tab 1 2, rollback editor new-tab 1
+uiagent.exe params create editor new-tab "Small" --param name=A --default   # a Parameter file; --scope operator: this PC
+uiagent.exe params change editor new-tab author/small --param name=B        # what you leave out stays
+uiagent.exe chat new editor --for-script --provider claude      # then chat say, show, change, reset, delete
+uiagent.exe chat cancel editor CHAT                   # from another terminal: stop the answer in progress (its `say` may then exit 1)
+```
 
 ### `studio`
 The GUI (opens in a window; `--no-window` only serves `http://127.0.0.1:8770`). Running the exe with no

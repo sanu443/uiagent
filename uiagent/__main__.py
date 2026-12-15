@@ -20,7 +20,8 @@
   python -m uiagent call ui_act --action click --target e12   # (sessions.py); `session list` / `session detach`
   python -m uiagent report                                # failure report of the newest log
   python -m uiagent mcp-config --out uiagent-mcp.json         # Copilot CLI: --additional-mcp-config @uiagent-mcp.json
-  python -m uiagent app list                              # Studio from the terminal: app, engine, provider, settings
+  python -m uiagent app list                              # Studio from the terminal: app, engine, provider, settings,
+                                                          # chat, script, params
                                                           # (uiagent/commands/; they start the engine themselves)
   uiagent.exe --version                                   # the commit this exe was built from (AGENT_MANUAL.md)
 """
