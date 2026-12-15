@@ -6,7 +6,7 @@ Shared decisions and probe evidence: [spec](../spec.md).
 
 **Blocked by:** 01 (Run a Script in the background)
 
-**Status:** ready-for-agent
+**Status:** done (2026-12-16)
 
 - [x] Claude Code, started with that config, starts Notepad++ in the background, types text and reads it back
 - [x] The MCP handshake and all tools work over stdio on the hidden desktop, from source and from the exe
@@ -27,12 +27,12 @@ Shared decisions and probe evidence: [spec](../spec.md).
   it as an app. From the exe, `pid` is the one-file unpacker, the parent of the real process.
 - `engine.ensure(background=True)` / `uiagent engine start --background`: the engine on the hidden desktop. `EngineError`
   (exit 1) when one already runs on another desktop, since there is one per data folder. `/api/engine` now has `desktop`.
-- An engine must not call `track` in its own process: the provider CLIs it starts would be recorded as apps and closed by
-  `background close`. An app it starts on the hidden desktop is therefore not in `background list` yet; ticket 06 decides
-  (for example, start it from a short `background.run` child that calls `track`, `start`).
-- The MCP server does call `track`, at the first app it starts: its children are apps. `save` after the app is up and at the end.
-- `registered.find(name)` / `registered.start(session, app, new_instance)` are the start-or-attach of `ui_start`. A session host
-  can use them as they are. `AlreadyOpen.fact` is the question without the command line's flags.
+- An engine on the hidden desktop calls `track` when it starts, and `runs.start_or_attach` calls `save`, so every app it starts is
+  in `background list`. Helpers such as provider CLIs start inside `background.outside()`, so `background close` never ends
+  them. Use it for any other long-lived helper. (Ticket 07's `track` in `default_backend` is gone.)
+- `uiagent call ui_start` starts a session as `ui_attach` does; both ask with exit 2 and `--new-instance`. `ui_attach` has the argument
+  `new_instance` now, so the check in `sessions._tool` moved to `registered.launch`.
+- `registered.find(name)` / `registered.start(session, app, new_instance)` are the start-or-attach of `ui_start`. `AlreadyOpen.fact` is the question without the command line's flags.
 - `actions.check_cap` refuses the `keyboard` and `mouse` policies on the hidden desktop, also for Scripts.
 
 **Decisions**
@@ -51,6 +51,9 @@ Shared decisions and probe evidence: [spec](../spec.md).
   desktop with the demo app). It now waits that out, as `ui_act` did.
 - `background close` did nothing for an app behind a `.cmd` that waits for it. It now closes the recorded children too.
 
+- Commands started together could leave an engine that took over when the first one was stopped (ticket 02's test failed
+  about 1 in 20). `engine.ensure` now waits until its own engine has given up.
+
 **Checked**
 
 - `tests/integration/test_mcp_background.py`, from source and with the built exe: every tool over stdio on the demo app, with
@@ -58,12 +61,20 @@ Shared decisions and probe evidence: [spec](../spec.md).
   refusal: `ui_learn` (no agent configured) and `ui_note_screen` (a screen not in the App Model).
 - The same file with `UIAGENT_BACKGROUND_CHAT=1`, source and exe, Claude Sonnet: Claude Code with the `mcp-config --background` file
   started Notepad++, typed and read back the text; a Studio chat did the same from an engine on the user's desktop, and its
-  Run > Run... waited for an Approval, which was denied. Notepad++ never had the foreground; its tabs and notes are unchanged.
+  Run > Run... waited for an Approval, which was denied. Notepad++ never had the foreground. These
+  runs used the normal session; `session.xml` and `backup\` were the same afterwards.
 - The detached launcher and the engine with its login console on the user's desktop (a fake `claude`), source and exe.
+
+- The "In the background" box of a chat's Tools menu, once by hand: Studio's page in Edge on the hidden desktop, ticked with
+  `uiagent call`.
 
 **Not verified**
 
-- A chat with Copilot. The "In the background" box in a chat's Tools menu was not clicked in a browser (the JS parses and
-  its route is tested).
+- The two Notepad++ chats on the final commit. They passed (source and exe) before the merge of tickets 03 and 07. Since then
+  the test uses a separate Notepad++ with its own settings folder, and that version has not been run: ticket 06 held the app
+  lock. Run `UIAGENT_BACKGROUND=1 UIAGENT_BACKGROUND_CHAT=1 py -m pytest tests/integration/test_mcp_background.py`.
+- Ticket 07's background Survey and ticket 03's Notepad++/Eclipse test after the changes here to engine tracking and
+  `sessions.py` (same reason; their unit tests pass).
+- A chat with Copilot.
 - The question with a copy open on the user's own desktop: a second hidden desktop stood in for it.
 - A Sandbox chat on a real app with the engine on the hidden desktop (unit test only).
