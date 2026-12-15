@@ -5,6 +5,7 @@ detailed log, but every string in it first goes through a `Sanitizer`, and the f
 (`report`) is short enough for a person to read before they pass it on. Nothing here sends anything anywhere.
 
 Sanitizing (in this order, on every string of every event):
+  0. secrets, in every mode: GitHub/API tokens, `password=…` / `token: …` values -> <SECRET>
   1. configured terms (`UIAGENT_REDACT_FILE`: one term per line, `term => <PLACEHOLDER>` to choose the
      placeholder, default <PROJECT>): project, vehicle, ECU, customer names the patterns can't know
   2. URLs -> <URL>, e-mail addresses -> <USER>, UNC and drive paths (quoted ones whole) and any token with a
@@ -17,6 +18,9 @@ Sanitizing (in this order, on every string of every event):
      a file of extra allowed labels, one per line) or the name of a control the user commands (`COMMAND_ROLES`:
      button, menu item, tab, checkbox ... and a field's label=). So window titles, documents, fields, list/tree
      items and plain text go; the app's own button and menu words stay. Selectors keep their shape.
+Names-only mode (`UIAGENT_LOG_NAMES_ONLY=1`, `uiagent test --names-only`): only steps 0 and 1 run. Paths, user and
+host names, numbers and UI text stay, for a PC where only a project's names must not leave (docs/headless.md).
+The redact file defaults to %LOCALAPPDATA%\\uiagent\\local\\redact.txt when it exists (`default_redact_file`).
 
 The log (`UIAGENT_LOG`: a .jsonl file, or a folder that gets one file per run) has one JSON object per line:
   {"t": "12:03:04.512", "s": 1.234, "src": "test" | "mcp" | "py", "kind": ..., ...fields}
@@ -82,6 +86,10 @@ _DIGITS = re.compile(r"\b\d{5,}\b")
 _SERIAL = re.compile(r"\b(?=[A-Za-z0-9_-]*\d{3})(?=[A-Za-z0-9_-]*[A-Za-z])[A-Za-z0-9_-]{6,}\b")
 _QUOTED = re.compile(r"(\"|')((?:(?!\1).){0,300}?)\1")   # {0,}: an empty '' keeps the pairs in step
 _PLACEHOLDER = re.compile(r"^<[A-Z ]+>$")
+_SECRET = re.compile(r"\b(?:gh[pousr]_[A-Za-z0-9]{20,}|github_pat_\w{20,}|sk-[\w-]{20,}|xox[abp]-[\w-]{10,})\b")
+_SECRET_KV = re.compile(r"(?i)\b(password|passwd|pwd|token|secret|api[_-]?key|license[_ -]?key)(\s*[=:]\s*)"
+                        r"(?!<SECRET>)(\"[^\"]*\"|'[^']*'|[^\s,;&]+)")
+_BEARER = re.compile(r"(?i)\b(bearer|token)\s+[A-Za-z0-9._~+/=-]{16,}")
 UI_FIELDS = {"title", "name", "value", "window", "label", "help"}
 RAW_FIELDS = {"commit", "kind", "src", "t"}   # written by uiagent itself: a git hash is not a serial number
 
@@ -111,6 +119,17 @@ def _identity() -> list:
     return words
 
 
+def default_redact_file() -> Path:
+    """The redact file of this PC when none is given: %LOCALAPPDATA%\\uiagent\\local\\redact.txt (outside any repo)."""
+    return Path(os.environ.get("LOCALAPPDATA") or Path.home()) / "uiagent" / "local" / "redact.txt"
+
+
+def _secrets(s: str) -> str:
+    s = _SECRET.sub("<SECRET>", s)
+    s = _BEARER.sub(lambda m: m.group(1) + " <SECRET>", s)
+    return _SECRET_KV.sub(lambda m: m.group(1) + m.group(2) + "<SECRET>", s)
+
+
 def _read_lines(path: Optional[str]) -> list:
     if not path:
         return []
@@ -125,29 +144,39 @@ class Sanitizer:
     """Replaces private details in text with placeholders (module docstring). `terms`: [(text, placeholder)]."""
 
     def __init__(self, terms: Iterable = (), *, strict: bool = False, allow: Iterable[str] = (),
-                 identity: Optional[list] = None):
-        self.strict = strict
+                 identity: Optional[list] = None, names_only: bool = False):
+        self.names_only = names_only
+        self.strict = strict and not names_only
         self.allow = GENERIC_UI | {a.lower() for a in allow}
         pairs = [(x, "<PROJECT>") if isinstance(x, str) else tuple(x) for x in terms]
-        pairs += identity if identity is not None else _identity()
+        if not names_only:
+            pairs += identity if identity is not None else _identity()
         pairs = sorted({(t, p) for t, p in pairs if t}, key=lambda tp: -len(tp[0]))
         self._words = [(re.compile(r"(?<![\w])" + re.escape(t) + r"(?![\w])", re.I), p) for t, p in pairs]
 
     @classmethod
-    def from_env(cls, strict: Optional[bool] = None, redact_file: Optional[str] = None) -> "Sanitizer":
+    def from_env(cls, strict: Optional[bool] = None, redact_file: Optional[str] = None,
+                 names_only: Optional[bool] = None) -> "Sanitizer":
         terms = []
-        for line in _read_lines(redact_file or os.environ.get("UIAGENT_REDACT_FILE")):
+        for line in _read_lines(redact_file or os.environ.get("UIAGENT_REDACT_FILE") or str(default_redact_file())):
             t, sep, p = line.partition("=>")
             p = p.strip() if sep and p.strip() else "<PROJECT>"
             terms.append((t.strip(), p if p.startswith("<") else f"<{p.upper()}>"))
         if strict is None:
             strict = os.environ.get("UIAGENT_LOG_STRICT", "").lower() in ("1", "true", "yes", "on")
-        return cls(terms, strict=strict, allow=_read_lines(os.environ.get("UIAGENT_LOG_ALLOW")))
+        if names_only is None:
+            names_only = os.environ.get("UIAGENT_LOG_NAMES_ONLY", "").lower() in ("1", "true", "yes", "on")
+        return cls(terms, strict=strict, allow=_read_lines(os.environ.get("UIAGENT_LOG_ALLOW")), names_only=names_only)
 
     # ---- strings
     def text(self, s: str, *, ui: bool = False) -> str:
         """`s` with private details replaced. `ui`: the whole string is a UI text (a title/name/value field)."""
         if not isinstance(s, str) or not s:
+            return s
+        s = _secrets(s)
+        if self.names_only:
+            for rx, ph in self._words:
+                s = rx.sub(ph, s)
             return s
         s = _URL.sub("<URL>", s)                   # whole URLs, mails and paths first: a name inside them goes too
         s = _EMAIL.sub("<USER>", s)
@@ -278,7 +307,11 @@ def screen_of(backend, max_nodes: int = 120) -> str:
 
 
 def commit(repo: Optional[Path] = None) -> str:
-    """`<short hash> <subject>` of the uiagent checkout this code runs from, or "" (no git, an exe)."""
+    """`<short hash> <subject>` of the uiagent this code is: the exe's baked-in build info (`build-exe.ps1` writes
+    `uiagent/_buildinfo.py`), else the git checkout it runs from, else ""."""
+    from .frozen import build_info
+    if repo is None and build_info().get("commit"):
+        return build_info()["commit"]
     repo = repo or Path(__file__).resolve().parent.parent
     try:
         out = subprocess.run(["git", "-C", str(repo), "-c", f"safe.directory={repo.as_posix()}",
@@ -317,11 +350,17 @@ def _first(events, kind, pred=lambda e: True):
     return next((e for e in events if e.get("kind") == kind and pred(e)), None)
 
 
+def names_only_log(path) -> bool:
+    """Whether a log was written in names-only mode (its `run.start` or `mcp.init` says so)."""
+    return any(e.get("names_only") for e in read(path) if e.get("kind") in ("run.start", "mcp.init"))
+
+
 def report(path, *, goal: str = "", commit_line: str = "", tree_lines: int = 60) -> str:
     """The Markdown failure report of a log (the template of the test loop: docs/headless.md). Fields the log
     can't fill say so in angle brackets, for the person or agent writing the report to finish."""
     ev = read(path)
     start = _first(ev, "run.start") or {}
+    names_only = names_only_log(path)
     goal = goal or start.get("goal") or "<TEST GOAL>"
     commit_line = commit_line or start.get("commit") or "<commit>"
     lines = ["# Failure report", f"- Commit: {commit_line}", f"- Test goal: {goal}"]
@@ -387,7 +426,7 @@ def report(path, *, goal: str = "", commit_line: str = "", tree_lines: int = 60)
         lines += ["", f"## The agent's own notes ({len(steps)}; last 15, sanitized)"]
         lines += [f"- {e.get('kind', '')[6:]}: {str(e.get('text') or '')[:300]}" for e in steps[-15:]]
     if calls:
-        ids = Sanitizer(identity=[])           # pids and window handles in results: <ID>, not a self-check hit
+        ids = Sanitizer(identity=[], names_only=names_only)   # pids, handles: <ID> (names-only: kept as logged)
         lines += ["", f"## MCP tool calls ({len(calls)}, {len(bad)} failed; last 15, sanitized)"]
         for e in calls[-15:]:
             r = e.get("error") or e.get("result") or ""
@@ -416,7 +455,9 @@ def leaks(text: str, sanitizer: Optional[Sanitizer] = None) -> list:
     san = sanitizer or Sanitizer.from_env()
     out = []
     for n, line in enumerate(text.splitlines(), 1):
-        for name, rx in _LEAK_CHECKS:
+        if _secrets(line) != line:
+            out.append(f"line {n}: a secret")
+        for name, rx in ([] if san.names_only else _LEAK_CHECKS):
             if rx.search(line):
                 out.append(f"line {n}: {name}")
         for rx, ph in san._words:

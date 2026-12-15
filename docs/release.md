@@ -1,0 +1,72 @@
+# The release loop: home builds the exe, the work PC downloads it
+
+How uiagent gets from the home PC (Claude Code, the source) to the work PC (GitHub Copilot, vFlash), and how
+a failure gets back. Replaces the earlier loop in which the work PC cloned the repo and ran from source
+(that tested the checkout and the Python setup more than uiagent, and took a full procedure each time).
+
+## The loop
+
+```
+home: Claude Code fixes code + AGENT_MANUAL.md, commits, pushes
+      .\publish-release.ps1  ──► GitHub release `test-latest` (uiagent.exe, AGENT_MANUAL.md, SHA256SUMS.txt)
+work: Copilot: curl.exe the two files ──► uiagent.exe --version ──► reads the manual ──► runs the test
+      ──► "PASSED, commit <hash>" or a failure report (names-only: only project names hidden)
+home ◄── the person reads it and pastes it into Claude Code with the fix prompt
+```
+
+The prompts: [prompts/copilot-test.md](prompts/copilot-test.md) (work) and
+[prompts/claude-fix.md](prompts/claude-fix.md) (home). The operating manual the work PC reads:
+[../AGENT_MANUAL.md](../AGENT_MANUAL.md). Claude Code always runs on the home PC, also when reached
+remotely, so it builds and publishes itself; no CI is involved.
+
+## Why a rolling GitHub release
+
+- The repo is public, so a release asset has a fixed URL that needs no sign-in, no `gh`, no git:
+  `https://github.com/sanu443/uiagent/releases/download/test-latest/<file>`. One `curl.exe` command (built
+  into Windows) fetches just the exe (about 16 MB); the source is never downloaded.
+- The tag `test-latest` is replaced on every publish (deleted with its tag, created again at the new
+  commit), so the URLs never change and the work prompt never needs editing. It is a pre-release, so it is
+  not GitHub's "latest release".
+- A separate binaries-only repository was considered: it adds a second repo to keep in step and gives
+  nothing a release asset does not.
+- One exe serves both uses: with arguments it is the headless CLI and MCP server, with none it opens Studio.
+  A separate headless build would save little (Studio's own files are a small part of the 16 MB, which is
+  mostly Python and pywinauto) and would be a second artifact to keep in step.
+
+## What is in a release
+
+| Asset | Made by |
+|---|---|
+| `uiagent.exe` | `build-exe.ps1` (PyInstaller one-file): uiagent, Studio, pywinauto, the UIA bridge, and `workspace/apps` (so `uiagent.exe test <app>/<script>` finds the Scripts of that commit). The commit is baked in (`uiagent/_buildinfo.py`, generated and deleted by the build, never committed; `frozen.build_info`), and `uiagent.exe --version` prints it |
+| `AGENT_MANUAL.md` | hand-written, committed at the repo root; changes in the same commit as the behavior it describes |
+| `SHA256SUMS.txt` | `publish-release.ps1` |
+
+## `publish-release.ps1`
+
+`.\publish-release.ps1 [-Tag test-latest] [-SkipTests] [-AllowUnpushed]`, in order:
+
+1. Refuses a dirty tree or a HEAD that is not on `origin/<branch>` (the release must be a commit anyone can
+   see), unless `-AllowUnpushed`.
+2. `py -3 -m pytest tests/unit` (without the stdio handshake test, which needs visible windows).
+3. `build-exe.ps1`, then `dist\uiagent.exe --version` must show HEAD's short hash.
+4. Stages exe, manual and checksums in `.release\` (ignored by git).
+5. `gh release delete test-latest --cleanup-tag`, `gh release create test-latest --target <sha> --prerelease`.
+6. Downloads the exe back through the public URL and compares hashes.
+
+Needs `gh` signed in with push rights (`gh auth status`). The URLs give 404 for the few seconds between
+delete and create.
+
+## Privacy in this loop
+
+The work report is written in **names-only** mode (`--names-only`, `UIAGENT_LOG_NAMES_ONLY=1`;
+`uiagent/runlog.py`): only the terms in the work PC's `%LOCALAPPDATA%\uiagent\local\redact.txt` and secrets
+are hidden. Paths, user and host names and vFlash's UI text stay, because hiding them removed the evidence
+needed to fix failures. Project values (project file path) live in `%LOCALAPPDATA%\uiagent\local\params.json`
+on the work PC and reach a Script through `uiagent test --params-file`. Neither file is in the repo or the
+release. The standard and strict modes remain for other uses ([headless.md](headless.md)).
+
+## Checks
+
+`tests/unit/test_runlog.py`: names-only mode, secrets in every mode, the default redact file,
+`test --names-only --params-file`, `--version`. The build and publish themselves are checked by
+`publish-release.ps1` steps 3 and 6.

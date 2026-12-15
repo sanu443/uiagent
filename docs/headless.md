@@ -7,26 +7,18 @@ the failure report). Tests: `tests/unit/test_runlog.py`.
 ## The test loop this serves
 
 uiagent is developed on one PC (home: Claude Code, the repo on GitHub) and tested against an app that only
-exists on another (work: vFlash, driven by GitHub Copilot CLI). GitHub carries the code; a person carries a
-short **failure report** back. Nothing else leaves the work PC.
-
-```
-home: Claude fixes the code, pushes ─► GitHub ─► work: git reset --hard origin/<branch>
-                                                        uiagent test … (a Script)        ┐ each writes the
-                                                        copilot -p … + uiagent MCP       ┘ sanitized run log
-home ◄── the person pastes the report ◄── uiagent report (or the report `test` prints) ◄─┘
-```
-
-The two reusable prompts: [prompts/copilot-test.md](prompts/copilot-test.md) (work side: Copilot CLI pulls, runs
-one test in `script` or `agent` mode, prints `PASSED` or the report) and [prompts/claude-fix.md](prompts/claude-fix.md)
-(home side: pasted into Claude Code with the report).
+exists on another (work: vFlash, driven by GitHub Copilot). Home publishes `uiagent.exe` and
+[AGENT_MANUAL.md](../AGENT_MANUAL.md) as the GitHub release `test-latest`; the work PC downloads them (no
+source, no build), runs `uiagent.exe test` or lets Copilot drive the app over MCP, and a person carries the
+**failure report** back. How the release is built and published, and the prompts of both sides:
+[release.md](release.md).
 
 ## Two ways to run, one log
 
 | Way | Command | What drives the app |
 |---|---|---|
-| A Script (deterministic) | `py -m uiagent test <app>/<script> --start --strict` | uiagent's Script runtime, no LLM |
-| An agent over MCP | `py -m uiagent mcp-config --strict --out uiagent-mcp.json`, then `copilot -p "<task>" --additional-mcp-config @uiagent-mcp.json --disable-builtin-mcps --allow-tool uiagent` | Copilot CLI calling uiagent's MCP tools (the accessibility tree) |
+| A Script (deterministic) | `uiagent.exe test <app>/<script> --start --names-only` | uiagent's Script runtime, no LLM |
+| An agent over MCP | `uiagent.exe mcp-config --names-only --out uiagent-mcp.json`, then `copilot -p "<task>" --additional-mcp-config @uiagent-mcp.json --disable-builtin-mcps --allow-tool uiagent` | Copilot CLI calling uiagent's MCP tools (the accessibility tree) |
 
 Both write the same kind of log (`UIAGENT_LOG`, default `%LOCALAPPDATA%\uiagent\logs\`, outside the repo so a
 `git reset --hard` or a commit never touches it). `py -m uiagent report` turns the newest log into the report.
@@ -34,12 +26,16 @@ Both write the same kind of log (`UIAGENT_LOG`, default `%LOCALAPPDATA%\uiagent\
 The log is **on by default**: `uiagent test` always writes one, and `uiagent mcp` (also the server every Studio
 chat starts) writes one per server process when `UIAGENT_LOG` is unset. `UIAGENT_LOG=off` (or `0`, `no`, `none`,
 `false`) switches the MCP server's log off; `uiagent test` still logs, to the default folder. The default log is
-in standard mode; strict mode needs `--strict` or `UIAGENT_LOG_STRICT=1` (`mcp-config --strict` sets it).
+in standard mode; strict mode needs `--strict` or `UIAGENT_LOG_STRICT=1` (`mcp-config --strict` sets it), and
+names-only mode (the work loop's) `--names-only` or `UIAGENT_LOG_NAMES_ONLY=1`. `run.start` and `mcp.init`
+record the mode, and `report` reads it back so its self-check matches.
 
 ### `uiagent test`
 
 `<target>`: a `script.json`, a Script folder, a Python Script (`.py`), or `<app>/<script>` under the workspace
-(`--workspace`, `UIAGENT_WORKSPACE`, else the repo's `workspace/`). Options: `--param k=v`, `--start` (start the
+(`--workspace`, `UIAGENT_WORKSPACE`, else the repo's `workspace/`; the exe carries `workspace/apps`). Options:
+`--param k=v`, `--params-file F` (a JSON object of Parameter values kept on the PC, below `--param`),
+`--names-only`, `--start` (start the
 app from its `app.json` `exe` when it isn't running, `studio/runs.py` `start_or_attach`), `--strict`,
 `--redact FILE`, `--log PATH`, `--goal TEXT` (or `UIAGENT_TEST_GOAL`), `--timeout S` (per step, default 10),
 `--json`. It prints `::step ok|fail` lines (sanitized), the log's path on stderr, and on failure the report.
@@ -79,10 +75,13 @@ private (a path separator, `@`, a dotted or long number, a name this PC or the r
 ## What the sanitizer hides
 
 Every string of every event, and every line these commands print (`runlog.Sanitizer`, its docstring is the
-exact order):
+exact order). **Names-only mode** runs only the first two rows (secrets, redact-file terms) and keeps the rest;
+its self-check looks only for those. The redact file defaults to `%LOCALAPPDATA%\uiagent\local\redact.txt`
+(`runlog.default_redact_file`) when none is given.
 
 | Found | Becomes |
 |---|---|
+| Secrets, in every mode: GitHub/API tokens, `Bearer …`, the value after `password=`, `token:`, `api_key=` … | `<SECRET>` |
 | Terms from the redact file (`--redact` / `UIAGENT_REDACT_FILE`; one per line, `term => <VEHICLE>` picks the placeholder) | `<PROJECT>` or the chosen one |
 | URLs, e-mail addresses | `<URL>`, `<USER>` |
 | Drive, UNC, `%VAR%\`, `~\` and Unix paths, any token with a backslash; quoted paths whole | `<PATH>` |
@@ -104,7 +103,7 @@ git commit hash and message in the report are uiagent's own (`RAW_FIELDS`).
 ## Log format
 
 One JSON object per line: `{"t": "12:03:04.512", "s": 1.234, "src": "test"|"mcp"|"py", "kind": …, …}`. Kinds:
-`run.start` (target, goal, commit, strict), `run.started_app`, `script.start` (`script_title`, total, steps),
+`run.start` (target, goal, commit, strict, names_only), `run.started_app`, `script.start` (`script_title`, total, steps),
 `script.step` (index, text, ok, seconds; a failure adds expected, found, change, screen), `script.done`,
 `py.step`, `run.done`, `run.error` (stage: load / launch / run), `mcp.init`, `mcp.call` (a failed one on the app
 adds `screen`), `agent.plan` / `agent.step` / `agent.finding` (`text`), `agent.result` (`text`, `ok`, and
@@ -114,4 +113,5 @@ adds `screen`), `agent.plan` / `agent.step` / `agent.finding` (`text`), `agent.r
 
 `tests/unit/test_runlog.py`: the sanitizer, the failure report and self-check, `uiagent test` on the fake Script
 app (pass, fail, missing), the MCP call log, the agent's notes and verdict in the report (failed and passed), the
-server logging by default and `UIAGENT_LOG=off`, `mcp-config`.
+server logging by default and `UIAGENT_LOG=off`, `mcp-config`, names-only mode, secrets, the default redact file,
+`--params-file`, `--version`.

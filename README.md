@@ -63,6 +63,11 @@ Copy `dist\uiagent.exe` anywhere; the target PC needs no Python. It takes the sa
 `py -m uiagent`; with no arguments (or a double-click) it opens Studio (`uiagent.exe studio`, `uiagent.exe run recipe.json`, `uiagent.exe mcp`, …). For an MCP client
 use `"command": "C:\\tools\\uiagent.exe", "args": ["mcp"]`. Studio runs Python Scripts through `uiagent.exe run-py`,
 so they can import only the standard library and uiagent. Start-up takes 1–2 s longer (the exe unpacks to %TEMP%).
+`uiagent.exe --version` prints the commit it was built from.
+
+The newest test build is also on GitHub, with its agent manual: `curl.exe -fL --create-dirs -o
+"$env:LOCALAPPDATA\uiagent\bin\uiagent.exe" https://github.com/sanu443/uiagent/releases/download/test-latest/uiagent.exe`
+([AGENT_MANUAL.md](AGENT_MANUAL.md), how it is published: [docs/release.md](docs/release.md)).
 
 ## Studio: the desktop app
 

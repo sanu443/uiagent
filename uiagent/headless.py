@@ -1,17 +1,20 @@
 """Headless test runs, no Studio and no browser: the work-PC side of the test loop (docs/headless.md).
 
-  uiagent test <target> [--param k=v] [--start] [--strict] [--redact FILE] [--log PATH] [--goal TEXT] [--json]
+  uiagent test <target> [--param k=v] [--params-file F] [--start] [--strict | --names-only] [--redact FILE] [--log PATH]
+               [--goal TEXT] [--json]
       Runs one Script and writes a sanitized run log (uiagent/runlog.py). <target>: a script.json, a Script folder,
       a Python Script (.py), or `<app>/<script>` under the workspace (`--workspace`, UIAGENT_WORKSPACE, else the
-      repo's workspace/). `--start` starts the app from its app.json `exe` when it is not running. On failure it
+      repo's workspace/; the exe carries the workspace's apps). `--start` starts the app from its app.json `exe`
+      when it is not running. `--params-file`: a JSON object of Parameter values kept on this PC. On failure it
       prints the Markdown failure report. Exit code: 0 passed, 1 a step failed, 2 the app or Script was not found.
   uiagent report <log file or folder> [--goal TEXT] [--commit TEXT]
       The failure report of a log (a folder: its newest log), then the self-check on stderr.
-  uiagent mcp-config [--log PATH] [--strict] [--redact FILE] [--out FILE]
+  uiagent mcp-config [--log PATH] [--strict | --names-only] [--redact FILE] [--out FILE]
       The MCP server entry for Copilot CLI (`copilot --additional-mcp-config @file`) with the run log switched on,
       so an agent driving the app through MCP leaves the same sanitized log.
 
-Every line these commands print goes through the same Sanitizer as the log.
+Every line these commands print goes through the same Sanitizer as the log. `--names-only` hides only the redact
+file's terms (default %LOCALAPPDATA%\\uiagent\\local\\redact.txt) and secrets; paths, user and host names stay.
 """
 from __future__ import annotations
 
@@ -108,14 +111,18 @@ def test_main(argv) -> int:
     ap.add_argument("--workspace")
     ap.add_argument("--start", action="store_true", help="start the app from app.json's exe when not running")
     ap.add_argument("--strict", action="store_true", help="also replace UI text that is not a generic label")
-    ap.add_argument("--redact", help="file of extra terms to hide, one per line (`term => <PLACEHOLDER>`)")
+    ap.add_argument("--names-only", action="store_true",
+                    help="hide only the redact file's terms and secrets (paths, user and host names stay)")
+    ap.add_argument("--redact", help="file of extra terms to hide, one per line (`term => <PLACEHOLDER>`); "
+                                     "default %%LOCALAPPDATA%%\\uiagent\\local\\redact.txt")
+    ap.add_argument("--params-file", help="JSON object of Parameter values (kept on this PC, never in the repo)")
     ap.add_argument("--log", help="log file (.jsonl) or folder (default %%LOCALAPPDATA%%\\uiagent\\logs)")
     ap.add_argument("--goal", default=os.environ.get("UIAGENT_TEST_GOAL", ""), help="one sentence, for the report")
     ap.add_argument("--timeout", type=float, default=10.0, help="seconds a step waits for its control")
     ap.add_argument("--json", action="store_true", help="print the sanitized events as JSON lines")
     a = ap.parse_args(argv)
 
-    san = L.Sanitizer.from_env(strict=a.strict or None, redact_file=a.redact)
+    san = L.Sanitizer.from_env(strict=a.strict or None, redact_file=a.redact, names_only=a.names_only or None)
     log = L.RunLog.from_env("test", a.log or log_target(), san)        # a test run always logs, even with =off
     try:
         kind, path, app = resolve(a.target, a.workspace)
@@ -124,7 +131,7 @@ def test_main(argv) -> int:
         _finish(log, False, a.goal)
         return 2
     log.event("run.start", target=f"{path.parent.name}/{path.name}", script_kind=kind, goal=a.goal,
-              commit=L.commit(), strict=san.strict, start=a.start)
+              commit=L.commit(), strict=san.strict, names_only=san.names_only, start=a.start)
     if kind == "py":
         return _run_py(a, path, log)
     return _run_steps(a, path, app, log)
@@ -134,7 +141,10 @@ def _run_steps(a, path: Path, app: dict, log: L.RunLog) -> int:
     from . import script as SC
     try:
         script = json.loads(path.read_text(encoding="utf-8-sig"))
-        values = SC.params(SC.defaults(script), [x for p in a.param for x in ("--param", p)], script="")
+        values = SC.defaults(script)
+        if a.params_file:
+            values.update(json.loads(Path(a.params_file).read_text(encoding="utf-8-sig")))
+        values = SC.params(values, [x for p in a.param for x in ("--param", p)], script="")
     except (ValueError, OSError) as e:
         _say(log.event("run.error", stage="load", error=f"{type(e).__name__}: {e}"), a.json)
         _finish(log, False, a.goal)
@@ -167,7 +177,10 @@ def _run_steps(a, path: Path, app: dict, log: L.RunLog) -> int:
 def _run_py(a, path: Path, log: L.RunLog) -> int:
     from .frozen import python_command
     env = dict(os.environ, UIAGENT_LOG=str(log.path), PYTHONPATH=str(REPO), PYTHONIOENCODING="utf-8",
-               UIAGENT_LOG_STRICT="1" if log.san.strict else os.environ.get("UIAGENT_LOG_STRICT", ""))
+               UIAGENT_LOG_STRICT="1" if log.san.strict else os.environ.get("UIAGENT_LOG_STRICT", ""),
+               UIAGENT_LOG_NAMES_ONLY="1" if log.san.names_only else "")
+    if a.params_file:
+        env["UIAGENT_PARAMS"] = json.dumps(json.loads(Path(a.params_file).read_text(encoding="utf-8-sig")))
     if a.redact:
         env["UIAGENT_REDACT_FILE"] = a.redact
     args = python_command(str(path)) + [x for p in a.param for x in ("--param", p)]
@@ -207,17 +220,20 @@ def report_main(argv) -> int:
         return 2
     text = L.report(path, goal=a.goal, commit_line=a.commit or L.commit())
     _print(text)
-    for w in L.leaks(text):
+    for w in L.leaks(text, L.Sanitizer.from_env(names_only=L.names_only_log(path) or None)):
         print(f"self-check: {w} - read it before passing the report on", file=sys.stderr, flush=True)
     return 0
 
 
-def mcp_config(log: Optional[str] = None, strict: bool = False, redact: Optional[str] = None) -> dict:
+def mcp_config(log: Optional[str] = None, strict: bool = False, redact: Optional[str] = None,
+               names_only: bool = False) -> dict:
     """Copilot CLI's MCP config for the uiagent server with the sanitized log on (UIAGENT_LOG)."""
     from .studio.providers import mcp_server_spec
     env = {"UIAGENT_LOG": str(log or default_log_dir())}
     if strict:
         env["UIAGENT_LOG_STRICT"] = "1"
+    if names_only:
+        env["UIAGENT_LOG_NAMES_ONLY"] = "1"
     if redact:
         env["UIAGENT_REDACT_FILE"] = str(Path(redact).resolve())
     spec = mcp_server_spec(env)
@@ -229,10 +245,11 @@ def mcp_config_main(argv) -> int:
     ap = argparse.ArgumentParser(prog="uiagent mcp-config")
     ap.add_argument("--log")
     ap.add_argument("--strict", action="store_true")
+    ap.add_argument("--names-only", action="store_true")
     ap.add_argument("--redact")
     ap.add_argument("--out", help="write the JSON to this file (UTF-8) instead of printing it")
     a = ap.parse_args(argv)
-    text = json.dumps(mcp_config(a.log, a.strict, a.redact), indent=1)
+    text = json.dumps(mcp_config(a.log, a.strict, a.redact, a.names_only), indent=1)
     if a.out:
         Path(a.out).write_text(text + "\n", encoding="utf-8")
     else:

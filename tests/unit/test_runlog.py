@@ -227,3 +227,49 @@ def test_mcp_config_turns_the_log_on(tmp_path):
     c = mcp_config(str(tmp_path), strict=True)["mcpServers"]["uiagent"]
     assert c["type"] == "local" and c["args"][-1] == "mcp" and c["tools"] == ["*"]
     assert c["env"]["UIAGENT_LOG"] == str(tmp_path) and c["env"]["UIAGENT_LOG_STRICT"] == "1"
+
+
+# ---- names-only mode, secrets, the local redact file, --params-file, --version (the release loop: AGENT_MANUAL.md)
+
+def test_names_only_hides_project_terms_and_secrets_but_keeps_paths_and_names():
+    s = L.Sanitizer([("Falcon", "<PROJECT>")], identity=ME, names_only=True, strict=True)
+    text = (r"opened C:\Users\jdoe\proj\Falcon.vflashpack on WORKPC-0042 v21.3.104, title 'Falcon - vFlash', "
+            r"token=ghp_abcdefghijklmnopqrstuvwxyz0123 password: hunter2")
+    out = s.text(text)
+    assert "Falcon" not in out and "ghp_" not in out and "hunter2" not in out, out
+    assert r"C:\Users\jdoe\proj\<PROJECT>.vflashpack" in out and "WORKPC-0042" in out and "21.3.104" in out
+    assert "token=<SECRET>" in out and "password: <SECRET>" in out and s.strict is False
+    assert L.leaks(out, s) == []                                   # paths are fine in this mode
+    assert L.leaks("line with Falcon", s) and L.leaks("Bearer abcdefghijklmnopqrstuvwxyz", s)
+
+
+def test_secrets_are_hidden_in_every_mode():
+    assert "<SECRET>" in san().text("export GH_TOKEN; Authorization: Bearer abcdefghijklmnopqrstuvwxyz012345")
+    assert "github_pat_" not in san(strict=True).text("key github_pat_11ABCDEFG0123456789_abcdefghij")
+
+
+def test_default_redact_file_is_read_from_the_local_folder(tmp_path, monkeypatch):
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path))
+    monkeypatch.delenv("UIAGENT_REDACT_FILE", raising=False)
+    f = L.default_redact_file()
+    f.parent.mkdir(parents=True)
+    f.write_text("# project names\nFalcon\nBR-7 => <VEHICLE>\n", encoding="utf-8")
+    s = L.Sanitizer.from_env(names_only=True)
+    assert s.text("Falcon on BR-7") == "<PROJECT> on <VEHICLE>"
+
+
+def test_headless_test_names_only_and_params_file(tmp_path):
+    pf = tmp_path / "params.json"
+    pf.write_text(json.dumps({"name": "Falcon"}), encoding="utf-8")
+    red = tmp_path / "redact.txt"
+    red.write_text("Falcon\n", encoding="utf-8")
+    p, ev = _test(tmp_path, CREATE, "--params-file", str(pf), "--names-only", "--redact", str(red))
+    assert p.returncode == 0, p.stdout + p.stderr
+    assert ev[0]["names_only"] is True and "Falcon" not in json.dumps(ev) and "<PROJECT>" in json.dumps(ev)
+
+
+def test_version_prints_the_commit():
+    env = dict(os.environ, PYTHONPATH=str(ROOT))
+    p = subprocess.run([sys.executable, "-m", "uiagent", "--version"], cwd=ROOT, env=env, capture_output=True,
+                       text=True, timeout=60, encoding="utf-8")
+    assert p.returncode == 0 and p.stdout.startswith("uiagent ") and "(source" in p.stdout, p.stdout + p.stderr

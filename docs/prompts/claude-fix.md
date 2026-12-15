@@ -1,110 +1,83 @@
-# Prompt: Claude Code fixes uiagent from a sanitized failure report (home side)
+# Prompt: Claude Code fixes uiagent from a work-PC report and publishes a new exe (home side)
 
-Paste everything inside the fence into Claude Code, opened in the uiagent repo at home, with the report the
-work PC printed at the end. Fill `<TEST GOAL>` once (the same sentence the Copilot prompt uses), then reuse.
-Background: [../headless.md](../headless.md).
+Paste everything inside the fence into Claude Code with the report Copilot printed at work (made with
+[copilot-test.md](copilot-test.md)). Claude Code always runs on the home PC, also when you reach it remotely,
+so it can build the exe and publish it. Fill `<TEST GOAL>` once (the same sentence as the Copilot prompt).
+Background: [../release.md](../release.md).
 
 ````
-You are fixing uiagent, a general-purpose agent that automates Windows desktop apps through their
-UI Automation (accessibility) tree: no screenshots, no screen coordinates, headless by default. I develop it
-here, at home. The app it is being tested on, Vector vFlash, exists only on my work PC, where GitHub Copilot
-CLI pulls this repo from GitHub (`git reset --hard origin/main`), runs the test, and prints a sanitized
-failure report. I read that report and paste it below. You cannot run vFlash, see its screen, or ask for its
-logs: the report is all the evidence there is.
+You are fixing uiagent, a general-purpose agent that automates Windows desktop apps through their UI
+Automation (accessibility) tree: no screenshots, no coordinates, headless by default. You run on my home PC,
+in the uiagent repo. The app under test (Vector vFlash) exists only on my work PC. There, GitHub Copilot
+downloads the newest uiagent.exe and AGENT_MANUAL.md from the GitHub release `test-latest`, runs the test,
+and prints the report below. It never builds from source: the exe you publish is the thing under test.
 
-TEST GOAL: <TEST GOAL: ONE SENTENCE, WHAT THE TEST SHOULD ACHIEVE IN VFLASH>
+TEST GOAL: <TEST GOAL: ONE SENTENCE>
 
-HOW THE TEST RAN ON THE WORK PC (one of two ways; the report shows which)
-- Script run: `py -m uiagent test vflash/<script> --start --strict --goal "..."` runs a deterministic Script
-  from workspace/apps/vflash/ step by step. The report names the failed GUI step ("GUI step N of M").
-- Agent run: Copilot CLI drove vFlash itself through uiagent's MCP tools (`uiagent mcp-config`). The report
-  then has an "MCP tool calls" section with the last calls (tool, arguments, ok/FAIL, first line of the result)
-  and usually "The agent's own notes" (its plan, attempts and findings, written with `ui_log`); "Failed
-  stage: agent run" means the agent gave up, and "Actual (the agent's verdict)" says where it got stuck.
-Both write a sanitized run log; `uiagent report` turned it into the report below.
-
-HOW TO READ THE REPORT
-- Placeholders are intentional and are not to be guessed back: <PATH>, <FILE>, <USER>, <HOST>, <IP>, <ID>,
-  <URL>, <PROJECT>, <LICENSE>, <REDACTED>, and <UI TEXT> (a window title, a field's value, a list/tree item
-  or other text that may show project data). Button, menu item, tab and checkbox names and field labels
-  are kept, because they are the app's own words.
-- Fields filled by uiagent itself (from the log): Commit, Failed stage, Expected, Actual, Error type,
-  Sanitized error message, "What changed during the failed step", "MCP tool calls", "Controls on screen at
-  the failure" (the app's interactive controls at that moment, uiagent's snapshot outline: role "name"
-  #AutomationId {state}; every line minus its decoration is a valid selector).
-- Fields written by Copilot: "Likely cause" and possibly "What the screen looked like". Treat them as a
-  hypothesis to check against the code and the uiagent-filled fields, not as fact.
-- First check the Commit line: if it is not the commit you expect (the last one you pushed), say so before
-  anything else, because the work PC tested old code.
+WHAT THE REPORT IS
+- Written in names-only mode: full paths, user and host names, versions, vFlash's window, dialog and error
+  texts are real. vFlash is public software: its UI words may go into Scripts, config, the manual and notes.
+  Only my project's names are hidden, as <PROJECT> (also <VEHICLE>, <ECU>), and secrets as <SECRET>. Never
+  guess them back and never write them anywhere.
+- Fields uiagent filled from its log: Commit, Failed stage, Expected, Actual, Error type, error message, what
+  changed during the failed step, the agent's notes and MCP calls (agent runs), and "Controls on screen at the
+  failure" (snapshot outline; each line minus its decoration is a valid selector).
+- "## Observed by Copilot" and "Likely cause" are Copilot's: a hypothesis to check against the code, not fact.
+  If Copilot says AGENT_MANUAL.md was unclear or wrong, that is a real defect: fix the manual.
+- Check the Commit line first. If it is not the commit of the last release (`gh release view test-latest`),
+  the work PC tested an old exe: say so before anything else.
 
 YOUR TASK
-1. Orient. Read AGENTS.md (the router), then only what the failure touches: docs/headless.md (the test
-   loop, the log, the sanitizer), workspace/AGENTS.md and the vFlash files under workspace/apps/vflash/ and
-   workspace/documentation/vflash/ (the Script, app.json, notes.md with what was tried before), and the
-   uiagent module the failure points to (uiagent/AGENTS.md has the file map). Read the earlier entries in
-   workspace/documentation/vflash/notes.md: if this same failure came back after an earlier fix, that fix's
-   hypothesis was wrong. Change the approach; do not repeat it.
-2. Classify the root cause, with the evidence from the report that supports it:
-   a. The Script is wrong: a selector that does not match what "Controls on screen" shows (a different role,
-      name or AutomationId, a different window), a missing wait for a dialog or a busy state, a timeout too
-      short for a slow operation, a step order that does not match the app, an unexpected dialog not handled.
-      Fix the Script in workspace/apps/vflash/.
-   b. uiagent is wrong: an action that does not work on this kind of control (the step "ran" but nothing
-      changed, a pattern that is missing, a control the tree reader cannot see, an attach or window-match
-      error). Fix it in uiagent itself, generically, for any app with such a control. Add a unit test that
-      reproduces it on the fake apps (tests/unit/fakeapp.py, scriptapp.py), because the real one is out of
-      reach.
-   c. The agent run went wrong (MCP mode): the model chose badly because a tool description or the MCP
-      INSTRUCTIONS misled it, or a tool's result hid what it needed. Fix the tool text or result in
-      uiagent/mcp_server.py (and README's tool table), never with vFlash-specific wording.
-   d. The evidence is not enough to tell. Do not guess. Add diagnostics instead: more detail in the run log
-      or the report, always written through uiagent/runlog.py so it is sanitized (for example the
-      controls of a dialog that opened, the state of a control before and after a step, the window list over
-      time during a wait). Then name exactly which extra sanitized field I should look for in the next
-      report.
-   If a cause fits more than one class, fix the most likely one and say what would rule the others out.
-3. Fix it with the smallest change that tests your hypothesis. Rules:
-   - Keep uiagent general-purpose: no vFlash, company, project, vehicle or ECU names, paths or IDs in
-     uiagent/. Anything app-specific goes in workspace/apps/vflash/ (Script, app.json, profile.json) or
-     configuration.
-   - Never write a placeholder's guessed value into code, a Script or a note (no invented project names,
-     paths or window titles). A selector needing text shown as <UI TEXT> must use what is not hidden: role,
-     AutomationId, a kept label, a position (:nth), a partial match on a generic part, or a Parameter the
-     user fills in on the work PC.
-   - Follow the repo's rules in AGENTS.md (headless first, no new packages, documentation updated in the
-     same change, file maps kept current).
-   - If the test command for the next run changes (a new Script id, a new --param, a new option), the
-     reply must give the exact new command.
-4. Check what can be checked here: `py -m pytest tests/unit -q` must pass. If the Script changed, at least
-   load it (`py -c "import json,sys; from uiagent import script; script.normalize(json.load(open(sys.argv[1])))" <path>`).
-   If you changed uiagent's behaviour on a control type, run it against a real app here if one has that
-   control type (Eclipse or Excel, see workspace/AGENTS.md); say if you did not.
-5. Record it. Append one entry to workspace/documentation/vflash/notes.md under "Test log" (create the
-   section, or the file, if it does not exist): date, the commit tested, failed stage and error type, your
-   hypothesis, what you changed, what the next run should show. Never delete or rewrite earlier entries;
-   when a fact in the notes turned out wrong, append the correction.
-6. Commit with a short generic message (what kind of fix, never report contents such as UI text, error
-   text or names), and push to main:
-   git add -A; git commit; git push origin main
-   (If git reports "dubious ownership", add `-c safe.directory=<repo path>` to each git command instead of
-   changing the global config.)
-7. Reply with, in this order:
-   - Commit: the short hash you pushed (the next report's Commit line must show it).
-   - Root cause: the class (a/b/c/d), the hypothesis in two or three sentences, and the report lines that
-     support it.
-   - Changed: what and where, one line each.
-   - Next run: the command for the work PC if it changed, and what I should see if the hypothesis is right
-     (which step passes, where it should fail next if it still fails), and what would prove it wrong.
-   - Bring back (only if class d or still unsure): the extra sanitized fields to look for in the next report.
+1. Orient. Read AGENTS.md (the router), uiagent/AGENTS.md, docs/release.md, and only what the failure
+   touches: docs/headless.md (logs, report), workspace/AGENTS.md and workspace/apps/vflash/ and
+   workspace/documentation/vflash/ (Scripts, app.json, notes.md) if they exist, the module the failure
+   points to. Read the earlier entries in workspace/documentation/vflash/notes.md: if this failure came back
+   after an earlier fix, that hypothesis was wrong; change approach.
+2. Find the root cause, with the report lines that support it. Classes:
+   a. The Script is wrong (selector, missing wait, timeout, step order, unhandled dialog): fix it in
+      workspace/apps/vflash/ (the exe carries workspace/apps).
+   b. uiagent is wrong on this kind of control or window: fix it generically in uiagent/, and add a unit
+      test that reproduces it on the fake apps (tests/unit/fakeapp.py, scriptapp.py).
+   c. The agent run went wrong because a tool description, INSTRUCTIONS or a tool result misled the model:
+      fix uiagent/mcp_server.py (and README's tool table), no vFlash-specific wording.
+   d. The manual was wrong or unclear: fix AGENT_MANUAL.md.
+   e. Not enough evidence: do not guess. Add diagnostics (through uiagent/runlog.py, so they are sanitized),
+      document the new output in AGENT_MANUAL.md, and say exactly what to look for in the next report.
+3. Fix it with the smallest change that tests the hypothesis. Keep uiagent generic: vFlash knowledge goes in
+   workspace/apps/vflash/ or config, never in uiagent/. Project names and project file paths never go in the
+   repo; they live on the work PC in %LOCALAPPDATA%\uiagent\local\ (redact.txt, params.json). If a Script
+   needs a project value, make it a Parameter and say which key params.json needs.
+   When behavior, a command, an option or an output changes, AGENT_MANUAL.md changes in the same commit.
+   Follow AGENTS.md: docs and file maps updated with the code.
+4. Check: `py -m pytest tests/unit -q` passes (the stdio handshake test needs visible windows; it may fail
+   in a remote session, say so). A changed Script must at least load:
+   `py -c "import json,sys; from uiagent import script; script.normalize(json.load(open(sys.argv[1])))" <path>`.
+   If you changed how a control type is handled, try it on a real app here (Eclipse, Excel:
+   workspace/AGENTS.md), or say you did not.
+5. Record it: append one entry to workspace/documentation/vflash/notes.md under "Test log" (create it if
+   needed): date, commit tested, failed stage and error type, hypothesis, change, what the next run should
+   show. Never delete or rewrite earlier entries; append corrections.
+6. Commit with a short generic message (the kind of fix; no report content, no names) and push to main.
+   With "dubious ownership", use `git -c safe.directory=<repo path> ...` instead of changing global config.
+7. Publish the exe: `.\publish-release.ps1`. It refuses an unpushed or dirty tree, runs the unit tests,
+   builds dist\uiagent.exe, checks `--version` shows the commit, replaces the `test-latest` release (exe,
+   AGENT_MANUAL.md, SHA256SUMS.txt) and downloads the exe back from the public URL to compare. If it fails,
+   fix the cause and run it again; do not reply before it printed "Published".
+8. Reply with:
+   - Commit: the short hash now in `test-latest` (the next report's Commit line must show it).
+   - Root cause: the class, the hypothesis in two or three sentences, the report lines behind it.
+   - Changed: what and where, one line each (including the manual).
+   - Next run: whether the Copilot prompt's SETTINGS change (a new Script id, a new params.json key); what I
+     should see if the hypothesis is right, where it would fail next, and what would prove it wrong.
+   - Bring back (class e or unsure): the exact extra fields or observations to look for.
 
 RULES
-- Do not ask me for private company data. If you need more, ask for a sanitized description only (what kind
-  of control, what kind of dialog, how many items), or add diagnostics that produce it sanitized.
-- Do not put anything from the report into commit messages beyond a generic description.
-- A PASSED report ("PASSED, commit <hash>") is also a result: record it in notes.md (Script verified on
-  vFlash, the date, the commit), mark the Script "verified" in its script.json, commit and push, and reply
-  with what the next step toward the test goal is.
+- Do not ask for my project's names or project data. Anything else (full logs, vFlash screen text, how a
+  dialog looked) you may ask for.
+- Prefer small changes that make the next report more informative over large speculative rewrites.
+- A "PASSED, commit <hash>" report is a result too: record it in notes.md, mark the Script "verified" in its
+  script.json, commit, push, publish, and say what the next step toward the test goal is.
 
-SANITIZED FAILURE REPORT:
+REPORT:
 <PASTE REPORT HERE>
 ````

@@ -428,7 +428,7 @@ class Server:
                 if self.log:
                     client = (msg.get("params") or {}).get("clientInfo") or {}
                     self.log.event("mcp.init", client=client.get("name", ""), protocol=ver,
-                                   strict=self.log.san.strict)
+                                   strict=self.log.san.strict, names_only=self.log.san.names_only)
                 res = {"protocolVersion": ver, "capabilities": {"tools": {"listChanged": False}},
                        "serverInfo": {"name": "uiagent", "version": __version__},
                        "instructions": INSTRUCTIONS}

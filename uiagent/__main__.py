@@ -15,6 +15,7 @@
   python -m uiagent test excel/table-and-sort --start     # headless test run with a sanitized log (headless.py)
   python -m uiagent report                                # failure report of the newest log
   python -m uiagent mcp-config --out uiagent-mcp.json         # Copilot CLI: --additional-mcp-config @uiagent-mcp.json
+  uiagent.exe --version                                   # the commit this exe was built from (AGENT_MANUAL.md)
 """
 from __future__ import annotations
 
@@ -65,6 +66,10 @@ def main(argv=None):
     st.add_argument("--port", type=int)
     st.add_argument("--no-window", action="store_true")
     args = sys.argv[1:] if argv is None else list(argv)
+    if args[:1] in (["--version"], ["-V"], ["version"]):
+        from .frozen import version_line
+        print(version_line())
+        return 0
     if args[:1] == ["author"]:                      # its own parser (its options may come first)
         from .studio.author import main as author_main
         return author_main(args[1:])

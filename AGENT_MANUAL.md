@@ -1,0 +1,347 @@
+# UIAGENT(1): agent manual
+
+How an agent (GitHub Copilot, Claude, a script) operates `uiagent.exe` on a Windows PC: download it,
+check its version, drive a desktop app through it, and report what went wrong. This file ships next to
+the exe in every release. It is the only documentation the work PC needs.
+
+Where the prompt you were given and this manual disagree, the prompt wins.
+
+## NAME
+
+`uiagent.exe`: drives Windows desktop apps through their UI Automation (accessibility) tree. It finds
+controls by role, name, AutomationId or label. It does not use screenshots or screen coordinates, and
+by default it never moves the mouse, presses keys or takes the focus. One file, no Python, no install.
+
+## SYNOPSIS
+
+```
+uiagent.exe --version
+uiagent.exe windows [FILTER]
+uiagent.exe snapshot --window REGEX [--interactive] [--root SELECTOR] [--offscreen] [--max-nodes N]
+uiagent.exe find     --window REGEX SELECTOR
+uiagent.exe describe --window REGEX SELECTOR
+uiagent.exe menu     --window REGEX ["File > Open"]
+uiagent.exe test     SCRIPT [--param K=V]... [--params-file F] [--start] [--names-only | --strict]
+                     [--redact F] [--goal TEXT] [--timeout S] [--log PATH] [--json]
+uiagent.exe report   [LOG] [--goal TEXT]
+uiagent.exe mcp-config [--names-only | --strict] [--redact F] [--log PATH] [--out FILE]
+uiagent.exe mcp
+uiagent.exe run      RECIPE.json [--param K=V]... [--json]
+uiagent.exe run-script X.uiagent-script.zip [--set NAME] [--param K=V]... [--json]
+uiagent.exe studio   [--port N] [--no-window]
+```
+
+`--window` takes a regular expression matched against window titles (`--process NAME.exe` also works).
+
+## GET IT
+
+Every release has fixed download URLs. The release `test-latest` always holds the newest test build.
+
+| File | URL |
+|---|---|
+| The exe (CLI, MCP server and Studio GUI in one file, about 16 MB) | `https://github.com/sanu443/uiagent/releases/download/test-latest/uiagent.exe` |
+| This manual | `https://github.com/sanu443/uiagent/releases/download/test-latest/AGENT_MANUAL.md` |
+| SHA-256 of both | `https://github.com/sanu443/uiagent/releases/download/test-latest/SHA256SUMS.txt` |
+
+The repository is public: no sign-in, no `gh`, no git. `curl.exe` is built into Windows 10 and 11.
+
+The exe alone, one command (PowerShell):
+
+```powershell
+curl.exe -fL --retry 3 --create-dirs -o "$env:LOCALAPPDATA\uiagent\bin\uiagent.exe" https://github.com/sanu443/uiagent/releases/download/test-latest/uiagent.exe
+```
+
+Exe and manual, one line:
+
+```powershell
+foreach ($f in 'uiagent.exe','AGENT_MANUAL.md') { curl.exe -fL --retry 3 --create-dirs -o "$env:LOCALAPPDATA\uiagent\bin\$f" "https://github.com/sanu443/uiagent/releases/download/test-latest/$f" }
+```
+
+If `curl.exe` is blocked, the same with PowerShell:
+`Invoke-WebRequest -UseBasicParsing -OutFile "$env:LOCALAPPDATA\uiagent\bin\uiagent.exe" <URL>`.
+With GitHub CLI: `gh release download test-latest -R sanu443/uiagent -p uiagent.exe -p AGENT_MANUAL.md -D "$env:LOCALAPPDATA\uiagent\bin" --clobber`.
+
+A download overwrites the old exe. It fails if the old exe is still running (an MCP server that a Copilot
+session started, a Studio window): close that first (`Get-Process uiagent | Stop-Process` only if you
+started it).
+
+Do not build from source on the test PC. The exe is the thing under test.
+
+## CHECK THE VERSION
+
+```
+uiagent.exe --version
+uiagent 3f2a9c1 Release loop: names-only log mode (exe, built 2026-12-15 14:02 UTC)
+```
+
+The short hash is the git commit the exe was built from. Put it in every report. `(+ local changes)`
+after the subject means the developer built from uncommitted code (not a normal release).
+
+## LOCAL CONFIGURATION (this PC only, never uploaded)
+
+Project-specific values live in one folder outside any repo and outside the download folder:
+
+```
+%LOCALAPPDATA%\uiagent\local\
+    redact.txt     terms that must never leave this PC, one per line (read automatically)
+    params.json    Parameter values for Scripts, e.g. {"project_file": "D:\\...\\x.vflashpack"} (pass with --params-file)
+```
+
+`redact.txt` format: one term per line, `#` starts a comment, `term => <PLACEHOLDER>` picks the
+placeholder (default `<PROJECT>`):
+
+```
+# my project
+ProjectName
+VehicleName => <VEHICLE>
+EcuName => <ECU>
+```
+
+Every log line and every report line goes through it. Matching is case-insensitive, whole words.
+`--redact FILE` or `UIAGENT_REDACT_FILE` names another file instead.
+
+## WHAT GETS HIDDEN (three modes)
+
+| Mode | Option | Hides | Use |
+|---|---|---|---|
+| names-only | `--names-only`, `UIAGENT_LOG_NAMES_ONLY=1` | `redact.txt` terms, secrets | **The work test loop.** Paths, user and host names, versions and the app's UI text stay, so the developer can fix the problem |
+| standard | (default) | also paths, user/host names, IPs, IDs, data file names | sharing with someone who must not see the PC's layout |
+| strict | `--strict` | also window titles, field values, list items (keeps button and menu words) | very sensitive data |
+
+Secrets are hidden in every mode: GitHub and API tokens (`ghp_…`, `github_pat_…`, `sk-…`), `Bearer …`,
+and the value after `password=`, `token:`, `secret=`, `api_key=`, `license key=`. They become `<SECRET>`.
+
+## COMMANDS
+
+### `windows [FILTER]`
+Lists top-level windows: process, pid, title. Use it first to find the app's title regex. Exit 0.
+
+### `snapshot --window REGEX [--interactive] [--root SEL]`
+Prints the app's UI tree as an outline, one control per line:
+`[e12] button "Connect" #btnConnect {disabled}`. Each line without its `[ref]` is a valid selector.
+`--interactive` keeps only controls you can act on. Read-only, never changes the app.
+
+### `find --window REGEX SELECTOR`, `describe --window REGEX SELECTOR`
+Controls matching a selector, each with its stable selector; `describe` adds its label, siblings,
+children and the actions it supports (JSON). Read-only.
+
+### `menu --window REGEX ["File > Open"]`
+Reads a native menu bar or a submenu without opening it (JSON). Read-only.
+
+### `test SCRIPT ...`
+Runs one Script (a deterministic step list, no LLM) and writes a run log.
+- `SCRIPT`: a `script.json`, a Script folder, a `.py` Script, or `<app>/<script>` from the workspace
+  carried inside the exe (or `--workspace DIR` / `UIAGENT_WORKSPACE`).
+- `--start`: start the app from its `app.json` `exe` if it is not running, else attach.
+- `--params-file F`: Parameter values from a JSON object (use `%LOCALAPPDATA%\uiagent\local\params.json`);
+  `--param K=V` overrides single values.
+- `--goal TEXT`: one sentence, copied into the report. `--timeout S`: seconds a step waits for its
+  control (default 10).
+- Prints `::start`, one `::step ok|fail <seconds> <text>` per step, `::done PASSED|FAILED`; on failure
+  `::expected` / `::found`, then the full failure report. The log path goes to stderr.
+- **Exit codes: 0 passed, 1 a step failed, 2 the Script or the app was not found (load or launch error).**
+
+### `report [LOG] [--goal TEXT]`
+The failure report of a run log (default: the newest log in `%LOCALAPPDATA%\uiagent\logs\`). Prints the
+report on stdout and `self-check:` lines on stderr for anything that still looks private (in names-only
+mode: a `redact.txt` term or a secret). Prints `- Result: PASSED` when the run passed. Exit 0, or 2 if
+there is no log.
+
+### `mcp-config [--names-only] [--out FILE]`
+Prints (or writes) the MCP server entry for GitHub Copilot CLI, pointing at this exe, with the run log
+on. See COPILOT below.
+
+### `mcp`
+The MCP server on stdin/stdout (JSON-RPC). An LLM client starts it; a person never runs it by hand.
+It writes one run log per server process (`UIAGENT_LOG=off` switches that off).
+
+### `run RECIPE.json`, `run-script X.zip`
+Replay a recorded recipe, or a Script exported from Studio. Exit 0 passed, 1 failed, 2 no app.
+
+### `studio`
+The GUI (opens in a window; `--no-window` only serves `http://127.0.0.1:8770`). Running the exe with no
+arguments also opens it. Not needed for headless tests.
+
+## SELECTORS
+
+| Selector | Matches |
+|---|---|
+| `button "Finish"` | role and exact name (`&` mnemonics ignored) |
+| `edit#projectName` | role and AutomationId |
+| `edit[label="Project name"]` | the input labelled by that text |
+| `[name*="flash"]` `[name^="New"]` `[name$="..."]` `[name~="^v\d+"]` | contains, prefix, suffix, regex (case-insensitive) |
+| `window "Options" >> checkbox "Verify"` | descendant |
+| `menubar > menuitem "File"` | direct child |
+| `listitem:nth(0)` `:last` `:enabled` `:disabled` `:checked` `:visible` `:expanded` `:selected` | pseudos |
+
+Attributes: `name id class value role help label text title accel`. Prefer AutomationId, then role +
+name, then `label=`; use `:nth` only when nothing else is unique.
+
+## SCRIPTS (deterministic step lists)
+
+```json
+{"title": "Open a project", "app": {"window": "vFlash", "process": "vFlash.exe"},
+ "params": [{"name": "project_file", "label": "Project file", "kind": "file"}],
+ "steps": [{"do": "menu", "value": "File > Open..."},
+           {"do": "wait", "target": "window \"Open\""},
+           {"do": "type", "target": "window \"Open\" >> edit[label=\"File name:\"]", "value": "${project_file}\n"},
+           {"do": "wait", "target": "window \"Open\"", "state": "gone"}],
+ "postcondition": [{"target": "button \"Start\"", "state": "enabled"}]}
+```
+
+Step kinds: `click`, `set_value`, `type` (keystrokes posted to the control's window: `\n` Enter, `\t` Tab,
+`{F12}`), `keys` (`"down enter"`), `select`, `toggle`, `check`, `uncheck`, `expand`, `close`, `menu`
+(`value`: `File > Open...`), `context_menu`, `wait`, `expect`. States: `exists`, `gone`, `enabled`,
+`disabled`, `checked`, `unchecked`. `${name}` is a Parameter. A Script stops at the first failed step.
+The example is illustrative: the real control names come from `snapshot`.
+
+## COPILOT: THE LLM ON THE WORK PC
+
+At work the LLM is GitHub Copilot (the company's enterprise subscription). uiagent has no API key of its
+own: Copilot runs the model and calls uiagent's tools over MCP.
+
+### Sign in (once per PC)
+
+GitHub Copilot CLI (`copilot`) keeps its own sign-in in the Windows credential store.
+
+```
+copilot --version                       # installed?
+copilot login                           # browser / device-code sign-in with the company GitHub account
+copilot login --host https://ORG.ghe.com   # only for a GitHub data-residency (ghe.com) enterprise
+```
+
+No browser possible: `copilot login --with-token` reads a fine-grained personal access token with the
+"Copilot Requests" permission from stdin; or set `COPILOT_GITHUB_TOKEN` for one session. Never paste a
+token into a report, a prompt or a file in a repo. `uiagent.exe studio` shows the sign-in state
+(Settings) and can start the same login.
+
+If Copilot CLI is not installed and winget is blocked, ask the person; do not install software on your
+own. (Copilot CLI's install options and flags change; check `copilot --help` and GitHub's Copilot CLI
+documentation on the PC rather than guessing.) The organisation must allow "MCP servers in Copilot".
+
+### Way 1: Copilot CLI drives the app
+
+```powershell
+$u = "$env:LOCALAPPDATA\uiagent\bin\uiagent.exe"
+& $u mcp-config --names-only --out "$env:TEMP\uiagent-mcp.json"
+copilot -p "<TASK>" --additional-mcp-config "@$env:TEMP\uiagent-mcp.json" --disable-builtin-mcps --allow-tool uiagent
+& $u report --goal "<TEST GOAL>"
+```
+
+Judge the run by `report`, not by Copilot's chat answer.
+
+### Way 2: Copilot Chat in VS Code (agent mode)
+
+`.vscode/mcp.json` in any folder you open (fix the path):
+
+```json
+{"servers": {"uiagent": {"type": "stdio",
+  "command": "C:\\Users\\YOU\\AppData\\Local\\uiagent\\bin\\uiagent.exe", "args": ["mcp"],
+  "env": {"UIAGENT_LOG_NAMES_ONLY": "1"}}}}
+```
+
+Start the server from the MCP view, open Copilot Chat in Agent mode and give it the task. Then run
+`uiagent.exe report`. Restart the server after downloading a new exe.
+
+### Way 3: Studio's own chat
+
+`uiagent.exe studio`, Settings: provider Copilot, sign in. A chat there drives the app with the same tools.
+
+### The MCP tools (what the model sees)
+
+`ui_windows`, `ui_attach` (window regex / process / pid), `ui_snapshot`, `ui_find`, `ui_describe`,
+`ui_act` (`click`, `set_value`, `select`, `check`, `uncheck`, `toggle`, `expand`, `collapse`, `menu`,
+`context_menu`, `type`, `keys`, `close`, …; optional `expect`), `ui_menu`, `ui_wait`, `ui_verify`,
+`ui_read`, `ui_batch`, `ui_map`, `ui_goto`, `ui_log` (the agent's notes into the run log),
+`ui_policy` (`headless` default; `keyboard`, `mouse` for controls with no pattern), `ui_screenshot`
+(last resort, never logged).
+
+### The task to give the agent (template)
+
+```
+Use only the uiagent tools. Attach to the window matching <TITLE REGEX> (ui_attach), then reach this goal:
+<TEST GOAL>. Call ui_log(kind=plan) first, ui_log(kind=step) before each attempt, ui_log(kind=finding)
+for what you learn about the app, and end with ui_log(kind=result, ok=true|false, text=why).
+Never press a control that writes to a device or deletes data (Flash, Program, Download, Start flashing,
+Delete, Erase and the like) unless the goal asks for exactly that. Give up after 40 tool calls without
+progress and log the result as ok=false.
+```
+
+## TYPICAL FLOWS
+
+1. **Look before acting.** `windows`, then `snapshot --window REGEX --interactive`. Read-only.
+2. **Run a Script.** `test <script> --start --names-only --params-file "%LOCALAPPDATA%\uiagent\local\params.json" --goal "…"`.
+   Exit 0 = passed. Else the report is already printed.
+3. **Let Copilot try a goal.** COPILOT, Way 1 or 2, then `report`.
+4. **Report.** See FAILURE REPORT.
+
+Before a run: the app closed or in its start state, no leftover dialogs. After a run: close what you
+opened (`ui_act close`, or the app's own Exit), unless the person asked to keep it.
+
+## RUN LOGS
+
+`%LOCALAPPDATA%\uiagent\logs\*.jsonl`, one JSON object per line, sanitized as it is written. Kinds:
+`run.start` (target, goal, commit, mode), `script.step` (index, text, ok, seconds; a failure adds
+expected, found, change, screen), `mcp.call` (tool, args, ok, seconds, result; a failure adds `screen`:
+the controls on screen at that moment), `agent.plan|step|finding|result`, `run.error` (stage
+load / launch / run). `UIAGENT_LOG=<file or folder>` moves it. Read logs only through `report`.
+
+## FAILURE REPORT
+
+`test` prints it on failure; `report` builds it from any log. Its fields:
+
+```
+# Failure report
+- Commit: <from the exe>          - Test goal:
+- Failed stage: GUI step N of M / launch / load / agent run
+- Expected:   - Actual:   - Error type:   - Sanitized error message:
+- Likely cause: <…>               <- you write this
+- What the screen looked like: <…> <- you write this if it says <…>
+## What changed during the failed step
+## The agent's own notes          (agent runs)
+## MCP tool calls                 (agent runs: last 15)
+## Controls on screen at the failure (up to 60 lines)
+```
+
+Do not rewrite fields uiagent filled. Add, below the report, what only you know: the download and
+version step, anything the manual got wrong or left out ("the manual says X, the app did Y"; a manual
+problem is a valid and useful failure cause), timings, dialogs you saw. Then search the whole text for
+every `redact.txt` term and fix any hit. Print it; never upload it, save it into a repo or push it.
+
+For a failure before uiagent ran (download, antivirus, sign-in), write the same template by hand with
+`Failed stage: download | start | sign-in`, the command, and its full error text.
+
+## COMMON FAILURES
+
+| Symptom | Cause and fix |
+|---|---|
+| `curl: (22) … 404` | The release is being replaced (it takes a minute after a push). Wait 2 minutes, retry |
+| `curl: (35)` / certificate revocation error | Corporate TLS inspection: add `--ssl-no-revoke` |
+| exe deleted right after download, or "Access is denied" / "blocked by group policy" | Antivirus or AppLocker. Report it; do not try to get around it. The person may need an allow-list entry |
+| download fails with "being used by another process" | An old `uiagent.exe` (MCP server, Studio) still runs: close it |
+| first start takes 5-10 s | Normal: the one-file exe unpacks itself to `%TEMP%` |
+| `no window matches` / `window not found` | Wrong title regex: run `windows`. The app may show a splash or a login dialog first: wait, then attach again |
+| tree is empty or `access denied` reading the app | The app runs elevated (as administrator) and uiagent does not. Run uiagent at the same level, or report it |
+| `ui_act` says ok but nothing changed | The control ignores the UIA pattern. Try `type` (posted keystrokes); with permission `ui_policy keyboard` |
+| `PolicyRefused` | The action needs a higher input policy than `UIAGENT_MAX_POLICY` allows on this PC |
+| step times out on a slow operation | `--timeout` higher; report the time the app really needed |
+| Copilot: tools from `uiagent` missing | MCP not allowed by policy, wrong path in the config, or the server failed: run `uiagent.exe --version` in the same shell |
+| Copilot: not signed in / 401 | `copilot login` again (COPILOT, Sign in) |
+
+## ENVIRONMENT
+
+| Variable | Effect |
+|---|---|
+| `UIAGENT_LOG` | log file or folder; `off` disables the MCP server's log |
+| `UIAGENT_LOG_NAMES_ONLY=1` | names-only mode (what the work loop uses) |
+| `UIAGENT_LOG_STRICT=1` | strict mode |
+| `UIAGENT_REDACT_FILE` | another redact file than `%LOCALAPPDATA%\uiagent\local\redact.txt` |
+| `UIAGENT_WORKSPACE` | a folder of `apps/<app>/scripts/…` to use instead of the one in the exe |
+| `UIAGENT_PARAMS` | Parameter values as a JSON object |
+| `UIAGENT_MAX_POLICY` | highest input policy allowed here (`headless`, `keyboard`, `mouse`) |
+| `UIAGENT_TEST_GOAL` | default for `--goal` |
+
+## SEE ALSO
+
+Source, design and the developer's side: https://github.com/sanu443/uiagent (`docs/release.md`,
+`docs/headless.md`). The work PC never needs the source.

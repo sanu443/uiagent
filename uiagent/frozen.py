@@ -9,6 +9,23 @@ import sys
 FROZEN = bool(getattr(sys, "frozen", False))
 
 
+def build_info() -> dict:
+    """{"commit": "<short hash> <subject>", "built": "<UTC time>"} baked in by build-exe.ps1, else {} (from source)."""
+    try:
+        from . import _buildinfo  # type: ignore[attr-defined]  # generated, not committed
+    except ImportError:
+        return {}
+    return {"commit": getattr(_buildinfo, "COMMIT", ""), "built": getattr(_buildinfo, "BUILT", "")}
+
+
+def version_line() -> str:
+    """What `uiagent --version` prints: the commit the code is (exe: baked in; source: git) and how it runs."""
+    from .runlog import commit
+    info = build_info()
+    built = f", built {info['built']}" if info.get("built") else ""
+    return f"uiagent {commit() or '<unknown commit>'} ({'exe' if FROZEN else 'source'}{built})"
+
+
 def self_command(*args: str) -> list:
     """The command line that runs `uiagent <args>`."""
     return [sys.executable, *args] if FROZEN else [sys.executable, "-m", "uiagent", *args]
