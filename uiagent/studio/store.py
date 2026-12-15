@@ -327,14 +327,17 @@ def save_param_file(a: dict, rel: str, values: dict) -> dict:
     return read_script(a, rel)
 
 
+def script_path(meta: dict) -> str:
+    """Where a Python Script goes when nobody says: GROUP/TITLE.py in the app's Scripts folder."""
+    return "/".join(slug(meta.get(k) or d).replace("-", "_")
+                    for k, d in (("group", "Ungrouped"), ("title", "Untitled script"))) + ".py"
+
+
 def save_script(a: dict, code: str, meta: dict, path: Optional[str] = None,
               param_values: Optional[dict] = None) -> dict:
     meta = {**SC.header(code), **{k: v for k, v in meta.items() if v not in (None, "")}}
-    meta.setdefault("title", "Untitled script")
-    meta.setdefault("group", "Ungrouped")
-    meta.setdefault("status", "draft")
-    if not path:
-        path = f"{slug(meta['group']).replace('-', '_')}/{slug(meta['title']).replace('-', '_')}.py"
+    meta = {"title": "Untitled script", "group": "Ungrouped", "status": "draft", **meta}
+    path = path or script_path(meta)
     p = _inside(_scripts_root(a), path)
     if p.suffix != ".py":
         raise ValueError("a Script is a .py file")
