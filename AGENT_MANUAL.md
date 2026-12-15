@@ -35,6 +35,9 @@ uiagent.exe run-script X.uiagent-script.zip [--set NAME] [--param K=V]... [--jso
 uiagent.exe studio   [--port N] [--no-window]
 
 uiagent.exe app      list | find NAME | add NAME | add [NAME] --exe PATH | change APP ... | forget APP | sample
+uiagent.exe project  list APP | import APP PATH ... | show | change | explore | forget APP PROJECT
+uiagent.exe explore  plan APP [--mode general|survey|research] [--yes] | start | follow | cancel | show APP JOB | list APP
+uiagent.exe model    show APP | page APP PATH | export APP [--out FILE] | import APP FILE
 uiagent.exe engine   status | start [--background] | stop [--force]
 uiagent.exe provider status [P] [--deep] | login P [--host H] | token copilot [--env NAME] [--host H] | logout P | models P
 uiagent.exe settings show | set KEY=VALUE... | tools
@@ -207,7 +210,7 @@ It writes one run log per server process (`UIAGENT_LOG=off` switches that off).
 ### `run RECIPE.json`, `run-script X.zip`
 Replay a recorded recipe, or a Script exported from Studio. Exit 0 passed, 1 failed, 2 no app.
 
-### Studio from the terminal: `app`, `engine`, `provider`, `settings`, `chat`, `script`, `params`, `author`
+### Studio from the terminal: `app`, `project`, `explore`, `model`, `engine`, `provider`, `settings`, `chat`, `script`, `params`, `author`
 What the Studio GUI does, without it. `uiagent.exe <group> --help` and `uiagent.exe <group> <command> --help` list every
 option. They share one background process, the engine: the first command that needs it starts it without a window and
 says so on stderr; the next ones use it. Nothing has to be started by hand.
@@ -222,6 +225,14 @@ uiagent.exe app add Editor --exe "C:\Tools\ed.exe" --window "Ed.*"    # --window
 uiagent.exe app list --json
 uiagent.exe app change editor --name "My editor"      # what you leave out stays
 uiagent.exe app forget editor                         # its App Model and Scripts stay on disk
+uiagent.exe project import editor "D:\work\demo" --playground --follow    # a folder or file the app opens; it is read when open
+uiagent.exe explore plan editor --mode survey         # the estimate only; it names the command that starts it
+uiagent.exe explore start editor JOB --follow         # runs it and prints its progress
+uiagent.exe explore cancel editor JOB                 # from another terminal: stops after the current action
+uiagent.exe model show editor                         # counts, Capabilities, pages, and the folder they are in
+uiagent.exe model page editor index.md
+uiagent.exe model export editor --out editor.zip
+uiagent.exe model import editor editor.zip            # says what was added, upgraded and kept
 uiagent.exe settings set provider=claude models.claude=opus
 uiagent.exe provider status                           # installed? signed in?
 uiagent.exe provider login claude                     # opens a console on the user's desktop; the user finishes there
@@ -232,6 +243,15 @@ uiagent.exe engine stop                               # exit 2 while a Studio wi
 ```
 
 `app add --research` also starts web research (LLM) and a Survey that starts and reads the app; without it nothing runs.
+
+**Exploration.** `--mode general` (the default) uses the LLM to describe what it finds, `survey` only reads the screens,
+`research` searches the web with the LLM and then surveys. Limits: `--actions`, `--minutes`, `--depth`. `--yes` starts a
+plan without the second command. `follow` and `--follow` exit 1 when the job failed or was cancelled. Jobs are kept
+until the engine stops; their reports stay in the App Model's `runs` folder.
+**An Exploration opens the app's dialogs and types into their fields** (it never presses OK, Save or Apply). In an app
+whose settings apply at once (Notepad++ Preferences) that can change the user's settings: ask first, or give
+the app a settings folder of its own.
+
 **Stop the engine when you are done and before replacing the exe** (a running exe cannot be overwritten). If
 `engine stop` asks, the user is working in Studio: ask them before `--force`.
 

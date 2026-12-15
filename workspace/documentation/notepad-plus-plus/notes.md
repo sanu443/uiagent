@@ -12,6 +12,10 @@ the hidden desktop (`--background`).
 - The title is `[*]<tab> - Notepad++`, `*` when it has unsaved text. An empty new tab is `new <n> - Notepad++`.
 - Closing a tab with unsaved text asks in `window "Save"`: `button "No"` drops it.
 - Closing the whole app asks nothing: unsaved tabs are kept in `%APPDATA%\Notepad++\backup` for the next start.
+- **Survey it with its own settings folder.** A Survey types into dialog fields to measure them, and Preferences apply
+  at once, so they would change the user's settings. Put
+  `{"new_instance": ["${app_exe}", "-multiInst", "-nosession", "-settingsDir=<an existing empty folder>"]}` in the
+  App Model's `profile.json` and start the Exploration with `--new-instance` (it needs an engine in the background).
 
 ## Scripts
 
