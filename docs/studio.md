@@ -233,8 +233,9 @@ streams the events as SSE ([Running](#running)); the Backend comes from the serv
 the app's window/process (the Studio app's `window`/`process` fill in what the Script leaves out) and uses
 `explore.config.make_backend`; it raises `script.AppNotRunning` when the app isn't running.
 
-**Generated Python** (`GET .../scripts/<id>/code`, "Show code"; also inside an [export](#export-and-import)) embeds the step list and calls
-`uiagent.script.main`, so a terminal run goes through the same `run`:
+**Generated Python** (`GET .../scripts/<id>/code`, "Show code"; also inside an [export](#export-and-import)) embeds the step list, with the
+app's window pattern and process filled in from the app's record (a Script's own `app` values win), and calls
+`uiagent.script.main`, so a terminal run attaches to the same app and goes through the same `run`:
 
 ```powershell
 py create_a_java_project.py --param project=Demo          # ::step ok|fail <s> <text>, ::expected / ::found on a failure

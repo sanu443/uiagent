@@ -241,7 +241,12 @@ def delete_set(a: dict, sid: str, scope: str, key: str) -> None:
 
 
 def code(a: dict, sid: str) -> str:
-    return SC.generate(_view(a, sid)["script"])
+    """The generated Python. It names the app's window and process (the Script's own win), as a run and an
+    export do, so it attaches when run from a terminal."""
+    script = SC.normalize(_view(a, sid)["script"])
+    script["app"] = {"window": a.get("window") or "", "process": a.get("process") or "",
+                     **{k: v for k, v in script["app"].items() if v}}
+    return SC.generate(script)
 
 
 # ------------------------------------------------------------------------------ revisions

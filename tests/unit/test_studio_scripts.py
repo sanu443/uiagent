@@ -124,6 +124,18 @@ def test_generated_python_run_from_a_terminal_gives_the_same_step_results(studio
     assert p.returncode == (0 if postcondition_state == "exists" else 1), p.stderr
 
 
+def test_generated_python_names_the_app_it_attaches_to(studio):
+    # "Show code" is what the Author copies to run from a terminal: without the app's window/process it can't attach
+    base, _ = studio
+    a = call(base, "POST", "/api/apps", {"name": "Fake", "exe": r"C:\fake\fake.exe", "window": "^play - Fake"})[1]
+    agents = {k: v for k, v in CREATE.items() if k != "app"}         # what an agent hands over: no app block
+    s = call(base, "POST", f"/api/apps/{a['id']}/scripts", {"script": agents})[1]
+    code = call(base, "GET", f"/api/apps/{a['id']}/scripts/{s['id']}/code")[1]["code"]
+    ns = {}
+    exec(code.replace('if __name__ == "__main__":', "if False:"), ns)
+    assert ns["SCRIPT"]["app"] == {"window": "^play - Fake", "process": "fake.exe"}
+
+
 def test_script_page_data_validation_parameter_file_and_guards(studio):
     base, handed = studio
     a = new_app(base)
