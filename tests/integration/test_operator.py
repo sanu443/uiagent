@@ -2,9 +2,7 @@
 `UIAGENT_EXE`: the built exe). Studio's data is a temp folder; Notepad++ and Eclipse are skipped when the user has them
 open. What is shared with test_background.py (the watch on the foreground window and the cursor) comes from there."""
 import json
-import os
 import shutil
-from pathlib import Path
 
 import pytest
 
@@ -14,6 +12,7 @@ from .conftest import DEMO, ROOT
 from .test_background import DESKTOP, Watch, cli, hidden, need_closed, npp_session, pytestmark  # noqa: F401
 
 APPS = ROOT / "workspace" / "apps"
+NPP = "notepad-plus-plus"
 
 
 def js(*args, ok=0, desktop=DESKTOP):
@@ -39,12 +38,11 @@ def studio(hidden, tmp_path, monkeypatch):  # noqa: F811
         js("engine", "stop", "--force")
 
 
-def register(app, tmp_path):
-    """The workspace's app with a copy of its folder (profile.json) as its App Model; returns app.json."""
+def register(app, folder):
+    """The workspace's app with `folder` (its copy, with profile.json) as its App Model; returns app.json."""
     rec = json.loads((APPS / app / "app.json").read_text(encoding="utf-8"))
-    shutil.copytree(APPS / app, tmp_path / "model")
     js("app", "add", app, "--exe", rec["exe"], "--process", rec["process"], "--window", rec["window"],
-       "--model-dir", str(tmp_path / "model"))
+       "--model-dir", str(folder))
     return rec
 
 
@@ -55,29 +53,29 @@ def published(app, script):
 
 
 @pytest.fixture
-def notepad():
-    """Notepad++ is closed, and afterwards its tabs and unsaved notes are as they were."""
+def notepad(tmp_path):
+    """A workspace whose Notepad++ is a second instance with its own settings folder (`--new-instance` starts it), never
+    the user's normal session, which stays exactly as it was."""
     need_closed("notepad++.exe")
     before = npp_session()
-    yield
-    tabs, notes = npp_session()
-    for f in notes.keys() - before[1].keys():           # it can leave its auto-backup of a closed test tab
-        left = Path(os.environ["APPDATA"]) / "Notepad++" / "backup" / f
-        assert left.read_text(encoding="utf-8") in ("From a Parameter file", "Overridden", "Typed by uiagent in a new tab")
-        left.unlink()
-    assert tabs == before[0] and {f: h for f, h in notes.items() if f in before[1]} == before[1]
+    shutil.copytree(APPS / NPP, tmp_path / "apps" / NPP)
+    (tmp_path / "settings").mkdir()
+    (tmp_path / "apps" / NPP / "profile.json").write_text(json.dumps({"new_instance": [
+        "${app_exe}", "-multiInst", "-nosession", f"-settingsDir={tmp_path / 'settings'}"]}), encoding="utf-8")
+    yield tmp_path
+    assert npp_session() == before
 
 
 def test_the_whole_operator_flow_on_notepad_plus_plus_unseen(notepad, studio, tmp_path):
-    app, zipped = "notepad-plus-plus", tmp_path / "x.zip"
+    app, zipped = NPP, tmp_path / "x.zip"
     with Watch() as seen:
         assert js("engine", "start", "--background")["desktop"] == DESKTOP
-        rec = register(app, tmp_path)
+        rec = register(app, notepad / "apps" / NPP)
         sid = published(app, "new-tab")
         assert [s["id"] for s in js("operator", "list", app)["scripts"]] == [sid]
         js("params", "create", app, sid, "Mine", "--scope", "operator", "--param", "text=From a Parameter file")
         assert "Type From a Parameter file" in cli("operator", "preview", app, sid, "--set", "operator/mine")
-        out = cli("operator", "run", app, sid, "--set", "operator/mine", "--background")
+        out = cli("operator", "run", app, sid, "--set", "operator/mine", "--background", "--new-instance")
         assert "PASSED" in out and "still running in the background: notepad++.exe" in out
         assert "Started notepad" in out
         out = cli("operator", "run", app, sid, "--param", "text=Overridden", "--background")     # attaches now
@@ -91,6 +89,7 @@ def test_the_whole_operator_flow_on_notepad_plus_plus_unseen(notepad, studio, tm
         assert js("engine", "start", "--background")["started"]
         assert js("operator", "import", str(zipped), ok=2)["answer"] == "--app-path"
         new = js("operator", "import", str(zipped), "--app-path", rec["exe"])["imported"]
+        # in the copy that is still open: this Studio has no profile.json to start one with
         assert "PASSED" in cli("operator", "run", new["app"], new["script"], "--background")
         assert "closed notepad++.exe" in cli("background", "close")
     seen.check("notepad++.exe")
@@ -99,12 +98,12 @@ def test_the_whole_operator_flow_on_notepad_plus_plus_unseen(notepad, studio, tm
 def test_an_app_open_elsewhere_stops_the_run_and_a_second_instance_answers(notepad, studio, tmp_path):
     """The open copy is on a second hidden desktop, which the rule treats as it does the user's."""
     other = DESKTOP + "-other"
-    app = "notepad-plus-plus"
+    app = NPP
     try:
-        assert "::done PASSED" in cli("test", f"{app}/new-tab", "--start", "--background", "--log",
-                                      str(tmp_path / "o.jsonl"), desktop=other)
+        assert "::done PASSED" in cli("test", f"{app}/new-tab", "--workspace", str(notepad), "--start", "--background",
+                                      "--new-instance", "--log", str(tmp_path / "o.jsonl"), desktop=other)
         js("engine", "start", "--background")
-        register(app, tmp_path)
+        register(app, notepad / "apps" / NPP)
         sid = published(app, "new-tab")
         asked = js("operator", "run", app, sid, "--background", ok=2)
         assert asked["answer"] == "--background --new-instance" and "already open" in asked["question"]
@@ -121,7 +120,7 @@ def test_an_eclipse_script_unseen(studio, tmp_path):
     need_closed("eclipse.exe")
     with Watch() as seen:
         js("engine", "start", "--background")
-        register("eclipse", tmp_path)
+        register("eclipse", shutil.copytree(APPS / "eclipse", tmp_path / "eclipse"))
         sid = published("eclipse", "new-project-wizard")
         assert "PASSED" in cli("operator", "run", "eclipse", sid, "--background")
         assert "closed eclipse.exe" in cli("background", "close")

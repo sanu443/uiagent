@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from . import Failed, Question
+from .explore import say_started
 
 FIELDS = ("name", "exe", "process", "window", "model_dir")
 
@@ -91,7 +92,7 @@ def add(ctx, a) -> dict:
     rec = ctx.api.post("/api/apps", body={**body, "research": a.research})
     ctx.say("added " + _line(rec))
     if rec.get("job"):
-        ctx.say(f"started: {rec['job'].get('title') or 'web research and a Survey'} (job {rec['job'].get('id')})")
+        say_started(ctx, rec["job"])
     return {"app": rec}
 
 

@@ -41,7 +41,9 @@ terms, Goals, Capabilities (by name) and the online research's topics and source
 - `online/` pages are re-rendered from the merged `online` store; an `online/` file it doesn't render, and
   `profile.json`, are written only where the local file is missing.
 
-Then the App Model is saved, which re-renders the Markdown tree.
+Then the App Model is saved, which re-renders the Markdown tree. Items of a hand-written `graph.json` that lack what the
+crawler always writes (the Eclipse sample of older versions and its exports) are completed first
+(`appmodel._complete`); a Frontier item that names no State becomes unreachable, never acted on.
 
 ## Safety
 
@@ -55,4 +57,4 @@ a `..` part rejects the whole file (`ValueError`, HTTP 400). A file without the 
 `runs/`), the manifest records the learned-on version; merge keeps a verified State, Capability and card
 over lower imported ones, adds new items, takes a higher-status area, re-renders the index; `online/` and
 the profile travel and never overwrite; unsafe member names and non-exports are refused with nothing
-written. The HTTP routes: `tests/unit/test_studio_appmodel.py`.
+written. The HTTP routes: `tests/unit/test_studio_appmodel.py`; the commands and the sample: `test_command_model.py`.

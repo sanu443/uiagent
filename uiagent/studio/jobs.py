@@ -1,16 +1,19 @@
 """Studio: background jobs. An Exploration (`uiagent.explore.explore`) or the web research + Survey of a newly
 added app runs on a thread; its events stream to the page, which shows one progress line and the report on click.
 
-    POST /api/apps/<id>/explore              {mode: general|survey, budget?} -> {job}: a plan awaiting the OK
+    POST /api/apps/<id>/explore              {mode: general|survey|research, budget?} -> {job}: a plan awaiting the OK
+                                             (research: web research, then a Survey)
     GET  /api/apps/<id>/jobs                 the app's jobs, newest first (no report)
     GET  /api/apps/<id>/jobs/<jid>           one job with its report
-    POST /api/apps/<id>/jobs/<jid>/start     the user's OK: runs the plan (400 unless it is awaiting_ok)
+    POST /api/apps/<id>/jobs/<jid>/start     {new_instance?} the user's OK: runs the plan (400 unless it is awaiting_ok;
+                                             409 {already_open} when this engine is on the hidden desktop and the
+                                             app is open on the user's, until new_instance)
     POST /api/apps/<id>/jobs/<jid>/cancel    a plan never runs; a running job stops after its current action
     GET  /api/apps/<id>/jobs/<jid>/events    text/event-stream: every event so far, then live until the job ends
 
 A job is `{id, app, kind, title, status, goal?, skip?, budget, estimate, line, created, report?, error?}`;
 `kind` is general | survey | focused | research; `status` awaiting_ok -> running -> done | failed | cancelled
-(research jobs start at once: adding the app was the request). Events: `status {text}`, `progress {actions,
+(the research job of an app just added starts at once: adding it was the request). Events: `status {text}`, `progress {actions,
 budget, states}`, `done {ok, error?}`; each carries `line`, the one line the page shows.
 
 **Nothing runs before the OK.** Planning only builds the estimate: no Backend is attached and the Agent is
@@ -46,7 +49,8 @@ PROBE_SECONDS = 50.0
 TOKENS_PER_ACTION = 5000
 BUDGETS = {"general": {"actions": 200, "depth": 3, "seconds": 3600},
            "survey": {"actions": 60, "depth": 3, "seconds": 900},
-           "focused": {"actions": 60, "depth": 3, "seconds": 1200}}
+           "focused": {"actions": 60, "depth": 3, "seconds": 1200},
+           "research": {"actions": 60, "depth": 3, "seconds": 900}}      # its Survey's
 KEEP = 20                       # finished jobs kept per app (the reports stay on disk under runs/)
 
 BRIEF = """\
@@ -76,12 +80,14 @@ def default_agent(app: dict):
     return None
 
 
-def default_backend(app: dict):
-    """Start or attach to the app as a Script run does (studio/runs.py)."""
+def default_backend(app: dict, new_instance: bool = False):
+    """Start or attach to the app as a Script run does (studio/runs.py). An engine on the hidden desktop starts it there,
+    under the already-open rule (uiagent/background.py; `new_instance`: the user's answer)."""
     from .. import script as SC
     from . import runs as R
     script = {"app": {"window": app.get("window") or "", "process": app.get("process") or ""}}
-    backend, _ = R.start_or_attach(app, script, lambda a, s: SC.backend_for(s), R.open_app)
+    backend, _ = R.start_or_attach(app, script, lambda a, s: SC.backend_for(s),
+                                   lambda a: R.open_app(a, new_instance=new_instance))
     return backend
 
 
@@ -107,6 +113,9 @@ class Job:
         self.budget = {**BUDGETS.get(kind, BUDGETS["survey"]), **(budget or {})}
         self.agent = agent
         self.estimate = estimate(self.budget, agent is not None)
+        if kind == "research":
+            self.estimate["text"] = ("A web search by the provider CLI (a few minutes, uses LLM tokens), then a Survey. "
+                                     + self.estimate["text"].replace(", no LLM tokens (Survey only)", ""))
         self.status, self.line = "awaiting_ok", f"{title}: waiting for your OK. {self.estimate['text']}"
         self.events: list = []
         self.report = None
@@ -206,8 +215,9 @@ JOBS = Jobs()
 
 # ------------------------------------------------------------------------------------------- the work
 
-def run_exploration(backend_factory):
-    """The work of an Exploration job: attach (or start) the app, explore() into its App Model, report."""
+def run_exploration(backend_factory, cancelled=None):
+    """The work of an Exploration job: attach (or start) the app, explore() into its App Model, report.
+    `cancelled()`: ask this instead of the job (a Survey inside a research job)."""
     def work(job: Job, jobs: Jobs) -> None:
         app = job.app
         jobs.emit(job, {"type": "status", "line": f"{job.title}: attaching to {app['name']}…"})
@@ -217,7 +227,7 @@ def run_exploration(backend_factory):
             jobs.emit(job, {"type": "progress", **{k: ev[k] for k in ("actions", "budget", "states")},
                             "line": f"{job.title}: {ev['actions']} of {ev['budget']} actions, {ev['states']} States "
                                     f"· {ev['label']}"})
-            return "stop" if job.cancelled else None
+            return "stop" if (cancelled() if cancelled else job.cancelled) else None
 
         b = job.budget
         rep = explore(app["name"], backend, agent=job.agent, folder=app["model_dir"], goal=job.goal, skip=job.skip,
@@ -249,16 +259,18 @@ def run_research(backend_factory, web_search):
         except Exception as e:  # noqa: BLE001 - the Survey is still worth running
             job.report["research_error"] = f"{type(e).__name__}: {e}"
             note = f"web research failed ({e})"
+        if job.cancelled:
+            return jobs.finish(job, "cancelled", f"{app['name']}: {note}; cancelled before the Survey")
         jobs.emit(job, {"type": "status", "line": f"Survey of {app['name']}: attaching… ({note})"})
-        survey = Job(app, "survey", f"Survey of {app['name']}")
-        survey.agent, survey.status = None, "running"
-        survey.cancelled = job.cancelled
+        survey = Job(app, "survey", f"Survey of {app['name']}", budget=job.budget)
+        survey.status = "running"
         inner = Jobs()                     # the Survey's events go out on this job's line
         inner.emit = lambda j, ev: jobs.emit(job, ev) if ev["type"] != "done" else None
         inner.finish = lambda j, status, line, error=None: setattr(j, "line", line)
-        run_exploration(backend_factory)(survey, inner)
+        run_exploration(backend_factory, lambda: job.cancelled)(survey, inner)
         job.report["survey"] = survey.report
-        jobs.finish(job, "done", f"{app['name']}: {note}; {survey.line}")
+        status = "cancelled" if (survey.report or {}).get("stopped") == "cancelled" else "done"
+        jobs.finish(job, status, f"{app['name']}: {note}; {survey.line}")
     return work
 
 
@@ -267,10 +279,8 @@ def after_add(h, rec: dict, body: dict) -> dict:
     job at once (adding the app was the request) and return the app with its `job`."""
     if not body.get("research") or body.get("id") or model_exists(rec):
         return rec
-    work = run_research(getattr(h.server, "explore_backend", None) or default_backend,
-                        getattr(h.server, "web_search", None))
     job = _jobs(h).add(Job(rec, "research", f"Learning about {rec['name']}"))
-    _jobs(h).start(job, work)
+    _jobs(h).start(job, _work(h, job.kind))
     return {**rec, "job": job.view()}
 
 
@@ -307,17 +317,33 @@ def _agent(h, app):
     return (getattr(h.server, "explore_agent", None) or default_agent)(app)
 
 
-def _work(h):
-    return run_exploration(getattr(h.server, "explore_backend", None) or default_backend)
+def _work(h, kind: str, new_instance: bool = False):
+    backend = getattr(h.server, "explore_backend", None) or (lambda app: default_backend(app, new_instance))
+    return run_research(backend, getattr(h.server, "web_search", None)) if kind == "research" \
+        else run_exploration(backend)
+
+
+def _already_open(h, app: dict) -> str:
+    """Why the app can't be started in the background ("" when it can): it is open on another desktop."""
+    from .. import background as B
+    if getattr(h.server, "explore_backend", None) or B.here() != B.name():
+        return ""
+    try:
+        B.check_open(app)
+    except B.AlreadyOpen:
+        return (f"{app['name']} is already open on your desktop, so it was not started in the background. Close it, or "
+                "start a second one in the background (an app that allows only one may hand that start over to the "
+                "open one)")
+    return ""
 
 
 def plan(h, app: dict, kind: str, goal=None, skip=None, budget=None) -> Job:
     if kind not in BUDGETS:
-        raise ValueError(f"unknown Exploration mode {kind!r}: use general, survey or focused")
+        raise ValueError(f"unknown Exploration mode {kind!r}: use general, survey, focused or research")
     budget = {k: v for k, v in (budget or {}).items() if k in ("actions", "depth", "seconds") and v}
-    agent = None if kind == "survey" else _agent(h, app)
+    agent = None if kind in ("survey", "research") else _agent(h, app)
     title = {"general": f"Exploring {app['name']}", "survey": f"Survey of {app['name']}",
-             "focused": f"Exploring {goal}"}[kind]
+             "focused": f"Exploring {goal}", "research": f"Learning about {app['name']}"}[kind]
     return _jobs(h).add(Job(app, kind, title, goal=goal, skip=skip, budget=budget, agent=agent))
 
 
@@ -356,7 +382,11 @@ def route(h, a: dict, method: str, sub: list, q: dict) -> None:
         if not rest:
             return h._json({"job": job.view(full=True)})
         if rest == ["start"] and method == "POST":
-            jobs.start(job, _work(h))
+            new_instance = h._body().get("new_instance") is True
+            asked = "" if new_instance else _already_open(h, a)
+            if asked:
+                return h._json({"error": asked, "already_open": True, "job": job.view()}, 409)
+            jobs.start(job, _work(h, job.kind, new_instance))
             return h._json({"job": job.view()})
         if rest == ["cancel"] and method == "POST":
             jobs.cancel(job)

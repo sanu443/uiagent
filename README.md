@@ -92,7 +92,7 @@ agent works in the app's App Model folder with the uiagent MCP server attached; 
 picks which uiagent tools it may use (read the UI only by default, or also act). Sign-in is done by each CLI
 (`copilot login`, `claude auth login`); Studio never stores a token. Details: [docs/studio.md](docs/studio.md).
 The same from a terminal, with no window: `py -m uiagent app list`, `engine status`, `provider status`, `settings show`,
-`author …` ([docs/studio.md](docs/studio.md), The engine and the commands).
+`project import`, `explore plan`, `model export`, `author …` ([docs/studio.md](docs/studio.md), The engine and the commands).
 
 ## Use from GitHub Copilot (VS Code)
 
@@ -258,6 +258,16 @@ py -m uiagent mcp-config --strict --out uiagent-mcp.json   # copilot -p "..." --
 ```
 
 With `--background` the app runs on a hidden desktop, out of your way ([docs/background.md](docs/background.md)).
+
+Every MCP tool is also a command, `uiagent call <tool>`, with the same arguments. The attachment and the refs stay
+between commands, in a named session ([docs/terminal.md](docs/terminal.md)):
+
+```powershell
+py -m uiagent call ui_attach --window "Eclipse IDE"            # --session NAME for more than one app
+py -m uiagent call ui_snapshot --interactive-only
+py -m uiagent call ui_act --action click --target e12
+py -m uiagent session detach
+```
 
 `test` runs one Script headlessly and writes a sanitized run log (paths, user and host names, IPs, IDs and, with
 `--strict`, UI text that may be data are replaced); on failure it prints a short failure report that is safe to
