@@ -198,7 +198,8 @@ def test_a_studio_chat_works_in_the_background_and_asks_for_approval(npp, tmp_pa
     """The engine is on this desktop; only the chat's server is on the hidden one."""
     from uiagent.studio.client import Client
     env = dict(os.environ, UIAGENT_STUDIO_DIR=str(tmp_path / "studio"), UIAGENT_STUDIO_PORT="0", UIAGENT_DESKTOP=DESKTOP,
-               UIAGENT_MODEL_DIR=str(tmp_path / "models"), UIAGENT_DOCS_ROOT=str(tmp_path / "docs"))
+               UIAGENT_MODEL_DIR=str(tmp_path / "models"), UIAGENT_DOCS_ROOT=str(tmp_path / "docs"),
+               UIAGENT_LOG=str(tmp_path / "logs"))
     env.pop("UIAGENT_STUDIO_URL", None)
 
     def ui(*args):
