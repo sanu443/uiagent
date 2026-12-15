@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 from ..script import TRUE, coerce_value
-from . import Failed, read_json
+from . import Failed, pairs, read_json
 
 FALSE = ("false", "0", "no", "off", "")
 
@@ -32,9 +32,9 @@ def _script(c):
 
 
 def _values(c) -> None:
-    c.add_argument("--value", action="append", default=[], metavar="NAME=VALUE",
+    c.add_argument("--param", action="append", default=[], metavar="NAME=VALUE",
                    help="checkbox: true or false; checklist: a,b,c or a JSON list")
-    c.add_argument("--file", metavar="JSON", help="values from a JSON object in a file (- for stdin); --value wins")
+    c.add_argument("--file", metavar="JSON", help="values from a JSON object in a file (- for stdin); --param wins")
     c.add_argument("--default", action="store_true",
                    help="make it the default of its scope: an author file's default ships with the Script")
 
@@ -61,13 +61,9 @@ def _find(ctx, a) -> dict:
 
 
 def _given(ctx, a) -> dict:
-    """The values of --file and --value, each as its Parameter's kind holds it."""
+    """The values of --file and --param, each as its Parameter's kind holds it."""
     out = read_json(a.file, "Parameter values") if a.file else {}
-    for item in a.value:
-        name, eq, value = item.partition("=")
-        if not eq:
-            raise Failed(f"{item!r} is not NAME=VALUE")
-        out[name] = value
+    out.update(pairs(a.param))
     names = {*out, *getattr(a, "unset", [])}
     if not names:
         return {}
@@ -97,15 +93,15 @@ def create(ctx, a) -> dict:
 
 
 def change(ctx, a) -> dict:
-    if not (a.name or a.value or a.file or a.unset or a.default or a.default_here):
-        raise Failed("nothing to change: give --name, --value, --file, --unset, --default or --default-here")
+    if not (a.name or a.param or a.file or a.unset or a.default or a.default_here):
+        raise Failed("nothing to change: give --name, --param, --file, --unset, --default or --default-here")
     if a.default and a.default_here:
         raise Failed("--default or --default-here, not both")
     now = _find(ctx, a)
     body: dict = {}
     if a.name:
         body["name"] = a.name
-    if a.value or a.file or a.unset:
+    if a.param or a.file or a.unset:
         body["values"] = {k: v for k, v in {**now["values"], **_given(ctx, a)}.items() if k not in a.unset}
     if a.default or a.default_here:
         body.update(default=True, by="operator" if a.default_here else now["scope"])

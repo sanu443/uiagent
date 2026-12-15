@@ -67,6 +67,14 @@ def read_json(path: str, what: str) -> dict:
     return data
 
 
+def pairs(items: list) -> dict:
+    """What `--param NAME=VALUE ...` gave."""
+    bad = [x for x in items if "=" not in x]
+    if bad:
+        raise Failed(f"{bad[0]!r} is not NAME=VALUE")
+    return dict(x.split("=", 1) for x in items)
+
+
 class Parser(argparse.ArgumentParser):
     """argparse exits 2 on wrong usage, which here means "a question": exit 1. A token typed as an argument by
     mistake is not repeated in the message."""

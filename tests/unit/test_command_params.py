@@ -34,10 +34,10 @@ def stored(studio, script):
 
 
 def test_a_parameter_file_is_created_for_either_scope_and_listed(cli, studio, script):
-    code, data = cli.json("params", "create", *script, "Small one", "--value", "name=A=B", "--value", "sample=yes",
-                          "--value", "modules=Core, UI")
+    code, data = cli.json("params", "create", *script, "Small one", "--param", "name=A=B", "--param", "sample=yes",
+                          "--param", "modules=Core, UI")
     assert code == 0 and data["file"]["scope"] == "author" and data["file"]["id"] == "small-one"
-    assert cli("params", "create", *script, "Mine", "--scope", "operator", "--value", "name=Me", "--default")[0] == 0
+    assert cli("params", "create", *script, "Mine", "--scope", "operator", "--param", "name=Me", "--default")[0] == 0
     assert stored(studio, script)["author/small-one"]["values"] == {"name": "A=B", "sample": True, "modules": ["Core", "UI"]}
     assert stored(studio, script)["operator/mine"]["default"]
     code, out, _ = cli("params", "list", *script)
@@ -48,10 +48,10 @@ def test_a_parameter_file_is_created_for_either_scope_and_listed(cli, studio, sc
 
 
 def test_a_parameter_file_is_changed_renamed_and_deleted_and_what_is_left_out_stays(cli, studio, script, tmp_path):
-    cli("params", "create", *script, "Small", "--value", "name=One", "--value", "template=Library")
+    cli("params", "create", *script, "Small", "--param", "name=One", "--param", "template=Library")
     f = tmp_path / "v.json"
     f.write_bytes(b"\xef\xbb\xbf" + json.dumps({"name": "Two", "sample": True}).encode())       # PowerShell's BOM
-    code, data = cli.json("params", "change", *script, "author/small", "--file", str(f), "--value", "sample=false",
+    code, data = cli.json("params", "change", *script, "author/small", "--file", str(f), "--param", "sample=false",
                           "--name", "Tiny")
     assert code == 0 and data["file"]["name"] == "Tiny"
     assert data["file"]["values"] == {"name": "Two", "template": "Library", "sample": False}
@@ -62,7 +62,7 @@ def test_a_parameter_file_is_changed_renamed_and_deleted_and_what_is_left_out_st
 
 def test_the_authors_default_ships_and_this_pcs_choice_wins(cli, studio, script):
     for name in ("One", "Two"):
-        cli("params", "create", *script, name, "--value", f"name={name}")
+        cli("params", "create", *script, name, "--param", f"name={name}")
     assert cli.json("params", "change", *script, "author/one", "--default")[1]["file"]["default"]
     assert cli.json("params", "change", *script, "author/two", "--default-here")[1]["file"]["default"]
     code, out, _ = cli("params", "change", *script, "author/one", "--default")      # the Author's, but not used here
@@ -71,9 +71,9 @@ def test_the_authors_default_ships_and_this_pcs_choice_wins(cli, studio, script)
 
 
 @pytest.mark.parametrize("args, said", [
-    (("create", "X", "--value", "nmae=1"), "nmae"),                     # the API would drop it without a word
-    (("create", "X", "--value", "name"), "NAME=VALUE"),
-    (("create", "X", "--value", "sample=maybe"), "sample"),
+    (("create", "X", "--param", "nmae=1"), "nmae"),                     # the API would drop it without a word
+    (("create", "X", "--param", "name"), "NAME=VALUE"),
+    (("create", "X", "--param", "sample=maybe"), "sample"),
     (("create", "X", "--file", "nowhere.json"), "nowhere.json"),
     (("create", " "), "name"),
     (("change", "author/small"), "nothing to change"),
@@ -81,7 +81,7 @@ def test_the_authors_default_ships_and_this_pcs_choice_wins(cli, studio, script)
     (("delete", "small/x"), "author/small"),
 ])
 def test_what_cannot_be_done_is_said_and_changes_nothing(cli, studio, script, args, said):
-    cli("params", "create", *script, "Small", "--value", "name=One")
+    cli("params", "create", *script, "Small", "--param", "name=One")
     before = stored(studio, script)
     code, data = cli.json("params", args[0], *script, *args[1:])
     assert code == 1 and said in data["error"]
