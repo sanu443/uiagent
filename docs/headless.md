@@ -1,0 +1,91 @@
+# Headless test runs and the sanitized run log
+
+How uiagent is tested on a PC whose data must stay there: no Studio, no browser, and a log that is safe to
+read out. The code is `uiagent/headless.py` (the commands) and `uiagent/runlog.py` (the sanitizer, the log,
+the failure report). Tests: `tests/unit/test_runlog.py`.
+
+## The test loop this serves
+
+uiagent is developed on one PC (home: Claude Code, the repo on GitHub) and tested against an app that only
+exists on another (work: vFlash, driven by GitHub Copilot CLI). GitHub carries the code; a person carries a
+short **failure report** back. Nothing else leaves the work PC.
+
+```
+home: Claude fixes the code, pushes ─► GitHub ─► work: git reset --hard origin/<branch>
+                                                        uiagent test … (a Script)        ┐ each writes the
+                                                        copilot -p … + uiagent MCP       ┘ sanitized run log
+home ◄── the person pastes the report ◄── uiagent report (or the report `test` prints) ◄─┘
+```
+
+The home-side prompt, pasted into Claude Code with the report: [prompts/claude-fix.md](prompts/claude-fix.md).
+The work-side Copilot prompt is the user's own; it calls the commands below.
+
+## Two ways to run, one log
+
+| Way | Command | What drives the app |
+|---|---|---|
+| A Script (deterministic) | `py -m uiagent test <app>/<script> --start --strict` | uiagent's Script runtime, no LLM |
+| An agent over MCP | `py -m uiagent mcp-config --strict --out uiagent-mcp.json`, then `copilot -p "<task>" --additional-mcp-config @uiagent-mcp.json --disable-builtin-mcps --allow-tool uiagent` | Copilot CLI calling uiagent's MCP tools (the accessibility tree) |
+
+Both write the same kind of log (`UIAGENT_LOG`, default `%LOCALAPPDATA%\uiagent\logs\`, outside the repo so a
+`git reset --hard` or a commit never touches it). `py -m uiagent report` turns the newest log into the report.
+
+### `uiagent test`
+
+`<target>`: a `script.json`, a Script folder, a Python Script (`.py`), or `<app>/<script>` under the workspace
+(`--workspace`, `UIAGENT_WORKSPACE`, else the repo's `workspace/`). Options: `--param k=v`, `--start` (start the
+app from its `app.json` `exe` when it isn't running, `studio/runs.py` `start_or_attach`), `--strict`,
+`--redact FILE`, `--log PATH`, `--goal TEXT` (or `UIAGENT_TEST_GOAL`), `--timeout S` (per step, default 10),
+`--json`. It prints `::step ok|fail` lines (sanitized), the log's path on stderr, and on failure the report.
+Exit code: 0 passed, 1 a step failed, 2 the Script or the app was not found.
+
+A step-list Script runs through `script.run(..., diagnose=True)`: a failed step also carries `screen`, the app's
+interactive controls at that moment (`runlog.screen_of`). A Python Script runs as a child process with
+`UIAGENT_LOG` set, so each `script.step()` writes a `py.step` event.
+
+### `uiagent mcp-config`
+
+Prints the `mcpServers` entry for Copilot CLI (`type: local`, this Python or exe, `UIAGENT_LOG`, and
+`UIAGENT_LOG_STRICT` / `UIAGENT_REDACT_FILE` when asked). The MCP server (`mcp_server.Server`) logs `mcp.init`
+and one `mcp.call` per tool call: tool, arguments, ok, seconds, and the result or error. Studio chats log too
+when `UIAGENT_LOG` is set in Studio's environment.
+
+### `uiagent report [log or folder] [--goal] [--commit]`
+
+The report has the test loop's template fields (commit, goal, failed stage, expected, actual, error type,
+sanitized error message, likely cause, screen), filled from the log where it can, and `<…>` where a person or
+agent must write (likely cause). Then, when the log has them: what changed during the failed step, the last 15
+MCP calls, and up to 60 lines of the controls on screen. A **self-check** on stderr lists lines that still look
+private (a path separator, `@`, a dotted or long number, a name this PC or the redact file knows).
+
+## What the sanitizer hides
+
+Every string of every event, and every line these commands print (`runlog.Sanitizer`, its docstring is the
+exact order):
+
+| Found | Becomes |
+|---|---|
+| Terms from the redact file (`--redact` / `UIAGENT_REDACT_FILE`; one per line, `term => <VEHICLE>` picks the placeholder) | `<PROJECT>` or the chosen one |
+| URLs, e-mail addresses | `<URL>`, `<USER>` |
+| Drive, UNC, `%VAR%\`, `~\` and Unix paths, any token with a backslash; quoted paths whole | `<PATH>` |
+| File names with a data extension (`.vflashpack`, `.hex`, `.s19`, `.odx`, `.pdx`, `.cdd`, `.dbc`, `.arxml`, `.a2l`, `.xml`, `.lic`, …) | `<FILE>` |
+| This PC's user, computer and domain names | `<USER>`, `<HOST>` |
+| IPv4/IPv6, GUIDs, MACs, version strings (`1.2.3`), digit runs of 5+, serial-like tokens (letters + 3+ digits) | `<IP>`, `<ID>` |
+| Strict mode only: quoted text and title/name/value fields that are not a generic label (`GENERIC_UI`, extra ones from `UIAGENT_LOG_ALLOW`) and not the name of a command control (button, menu item, tab, checkbox, … `COMMAND_ROLES`) or a field's `label=` | `<UI TEXT>` |
+
+Strict mode is meant for the work PC: window titles, documents, fields, list/tree/grid items and plain text (where
+a project's data shows) go, while the app's own button and menu words stay, so a selector can still be fixed
+from the report. Strings longer than 4000 characters are cut. Screenshots are never logged (`ui_screenshot`
+logs `<image>`).
+
+**Limits.** Patterns can't know every private word: a project name with no digits in a button label or a step's
+text (a Script's own words, or a Parameter value filled into it) passes unless the redact file names it. The
+report is meant to be read by a person before it leaves the PC; the self-check only points at likely leaks. A
+git commit hash and message in the report are uiagent's own (`RAW_FIELDS`).
+
+## Log format
+
+One JSON object per line: `{"t": "12:03:04.512", "s": 1.234, "src": "test"|"mcp"|"py", "kind": …, …}`. Kinds:
+`run.start` (target, goal, commit, strict), `run.started_app`, `script.start` (`script_title`, total, steps),
+`script.step` (index, text, ok, seconds; a failure adds expected, found, change, screen), `script.done`,
+`py.step`, `run.done`, `run.error` (stage: load / launch / run), `mcp.init`, `mcp.call`.

@@ -109,3 +109,17 @@ What this project is betting on. Updated whenever evidence changes.
 - Used by (2026-12-11, script-authoring ticket 11): Studio's Exploration estimate (`studio/jobs.py`: 7 s per action + 50 s for the forms, 5000 tokens per action with an agent) comes from these runs; if they shift, update its constants.
 - Implication if broken: Surveys must be run in chunks (`Budget(actions=…)`, the App Model continues), or snapshots scoped to one window.
 - Last checked: 2026-12-11
+
+## A15: Pattern-based sanitizing plus a person reading the report keeps company data on the work PC
+- Status: untested on vFlash (built 2026-12-15)
+- Bet: paths, user/host/domain names, IPs, IDs, data-file names and (strict mode) window titles, field values
+  and list/tree items can be replaced by patterns, and what patterns cannot know (a project name in a button
+  label or a Script's own text) is caught by the redact file and by the person who reads the short report
+  before it leaves the PC. The report still keeps enough (command labels, roles, AutomationIds, the failed step,
+  the controls on screen) for Claude to fix a selector from home.
+- Evidence: unit tests on made-up private strings (`tests/unit/test_runlog.py`); a real Notepad run and a real
+  Copilot CLI → uiagent MCP session (2026-12-15) gave reports whose self-check found nothing but numbers, which
+  are now `<ID>` too.
+- Implication if broken: a leak means a wider strict mode (hide every quoted text but an allowlist), at the cost
+  of reports Claude can't act on; a report too thin to act on means more diagnostics, never raw logs.
+- Last checked: 2026-12-15

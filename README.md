@@ -244,7 +244,15 @@ py -m uiagent snapshot --window "Eclipse IDE" --interactive
 py -m uiagent find --window "Eclipse IDE" 'button[name^="Save"]'
 py -m uiagent menu --window "Eclipse IDE" "File > New"
 py -m uiagent run-script create-a-project.uiagent-script.zip --set Nightly --param project=Demo --json
+py -m uiagent test excel/table-and-sort --start --strict --goal "Sort the salary table"
+py -m uiagent report
+py -m uiagent mcp-config --strict --out uiagent-mcp.json   # copilot -p "..." --additional-mcp-config @uiagent-mcp.json
 ```
+
+`test` runs one Script headlessly and writes a sanitized run log (paths, user and host names, IPs, IDs and, with
+`--strict`, UI text that may be data are replaced); on failure it prints a short failure report that is safe to
+read out. `report` rebuilds that report from the newest log, `mcp-config` switches the same log on for an agent
+driving the app over MCP ([docs/headless.md](docs/headless.md)).
 
 `run-script` runs a Script exported from Studio (one zip) without Studio: `--set NAME` picks one of its Parameter
 files, `--param k=v` (repeatable) overrides one value, `--json` prints the step events as JSON lines

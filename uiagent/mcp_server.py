@@ -11,6 +11,7 @@ from __future__ import annotations
 import base64
 import json
 import sys
+import time
 import traceback
 
 from . import __version__
@@ -198,8 +199,10 @@ class Server:
     UIAGENT_SAFETY (sandbox | ask: explore/gate.py) and UIAGENT_APPROVALS (where approval requests go). Without
     them the note tools use the attached app's App Model and no action is gated."""
 
-    def __init__(self, session: Session | None = None):
+    def __init__(self, session: Session | None = None, log=None):
+        from .runlog import RunLog
         self.s = session or Session()
+        self.log = log if log is not None else RunLog.from_env("mcp")   # UIAGENT_LOG: sanitized call log (runlog.py)
 
     # ---- App Model and safety (Studio chats) -------------------------------------
     def _folder(self):
@@ -390,6 +393,10 @@ class Server:
             if method == "initialize":
                 want = (msg.get("params") or {}).get("protocolVersion")
                 ver = want if want in PROTOCOL_VERSIONS else PROTOCOL_VERSIONS[0]
+                if self.log:
+                    client = (msg.get("params") or {}).get("clientInfo") or {}
+                    self.log.event("mcp.init", client=client.get("name", ""), protocol=ver,
+                                   strict=self.log.san.strict)
                 res = {"protocolVersion": ver, "capabilities": {"tools": {"listChanged": False}},
                        "serverInfo": {"name": "uiagent", "version": __version__},
                        "instructions": INSTRUCTIONS}
@@ -409,13 +416,21 @@ class Server:
     def _tool(self, name, args):
         if name not in {t[0] for t in TOOLS}:
             return {"content": [{"type": "text", "text": f"unknown tool {name}"}], "isError": True}
+        t = time.perf_counter()
         try:
             out = self.call(name, args)
         except Exception as e:  # noqa: BLE001 - tool errors go back to the model, not the transport
             text = f"{type(e).__name__}: {e}"
+            if self.log:
+                self.log.event("mcp.call", tool=name, args=args, ok=False, seconds=round(time.perf_counter() - t, 3),
+                               error=text)
             if not isinstance(e, (LookupError, ValueError, RuntimeError, PermissionError)):
                 text += "\n" + traceback.format_exc(limit=3)
             return {"content": [{"type": "text", "text": text}], "isError": True}
+        if self.log:
+            shown = "<image>" if isinstance(out, dict) and "__image__" in out else out
+            self.log.event("mcp.call", tool=name, args=args, ok=True, seconds=round(time.perf_counter() - t, 3),
+                           result=shown)
         if isinstance(out, dict) and "__image__" in out:
             return {"content": [{"type": "image", "mimeType": "image/png",
                                  "data": base64.b64encode(out["__image__"]).decode()}]}

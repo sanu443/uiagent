@@ -12,6 +12,9 @@
   uiagent.exe run-py script.py [args]                     # run a Python Script file (how the exe runs them)
   python -m uiagent author new eclipse --playground       # drive a running Studio as the Author, no browser
   python -m uiagent author say "Make a Java project"      # (studio/author.py)
+  python -m uiagent test excel/table-and-sort --start     # headless test run with a sanitized log (headless.py)
+  python -m uiagent report                                # failure report of the newest log
+  python -m uiagent mcp-config --out uiagent-mcp.json         # Copilot CLI: --additional-mcp-config @uiagent-mcp.json
 """
 from __future__ import annotations
 
@@ -52,6 +55,10 @@ def main(argv=None):
     rp = sub.add_parser("run-py", help="run a Python Script file with the bundled uiagent (frozen exe)")
     rp.add_argument("file")
     rp.add_argument("rest", nargs=argparse.REMAINDER)
+    for name, text in (("test", "run one Script headlessly with a sanitized log and failure report (headless.py)"),
+                       ("report", "the failure report of a sanitized run log"),
+                       ("mcp-config", "Copilot CLI MCP config for uiagent with the sanitized log on")):
+        sub.add_parser(name, help=text).add_argument("rest", nargs=argparse.REMAINDER)
     au = sub.add_parser("author", help="drive a running Studio as the Author, with no browser (studio/author.py)")
     au.add_argument("rest", nargs=argparse.REMAINDER, help="`uiagent author --help` lists its commands")
     st = sub.add_parser("studio")
@@ -61,6 +68,9 @@ def main(argv=None):
     if args[:1] == ["author"]:                      # its own parser (its options may come first)
         from .studio.author import main as author_main
         return author_main(args[1:])
+    if args[:1] in (["test"], ["report"], ["mcp-config"]):    # headless.py parses its own options
+        from . import headless as H
+        return {"test": H.test_main, "report": H.report_main, "mcp-config": H.mcp_config_main}[args[0]](args[1:])
     a = ap.parse_args(args or ["studio"])
 
     if a.cmd == "studio":

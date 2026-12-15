@@ -19,7 +19,7 @@ architecture to fit one app: record the limit instead.
 | `documentation/<id>/` | Everything known about the app: `notes.md` (what works, selectors, limits, verified dates) and any manuals the user drops here. Studio's one docs folder points here (Settings → Documentation folder) |
 | `uiwork.py` | Helpers for Python Scripts: `open_app`, `windows` (Win32, works when UIA is broken), `Window` (tree, `find`, `one`, `read`, `act`; picks the pywinauto or bridge backend), re-exports `params`/`step`. Finds the uiagent code in `..` (override: `UIAGENT_REPO`) |
 | `peek.py` | Print a window's UIA tree or `--find` controls, for exploring before writing a Script |
-| `run.py` | Run one Script from the terminal exactly as Studio does: `py run.py <app> <script>` |
+| `run.py` | Run one Script from the terminal exactly as Studio does: `py run.py <app> <script>`. For a run with a sanitized log and failure report (a PC whose data must stay there): `py -m uiagent test <app>/<script>` (`../docs/headless.md`) |
 | `register.py` | Register `apps/*/app.json` in Studio (App Model folder = `apps/<id>`) so the Scripts show in its sidebar |
 
 ## Apps

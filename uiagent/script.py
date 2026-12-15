@@ -96,14 +96,31 @@ def params(defaults: dict, argv=None, script: str = None) -> dict:
 @contextmanager
 def step(name: str):
     """Times one step and prints `::step ok|fail <s> <name>`; a failure ends the Script with exit code 1."""
+    log = _py_log() if os.environ.get("UIAGENT_LOG") else None
     t = time.time()
     try:
         yield
     except Exception as e:
         print(f"::step fail {time.time() - t:.2f} {name}", flush=True)
         print(f"::error {type(e).__name__}: {e}", flush=True)
+        if log:
+            log.event("py.step", text=name, ok=False, seconds=round(time.time() - t, 3),
+                      found=f"{type(e).__name__}: {e}", expected=name)
         raise SystemExit(1)
     print(f"::step ok {time.time() - t:.2f} {name}", flush=True)
+    if log:
+        log.event("py.step", text=name, ok=True, seconds=round(time.time() - t, 3))
+
+
+_PY_LOG = []
+
+
+def _py_log():
+    """One RunLog per Python Script process (UIAGENT_LOG: `uiagent test` passes its own file)."""
+    if not _PY_LOG:
+        from .runlog import RunLog
+        _PY_LOG.append(RunLog.from_env("py"))
+    return _PY_LOG[0]
 
 
 # ------------------------------------------------------------------ step lists
@@ -462,8 +479,10 @@ def _do(runner, step: dict) -> None:
 
 
 def run(script: dict, values: Optional[dict], backend, *, timeout: float = 10.0,
-        poll: float = 0.25) -> Iterator[dict]:
-    """Run a Script with `values` on `backend`, yielding step events (see the module docstring)."""
+        poll: float = 0.25, diagnose: bool = False) -> Iterator[dict]:
+    """Run a Script with `values` on `backend`, yielding step events (see the module docstring).
+    `diagnose`: a failed step also carries `screen`, the app's controls at that moment (runlog.screen_of), for
+    the headless test's log and failure report (`uiagent test`, docs/headless.md)."""
     from .explore.practice import Runner
     script = normalize(script)
     vals = coerce(script, values)
@@ -483,6 +502,9 @@ def run(script: dict, values: Optional[dict], backend, *, timeout: float = 10.0,
         except Exception as e:  # noqa: BLE001 - any Backend error fails the step, the run stops
             ev.update(ok=False, expected=_expected(step), found=f"{type(e).__name__}: {e}", change=[])
         ev["seconds"] = round(time.perf_counter() - t, 3)
+        if diagnose and not ev["ok"]:
+            from .runlog import screen_of
+            ev["screen"] = screen_of(backend)
         yield ev
         if not ev["ok"]:
             failed = i
