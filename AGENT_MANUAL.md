@@ -257,6 +257,8 @@ until the engine stops; their reports stay in the App Model's `runs` folder.
 whose settings apply at once (Notepad++ Preferences) that can change the user's settings: ask first, or give
 the app a settings folder of its own.
 
+An app that isn't running is started on its playground Project when the App Model's `profile.json` has a start command.
+
 **Stop the engine when you are done and before replacing the exe** (a running exe cannot be overwritten). If
 `engine stop` asks, the user is working in Studio: ask them before `--force`.
 
@@ -283,6 +285,7 @@ uiagent.exe script show editor new-tab --out d.json   # edit d.json, then: scrip
 uiagent.exe script test-run editor new-tab --param name=Demo   # on the playground Project; exit 2 asks first
 uiagent.exe script repair editor new-tab RUN          # a failed run (its id was printed) into a new chat
 uiagent.exe chat say editor CHAT ""                   # sends it to the agent, which answers with a new revision
+uiagent.exe chat change editor CHAT --provider claude     # first, if needed: a repair chat has the provider of `settings`
 uiagent.exe script publish editor new-tab             # refused until a run of the agent's repair has passed
 uiagent.exe script revisions editor new-tab           # also: compare editor new-tab 1 2, rollback editor new-tab 1
 uiagent.exe params create editor new-tab "Small" --param name=A --default   # a Parameter file; --scope operator: this PC
@@ -380,7 +383,8 @@ with the user, who can keep working. The reading commands need it too to see an 
   `::open notepad++.exe (pid 1234) still runs in the background; ...`. The next `--background` run uses it.
 - **`background close`** closes what uiagent started there and nothing else (a PID: only that one). Exit 0 closed,
   1 that PID is not one of them, 2 an app is still open, usually because it asks about unsaved work. Look with
-  `snapshot --background`; `--force` ends it and loses that work. Always close when you are done.
+  `snapshot --background`; `--force` ends it and loses that work. Always close when you are done. After a failed
+  run a dialog may still be open: `close` may then need a second try or `--force`.
 - **The app is already open on the user's desktop:** nothing is started, `::question ...`, exit 2. Ask the user, then
   close it yourself only if they say so, or repeat the command with one flag: `--use-open` runs the Script in the open
   app, where the user sees it; `--new-instance` starts a second one in the background (an app that allows only one may

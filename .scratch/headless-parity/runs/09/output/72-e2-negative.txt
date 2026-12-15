@@ -1,0 +1,10 @@
+Started Eclipse
+ok     1. Open Window > Preferences  (1.98 s)
+ok     2. Wait for Preferences  (3.10 s)
+ok     3. Expand General  (4.18 s)
+ok     4. Open the General > Workspace page  (7.31 s)
+FAIL   5. Check that the text file encoding is Other: UTF-8  (13.06 s)
+          expected: window "Preferences" >> group "Text file encoding" >> combobox exists with value 'UTF-8'
+          found:    its value is 'ISO-8859-1'
+still running in the background: eclipse.exe (pid 22176): Preferences | t09ecl - Eclipse IDE; `uiagent background close` closes it
+FAILED at step 5  (run 20261216-014150-532)

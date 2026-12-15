@@ -1,0 +1,16 @@
+[52-e1-pub exit=0 0.3s]
+[53-e1-run1 exit=0 83.5s]
+projects on disk:
+  ./T09Demo/.project (211 bytes)
+  ./T09Demo/.settings/org.eclipse.core.resources.prefs (57 bytes)
+  ./T09Demo/note.txt (18 bytes)
+    text: Written by uiagent
+closed eclipse.exe (pid 20932): t09ecl - T09Demo/note.txt - Eclipse IDE
+ls: cannot access '/c/Users/Administrator/AppData/Local/Temp/claude/s/375072392964/scratchpad/t09/t09ecl': No such file or directory
+[54-e1-run2 exit=0 78.3s]
+projects on disk:
+  ./T09Second/.project (213 bytes)
+  ./T09Second/.settings/org.eclipse.core.resources.prefs (57 bytes)
+  ./T09Second/second.txt (14 bytes)
+    text: Second run, 42
+[55-x exit=0 0.3s]

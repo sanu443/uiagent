@@ -20,6 +20,11 @@ the hidden desktop (`--background`).
   can open and disable the main window. `uiagent background close` then closes only that dialog (exit 2); a second one closes
   the app. `<GUIConfig name="noUpdate">yes</GUIConfig>` in the folder's `config.xml` turns the check off.
 
+- **Replace dialog** (`Search > Replace...`, `window "Replace"`, 2026-12-16): `edit "Find what:"` and `edit "Replace with:"` take
+  `set_value`; `radio "Normal"`, the checkboxes and `button "Replace All"` work. It keeps the words and options of the
+  last search, and Regular expression mode disables `Match whole word only`: select Normal first, then set every option.
+- `text "length: 0    lines: 1"` (status bar, four spaces) and `window[name^="new "]` together mean an empty untitled tab.
+
 ## Scripts
 
 - `new-tab`: File > New, type `text`, check it, File > Close, No. Every step that types or closes first checks that the

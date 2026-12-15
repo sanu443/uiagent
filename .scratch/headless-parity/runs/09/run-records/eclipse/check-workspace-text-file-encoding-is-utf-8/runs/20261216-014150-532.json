@@ -1,0 +1,52 @@
+{
+ "id": "20261216-014150-532",
+ "at": "2026-12-16 01:41:50",
+ "script": "check-workspace-text-file-encoding-is-utf-8",
+ "title": "Check workspace text file encoding is UTF-8",
+ "revision": 1,
+ "published": true,
+ "set": null,
+ "values": {
+  "project_path": "C:\\Users\\Administrator\\AppData\\Local\\Temp\\claude\\s\\375072392964\\scratchpad\\t09\\t09ecl"
+ },
+ "project": "eclipse-t09",
+ "test": false,
+ "started_app": true,
+ "ok": false,
+ "failed_step": 4,
+ "seconds": 29.633,
+ "steps": [
+  {
+   "index": 0,
+   "text": "Open Window > Preferences",
+   "ok": true,
+   "seconds": 1.976
+  },
+  {
+   "index": 1,
+   "text": "Wait for Preferences",
+   "ok": true,
+   "seconds": 3.104
+  },
+  {
+   "index": 2,
+   "text": "Expand General",
+   "ok": true,
+   "seconds": 4.178
+  },
+  {
+   "index": 3,
+   "text": "Open the General > Workspace page",
+   "ok": true,
+   "seconds": 7.311
+  },
+  {
+   "index": 4,
+   "text": "Check that the text file encoding is Other: UTF-8",
+   "ok": false,
+   "seconds": 13.063,
+   "expected": "window \"Preferences\" >> group \"Text file encoding\" >> combobox exists with value 'UTF-8'",
+   "found": "its value is 'ISO-8859-1'"
+  }
+ ]
+}

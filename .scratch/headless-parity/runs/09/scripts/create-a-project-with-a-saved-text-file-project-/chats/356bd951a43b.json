@@ -1,0 +1,217 @@
+{
+ "id": "356bd951a43b",
+ "title": "Make a Script for Eclipse that makes a small cha",
+ "script": "create-a-project-with-a-saved-text-file-project-",
+ "provider": "claude",
+ "model": "sonnet",
+ "tools": [
+  "ui_windows",
+  "ui_attach",
+  "ui_start",
+  "ui_snapshot",
+  "ui_find",
+  "ui_describe",
+  "ui_act",
+  "ui_menu",
+  "ui_wait",
+  "ui_verify",
+  "ui_read",
+  "ui_screenshot",
+  "ui_recipe_start",
+  "ui_recipe_save",
+  "ui_recipe_run",
+  "ui_map",
+  "ui_explore",
+  "ui_goto",
+  "ui_batch",
+  "ui_park",
+  "ui_capability",
+  "ui_learn",
+  "ui_note_screen",
+  "ui_note_capability",
+  "ui_note_online",
+  "ui_note_project",
+  "ui_log",
+  "ui_policy"
+ ],
+ "created": "2026-12-16 01:32:11",
+ "updated": "2026-12-16 01:32:13",
+ "messages": [
+  {
+   "role": "user",
+   "text": "Make a Script for Eclipse that makes a small change in the workspace: create a plain project (File > New > Project..., General > Project) named by the Parameter project (default T09Demo), in it a text file (File > New > File) named by the Parameter file (default note.txt), write the text of the Parameter note (default Written by uiagent) into its editor and save it. Check at the end that the file is in the tree and saved. The project stays in the workspace: say so in the Script's description or title. It runs on a freshly started Eclipse. Try it on the live app first with another project name, then give me the Script.",
+   "at": "2026-12-16 01:32:13"
+  },
+  {
+   "role": "assistant",
+   "provider": "claude",
+   "model": "claude-sonnet-5-5",
+   "parts": [
+    {
+     "t": "tool",
+     "id": "toolu_01HsTmjkT8qqR8bfFpc23SNp",
+     "name": "Read",
+     "input": "{\n \"file_path\": \"C:\\\\Users\\\\Administrator\\\\AppData\\\\Local\\\\Temp\\\\claude\\\\s\\\\375072392964\\\\scratchpad\\\\t09\\\\models\\\\eclipse\\\\index.md\"\n}",
+     "status": "done",
+     "output": "1\t# App Model: Eclipse\n2\t\n3\tPurpose: not known yet (seed from docs, or Describe)\n4\t\n5\tRead only the area your task needs. Statuses: unknown → seen → described → verified; `unverified` = from docs, never observed; `pruned` = skipped for a Goal.\n6\t\n7\t## Areas\n8\t\n9\t| Area | Open when the task is … | Status |\n10\t|---|---|---|\n11\t| [Unsorted](areas/unsorted.md) | — | seen |\n12\t\n13\t## Layers\n14\t\n15\t- Structural graph: [graph.json](graph.json), 8 States, 8 Transitions, 51 open Frontier items. Crawler-written only.\n16\t- Capabilities: 0 (0 verified), listed in their area guide.\n17\t- Run reports: runs/.\n18\t"
+    },
+    {
+     "t": "tool",
+     "id": "toolu_011MoAA64hzGZXE8ft45rZnA",
+     "name": "Glob",
+     "input": "{\n \"pattern\": \"**/*\"\n}",
+     "status": "done",
+     "output": "profile.json\ngraph.json\nknowledge.json\nindex.md\nareas\\unsorted.md\nscreens\\import-projects-from-file-system-or-archive-d7b6d0.md\nscreens\\go-to-type-65111f.md\nscreens\\go-to-resource-fe2f17.md\nruns\\20261216-013123-201.json\nchats\\356bd951a43b.json"
+    },
+    {
+     "t": "tool",
+     "id": "toolu_01WjZiMbJm88pve166sRUmwv",
+     "name": "ui_start",
+     "input": "{\n \"app\": \"Eclipse\"\n}",
+     "status": "done",
+     "output": "{\n \"pid\": 20768,\n \"process\": \"eclipse.exe\",\n \"window\": \"t09ecl - Eclipse IDE\",\n \"started\": false\n}"
+    },
+    {
+     "t": "tool",
+     "id": "toolu_01CeRMotdqSqieAQQC4dYgBv",
+     "name": "ui_log",
+     "input": "{\n \"kind\": \"plan\",\n \"text\": \"Author a Script: create General > Project, File > New > File, type note into editor, save, verify. Try live with project T09Try first, recording selectors from snapshots.\"\n}",
+     "status": "done",
+     "output": "logged"
+    },
+    {
+     "t": "tool",
+     "id": "toolu_01SrPcvZkrrgG2Lkoe3byrcH",
+     "name": "ui_map",
+     "input": "{}",
+     "status": "done",
+     "output": "# GUI map of eclipse.exe: empty. Run ui_explore, or just work: every window an action opens is recorded."
+    },
+    {
+     "t": "tool",
+     "id": "toolu_018qY2tjRnJZQDb22jQCHyon",
+     "name": "ui_snapshot",
+     "input": "{}",
+     "status": "done",
+     "output": "[app] app \"eclipse.exe\"\n  [e1] pane [id=\"Input Indicator overlay window\"]\n  [e4] window \"Eclipse SDK\" title=\"t09ecl - Eclipse IDE\"\n    [e8] pane \"Java\"\n      [e10] tab \"Package Explorer\"\n        [e12] toolbar\n          [e13] button \"Collapse All\"\n          [e14] checkbox \"Link with Editor\" {unchecked}\n          [e15] checkbox \"Focus on Active Task (Alt+click to reveal filtered elements)\" {disabled, unchecked}\n        [e16] toolbar\n          [e17] button \"View Menu\"\n        [e18] toolbar\n          [e19] button \"Minimize\"\n          [e20] button \"Maximize\"\n        [e22] pane \"Package Explorer\"\n          [e27] pane \"There are no projects in your workspace.↵To add a project:\"\n          [e29] image\n          [e30] link \"Create a Java project\"\n          [e31] image\n          [e33] image\n          [e35] image\n        [e37] tabitem \"Package Explorer\" {selected}\n      [e40] tab\n        [e41] toolbar\n          [e42] button \"Minimize\"\n          [e43] button \"Maximize\"\n        [e46] image\n        [e47] text \"Open a file or drop files here to open them.\"\n        [e48] text \"Find Actions\"\n        [e49] text \"Ctrl+3\"\n        [e50] text \"Show Key Assist\"\n        [e51] text \"Ctrl+Shift+L\"\n        [e52] text \"New\"\n        [e53] text \"Ctrl+N\"\n        [e54] text \"Open Type\"\n        [e55] text \"Ctrl+Shift+T\"\n      [e56] tab \"Outline\"\n        [e58] toolbar\n          [e59] checkbox \"Focus on Active Task (Alt+click to reveal filtered elements)\" {disabled, unchecked}\n        [e60] toolbar\n          [e61] button \"View Menu\"\n        [e62] toolbar\n          [e63] button \"Minimize\"\n          [e64] button \"Maximize\"\n        [e66] pane \"Outline\"\n          [e70] text \"There is no active editor that provides an outline.\"\n        [e71] tabitem \"Outline\" {selected}\n        [e72] tabitem \"Task List\"\n      [e73] tab \"Problems\"\n        [e75] toolbar\n          [e76] button \"&Filters...\"\n          [e77] checkbox \"Focus on Active Task\" {disabled, unchecked}\n        [e78] toolbar\n          [e79] button \"View Menu\"\n        [e80] toolbar\n          [e81] button \"Minimize\"\n          [e82] button \"Maximize\"\n        [e84] pane \"Problems\"\n          [e85] text \"0 items\"\n          [e86] image\n          [e90] edit \"type filter text\"\n            [e91] image\n          [e94] header \"Header Control\" #Header\n            [e95] headeritem \"Description\" [id=\"HeaderItem 0\"]\n            [e96] headeritem \"Resource\" [id=\"HeaderItem 1\"]\n            [e97] headeritem \"Path\" [id=\"HeaderItem 2\"]\n            [e98] headeritem \"Location\" [id=\"HeaderItem 3\"]\n            [e99] headeritem \"Type\" [id=\"HeaderItem 4\"]\n          [e100] tree\n        [e101] tabitem \"Problems\" {selected}\n        [e102] tabitem \"Javadoc\"\n        [e103] tabitem \"Declaration\"\n    [e106] toolbar\n      [e107] splitbutton \"New\"\n      [e108] button \"Save\" {disabled}\n      [e109] button \"Save All\" {disabled}\n    [e111] toolbar\n      [e112] button \"&Undo (Ctrl+Z)\" {disabled}\n      [e113] button \"&Redo (Ctrl+Y)\" {disabled}\n    [e115] toolbar\n      [e116] button \"Open a Terminal (Ctrl+Alt+Shift+T)\"\n    [e118] toolbar\n      [e119] checkbox \"Skip All Breakpoints\" {unchecked}\n    [e121] toolbar\n      [e122] splitbutton \"Debug\"\n      [e123] splitbutton \"Run\"\n      [e124] splitbutton \"Coverage\"\n      [e125] splitbutton \"External Tools\"\n    [e127] toolbar\n      [e128] button \"New Java Package\"\n      [e129] splitbutton \"New Java Class\"\n    [e131] toolbar\n      [e132] button \"Open Type\"\n      [e133] button \"Open Task\"\n      [e134] splitbutton \"Search\"\n    [e136] toolbar\n      [e137] splitbutton \"Next Annotation\" {disabled}\n      [e138] splitbutton \"Previous Annotation\" {disabled}\n      [e139] button \"Previous Edit Location\" {disabled}\n      [e140] button \"Next Edit Location\" {disabled}\n      [e141] splitbutton \"Back\" {disabled}\n      [e142] splitbutton \"Forward\" {disabled}\n      [e143] checkbox \"Pin Editor\" {disabled, unchecked}\n    [e147] toolbar\n      [e148] button\n    [e151] toolbar\n      [e152] button \"Open Perspective\"\n      [e153] checkb\n… (994 more characters)"
+    },
+    {
+     "t": "tool",
+     "id": "toolu_01Fsv5usfBWLa836wvncKDaN",
+     "name": "ui_act",
+     "input": "{\n \"action\": \"menu\",\n \"value\": \"File > New > Project...\"\n}",
+     "status": "done",
+     "output": "{\n \"ok\": true,\n \"action\": \"menu\",\n \"method\": \"native_menu:wm_command\",\n \"target\": \"menu 'File > New > Project...'\",\n \"selector\": null,\n \"menu_item\": \"Project...\",\n \"changes\": [\n  \"+ [e185] window \\\"New Project\\\" (+24 inside)\"\n ],\n \"opened\": {\n  \"New Project\": \"[e185] window \\\"New Project\\\"\\n  [e197] edit \\\"type filter text\\\"\\n  [e200] treeitem \\\"General\\\" {collapsed}\\n  [e201] treeitem \\\"Gradle\\\" {collapsed}\\n  [e202] treeitem \\\"Java\\\" {collapsed}\\n  [e203] treeitem \\\"Maven\\\" {collapsed}\\n  [e207] checkbox {unchecked}\\n  [e210] button \\\"  &Back\\\" {disabled}\\n  [e211] button \\\"&Next  \\\" {disabled}\\n  [e212] button \\\"Finish\\\" {disabled}\\n  [e213] button \\\"Cancel\\\"\\n  [e216] edit label=\\\"Select a wizard\\\" value=\\\" ↵ \\\" {disabled, readonly}\\n  [e217] titlebar value=\\\"New Project\\\"\\n    [e218] menubar \\\"System\\\" #MenuBar\\n      [e219] menuitem \\\"System\\\" {collapsed}\\n    [e220] button \\\"Minimize\\\" {disabled}\\n    [e221] button \\\"Maximize\\\"\\n    [e222] button \\\"Close\\\"\"\n }\n}"
+    },
+    {
+     "t": "tool",
+     "id": "toolu_01RZpSpyeFCQ5fy349RyUNcP",
+     "name": "ui_batch",
+     "input": "{\n \"steps\": [\n  {\n   \"do\": \"expand\",\n   \"target\": \"window \\\"New Project\\\" >> treeitem \\\"General\\\"\"\n  },\n  {\n   \"do\": \"select\",\n   \"target\": \"window \\\"New Project\\\" >> treeitem \\\"General\\\" >> treeitem \\\"Project\\\"\",\n   \"expect\": [\n    {\n     \"target\": \"window \\\"New Project\\\" >> button \\\"&Next  \\\"\",\n     \"state\": \"enabled\"\n    }\n   ]\n  },\n  {\n   \"do\": \"click\",\n   \"target\": \"window \\\"New Project\\\" >> button \\\"&Next  \\\"\"\n  }\n ]\n}",
+     "status": "done",
+     "output": "{\n \"ok\": true,\n \"report\": \"recipe 'batch': PASS (12.36s)\\n  [ok ]  0 expand     window \\\"New Project\\\" >> treeitem \\\"General\\\"  via expand\\n  [ok ]  1 select     window \\\"New Project\\\" >> treeitem \\\"General\\\" >> treeitem \\\"Project\\\"  via select\\n  [ok ]  2 click      window \\\"New Project\\\" >> button \\\"&Next  \\\"  via invoke (call still blocked: it probably opened a modal dialog or menu)\",\n \"changes\": [\n  \"+ [e224] text \\\"Project name:\\\"\",\n  \"+ [e225] edit \\\"Project name:\\\"\",\n  \"+ [e231] group \\\"Working sets\\\" (+7 inside)\",\n  \"- [e192] text \\\"Wizards:\\\"\",\n  \"~ [e210] button \\\"  &Back\\\" {disabled}  ->  button \\\"  &Back\\\"\",\n  \"~ [e215] text \\\"Select a wizard\\\"  ->  text \\\"Project\\\"\",\n  \"~ [e216] edit label=\\\"Select a wizard\\\" value=\\\" ↵ \\\" {disabled, readonly}  ->  edit label=\\\"Project\\\" value=\\\"Create a new project resource.\\\" {readonly}\"\n ]\n}"
+    },
+    {
+     "t": "tool",
+     "id": "toolu_01JSteuatb5n19w89exTstib",
+     "name": "ui_batch",
+     "input": "{\n \"steps\": [\n  {\n   \"do\": \"set_value\",\n   \"target\": \"window \\\"New Project\\\" >> edit \\\"Project name:\\\"\",\n   \"value\": \"T09Try\",\n   \"expect\": [\n    {\n     \"target\": \"window \\\"New Project\\\" >> button \\\"Finish\\\"\",\n     \"state\": \"enabled\"\n    }\n   ]\n  },\n  {\n   \"do\": \"click\",\n   \"target\": \"window \\\"New Project\\\" >> button \\\"Finish\\\"\"\n  },\n  {\n   \"do\": \"wait\",\n   \"target\": \"window \\\"New Project\\\"\",\n   \"state\": \"gone\"\n  }\n ]\n}",
+     "status": "done",
+     "output": "{\n \"ok\": true,\n \"report\": \"recipe 'batch': PASS (9.92s)\\n  [ok ]  0 set_value  window \\\"New Project\\\" >> edit \\\"Project name:\\\"  via value\\n  [ok ]  1 click      window \\\"New Project\\\" >> button \\\"Finish\\\"  via invoke (call still blocked: it probably opened a modal dialog or menu)\\n  [ok ]  2 wait       window \\\"New Project\\\"\",\n \"changes\": [\n  \"+ [e240] tree (+1 inside)\",\n  \"- [e185] window \\\"New Project\\\"\",\n  \"~ [e156] text  ->  text \\\"T09Try\\\"\"\n ]\n}"
+    },
+    {
+     "t": "tool",
+     "id": "toolu_017APKmHoG9h9CVTTWCWomvw",
+     "name": "ui_snapshot",
+     "input": "{\n \"root\": \"tab \\\"Package Explorer\\\"\"\n}",
+     "status": "done",
+     "output": "[e10] tab \"Package Explorer\"\n  [e12] toolbar\n    [e252] button \"Collapse All (Ctrl+Shift+Numpad_Divide)\"\n    [e14] checkbox \"Link with Editor\" {unchecked}\n    [e15] checkbox \"Focus on Active Task (Alt+click to reveal filtered elements)\" {disabled, unchecked}\n  [e16] toolbar\n    [e17] button \"View Menu\"\n  [e18] toolbar\n    [e19] button \"Minimize\"\n    [e20] button \"Maximize\"\n  [e22] pane \"Package Explorer\"\n    [e240] tree\n      [e241] treeitem \"T09Try\" {selected}\n  [e37] tabitem \"Package Explorer\" {selected}"
+    },
+    {
+     "t": "text",
+     "text": "The project part works live (`T09Try` is in Package Explorer). Next I'll try File > New > File, then typing into the editor and saving."
+    },
+    {
+     "t": "tool",
+     "id": "toolu_01EyDas6KbhWM8Y4xaghXCS5",
+     "name": "ui_act",
+     "input": "{\n \"action\": \"menu\",\n \"value\": \"File > New > File\"\n}",
+     "status": "done",
+     "output": "{\n \"ok\": true,\n \"action\": \"menu\",\n \"method\": \"native_menu:wm_command\",\n \"target\": \"menu 'File > New > File'\",\n \"selector\": null,\n \"menu_item\": \"File\",\n \"changes\": [\n  \"+ [e253] window \\\"Create New File\\\" (+26 inside)\",\n  \"~ [e4] window \\\"Eclipse SDK\\\" title=\\\"t09ecl - Eclipse IDE\\\"  ->  window \\\"Eclipse SDK\\\" title=\\\"t09ecl - Eclipse IDE\\\" {disabled}\",\n  \"~ [e241] treeitem \\\"T09Try\\\" {selected}  ->  treeitem \\\"T09Try\\\" {disabled, selected}\"\n ],\n \"opened\": {\n  \"Create New File\": \"[e253] window \\\"Create New File\\\"\\n  [e263] edit \\\"Enter or select the parent folder:\\\" value=\\\"T09Try\\\"\\n  [e266] button \\\"Home\\\" {disabled}\\n  [e267] button \\\"Back\\\" {disabled}\\n  [e268] button \\\"Go Into\\\"\\n  [e270] treeitem \\\"T09Try\\\" {collapsed, selected}\\n  [e273] edit \\\"File name:\\\"\\n  [e275] button \\\"Advanced >>\\\"\\n  [e279] checkbox {unchecked}\\n  [e281] button \\\"Finish\\\" {disabled}\\n  [e282] button \\\"Cancel\\\"\\n  [e285] edit label=\\\"File\\\" value=\\\"Create a new file resource.\\\" {readonly}\\n  [e286] titlebar value=\\\"Create New File\\\"\\n    [e287] menubar \\\"System\\\" #MenuBar\\n      [e288] menuitem \\\"System\\\" {collapsed}\\n    [e289] button \\\"Minimize\\\" {disabled}\\n    [e290] button \\\"Maximize\\\"\\n    [e291] button \\\"Close\\\"\"\n }\n}"
+    },
+    {
+     "t": "tool",
+     "id": "toolu_01LFBeEDnSydDsmfQCmBwH2x",
+     "name": "ui_batch",
+     "input": "{\n \"steps\": [\n  {\n   \"do\": \"set_value\",\n   \"target\": \"window \\\"Create New File\\\" >> edit \\\"Enter or select the parent folder:\\\"\",\n   \"value\": \"T09Try\"\n  },\n  {\n   \"do\": \"set_value\",\n   \"target\": \"window \\\"Create New File\\\" >> edit \\\"File name:\\\"\",\n   \"value\": \"try.txt\",\n   \"expect\": [\n    {\n     \"target\": \"window \\\"Create New File\\\" >> button \\\"Finish\\\"\",\n     \"state\": \"enabled\"\n    }\n   ]\n  },\n  {\n   \"do\": \"click\",\n   \"target\": \"window \\\"Create New File\\\" >> button \\\"Finish\\\"\"\n  },\n  {\n   \"do\": \"wait\",\n   \"target\": \"window \\\"Create New File\\\"\",\n   \"state\": \"gone\"\n  }\n ]\n}",
+     "status": "done",
+     "output": "{\n \"ok\": true,\n \"report\": \"recipe 'batch': PASS (14.69s)\\n  [ok ]  0 set_value  window \\\"Create New File\\\" >> edit \\\"Enter or select the parent folder:\\\"  via value\\n  [ok ]  1 set_value  window \\\"Create New File\\\" >> edit \\\"File name:\\\"  via value\\n  [ok ]  2 click      window \\\"Create New File\\\" >> button \\\"Finish\\\"  via invoke (call still blocked: it probably opened a modal dialog or menu)\\n  [ok ]  3 wait       window \\\"Create New File\\\"\",\n \"changes\": [\n  \"+ [e295] treeitem \\\"try.txt\\\" {selected}\",\n  \"+ [e296] pane \\\"try.txt\\\" (+8 inside)\",\n  \"+ [e315] tabitem \\\"try.txt\\\" {selected}\",\n  \"+ [e246] splitbutton \\\"Next Annotation (Ctrl+.)\\\"\",\n  \"+ [e247] splitbutton \\\"Previous Annotation (Ctrl+,)\\\"\",\n  \"+ [e322] image\",\n  \"+ [e323] text \\\"Writable\\\"\",\n  \"+ [e324] image\",\n  \"+ [e325] text \\\"Insert\\\"\",\n  \"+ [e326] image\",\n  \"+ [e327] text \\\"1 : 1 : 0\\\"\",\n  \"- [e253] window \\\"Create New File\\\"\",\n  \"- [e137] splitbutton \\\"Next Annotation\\\" {disabled}\",\n  \"- [e138] splitbutton \\\"Previous Annotation\\\" {disabled}\",\n  \"- [e177] menuitem \\\"Source\\\" {collapsed}\",\n  \"- [e178] menuitem \\\"Refactor\\\" {collapsed}\",\n  \"~ [e4] window \\\"Eclipse SDK\\\" title=\\\"t09ecl - Eclipse IDE\\\" {disabled}  ->  window \\\"Eclipse SDK\\\" title=\\\"t09ecl - T09Try/try.txt - Eclipse IDE\\\"\",\n  \"~ [e241] treeitem \\\"T09Try\\\" {disabled, selected}  ->  treeitem \\\"T09Try\\\" {expanded}\",\n  \"~ [e40] tab  ->  tab \\\"try.txt\\\"\",\n  \"~ [e143] checkbox \\\"Pin Editor\\\" {disabled, unchecked}  ->  checkbox \\\"Pin Editor\\\" {unchecked}\",\n  \"~ [e156] text \\\"T09Try\\\"  ->  text\",\n  \"~ [e168] titlebar value=\\\"t09ecl - Eclipse IDE\\\"  ->  titlebar value=\\\"t09ecl - T09Try/try.txt - Eclipse IDE\\\"\"\n ]\n}"
+    },
+    {
+     "t": "tool",
+     "id": "toolu_01RAFiRRmmJtnLAttnfXn1mx",
+     "name": "ui_snapshot",
+     "input": "{}",
+     "status": "done",
+     "output": "[app] app \"eclipse.exe\"\n  [e1] pane [id=\"Input Indicator overlay window\"]\n  [e4] window \"Eclipse SDK\" title=\"t09ecl - T09Try/try.txt - Eclipse IDE\"\n    [e8] pane \"Java\"\n      [e10] tab \"Package Explorer\"\n        [e12] toolbar\n          [e13] button \"Collapse All\"\n          [e14] checkbox \"Link with Editor\" {unchecked}\n          [e15] checkbox \"Focus on Active Task (Alt+click to reveal filtered elements)\" {disabled, unchecked}\n        [e16] toolbar\n          [e17] button \"View Menu\"\n        [e18] toolbar\n          [e19] button \"Minimize\"\n          [e20] button \"Maximize\"\n        [e22] pane \"Package Explorer\"\n          [e240] tree\n            [e241] treeitem \"T09Try\" {expanded}\n              [e295] treeitem \"try.txt\" {selected}\n        [e37] tabitem \"Package Explorer\" {selected}\n      [e40] tab \"try.txt\"\n        [e41] toolbar\n          [e42] button \"Minimize\"\n          [e43] button \"Maximize\"\n        [e296] pane \"try.txt\"\n          [e301] edit {focused}\n            [e302] scrollbar \"Vertical\" #NonClientVerticalScrollBar value=\"0\" {disabled}\n              [e303] button \"Line up\" #UpButton {disabled}\n              [e304] button \"Line down\" #DownButton {disabled}\n            [e305] scrollbar \"Horizontal\" #NonClientHorizontalScrollBar value=\"0\" {disabled}\n              [e306] button \"Column left\" #UpButton {disabled}\n              [e307] button \"Column right\" #DownButton {disabled}\n            [e308] thumb {disabled}\n        [e315] tabitem \"try.txt\" {selected}\n      [e56] tab \"Outline\"\n        [e58] toolbar\n          [e59] checkbox \"Focus on Active Task (Alt+click to reveal filtered elements)\" {disabled, unchecked}\n        [e60] toolbar\n          [e61] button \"View Menu\"\n        [e62] toolbar\n          [e63] button \"Minimize\"\n          [e64] button \"Maximize\"\n        [e66] pane \"Outline\"\n          [e70] text \"There is no active editor that provides an outline.\"\n        [e71] tabitem \"Outline\" {selected}\n        [e72] tabitem \"Task List\"\n      [e73] tab \"Problems\"\n        [e75] toolbar\n          [e76] button \"&Filters...\"\n          [e77] checkbox \"Focus on Active Task\" {disabled, unchecked}\n        [e78] toolbar\n          [e79] button \"View Menu\"\n        [e80] toolbar\n          [e81] button \"Minimize\"\n          [e82] button \"Maximize\"\n        [e84] pane \"Problems\"\n          [e85] text \"0 items\"\n          [e86] image\n          [e90] edit \"type filter text\"\n            [e91] image\n          [e94] header \"Header Control\" #Header\n            [e95] headeritem \"Description\" [id=\"HeaderItem 0\"]\n            [e96] headeritem \"Resource\" [id=\"HeaderItem 1\"]\n            [e97] headeritem \"Path\" [id=\"HeaderItem 2\"]\n            [e98] headeritem \"Location\" [id=\"HeaderItem 3\"]\n            [e99] headeritem \"Type\" [id=\"HeaderItem 4\"]\n          [e100] tree\n        [e101] tabitem \"Problems\" {selected}\n        [e102] tabitem \"Javadoc\"\n        [e103] tabitem \"Declaration\"\n    [e106] toolbar\n      [e107] splitbutton \"New\"\n      [e242] button \"Save (Ctrl+S)\" {disabled}\n      [e243] button \"Save All (Ctrl+Shift+S)\" {disabled}\n    [e111] toolbar\n      [e112] button \"&Undo (Ctrl+Z)\" {disabled}\n      [e113] button \"&Redo (Ctrl+Y)\" {disabled}\n    [e115] toolbar\n      [e116] button \"Open a Terminal (Ctrl+Alt+Shift+T)\"\n    [e118] toolbar\n      [e119] checkbox \"Skip All Breakpoints (Ctrl+Alt+B)\" {unchecked}\n    [e121] toolbar\n      [e122] splitbutton \"Debug\"\n      [e123] splitbutton \"Run\"\n      [e124] splitbutton \"Coverage\"\n      [e125] splitbutton \"External Tools\"\n    [e127] toolbar\n      [e128] button \"New Java Package\"\n      [e129] splitbutton \"New Java Class\"\n    [e131] toolbar\n      [e244] button \"Open Type (Ctrl+Shift+T)\"\n      [e245] button \"Open Task (Ctrl+F12)\"\n      [e134] splitbutton \"Search\"\n    [e317] toolbar\n      [e318] checkbox \"Toggle Highlight\" {checked}\n      [e319] checkbox \"Toggle Word Wrap (Alt+Shift+Y)\" {unchecked}\n      [e320] checkbox \"Toggle Block Selection Mode (Alt+Shift+A)\" {unchecked}\n      [e321] checkbox \"Show Whitespace Characters\" {\n… (1602 more characters)"
+    },
+    {
+     "t": "tool",
+     "id": "toolu_01HWAFiUTXhwYczGkAWeoxHA",
+     "name": "ui_batch",
+     "input": "{\n \"steps\": [\n  {\n   \"do\": \"type\",\n   \"target\": \"window \\\"Eclipse SDK\\\" >> pane \\\"try.txt\\\" >> edit\",\n   \"value\": \"Trying it out\",\n   \"expect\": [\n    {\n     \"target\": \"window \\\"Eclipse SDK\\\" >> pane \\\"try.txt\\\" >> edit\",\n     \"value\": \"Trying it out\"\n    },\n    {\n     \"target\": \"window \\\"Eclipse SDK\\\" >> button \\\"Save (Ctrl+S)\\\"\",\n     \"state\": \"enabled\"\n    }\n   ]\n  }\n ]\n}",
+     "status": "done",
+     "output": "{\n \"ok\": true,\n \"report\": \"recipe 'batch': PASS (2.3s)\\n  [ok ]  0 type       window \\\"Eclipse SDK\\\" >> pane \\\"try.txt\\\" >> edit  via wm_char\",\n \"changes\": [\n  \"+ [e328] button \\\"&Undo Typing (Ctrl+Z)\\\" {disabled}\",\n  \"- [e112] button \\\"&Undo (Ctrl+Z)\\\" {disabled}\",\n  \"~ [e301] edit {focused}  ->  edit value=\\\"Trying it out\\\" {focused}\",\n  \"~ [e242] button \\\"Save (Ctrl+S)\\\" {disabled}  ->  button \\\"Save (Ctrl+S)\\\"\",\n  \"~ [e243] button \\\"Save All (Ctrl+Shift+S)\\\" {disabled}  ->  button \\\"Save All (Ctrl+Shift+S)\\\"\",\n  \"~ [e248] button \\\"Previous Edit Location (Ctrl+Q)\\\" {disabled}  ->  button \\\"Previous Edit Location (Ctrl+Q)\\\"\",\n  \"~ [e249] button \\\"Next Edit Location (Ctrl+Alt+→)\\\" {disabled}  ->  button \\\"Next Edit Location (Ctrl+Alt+→)\\\"\",\n  \"~ [e327] text \\\"1 : 1 : 0\\\"  ->  text \\\"1 : 14 : 13\\\"\"\n ]\n}"
+    },
+    {
+     "t": "tool",
+     "id": "toolu_01VEnCVqPT57VwxjHSdtjn8r",
+     "name": "ui_batch",
+     "input": "{\n \"steps\": [\n  {\n   \"do\": \"menu\",\n   \"value\": \"File > Save\",\n   \"expect\": [\n    {\n     \"target\": \"window \\\"Eclipse SDK\\\" >> button \\\"Save (Ctrl+S)\\\"\",\n     \"state\": \"disabled\"\n    }\n   ]\n  },\n  {\n   \"do\": \"expect\",\n   \"checks\": [\n    {\n     \"target\": \"tab \\\"Package Explorer\\\" >> treeitem \\\"T09Try\\\" >> treeitem \\\"try.txt\\\"\",\n     \"state\": \"exists\"\n    },\n    {\n     \"target\": \"window \\\"Eclipse SDK\\\" >> tabitem \\\"try.txt\\\"\",\n     \"state\": \"exists\"\n    }\n   ]\n  }\n ]\n}",
+     "status": "done",
+     "output": "{\n \"ok\": true,\n \"report\": \"recipe 'batch': PASS (3.1s)\\n  [ok ]  0 menu         via native_menu:wm_command\\n  [ok ]  1 expect     \",\n \"changes\": [\n  \"~ [e242] button \\\"Save (Ctrl+S)\\\"  ->  button \\\"Save (Ctrl+S)\\\" {disabled}\",\n  \"~ [e243] button \\\"Save All (Ctrl+Shift+S)\\\"  ->  button \\\"Save All (Ctrl+Shift+S)\\\" {disabled}\",\n  \"~ [e328] button \\\"&Undo Typing (Ctrl+Z)\\\" {disabled}  ->  button \\\"&Undo Typing (Ctrl+Z)\\\"\"\n ]\n}"
+    },
+    {
+     "t": "tool",
+     "id": "toolu_01Rw8U6kyYYKKFB3hQiRfu9P",
+     "name": "Grep",
+     "input": "{\n \"pattern\": \"Trying it out\",\n \"path\": \"C:\\\\Users\\\\Administrator\\\\AppData\\\\Local\\\\Temp\\\\claude\\\\s\\\\375072392964\\\\scratchpad\\\\t09\\\\t09ecl\\\\T09Try\",\n \"output_mode\": \"content\"\n}",
+     "status": "done",
+     "output": "C:\\Users\\Administrator\\AppData\\Local\\Temp\\claude\\s\\375072392964\\scratchpad\\t09\\t09ecl\\T09Try\\try.txt:1:Trying it out"
+    },
+    {
+     "t": "tool",
+     "id": "toolu_01GWRi3oGNP5YkhmvJNBZFmn",
+     "name": "ui_note_capability",
+     "input": "{\n \"capability\": {\n  \"name\": \"create-project-with-text-file\",\n  \"goal\": \"Create a General project with a text file containing a note, saved\",\n  \"area\": \"Unsorted\",\n  \"params\": {\n   \"project\": {\n    \"example\": \"T09Try\"\n   },\n   \"file\": {\n    \"example\": \"try.txt\"\n   },\n   \"note\": {\n    \"example\": \"Trying it out\"\n   }\n  },\n  \"preconditions\": [\n   \"No project of that name exists in the workspace\"\n  ],\n  \"steps\": [\n   {\n    \"do\": \"menu\",\n    \"value\": \"File > New > Project...\"\n   },\n   {\n    \"do\": \"expand\",\n    \"target\": \"window \\\"New Project\\\" >> treeitem \\\"General\\\"\"\n   },\n   {\n    \"do\": \"select\",\n    \"target\": \"window \\\"New Project\\\" >> treeitem \\\"General\\\" >> treeitem \\\"Project\\\"\"\n   },\n   {\n    \"do\": \"click\",\n    \"target\": \"window \\\"New Project\\\" >> button \\\"&Next  \\\"\"\n   },\n   {\n    \"do\": \"set_value\",\n    \"target\": \"window \\\"New Project\\\" >> edit \\\"Project name:\\\"\",\n    \"value\": \"${project}\"\n   },\n   {\n    \"do\": \"click\",\n    \"target\": \"window \\\"New Project\\\" >> button \\\"Finish\\\"\"\n   },\n   {\n    \"do\": \"wait\",\n    \"target\": \"window \\\"New Project\\\"\",\n    \"state\": \"gone\"\n   },\n   {\n    \"do\": \"menu\",\n    \"value\": \"File > New > File\"\n   },\n   {\n    \"do\": \"set_value\",\n    \"target\": \"window \\\"Create New File\\\" >> edit \\\"Enter or select the parent folder:\\\"\",\n    \"value\": \"${project}\"\n   },\n   {\n    \"do\": \"set_value\",\n    \"target\": \"window \\\"Create New File\\\" >> edit \\\"File name:\\\"\",\n    \"value\": \"${file}\"\n   },\n   {\n    \"do\": \"click\",\n    \"target\": \"window \\\"Create New File\\\" >> button \\\"Finish\\\"\"\n   },\n   {\n    \"do\": \"wait\",\n    \"target\": \"window \\\"Create New File\\\"\",\n    \"state\": \"gone\"\n   },\n   {\n    \"do\": \"type\",\n    \"target\": \"window \\\"Eclipse SDK\\\" >> pane \\\"${file}\\\" >> edit\",\n    \"value\": \"${note}\"\n   },\n   {\n    \"do\": \"menu\",\n    \"value\": \"File > Save\"\n   }\n  ],\n  \"postcondition\": [\n   {\n    \"target\": \"tab \\\"Package Explorer\\\" >> treeitem \\\"${project}\\\" >> treeitem \\\"${file}\\\"\",\n    \"state\": \"exists\"\n   },\n   {\n    \"target\": \"window \\\"Eclipse SDK\\\" >> button \\\"Save (Ctrl+S)\\\"\",\n    \"state\": \"disabled\"\n   }\n  ]\n }\n}",
+     "status": "done",
+     "output": "{\n \"capability\": \"create-project-with-text-file\",\n \"file\": \"capabilities/create-project-with-text-file.json\",\n \"status\": \"described\",\n \"note\": \"described, not verified: ui_learn (Practice in a Sandbox) verifies it\"\n}"
+    },
+    {
+     "t": "tool",
+     "id": "toolu_01WMDFe9zdC5fbATR8PY7WaU",
+     "name": "ui_log",
+     "input": "{\n \"kind\": \"result\",\n \"ok\": true,\n \"text\": \"Tried live end to end with T09Try/try.txt: project, file, typed text, File > Save; Save button disabled and text confirmed on disk. Script handed to the user. T09Try left in the workspace.\"\n}",
+     "status": "done",
+     "output": "logged"
+    },
+    {
+     "t": "text",
+     "text": "I tried it on the live app as `T09Try` / `try.txt`: project created, file created, text typed and saved. Save greyed out afterwards, and the text is in the file on disk.\n\n```uiagent-script\n{\"title\": \"Create a project with a saved text file (project stays in the workspace)\",\n \"description\": \"Creates a General project, adds a text file to it, writes the note into the file and saves it. Nothing is cleaned up: the project stays in the workspace. Run it on a freshly started Eclipse, with a project name that doesn't exist yet.\",\n \"group\": \"Unsorted\",\n \"scope\": \"project\",\n \"params\": [\n  {\"name\": \"workspace\", \"label\": \"Eclipse workspace\", \"kind\": \"folder\", \"project\": true, \"required\": true, \"group\": \"Workspace\",\n   \"default\": \"C:\\\\Users\\\\Administrator\\\\AppData\\\\Local\\\\Temp\\\\claude\\\\s\\\\375072392964\\\\scratchpad\\\\t09\\\\t09ecl\"},\n  {\"name\": \"project\", \"label\": \"Project name\", \"kind\": \"text\", \"default\": \"T09Demo\", \"required\": true, \"group\": \"New project\",\n   \"target\": \"window \\\"New Project\\\" >> edit \\\"Project name:\\\"\", \"screen\": \"New Project\"},\n  {\"name\": \"file\", \"label\": \"File name\", \"kind\": \"text\", \"default\": \"note.txt\", \"required\": true, \"group\": \"New file\",\n   \"target\": \"window \\\"Create New File\\\" >> edit \\\"File name:\\\"\", \"screen\": \"Create New File\"},\n  {\"name\": \"note\", \"label\": \"Text in the file\", \"kind\": \"text\", \"default\": \"Written by uiagent\", \"required\": true, \"group\": \"New file\",\n   \"target\": \"window \\\"Eclipse SDK\\\" >> pane \\\"${file}\\\" >> edit\", \"screen\": \"Eclipse SDK\"}],\n \"steps\": [\n  {\"do\": \"menu\", \"value\": \"File > New > Project...\", \"say\": \"Open the New Project wizard\"},\n  {\"do\": \"wait\", \"target\": \"window \\\"New Project\\\"\"},\n  {\"do\": \"expand\", \"target\": \"window \\\"New Project\\\" >> treeitem \\\"General\\\"\"},\n  {\"do\": \"select\", \"target\": \"window \\\"New Project\\\" >> treeitem \\\"General\\\" >> treeitem \\\"Project\\\"\", \"say\": \"Choose General > Project\",\n   \"expect\": [{\"target\": \"window \\\"New Project\\\" >> button \\\"&Next  \\\"\", \"state\": \"enabled\"}]},\n  {\"do\": \"click\", \"target\": \"window \\\"New Project\\\" >> button \\\"&Next  \\\"\", \"say\": \"Go to the project name page\"},\n  {\"do\": \"wait\", \"target\": \"window \\\"New Project\\\" >> edit \\\"Project name:\\\"\"},\n  {\"do\": \"set_value\", \"target\": \"window \\\"New Project\\\" >> edit \\\"Project name:\\\"\", \"value\": \"${project}\",\n   \"expect\": [{\"target\": \"window \\\"New Project\\\" >> button \\\"Finish\\\"\", \"state\": \"enabled\"}]},\n  {\"do\": \"click\", \"target\": \"window \\\"New Project\\\" >> button \\\"Finish\\\"\", \"say\": \"Create the project\"},\n  {\"do\": \"wait\", \"target\": \"window \\\"New Project\\\"\", \"state\": \"gone\"},\n  {\"do\": \"wait\", \"target\": \"tab \\\"Package Explorer\\\" >> treeitem \\\"${project}\\\"\"},\n  {\"do\": \"menu\", \"value\": \"File > New > File\", \"say\": \"Open the New File dialog\"},\n  {\"do\": \"wait\", \"target\": \"window \\\"Create New File\\\"\"},\n  {\"do\": \"set_value\", \"target\": \"window \\\"Create New File\\\" >> edit \\\"Enter or select the parent folder:\\\"\", \"value\": \"${project}\", \"say\": \"Put the file in the new project\"},\n  {\"do\": \"set_value\", \"target\": \"window \\\"Create New File\\\" >> edit \\\"File name:\\\"\", \"value\": \"${file}\",\n   \"expect\": [{\"target\": \"window \\\"Create New File\\\" >> button \\\"Finish\\\"\", \"state\": \"enabled\"}]},\n  {\"do\": \"click\", \"target\": \"window \\\"Create New File\\\" >> button \\\"Finish\\\"\", \"say\": \"Create the file\"},\n  {\"do\": \"wait\", \"target\": \"window \\\"Create New File\\\"\", \"state\": \"gone\"},\n  {\"do\": \"wait\", \"target\": \"window \\\"Eclipse SDK\\\" >> pane \\\"${file}\\\" >> edit\"},\n  {\"do\": \"type\", \"target\": \"window \\\"Eclipse SDK\\\" >> pane \\\"${file}\\\" >> edit\", \"value\": \"${note}\", \"say\": \"Write the note into the editor\",\n   \"expect\": [{\"target\": \"window \\\"Eclipse SDK\\\" >> pane \\\"${file}\\\" >> edit\", \"value\": \"${note}\"},\n              {\"target\": \"window \\\"Eclipse SDK\\\" >> button \\\"Save (Ctrl+S)\\\"\", \"state\": \"enabled\"}]},\n  {\"do\": \"menu\", \"value\": \"File > Save\", \"say\": \"Save the file\",\n   \"expect\": [{\"target\": \"window \\\"Eclipse SDK\\\" >> button \\\"Save (Ctrl+S)\\\"\", \"state\": \"disabled\"}]}],\n \"postcondition\": [\n  {\"target\": \"tab \\\"Package Explorer\\\" >> treeitem \\\"${project}\\\" >> treeitem \\\"${file}\\\"\", \"state\": \"exists\"},\n  {\"target\": \"window \\\"Eclipse SDK\\\" >> pane \\\"${file}\\\" >> edit\", \"value\": \"${note}\"},\n  {\"target\": \"window \\\"Eclipse SDK\\\" >> button \\\"Save (Ctrl+S)\\\"\", \"state\": \"disabled\"}]}\n```\n\nWhere the selectors came from:\n- **New Project wizard** (General > Project, Next, Project name, Finish): live snapshot, and each step was run.\n- **Create New File dialog** (parent folder, File name, Finish): live snapshot, and each step was run.\n- **Editor, File > Save, tree item and Save-disabled check**: live snapshot, and each was run or checked on `T09Try` / `try.txt`.\n- **Docs or guesses**: none.\n\nNotes:\n- I tried the steps one by one but haven't run this Script as a whole with the defaults. I saved the steps as a Capability with status \"described\" (not verified).\n- \"Saved\" is checked by the Save button going grey. A Script step can't read the file on disk, though I did read it during the trial.\n- The note is typed as keystrokes, so keep it to one line without `{...}` key names.\n- **`T09Try` (with `try.txt`) from the trial is still in your workspace.** I didn't delete it; tell me if you want it removed. Because of it, Eclipse isn't in its fresh state right now."
+    }
+   ],
+   "at": "2026-12-16 01:32:13",
+   "stats": {
+    "seconds": 97.4,
+    "turns": 19,
+    "cost_usd": 0.1734652
+   },
+   "script": {
+    "id": "create-a-project-with-a-saved-text-file-project-",
+    "revision": 1
+   }
+  }
+ ],
+ "summary": null,
+ "project": "eclipse-t09"
+}

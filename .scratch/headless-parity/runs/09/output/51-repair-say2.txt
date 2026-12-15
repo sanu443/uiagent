@@ -1,0 +1,126 @@
+  [tool done] ui_start {}
+  [tool done] ui_snapshot { "interactive_only": false, "max_nodes": 120 }
+  [tool done] ui_log { "kind": "plan", "text": "Repair: step 7 cannot find button \"Discard\" in Save dialog. Read the o…
+  [tool done] ui_batch { "steps": [ { "do": "expect", "expect": [ { "target": "window \"Save\" >> text[name*=\"Save file \…
+  [tool done] ui_batch { "steps": [ { "do": "expect", "checks": [ { "target": "window \"Save\" >> text[name*=\"Save file \…
+"No" works and only `new 2` closed. Before I send the fix I'll run the whole flow once, since steps 7 and 8 have never passed together with the earlier ones.
+  [tool done] ui_batch { "steps": [ { "do": "menu", "value": "File > New" }, { "do": "expect", "checks": [ { "target": "te…
+  [tool done] ui_log { "kind": "result", "ok": true, "text": "Cause: Save prompt has buttons Yes/No/Cancel, no \"Discard…
+Step 7 was looking for a **Discard** button, but Notepad++'s Save question has **Yes**, **No** and **Cancel**. I changed that selector to `No` and nothing else.
+
+I ran the whole flow on the live app with "Broken on purpose" and every step passed. I also answered No to the Save question your failed run had left open, which closed `new 2` and discarded its test text.
+
+```uiagent-script
+{
+ "title": "New tab, type text, close without saving",
+ "group": "Unsorted",
+ "scope": "project",
+ "params": [
+  {
+   "name": "project",
+   "label": "Project folder",
+   "kind": "folder",
+   "project": true,
+   "group": "Project",
+   "default": "C:\\Users\\Administrator\\AppData\\Local\\Temp\\claude\\s\\375072392964\\scratchpad\\t09\\npp-play"
+  },
+  {
+   "name": "text",
+   "label": "Text to type",
+   "kind": "text",
+   "required": true,
+   "default": "Hello from uiagent",
+   "group": "Text",
+   "target": "pane[class=\"Scintilla\"]",
+   "screen": "- Notepad++"
+  }
+ ],
+ "steps": [
+  {
+   "do": "menu",
+   "value": "File > New",
+   "say": "Open a new tab"
+  },
+  {
+   "do": "expect",
+   "say": "Make sure the active tab is untitled and empty before typing",
+   "checks": [
+    {
+     "target": "text \"length: 0    lines: 1\"",
+     "state": "exists"
+    },
+    {
+     "target": "window[name^=\"new \"]",
+     "state": "exists"
+    }
+   ]
+  },
+  {
+   "do": "type",
+   "target": "pane[class=\"Scintilla\"]",
+   "value": "${text}",
+   "say": "Type the text and check that it shows",
+   "expect": [
+    {
+     "target": "pane[class=\"Scintilla\"]",
+     "text_contains": "${text}"
+    }
+   ]
+  },
+  {
+   "do": "menu",
+   "value": "File > Close",
+   "say": "Close the tab"
+  },
+  {
+   "do": "wait",
+   "target": "window \"Save\"",
+   "state": "exists"
+  },
+  {
+   "do": "expect",
+   "say": "Make sure the Save question is about an untitled tab holding our text",
+   "checks": [
+    {
+     "target": "window \"Save\" >> text[name*=\"Save file \\\"new \"]",
+     "state": "exists"
+    },
+    {
+     "target": "pane[class=\"Scintilla\"]",
+     "text_contains": "${text}"
+    }
+   ]
+  },
+  {
+   "do": "click",
+   "target": "window \"Save\" >> button \"No\"",
+   "say": "Answer No: discard the new tab",
+   "danger": "Closes the tab and discards its unsaved text"
+  },
+  {
+   "do": "wait",
+   "target": "window \"Save\"",
+   "state": "gone"
+  }
+ ],
+ "postcondition": [
+  {
+   "target": "window \"Save\"",
+   "state": "gone"
+  },
+  {
+   "target": "window[name*=\"- Notepad++\"]",
+   "state": "exists"
+  }
+ ],
+ "project": "notepad-playground",
+ "status": "draft",
+ "app": {}
+}
+```
+
+Where the selectors came from:
+- `window "Save" >> button "No"`: live snapshot of the failed dialog, then clicked successfully twice (changed)
+- All other selectors: from revision 4, unchanged, and they passed in the full live run
+== Script draft saved: new-tab-type-text-close-without-saving revision 5 (New tab, type text, close without saving)
+-- turn done in 29.8 s

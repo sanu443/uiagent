@@ -1,0 +1,26 @@
+== notepad new-tab-type-text-close-without-saving
+20261216-013613-105      2026-12-16 01:36:13  passed
+20261216-013550-232      2026-12-16 01:35:50  passed  (draft)
+20261216-013443-257      2026-12-16 01:34:43  failed at step 7  (draft)
+20261216-013220-521      2026-12-16 01:32:20  failed at step 7  (draft)
+20261216-012556-400      2026-12-16 01:25:56  passed
+20261216-012537-813      2026-12-16 01:25:37  passed
+20261216-012517-273      2026-12-16 01:25:17  passed  (draft)
+5    2026-12-16 01:35:40  agent chat 43035ff88b74  New tab, type text, close without saving  (published)
+4    2026-12-16 01:33:33  user  New tab, type text, close without saving
+3    2026-12-16 01:33:20  agent chat 832f918e563f  New tab, type text, close without saving
+2    2026-12-16 01:32:20  user  New tab, type text, close without saving
+1    2026-12-16 01:20:13  agent chat 48421203ab31  New tab, type text, close without saving
+== notepad replace-all-in-a-new-tab-then-discard-it
+20261216-012701-496      2026-12-16 01:27:01  passed
+20261216-012623-682      2026-12-16 01:26:23  passed
+1    2026-12-16 01:25:05  agent chat 4c1ba3d44b3b  Replace all in a new tab, then discard it  (published)
+== eclipse create-a-project-with-a-saved-text-file-project-
+20261216-013648-934      2026-12-16 01:36:48  passed
+20261216-013522-251      2026-12-16 01:35:22  passed
+1    2026-12-16 01:33:51  agent chat 356bd951a43b  Create a project with a saved text file (project stays in the workspace)  (published)
+== eclipse check-workspace-text-file-encoding-is-utf-8
+20261216-014150-532      2026-12-16 01:41:50  failed at step 5
+20261216-014057-274      2026-12-16 01:40:57  passed
+20261216-014005-061      2026-12-16 01:40:05  passed
+1    2026-12-16 01:39:48  agent chat f9de52cd128e  Check workspace text file encoding is UTF-8  (published)

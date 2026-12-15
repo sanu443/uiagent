@@ -1,0 +1,112 @@
+{
+ "revision": 2,
+ "at": "2026-12-16 01:32:20",
+ "source": "user",
+ "chat": null,
+ "script": {
+  "title": "New tab, type text, close without saving",
+  "group": "Unsorted",
+  "scope": "project",
+  "params": [
+   {
+    "name": "project",
+    "label": "Project folder",
+    "kind": "folder",
+    "project": true,
+    "group": "Project",
+    "default": "C:\\Users\\Administrator\\AppData\\Local\\Temp\\claude\\s\\375072392964\\scratchpad\\t09\\npp-play"
+   },
+   {
+    "name": "text",
+    "label": "Text to type",
+    "kind": "text",
+    "required": true,
+    "default": "Hello from uiagent",
+    "group": "Text",
+    "target": "pane[class=\"Scintilla\"]",
+    "screen": "- Notepad++"
+   }
+  ],
+  "steps": [
+   {
+    "do": "menu",
+    "value": "File > New",
+    "say": "Open a new tab"
+   },
+   {
+    "do": "expect",
+    "say": "Make sure the active tab is untitled and empty before typing",
+    "checks": [
+     {
+      "target": "text \"length: 0    lines: 1\"",
+      "state": "exists"
+     },
+     {
+      "target": "window[name^=\"new \"]",
+      "state": "exists"
+     }
+    ]
+   },
+   {
+    "do": "type",
+    "target": "pane[class=\"Scintilla\"]",
+    "value": "${text}",
+    "say": "Type the text and check that it shows",
+    "expect": [
+     {
+      "target": "pane[class=\"Scintilla\"]",
+      "text_contains": "${text}"
+     }
+    ]
+   },
+   {
+    "do": "menu",
+    "value": "File > Close",
+    "say": "Close the tab"
+   },
+   {
+    "do": "wait",
+    "target": "window \"Save\"",
+    "state": "exists"
+   },
+   {
+    "do": "expect",
+    "say": "Make sure the Save question is about an untitled tab holding our text",
+    "checks": [
+     {
+      "target": "window \"Save\" >> text[name*=\"Save file \\\"new \"]",
+      "state": "exists"
+     },
+     {
+      "target": "pane[class=\"Scintilla\"]",
+      "text_contains": "${text}"
+     }
+    ]
+   },
+   {
+    "do": "click",
+    "target": "window \"Save\" >> button \"Discard\"",
+    "say": "Answer No: discard the new tab",
+    "danger": "Closes the tab and discards its unsaved text"
+   },
+   {
+    "do": "wait",
+    "target": "window \"Save\"",
+    "state": "gone"
+   }
+  ],
+  "postcondition": [
+   {
+    "target": "window \"Save\"",
+    "state": "gone"
+   },
+   {
+    "target": "window[name*=\"- Notepad++\"]",
+    "state": "exists"
+   }
+  ],
+  "project": "notepad-playground",
+  "status": "draft",
+  "app": {}
+ }
+}

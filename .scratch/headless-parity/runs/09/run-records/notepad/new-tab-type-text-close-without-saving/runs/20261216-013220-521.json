@@ -1,0 +1,65 @@
+{
+ "id": "20261216-013220-521",
+ "at": "2026-12-16 01:32:20",
+ "script": "new-tab-type-text-close-without-saving",
+ "title": "New tab, type text, close without saving",
+ "revision": 2,
+ "published": false,
+ "set": null,
+ "values": {
+  "project": "C:\\Users\\Administrator\\AppData\\Local\\Temp\\claude\\s\\375072392964\\scratchpad\\t09\\npp-play",
+  "text": "Broken on purpose"
+ },
+ "project": "notepad-playground",
+ "test": true,
+ "started_app": true,
+ "ok": false,
+ "failed_step": 6,
+ "seconds": 15.176,
+ "steps": [
+  {
+   "index": 0,
+   "text": "Open a new tab",
+   "ok": true,
+   "seconds": 1.06
+  },
+  {
+   "index": 1,
+   "text": "Make sure the active tab is untitled and empty before typing",
+   "ok": true,
+   "seconds": 0.49
+  },
+  {
+   "index": 2,
+   "text": "Type the text and check that it shows",
+   "ok": true,
+   "seconds": 0.947
+  },
+  {
+   "index": 3,
+   "text": "Close the tab",
+   "ok": true,
+   "seconds": 0.586
+  },
+  {
+   "index": 4,
+   "text": "Wait for Save",
+   "ok": true,
+   "seconds": 0.698
+  },
+  {
+   "index": 5,
+   "text": "Make sure the Save question is about an untitled tab holding our text",
+   "ok": true,
+   "seconds": 1.138
+  },
+  {
+   "index": 6,
+   "text": "Answer No: discard the new tab",
+   "ok": false,
+   "seconds": 10.257,
+   "expected": "window \"Save\" >> button \"Discard\" exists (to click it)",
+   "found": "target not found: window \"Save\" >> button \"Discard\"; open windows now: '*new 2 - Notepad++', 'Save'"
+  }
+ ]
+}

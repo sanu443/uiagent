@@ -1,0 +1,1 @@
+Make a Script for Notepad++: open a new tab with the menu File > New, type a text (a Parameter named text, default Hello from uiagent) into it and check that the text shows. Then close that tab with File > Close and answer No to saving, so nothing is left behind. Never touch a tab that already holds text. Try the steps on the live app first, then give me the Script.

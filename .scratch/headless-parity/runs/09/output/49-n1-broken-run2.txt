@@ -1,0 +1,14 @@
+   Started Notepad++
+Test run: 10 steps
+ok     1. Open a new tab  (0.87 s)
+ok     2. Make sure the active tab is untitled and empty before typing  (0.45 s)
+ok     3. Type the text and check that it shows  (0.70 s)
+ok     4. Close the tab  (0.40 s)
+ok     5. Wait for Save  (0.29 s)
+ok     6. Make sure the Save question is about an untitled tab holding our text  (0.54 s)
+FAIL   7. Answer No: discard the new tab  (10.17 s)
+        expected: window "Save" >> button "Discard" exists (to click it)
+        found:    target not found: window "Save" >> button "Discard"; open windows now: '*new 2 - Notepad++', 'Save'
+FAILED at step 7 in 13.4 s  (run 20261216-013443-257)
+-- the failure was put into Script chat 832f918e563f: `say ""` sends it to the agent
+the Test run failed

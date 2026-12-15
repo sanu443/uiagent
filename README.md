@@ -313,7 +313,7 @@ The integration tests assert that the mouse never moves and no step falls back t
   `recipes/eclipse_run_java_class.json` writes code, runs it and reads the output headlessly.
 - Headless menus need a native Win32 menu bar (Win32, MFC, WinForms `MainMenu`, SWT/Eclipse).
   Ribbon and owner-drawn menus are reached through their UIA elements instead.
-- Physical input (keyboard/mouse policy) needs an unlocked session. Headless pattern calls do not depend on the screen, but running with the session locked has not been tested yet.
+- Physical input (keyboard/mouse policy) needs an unlocked session. Headless pattern calls do not depend on the screen, and `--background` runs work with the session locked (on your own desktop that is untested).
 - A non-elevated process cannot automate an elevated (administrator) app.
 - Full list of blocking points and GUI-map limits: [docs/limitations.md](docs/limitations.md).
 - See [ASSUMPTIONS.md](ASSUMPTIONS.md) for what the design bets on and the evidence.

@@ -1,0 +1,75 @@
+{
+ "title": "Check workspace text file encoding is UTF-8",
+ "group": "Workspace",
+ "scope": "project",
+ "params": [
+  {
+   "name": "project_path",
+   "label": "Project folder",
+   "kind": "folder",
+   "project": true,
+   "group": "Project",
+   "default": "C:\\Users\\Administrator\\AppData\\Local\\Temp\\claude\\s\\375072392964\\scratchpad\\t09\\t09ecl"
+  }
+ ],
+ "steps": [
+  {
+   "do": "menu",
+   "value": "Window > Preferences...",
+   "say": "Open Window > Preferences"
+  },
+  {
+   "do": "wait",
+   "target": "window \"Preferences\""
+  },
+  {
+   "do": "expand",
+   "target": "window \"Preferences\" >> treeitem \"General\"",
+   "say": "Expand General"
+  },
+  {
+   "do": "select",
+   "target": "window \"Preferences\" >> treeitem \"General\" >> treeitem \"Workspace\"",
+   "say": "Open the General > Workspace page",
+   "expect": [
+    {
+     "target": "window \"Preferences\" >> group \"Text file encoding\"",
+     "state": "exists"
+    }
+   ]
+  },
+  {
+   "do": "expect",
+   "say": "Check that the text file encoding is Other: UTF-8",
+   "checks": [
+    {
+     "target": "window \"Preferences\" >> group \"Text file encoding\" >> radio \"Other:\"",
+     "state": "checked"
+    },
+    {
+     "target": "window \"Preferences\" >> group \"Text file encoding\" >> combobox",
+     "value": "UTF-8"
+    }
+   ]
+  },
+  {
+   "do": "click",
+   "target": "window \"Preferences\" >> button \"Cancel\"",
+   "say": "Close Preferences with Cancel"
+  },
+  {
+   "do": "wait",
+   "target": "window \"Preferences\"",
+   "state": "gone"
+  }
+ ],
+ "postcondition": [
+  {
+   "target": "window \"Preferences\"",
+   "state": "gone"
+  }
+ ],
+ "project": "eclipse-t09",
+ "status": "draft",
+ "app": {}
+}

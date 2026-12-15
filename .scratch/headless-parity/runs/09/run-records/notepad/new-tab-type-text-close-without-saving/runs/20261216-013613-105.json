@@ -1,0 +1,81 @@
+{
+ "id": "20261216-013613-105",
+ "at": "2026-12-16 01:36:13",
+ "script": "new-tab-type-text-close-without-saving",
+ "title": "New tab, type text, close without saving",
+ "revision": 5,
+ "published": true,
+ "set": null,
+ "values": {
+  "project": "C:\\Users\\Administrator\\AppData\\Local\\Temp\\claude\\s\\375072392964\\scratchpad\\t09\\npp-play",
+  "text": "Hello from uiagent"
+ },
+ "project": "notepad-playground",
+ "test": false,
+ "started_app": true,
+ "ok": true,
+ "failed_step": null,
+ "seconds": 8.651,
+ "steps": [
+  {
+   "index": 0,
+   "text": "Open a new tab",
+   "ok": true,
+   "seconds": 1.141
+  },
+  {
+   "index": 1,
+   "text": "Make sure the active tab is untitled and empty before typing",
+   "ok": true,
+   "seconds": 1.304
+  },
+  {
+   "index": 2,
+   "text": "Type the text and check that it shows",
+   "ok": true,
+   "seconds": 1.094
+  },
+  {
+   "index": 3,
+   "text": "Close the tab",
+   "ok": true,
+   "seconds": 0.398
+  },
+  {
+   "index": 4,
+   "text": "Wait for Save",
+   "ok": true,
+   "seconds": 0.288
+  },
+  {
+   "index": 5,
+   "text": "Make sure the Save question is about an untitled tab holding our text",
+   "ok": true,
+   "seconds": 0.58
+  },
+  {
+   "index": 6,
+   "text": "Answer No: discard the new tab",
+   "ok": true,
+   "seconds": 2.066
+  },
+  {
+   "index": 7,
+   "text": "Wait for Save to close",
+   "ok": true,
+   "seconds": 0.639
+  },
+  {
+   "index": 8,
+   "text": "Check that Save is gone",
+   "ok": true,
+   "seconds": 0.556
+  },
+  {
+   "index": 9,
+   "text": "Check that - Notepad++ exists",
+   "ok": true,
+   "seconds": 0.586
+  }
+ ]
+}

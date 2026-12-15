@@ -1,0 +1,186 @@
+{
+ "id": "20261216-012623-682",
+ "at": "2026-12-16 01:26:23",
+ "script": "replace-all-in-a-new-tab-then-discard-it",
+ "title": "Replace all in a new tab, then discard it",
+ "revision": 1,
+ "published": true,
+ "set": null,
+ "values": {
+  "project": "C:\\Users\\Administrator\\AppData\\Local\\Temp\\claude\\s\\375072392964\\scratchpad\\t09\\npp-play",
+  "text": "one cat, two cats",
+  "find": "cat",
+  "replace": "dog",
+  "result": "one dog, two dogs"
+ },
+ "project": "notepad-playground",
+ "test": false,
+ "started_app": true,
+ "ok": true,
+ "failed_step": null,
+ "seconds": 25.847,
+ "steps": [
+  {
+   "index": 0,
+   "text": "Open a new tab",
+   "ok": true,
+   "seconds": 0.863
+  },
+  {
+   "index": 1,
+   "text": "Make sure the active tab is untitled and empty before typing",
+   "ok": true,
+   "seconds": 0.505
+  },
+  {
+   "index": 2,
+   "text": "Type the text",
+   "ok": true,
+   "seconds": 0.73
+  },
+  {
+   "index": 3,
+   "text": "Open the Replace dialog",
+   "ok": true,
+   "seconds": 0.405
+  },
+  {
+   "index": 4,
+   "text": "Wait for Replace",
+   "ok": true,
+   "seconds": 0.519
+  },
+  {
+   "index": 5,
+   "text": "Set Normal search mode (Regex mode disables some options)",
+   "ok": true,
+   "seconds": 3.265
+  },
+  {
+   "index": 6,
+   "text": "Untick Backward direction",
+   "ok": true,
+   "seconds": 1.038
+  },
+  {
+   "index": 7,
+   "text": "Untick Match whole word only",
+   "ok": true,
+   "seconds": 0.981
+  },
+  {
+   "index": 8,
+   "text": "Untick Match case",
+   "ok": true,
+   "seconds": 0.975
+  },
+  {
+   "index": 9,
+   "text": "Tick Wrap around",
+   "ok": true,
+   "seconds": 0.993
+  },
+  {
+   "index": 10,
+   "text": "Untick In selection",
+   "ok": true,
+   "seconds": 0.983
+  },
+  {
+   "index": 11,
+   "text": "Type cat into Find what:",
+   "ok": true,
+   "seconds": 3.264
+  },
+  {
+   "index": 12,
+   "text": "Type dog into Replace with:",
+   "ok": true,
+   "seconds": 3.279
+  },
+  {
+   "index": 13,
+   "text": "Make sure the active tab is our untitled tab with our text",
+   "ok": true,
+   "seconds": 0.977
+  },
+  {
+   "index": 14,
+   "text": "Replace all occurrences",
+   "ok": true,
+   "seconds": 2.267
+  },
+  {
+   "index": 15,
+   "text": "Close the Replace dialog",
+   "ok": true,
+   "seconds": 0.766
+  },
+  {
+   "index": 16,
+   "text": "Wait for Replace to close",
+   "ok": true,
+   "seconds": 0.243
+  },
+  {
+   "index": 17,
+   "text": "Check that the tab shows exactly the expected result",
+   "ok": true,
+   "seconds": 0.246
+  },
+  {
+   "index": 18,
+   "text": "Close the tab",
+   "ok": true,
+   "seconds": 0.414
+  },
+  {
+   "index": 19,
+   "text": "Wait for Save",
+   "ok": true,
+   "seconds": 0.29
+  },
+  {
+   "index": 20,
+   "text": "Make sure the Save question is about our untitled tab",
+   "ok": true,
+   "seconds": 0.847
+  },
+  {
+   "index": 21,
+   "text": "Answer No: discard the tab",
+   "ok": true,
+   "seconds": 0.782
+  },
+  {
+   "index": 22,
+   "text": "Wait for Save to close",
+   "ok": true,
+   "seconds": 0.266
+  },
+  {
+   "index": 23,
+   "text": "Wait for one dog, two dogs to close",
+   "ok": true,
+   "seconds": 0.233
+  },
+  {
+   "index": 24,
+   "text": "Check that Save is gone",
+   "ok": true,
+   "seconds": 0.251
+  },
+  {
+   "index": 25,
+   "text": "Check that one dog, two dogs is gone",
+   "ok": true,
+   "seconds": 0.233
+  },
+  {
+   "index": 26,
+   "text": "Check that - Notepad++ exists",
+   "ok": true,
+   "seconds": 0.231
+  }
+ ]
+}

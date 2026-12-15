@@ -1,0 +1,68 @@
+{
+ "id": "20261216-014057-274",
+ "at": "2026-12-16 01:40:57",
+ "script": "check-workspace-text-file-encoding-is-utf-8",
+ "title": "Check workspace text file encoding is UTF-8",
+ "revision": 1,
+ "published": true,
+ "set": null,
+ "values": {
+  "project_path": "C:\\Users\\Administrator\\AppData\\Local\\Temp\\claude\\s\\375072392964\\scratchpad\\t09\\t09ecl"
+ },
+ "project": "eclipse-t09",
+ "test": false,
+ "started_app": true,
+ "ok": true,
+ "failed_step": null,
+ "seconds": 30.158,
+ "steps": [
+  {
+   "index": 0,
+   "text": "Open Window > Preferences",
+   "ok": true,
+   "seconds": 2.023
+  },
+  {
+   "index": 1,
+   "text": "Wait for Preferences",
+   "ok": true,
+   "seconds": 3.066
+  },
+  {
+   "index": 2,
+   "text": "Expand General",
+   "ok": true,
+   "seconds": 4.143
+  },
+  {
+   "index": 3,
+   "text": "Open the General > Workspace page",
+   "ok": true,
+   "seconds": 7.347
+  },
+  {
+   "index": 4,
+   "text": "Check that the text file encoding is Other: UTF-8",
+   "ok": true,
+   "seconds": 5.258
+  },
+  {
+   "index": 5,
+   "text": "Close Preferences with Cancel",
+   "ok": true,
+   "seconds": 4.358
+  },
+  {
+   "index": 6,
+   "text": "Wait for Preferences to close",
+   "ok": true,
+   "seconds": 2.276
+  },
+  {
+   "index": 7,
+   "text": "Check that Preferences is gone",
+   "ok": true,
+   "seconds": 1.687
+  }
+ ]
+}

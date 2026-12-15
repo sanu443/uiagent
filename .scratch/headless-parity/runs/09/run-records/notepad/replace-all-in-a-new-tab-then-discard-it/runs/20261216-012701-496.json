@@ -1,0 +1,186 @@
+{
+ "id": "20261216-012701-496",
+ "at": "2026-12-16 01:27:01",
+ "script": "replace-all-in-a-new-tab-then-discard-it",
+ "title": "Replace all in a new tab, then discard it",
+ "revision": 1,
+ "published": true,
+ "set": null,
+ "values": {
+  "project": "C:\\Users\\Administrator\\AppData\\Local\\Temp\\claude\\s\\375072392964\\scratchpad\\t09\\npp-play",
+  "text": "red car, blue car, old cart",
+  "find": "car",
+  "replace": "bus",
+  "result": "red bus, blue bus, old bust"
+ },
+ "project": "notepad-playground",
+ "test": false,
+ "started_app": true,
+ "ok": true,
+ "failed_step": null,
+ "seconds": 25.812,
+ "steps": [
+  {
+   "index": 0,
+   "text": "Open a new tab",
+   "ok": true,
+   "seconds": 0.879
+  },
+  {
+   "index": 1,
+   "text": "Make sure the active tab is untitled and empty before typing",
+   "ok": true,
+   "seconds": 0.475
+  },
+  {
+   "index": 2,
+   "text": "Type the text",
+   "ok": true,
+   "seconds": 0.726
+  },
+  {
+   "index": 3,
+   "text": "Open the Replace dialog",
+   "ok": true,
+   "seconds": 0.403
+  },
+  {
+   "index": 4,
+   "text": "Wait for Replace",
+   "ok": true,
+   "seconds": 0.52
+  },
+  {
+   "index": 5,
+   "text": "Set Normal search mode (Regex mode disables some options)",
+   "ok": true,
+   "seconds": 3.282
+  },
+  {
+   "index": 6,
+   "text": "Untick Backward direction",
+   "ok": true,
+   "seconds": 0.999
+  },
+  {
+   "index": 7,
+   "text": "Untick Match whole word only",
+   "ok": true,
+   "seconds": 0.989
+  },
+  {
+   "index": 8,
+   "text": "Untick Match case",
+   "ok": true,
+   "seconds": 1.016
+  },
+  {
+   "index": 9,
+   "text": "Tick Wrap around",
+   "ok": true,
+   "seconds": 0.977
+  },
+  {
+   "index": 10,
+   "text": "Untick In selection",
+   "ok": true,
+   "seconds": 0.983
+  },
+  {
+   "index": 11,
+   "text": "Type car into Find what:",
+   "ok": true,
+   "seconds": 3.27
+  },
+  {
+   "index": 12,
+   "text": "Type bus into Replace with:",
+   "ok": true,
+   "seconds": 3.25
+  },
+  {
+   "index": 13,
+   "text": "Make sure the active tab is our untitled tab with our text",
+   "ok": true,
+   "seconds": 1.001
+  },
+  {
+   "index": 14,
+   "text": "Replace all occurrences",
+   "ok": true,
+   "seconds": 2.257
+  },
+  {
+   "index": 15,
+   "text": "Close the Replace dialog",
+   "ok": true,
+   "seconds": 0.76
+  },
+  {
+   "index": 16,
+   "text": "Wait for Replace to close",
+   "ok": true,
+   "seconds": 0.26
+  },
+  {
+   "index": 17,
+   "text": "Check that the tab shows exactly the expected result",
+   "ok": true,
+   "seconds": 0.232
+  },
+  {
+   "index": 18,
+   "text": "Close the tab",
+   "ok": true,
+   "seconds": 0.393
+  },
+  {
+   "index": 19,
+   "text": "Wait for Save",
+   "ok": true,
+   "seconds": 0.3
+  },
+  {
+   "index": 20,
+   "text": "Make sure the Save question is about our untitled tab",
+   "ok": true,
+   "seconds": 0.867
+  },
+  {
+   "index": 21,
+   "text": "Answer No: discard the tab",
+   "ok": true,
+   "seconds": 0.779
+  },
+  {
+   "index": 22,
+   "text": "Wait for Save to close",
+   "ok": true,
+   "seconds": 0.236
+  },
+  {
+   "index": 23,
+   "text": "Wait for red bus, blue bus, old bust to close",
+   "ok": true,
+   "seconds": 0.246
+  },
+  {
+   "index": 24,
+   "text": "Check that Save is gone",
+   "ok": true,
+   "seconds": 0.235
+  },
+  {
+   "index": 25,
+   "text": "Check that red bus, blue bus, old bust is gone",
+   "ok": true,
+   "seconds": 0.239
+  },
+  {
+   "index": 26,
+   "text": "Check that - Notepad++ exists",
+   "ok": true,
+   "seconds": 0.236
+  }
+ ]
+}

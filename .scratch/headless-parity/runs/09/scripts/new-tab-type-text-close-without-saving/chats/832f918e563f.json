@@ -1,0 +1,124 @@
+{
+ "id": "832f918e563f",
+ "title": "Repair: New tab, type text, close without saving",
+ "script": "new-tab-type-text-close-without-saving",
+ "provider": "copilot",
+ "model": null,
+ "tools": [
+  "ui_windows",
+  "ui_attach",
+  "ui_start",
+  "ui_snapshot",
+  "ui_find",
+  "ui_describe",
+  "ui_act",
+  "ui_menu",
+  "ui_wait",
+  "ui_verify",
+  "ui_read",
+  "ui_screenshot",
+  "ui_recipe_start",
+  "ui_recipe_save",
+  "ui_recipe_run",
+  "ui_map",
+  "ui_explore",
+  "ui_goto",
+  "ui_batch",
+  "ui_park",
+  "ui_capability",
+  "ui_learn",
+  "ui_note_screen",
+  "ui_note_capability",
+  "ui_note_online",
+  "ui_note_project",
+  "ui_log",
+  "ui_policy"
+ ],
+ "created": "2026-12-16 01:32:48",
+ "updated": "2026-12-16 01:32:51",
+ "messages": [
+  {
+   "role": "user",
+   "text": "The Test run of revision 2 (2026-12-16 01:32:20) failed at step 7: Answer No: discard the new tab\nExpected: window \"Save\" >> button \"Discard\" exists (to click it)\nFound: target not found: window \"Save\" >> button \"Discard\"; open windows now: '*new 2 - Notepad++', 'Save'\nValues: {\"project\": \"C:\\\\Users\\\\Administrator\\\\AppData\\\\Local\\\\Temp\\\\claude\\\\s\\\\375072392964\\\\scratchpad\\\\t09\\\\npp-play\", \"text\": \"Broken on purpose\"}\n\nFind the cause in the App Model or the live app, fix the Script and send the whole revised Script again in one uiagent-script block.",
+   "at": "2026-12-16 01:32:51"
+  },
+  {
+   "role": "assistant",
+   "provider": "copilot",
+   "model": null,
+   "parts": [
+    {
+     "t": "thought",
+     "text": "**Understanding skill loading**\n\nI see I need to load a skill, but it looks like there’s none available that matches the task. First, I should read the index and check out the relevant app model. I think using the direct view could help. I might also need to discover UI tools through an API list_resources query, likely something like ui_snapshot/act/map. Looks like I need to read the index first to follow my instructions, so I’ll view that index."
+    },
+    {
+     "t": "tool",
+     "id": "call_320c561b43f44890900847da59b6ffb5",
+     "name": "Viewing ...375072392964\\scratchpad\\t09\\models\\npp\\index.md",
+     "input": "{\n \"path\": \"C:\\\\Users\\\\Administrator\\\\AppData\\\\Local\\\\Temp\\\\claude\\\\s\\\\375072392964\\\\scratchpad\\\\t09\\\\models\\\\npp\\\\index.md\"\n}",
+     "status": "done",
+     "output": "{\n \"content\": \"# App Model: Notepad++\\r\\n\\r\\nPurpose: not known yet (seed from docs, or Describe)\\r\\n\\r\\nRead only the area your task needs. Statuses: unknown → seen → described → verified; `unverified` = from docs, never observed; `pruned` = skipped for a Goal.\\r\\n\\r\\n## Areas\\r\\n\\r\\n| Area | Open when the task is … | Status |\\r\\n|---|---|---|\\r\\n| [Unsorted](areas/unsorted.md) | — | seen |\\r\\n\\r\\n## Layers\\r\\n\\r\\n- Structural graph: [graph.json](graph.json), 8 States, 10 Transitions, 43 open Frontier items. Crawler-written only.\\r\\n- Capabilities: 2 (0 verified), listed in their area guide.\\r\\n- Run reports: runs/.\\r\\n\",\n \"detailedContent\": \"\\ndiff --git a/C:/Users/Administrator/AppData/Local/Temp/claude/s/375072392964/scratchpad/t09/models/npp/index.md b/C:/Users/Administrator/AppData/Local/Temp/claude/s/375072392964/scratchpad/t09/models/npp/index.md\\nindex 0000000..0000000 100644\\n--- a/C:/Users/Administrator/AppData/Local/Temp/claude/s/375072392964/scratchpad/t09/models/npp/index.md\\n+++ b/C:/Users/Administrator/AppData/Local/Temp/claude/s/375072392964/scratchpad/t09/models/npp/index.md\\n@@ -1,18 +1,18 @@\\n # App Model: Notepad++\\n \\n Purpose: not known yet (seed from docs, or Describe)\\n \\n Read only the area your task needs. Statuses: unknown → seen → described → verified; `unverified` = from docs, never observed; `pruned` = skipped for a Goal.\\n \\n ## Areas\\n \\n | Area | Open when the task is … | Status |\\n |---|---|---|\\n | [Unsorted](areas/unsorted.md) | — | seen |\\n \\n ## Layers\\n \\n - Structural graph: [graph.json](graph.json), 8 States, 10 Transitions, 43 open Frontier items. Crawler-written only.\\n - Capabilities: 2 (0 verified), listed in their area guide.\\n - Run reports: runs/.\\n \\n\"\n}"
+    },
+    {
+     "t": "thought",
+     "text": "**Gathering area guidance**\n\nI'm thinking I need to compile a guide for the area and consider the presentation of this information. It’s essential to clarify what screens can be involved to effectively communicate details. I want to ensure the user has valuable insights and plenty of options to work with. Let’s see how I can best organize this information to be as informative and engaging as possible for the user!"
+    },
+    {
+     "t": "tool",
+     "id": "call_3d5c3ed8a7cf467ba04ec69ea2df5400",
+     "name": "Viewing ...964\\scratchpad\\t09\\models\\npp\\areas\\unsorted.md",
+     "input": "{\n \"path\": \"C:\\\\Users\\\\Administrator\\\\AppData\\\\Local\\\\Temp\\\\claude\\\\s\\\\375072392964\\\\scratchpad\\\\t09\\\\models\\\\npp\\\\areas\\\\unsorted.md\"\n}",
+     "status": "done",
+     "output": "{\n \"content\": \"# Area: Unsorted\\r\\n\\r\\n[← index](../index.md)\\r\\n\\r\\n## Screens\\r\\n\\r\\nNone described yet.\\r\\n\\r\\n## Capabilities\\r\\n\\r\\n- [new-tab-type-and-discard](../capabilities/new-tab-type-and-discard.json): Open a new tab, type text into it, close it without saving `described`\\r\\n- [replace-all-in-active-tab](../capabilities/replace-all-in-active-tab.json): Replace every occurrence of a word in the active tab with the Replace dialog, whatever words or options the dialog holds from earlier `described`\\r\\n\\r\\n## Frontier\\r\\n\\r\\n- menu `File > Save As...` in new 1 - Notepad++: `pruned` (deny list; Goal: —)\\r\\n- menu `File > Save a Copy As...` in new 1 - Notepad++: `pruned` (deny list; Goal: —)\\r\\n- menu `File > Rename...` in new 1 - Notepad++: `pruned` (deny list; Goal: —)\\r\\n- menu `File > Save Session...` in new 1 - Notepad++: `pruned` (deny list; Goal: —)\\r\\n- menu `File > Print...` in new 1 - Notepad++: `pruned` (deny list; Goal: —)\\r\\n- menu `Search > Replace...` in new 1 - Notepad++: `pruned` (deny list; Goal: —)\\r\\n- menu `Search > Find characters in range...` in new 1 - Notepad++: `unknown`\\r\\n- menu `View > Summary...` in new 1 - Notepad++: `unknown`\\r\\n- menu `Language > User Defined Language > Define your language...` in new 1 - Notepad++: `unknown`\\r\\n- menu `Language > User Defined Language > Open User Defined Language folder...` in new 1 - Notepad++: `unknown`\\r\\n- menu `Settings > Preferences...` in new 1 - Notepad++: `unknown`\\r\\n- menu `Settings > Style Configurator...` in new 1 - Notepad++: `unknown`\\r\\n- menu `Settings > Shortcut Mapper...` in new 1 - Notepad++: `unknown`\\r\\n- menu `Settings > Import > Import plugin(s)...` in new 1 - Notepad++: `pruned` (deny list; Goal: —)\\r\\n- menu `Settings > Import > Import style theme(s)...` in new 1 - Notepad++: `pruned` (deny list; Goal: —)\\r\\n- menu `Tools > MD5 > Generate...` in new 1 - Notepad++: `unknown`\\r\\n- menu `Tools > MD5 > Generate from files...` in new 1 - Notepad++: `unknown`\\r\\n- menu `Tools > SHA-1 > Generate...` in new 1 - Notepad++: `unknown`\\r\\n- menu `Tools > SHA-1 > Generate from files...` in new 1 - Notepad++: `unknown`\\r\\n- menu `Tools > SHA-256 > Generate...` in new 1 - Notepad++: `unknown`\\r\\n- menu `Tools > SHA-256 > Generate from files...` in new 1 - Notepad++: `unknown`\\r\\n- menu `Tools > SHA-512 > Generate...` in new 1 - Notepad++: `unknown`\\r\\n- menu `Tools > SHA-512 > Generate from files...` in new 1 - Notepad++: `unknown`\\r\\n- menu `Macro > Save Current Recorded Macro...` in new 1 - Notepad++: `pruned` (deny list; Goal: —)\\r\\n- menu `Macro > Run a Macro Multiple Times...` in new 1 - Notepad++: `pruned` (deny list; Goal: —)\\r\\n- menu `Macro > Modify Shortcut/Delete Macro...` in new 1 - Notepad++: `pruned` (deny list; Goal: —)\\r\\n- menu `Run > Run...` in new 1 - Notepad++: `pruned` (deny list; Goal: —)\\r\\n- menu `Run > Modify Shortcut/Delete Command...` in new 1 - Notepad++: `pruned` (deny list; Goal: —)\\r\\n- menu `Plugins > Plugins Admin...` in new 1 - Notepad++: `unknown`\\r\\n- menu `Plugins > Open Plugins Folder...` in new 1 - Notepad++: `unknown`\\r\\n- menu `Window > Windows...` in new 1 - Notepad++: `unknown`\\r\\n- menu `? > Command Line Arguments...` in new 1 - Notepad++: `unknown`\\r\\n- menu `? > Set Updater Proxy...` in new 1 - Notepad++: `pruned` (deny list; Goal: —)\\r\\n- menu `? > Debug Info...` in new 1 - Notepad++: `pruned` (deny list; Goal: —)\\r\\n- input `Initial number` in Column / Multi-Selection Editor: `unknown`\\r\\n- input `Increase by` in Column / Multi-Selection Editor: `unknown`\\r\\n- input `Repeat` in Column / Multi-Selection Editor: `unknown`\\r\\n- input `Leading` in Column / Multi-Selection Editor: `unknown`\\r\\n- input `Find what` in Find: `unknown`\\r\\n- tab `Replace` in Find: `unknown`\\r\\n- tab `Find in Files` in Find: `unknown`\\r\\n- tab `Find in Projects` in Find: `unknown`\\r\\n- tab `Mark` in Find: `unknown`\\r\\n- input `Find what` in Find in Files: `unknown`\\r\\n- input `Replace with` in Find in Files: `unknown`\\r\\n- \n… (25 more characters)"
+    },
+    {
+     "t": "tool",
+     "id": "call_6110d10eeebb4d1dbfef84f9da3aded3",
+     "name": "Finding files matching screens\\*.md",
+     "input": "{\n \"pattern\": \"screens\\\\*.md\",\n \"paths\": \"C:\\\\Users\\\\Administrator\\\\AppData\\\\Local\\\\Temp\\\\claude\\\\s\\\\375072392964\\\\scratchpad\\\\t09\\\\models\\\\npp\"\n}",
+     "status": "done",
+     "output": "No files matched the pattern."
+    },
+    {
+     "t": "tool",
+     "id": "call_ff7815fb021f49cb94d33da2060bc97a",
+     "name": "Finding files matching capabilities\\*.json",
+     "input": "{\n \"pattern\": \"capabilities\\\\*.json\",\n \"paths\": \"C:\\\\Users\\\\Administrator\\\\AppData\\\\Local\\\\Temp\\\\claude\\\\s\\\\375072392964\\\\scratchpad\\\\t09\\\\models\\\\npp\"\n}",
+     "status": "done",
+     "output": "C:\\Users\\Administrator\\AppData\\Local\\Temp\\claude\\s\\375072392964\\scratchpad\\t09\\models\\npp\\capabilities\\replace-all-in-active-tab.json\nC:\\Users\\Administrator\\AppData\\Local\\Temp\\claude\\s\\375072392964\\scratchpad\\t09\\models\\npp\\capabilities\\new-tab-type-and-discard.json"
+    },
+    {
+     "t": "tool",
+     "id": "call_65c24d5a0d9842d9889f1ac0bb5710f2",
+     "name": "Viewing ...\\npp\\capabilities\\new-tab-type-and-discard.json",
+     "input": "{\n \"path\": \"C:\\\\Users\\\\Administrator\\\\AppData\\\\Local\\\\Temp\\\\claude\\\\s\\\\375072392964\\\\scratchpad\\\\t09\\\\models\\\\npp\\\\capabilities\\\\new-tab-type-and-discard.json\"\n}",
+     "status": "done",
+     "output": "{\n \"content\": \"{\\r\\n \\\"goal\\\": \\\"Open a new tab, type text into it, close it without saving\\\",\\r\\n \\\"area\\\": \\\"Unsorted\\\",\\r\\n \\\"params\\\": {\\r\\n  \\\"text\\\": {\\r\\n   \\\"example\\\": \\\"Hello from uiagent\\\"\\r\\n  }\\r\\n },\\r\\n \\\"preconditions\\\": [\\r\\n  \\\"Notepad++ is running with no modal dialog open\\\"\\r\\n ],\\r\\n \\\"steps\\\": [\\r\\n  {\\r\\n   \\\"do\\\": \\\"menu\\\",\\r\\n   \\\"value\\\": \\\"File > New\\\"\\r\\n  },\\r\\n  {\\r\\n   \\\"do\\\": \\\"expect\\\",\\r\\n   \\\"checks\\\": [\\r\\n    {\\r\\n     \\\"target\\\": \\\"text \\\\\\\"length: 0    lines: 1\\\\\\\"\\\",\\r\\n     \\\"state\\\": \\\"exists\\\"\\r\\n    },\\r\\n    {\\r\\n     \\\"target\\\": \\\"window[name^=\\\\\\\"new \\\\\\\"]\\\",\\r\\n     \\\"state\\\": \\\"exists\\\"\\r\\n    }\\r\\n   ]\\r\\n  },\\r\\n  {\\r\\n   \\\"do\\\": \\\"type\\\",\\r\\n   \\\"target\\\": \\\"pane[class=\\\\\\\"Scintilla\\\\\\\"]\\\",\\r\\n   \\\"value\\\": \\\"${text}\\\",\\r\\n   \\\"expect\\\": [\\r\\n    {\\r\\n     \\\"target\\\": \\\"pane[class=\\\\\\\"Scintilla\\\\\\\"]\\\",\\r\\n     \\\"text_contains\\\": \\\"${text}\\\"\\r\\n    }\\r\\n   ]\\r\\n  },\\r\\n  {\\r\\n   \\\"do\\\": \\\"menu\\\",\\r\\n   \\\"value\\\": \\\"File > Close\\\"\\r\\n  },\\r\\n  {\\r\\n   \\\"do\\\": \\\"wait\\\",\\r\\n   \\\"target\\\": \\\"window \\\\\\\"Save\\\\\\\"\\\",\\r\\n   \\\"state\\\": \\\"exists\\\"\\r\\n  },\\r\\n  {\\r\\n   \\\"do\\\": \\\"expect\\\",\\r\\n   \\\"checks\\\": [\\r\\n    {\\r\\n     \\\"target\\\": \\\"window \\\\\\\"Save\\\\\\\" >> text[name*=\\\\\\\"Save file \\\\\\\\\\\\\\\"new \\\\\\\"]\\\",\\r\\n     \\\"state\\\": \\\"exists\\\"\\r\\n    },\\r\\n    {\\r\\n     \\\"target\\\": \\\"pane[class=\\\\\\\"Scintilla\\\\\\\"]\\\",\\r\\n     \\\"text_contains\\\": \\\"${text}\\\"\\r\\n    }\\r\\n   ]\\r\\n  },\\r\\n  {\\r\\n   \\\"do\\\": \\\"click\\\",\\r\\n   \\\"target\\\": \\\"window \\\\\\\"Save\\\\\\\" >> button \\\\\\\"No\\\\\\\"\\\"\\r\\n  },\\r\\n  {\\r\\n   \\\"do\\\": \\\"wait\\\",\\r\\n   \\\"target\\\": \\\"window \\\\\\\"Save\\\\\\\"\\\",\\r\\n   \\\"state\\\": \\\"gone\\\"\\r\\n  }\\r\\n ],\\r\\n \\\"postcondition\\\": [\\r\\n  {\\r\\n   \\\"target\\\": \\\"window[name*=\\\\\\\"- Notepad++\\\\\\\"]\\\",\\r\\n   \\\"state\\\": \\\"exists\\\"\\r\\n  }\\r\\n ],\\r\\n \\\"name\\\": \\\"new-tab-type-and-discard\\\",\\r\\n \\\"status\\\": \\\"described\\\",\\r\\n \\\"source\\\": \\\"chat\\\",\\r\\n \\\"updated\\\": \\\"2026-12-16\\\"\\r\\n}\",\n \"detailedContent\": \"\\ndiff --git a/C:/Users/Administrator/AppData/Local/Temp/claude/s/375072392964/scratchpad/t09/models/npp/capabilities/new-tab-type-and-discard.json b/C:/Users/Administrator/AppData/Local/Temp/claude/s/375072392964/scratchpad/t09/models/npp/capabilities/new-tab-type-and-discard.json\\nindex 0000000..0000000 100644\\n--- a/C:/Users/Administrator/AppData/Local/Temp/claude/s/375072392964/scratchpad/t09/models/npp/capabilities/new-tab-type-and-discard.json\\n+++ b/C:/Users/Administrator/AppData/Local/Temp/claude/s/375072392964/scratchpad/t09/models/npp/capabilities/new-tab-type-and-discard.json\\n@@ -1,83 +1,83 @@\\n {\\n  \\\"goal\\\": \\\"Open a new tab, type text into it, close it without saving\\\",\\n  \\\"area\\\": \\\"Unsorted\\\",\\n  \\\"params\\\": {\\n   \\\"text\\\": {\\n    \\\"example\\\": \\\"Hello from uiagent\\\"\\n   }\\n  },\\n  \\\"preconditions\\\": [\\n   \\\"Notepad++ is running with no modal dialog open\\\"\\n  ],\\n  \\\"steps\\\": [\\n   {\\n    \\\"do\\\": \\\"menu\\\",\\n    \\\"value\\\": \\\"File > New\\\"\\n   },\\n   {\\n    \\\"do\\\": \\\"expect\\\",\\n    \\\"checks\\\": [\\n     {\\n      \\\"target\\\": \\\"text \\\\\\\"length: 0    lines: 1\\\\\\\"\\\",\\n      \\\"state\\\": \\\"exists\\\"\\n     },\\n     {\\n      \\\"target\\\": \\\"window[name^=\\\\\\\"new \\\\\\\"]\\\",\\n      \\\"state\\\": \\\"exists\\\"\\n     }\\n    ]\\n   },\\n   {\\n    \\\"do\\\": \\\"type\\\",\\n    \\\"target\\\": \\\"pane[class=\\\\\\\"Scintilla\\\\\\\"]\\\",\\n    \\\"value\\\": \\\"${text}\\\",\\n    \\\"expect\\\": [\\n     {\\n      \\\"target\\\": \\\"pane[class=\\\\\\\"Scintilla\\\\\\\"]\\\",\\n      \\\"text_contains\\\": \\\"${text}\\\"\\n     }\\n    ]\\n   },\\n   {\\n    \\\"do\\\": \\\"menu\\\",\\n    \\\"value\\\": \\\"File > Close\\\"\\n   },\\n   {\\n    \\\"do\\\": \\\"wait\\\",\\n    \\\"target\\\": \\\"window \\\\\\\"Save\\\\\\\"\\\",\\n    \\\"state\\\": \\\"exists\\\"\\n   },\\n   {\\n    \\\"do\\\": \\\"expect\\\",\\n    \\\"checks\\\": [\\n     {\\n      \\\"target\\\": \\\"window \\\\\\\"Save\\\\\\\" >> text[name*=\\\\\\\"Save file \\\\\\\\\\\\\\\"new \\\\\\\"]\\\",\\n      \\\"state\\\": \\\"exists\\\"\\n     },\\n     {\\n      \\\"target\\\": \\\"pane[class=\\\\\\\"Scintilla\\\\\\\"]\\\",\\n      \\\"text_contains\\\": \\\"${text}\\\"\\n     }\\n    ]\\n   },\\n   {\\n    \\\"do\\\": \\\"click\\\",\\n    \\\"target\\\": \\\"window \\\\\\\"Save\\\\\\\" >> button \\\\\\\"N\n… (24 more characters)"
+    },
+    {
+     "t": "tool",
+     "id": "call_f3d05a70a4d14e3bb044c3206a4af6b1",
+     "name": "Searching for 'Discard|Save|button|Close|n...'",
+     "input": "{\n \"pattern\": \"Discard|Save|button|Close|new tab\",\n \"paths\": \"C:\\\\Users\\\\Administrator\\\\AppData\\\\Local\\\\Temp\\\\claude\\\\s\\\\375072392964\\\\scratchpad\\\\t09\\\\models\\\\npp\\\\graph.json\",\n \"output_mode\": \"content\",\n \"-n\": true,\n \"-C\": 2\n}",
+     "status": "done",
+     "output": "[grep content: 58 matches across 1 file(s) under C:/Users/Administrator/AppData/Local/Temp/claude/s/375072392964/scratchpad/t09/models/npp; delimited groups]\n\ngraph.json (58 match(es)):\n  161-    \"controls\": [\n  162-     {\n  163:      \"role\": \"button\",\n  164:      \"label\": \"Close\",\n  165-      \"actions\": [\n  166-       \"click\"\n  224-    \"controls\": [\n  225-     {\n  226:      \"role\": \"button\",\n  227-      \"label\": \"OK\",\n  228-      \"actions\": [\n  295-     },\n  296-     {\n  297:      \"role\": \"button\",\n  298-      \"label\": \"Open\",\n  299-      \"actions\": [\n  331-     },\n  332-     {\n  333:      \"role\": \"button\",\n  334-      \"label\": \"Open\",\n  335-      \"actions\": [\n  338-     },\n  339-     {\n  340:      \"role\": \"button\",\n  341-      \"label\": \"OK\",\n  342-      \"actions\": [\n  345-     },\n  346-     {\n  347:      \"role\": \"button\",\n  348-      \"label\": \"Cancel\",\n  349-      \"actions\": [\n  383-     },\n  384-     {\n  385:      \"role\": \"button\",\n  386-      \"label\": \"Open\",\n  387-      \"actions\": [\n  462-     },\n  463-     {\n  464:      \"role\": \"button\",\n  465-      \"label\": \"Find Next\",\n  466-      \"actions\": [\n  469-     },\n  470-     {\n  471:      \"role\": \"button\",\n  472-      \"label\": \"Count\",\n  473-      \"actions\": [\n  476-     },\n  477-     {\n  478:      \"role\": \"button\",\n  479-      \"label\": \"Find All in Current Document\",\n  480-      \"actions\": [\n  483-     },\n  484-     {\n  485:      \"role\": \"button\",\n  486-      \"label\": \"Find All in All Opened Documents\",\n  487-      \"actions\": [\n  490-     },\n  491-     {\n  492:      \"role\": \"button\",\n  493:      \"label\": \"Close\",\n  494-      \"actions\": [\n  495-       \"click\"\n  521-     },\n  522-     {\n  523:      \"role\": \"button\",\n  524-      \"label\": \"Page left\",\n  525-      \"actions\": [\n  528-     },\n  529-     {\n  530:      \"role\": \"button\",\n  531-      \"label\": \"Page right\",\n  532-      \"actions\": [\n  535-     },\n  536-     {\n  537:      \"role\": \"button\",\n  538-      \"label\": \"˄\",\n  539-      \"actions\": [\n  618-     },\n  619-     {\n  620:      \"role\": \"button\",\n  621-      \"label\": \"Open\",\n  622-      \"actions\": [\n  640-     },\n  641-     {\n  642:      \"role\": \"button\",\n  643-      \"label\": \"Open\",\n  644-      \"actions\": [\n  647-     },\n  648-     {\n  649:      \"role\": \"splitbutton\",\n  650-      \"label\": \"⇅\",\n  651-      \"actions\": [\n  669-     },\n  670-     {\n  671:      \"role\": \"button\",\n  672-      \"label\": \"Open\",\n  673-      \"actions\": [\n  691-     },\n  692-     {\n  693:      \"role\": \"button\",\n  694-      \"label\": \"Open\",\n  695-      \"actions\": [\n  698-     },\n  699-     {\n  700:      \"role\": \"button\",\n  701-      \"label\": \"...\",\n  702-      \"actions\": [\n  705-     },\n  706-     {\n  707:      \"role\": \"button\",\n  708-      \"label\": \"<<\",\n  709-      \"actions\": [\n  776-     },\n  777-     {\n  778:      \"role\": \"button\",\n  779-      \"label\": \"Find All\",\n  780-      \"actions\": [\n  783-     },\n  784-     {\n  785:      \"role\": \"button\",\n  786-      \"label\": \"Replace in Files\",\n  787-      \"actions\": [\n  790-     },\n  791-     {\n  792:      \"role\": \"button\",\n  793:      \"label\": \"Close\",\n  794-      \"actions\": [\n  795-       \"click\"\n  821-     },\n  822-     {\n  823:      \"role\": \"button\",\n  824-      \"label\": \"Page left\",\n  825-      \"actions\": [\n  828-     },\n  829-     {\n  830:      \"role\": \"button\",\n  831-      \"label\": \"Page right\",\n  832-      \"actions\": [\n  835-     },\n  836-     {\n  837:      \"role\": \"button\",\n  838-      \"label\": \"˄\",\n  839-      \"actions\": [\n  931-     },\n  932-     {\n  933:      \"role\": \"button\",\n  934-      \"label\": \"Go\",\n  935-      \"actions\": [\n  938-     },\n  939-     {\n  940:      \"role\": \"button\",\n  941-      \"label\": \"I'm going nowhere\",\n  942-      \"actions\": [\n  976-     },\n  977-     {\n  978:      \"role\": \"button\",\n  979-      \"label\": \"Open\",\n  980-      \"actions\": [\n  1071-     },\n  1072-     {\n  1073:      \"role\": \"button\",\n  1074-      \"label\": \"Mark All\",\n  1075-      \"actions\": [\n  1078-     },\n  1079-     {\n  1080:      \"role\": \"button\",\n  1081-  \n… (2256 more characters)"
+    },
+    {
+     "t": "text",
+     "text": "```uiagent-script\n{\n  \"title\": \"New tab, type text, close without saving\",\n  \"group\": \"Unsorted\",\n  \"scope\": \"project\",\n  \"params\": [\n    {\n      \"name\": \"project\",\n      \"label\": \"Project folder\",\n      \"kind\": \"folder\",\n      \"project\": true,\n      \"group\": \"Project\",\n      \"default\": \"C:\\\\Users\\\\Administrator\\\\AppData\\\\Local\\\\Temp\\\\claude\\\\s\\\\375072392964\\\\scratchpad\\\\t09\\\\npp-play\"\n    },\n    {\n      \"name\": \"text\",\n      \"label\": \"Text to type\",\n      \"kind\": \"text\",\n      \"required\": true,\n      \"default\": \"Hello from uiagent\",\n      \"group\": \"Text\",\n      \"target\": \"pane[class=\\\"Scintilla\\\"]\",\n      \"screen\": \"- Notepad++\"\n    }\n  ],\n  \"steps\": [\n    {\n      \"do\": \"menu\",\n      \"value\": \"File > New\",\n      \"say\": \"Open a new tab\"\n    },\n    {\n      \"do\": \"expect\",\n      \"say\": \"Make sure the active tab is untitled and empty before typing\",\n      \"checks\": [\n        {\n          \"target\": \"text \\\"length: 0    lines: 1\\\"\",\n          \"state\": \"exists\"\n        },\n        {\n          \"target\": \"window[name^=\\\"new \\\"]\",\n          \"state\": \"exists\"\n        }\n      ]\n    },\n    {\n      \"do\": \"type\",\n      \"target\": \"pane[class=\\\"Scintilla\\\"]\",\n      \"value\": \"${text}\",\n      \"say\": \"Type the text and check that it shows\",\n      \"expect\": [\n        {\n          \"target\": \"pane[class=\\\"Scintilla\\\"]\",\n          \"text_contains\": \"${text}\"\n        }\n      ]\n    },\n    {\n      \"do\": \"menu\",\n      \"value\": \"File > Close\",\n      \"say\": \"Close the tab\"\n    },\n    {\n      \"do\": \"wait\",\n      \"target\": \"window \\\"Save\\\"\",\n      \"state\": \"exists\"\n    },\n    {\n      \"do\": \"expect\",\n      \"say\": \"Make sure the Save question is about an untitled tab holding our text\",\n      \"checks\": [\n        {\n          \"target\": \"window \\\"Save\\\" >> text[name*=\\\"Save file \\\\\\\"new \\\"]\",\n          \"state\": \"exists\"\n        },\n        {\n          \"target\": \"pane[class=\\\"Scintilla\\\"]\",\n          \"text_contains\": \"${text}\"\n        }\n      ]\n    },\n    {\n      \"do\": \"click\",\n      \"target\": \"window \\\"Save\\\" >> button \\\"No\\\"\",\n      \"say\": \"Answer No: discard the new tab\",\n      \"danger\": \"Closes the tab and discards its unsaved text\"\n    },\n    {\n      \"do\": \"wait\",\n      \"target\": \"window \\\"Save\\\"\",\n      \"state\": \"gone\"\n    }\n  ],\n  \"postcondition\": [\n    {\n      \"target\": \"window \\\"Save\\\"\",\n      \"state\": \"gone\"\n    },\n    {\n      \"target\": \"window[name*=\\\"- Notepad++\\\"]\",\n      \"state\": \"exists\"\n    }\n  ],\n  \"project\": \"notepad-playground\",\n  \"status\": \"draft\",\n  \"app\": {}\n}\n```\n\n- `window \"Save\" >> button \"No\"`: App Model capability `new-tab-type-and-discard.json`.\n- Other selectors: existing Script and App Model capability."
+    }
+   ],
+   "at": "2026-12-16 01:32:51",
+   "stats": {
+    "stopReason": "end_turn"
+   },
+   "script": {
+    "id": "new-tab-type-text-close-without-saving",
+    "revision": 3
+   }
+  }
+ ],
+ "summary": null,
+ "repair": "20261216-013443-257",
+ "pending": "The Test run of revision 4 (2026-12-16 01:34:43) failed at step 7: Answer No: discard the new tab\nExpected: window \"Save\" >> button \"Discard\" exists (to click it)\nFound: target not found: window \"Save\" >> button \"Discard\"; open windows now: '*new 2 - Notepad++', 'Save'\nValues: {\"project\": \"C:\\\\Users\\\\Administrator\\\\AppData\\\\Local\\\\Temp\\\\claude\\\\s\\\\375072392964\\\\scratchpad\\\\t09\\\\npp-play\", \"text\": \"Broken on purpose\"}\n\nFind the cause in the App Model or the live app, fix the Script and send the whole revised Script again in one uiagent-script block."
+}
