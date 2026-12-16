@@ -64,6 +64,9 @@ def parser() -> argparse.ArgumentParser:
             p.add_argument("path", nargs="?")
     for name in ("windows", "snapshot", "tree", "find", "describe", "menu"):
         sub.choices[name].add_argument("--background", action="store_true", help="look at the hidden desktop")
+    for name in ("windows", "snapshot", "find", "describe", "menu"):     # tree prints JSON always
+        sub.choices[name].add_argument("--json", action="store_true",
+                                       help="print the answer as JSON (the same as the engine's read route)")
     r = sub.add_parser("run")
     r.add_argument("recipe")
     r.add_argument("--param", action="append", default=[])
@@ -150,7 +153,11 @@ def main(argv=None):
     from .session import Session
     s = Session()
     if a.cmd == "windows":
-        for x in s.windows(a.filter):
+        from .reads import read
+        found = read(s, "windows", {"filter": a.filter})
+        if a.json:
+            return _json(found)
+        for x in found:
             print(f"{x['process']:<22} pid={x['pid']:<6} {x['title']}")
         return 0
     if a.cmd == "run":
@@ -167,16 +174,26 @@ def main(argv=None):
 
 
 def _read(s, a) -> int:
+    """The reading commands; their answer is `reads.read`'s, as the engine's read routes give it."""
+    from .reads import read
     s.attach(window=a.window, process=a.process, timeout=5)
+    args = {"snapshot": lambda: {"root": a.root, "interactive": a.interactive, "offscreen": a.offscreen,
+                                 "max_nodes": a.max_nodes},
+            "find": lambda: {"selector": a.selector}, "describe": lambda: {"selector": a.selector},
+            "menu": lambda: {"path": a.path}}[a.cmd]()
+    data = read(s, a.cmd, args)
+    if a.json or a.cmd in ("describe", "menu"):
+        return _json(data)
     if a.cmd == "snapshot":
-        print(s.snapshot(root=a.root, interactive_only=a.interactive, include_offscreen=a.offscreen, max_nodes=a.max_nodes))
-    elif a.cmd == "find":
-        for m in s.find(a.selector):
+        print(data["snapshot"])
+    else:
+        for m in data:
             print(f"{m['line']}\n    selector: {m['selector']}")
-    elif a.cmd == "describe":
-        print(json.dumps(s.describe(a.selector), indent=1, ensure_ascii=False))
-    elif a.cmd == "menu":
-        print(json.dumps(s.menu(a.path), indent=1, ensure_ascii=False))
+    return 0
+
+
+def _json(data) -> int:
+    print(json.dumps(data, indent=1, ensure_ascii=False))
     return 0
 
 
