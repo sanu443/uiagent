@@ -19,17 +19,86 @@ CSC = Path(os.environ.get("SystemRoot", r"C:\Windows")) / r"Microsoft.NET\Framew
 
 FAKE = r"""
 using System;
+using System.Diagnostics;
+using System.IO;
+using System.Net;
+using System.Net.Sockets;
+using System.Text;
 class Fake {
     static int Main(string[] a) {
         if (Environment.GetEnvironmentVariable("FAKE_NEEDS_INTERNAL") == "1" &&
-            !System.IO.File.Exists(System.IO.Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "_internal", "needed.txt"))) {
+            !File.Exists(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "_internal", "needed.txt"))) {
             Console.Error.WriteLine("fake uiagent: no _internal folder beside me"); return 3;
         }
         if (a.Length == 1 && a[0] == "--version") { Console.WriteLine("uiagent 1a2b3c4 A fake build (exe, built 2026-12-16 10:00 UTC)"); return 0; }
         if (a.Length == 1 && a[0] == "windows") { Console.Write(Environment.GetEnvironmentVariable("FAKE_USER_WINDOWS") ?? ""); return 0; }
         if (a.Length >= 1 && (a[0] == "windows" || a[0] == "background")) return 0;
+        if (a.Length >= 2 && a[0] == "engine" && a[1] == "start") return StartEngine();
+        if (a.Length >= 2 && a[0] == "engine" && a[1] == "serve") return Serve(a[2]);
         Console.Error.WriteLine("fake uiagent: not here: " + string.Join(" ", a));
         return 1;
+    }
+
+    // `engine start --background --json`: a fake engine (this exe, `engine serve`) that answers a few routes.
+    static int StartEngine() {
+        string info = Path.Combine(Path.GetTempPath(), "fake-engine-" + Guid.NewGuid().ToString("N") + ".json");
+        var psi = new ProcessStartInfo(Process.GetCurrentProcess().MainModule.FileName, "engine serve \"" + info + "\"");
+        psi.UseShellExecute = true; psi.WindowStyle = ProcessWindowStyle.Hidden;   // inherits no pipe of ours
+        Process.Start(psi);
+        for (int i = 0; i < 100 && !File.Exists(info); i++) System.Threading.Thread.Sleep(100);
+        if (!File.Exists(info)) { Console.Error.WriteLine("fake engine did not start"); return 1; }
+        System.Threading.Thread.Sleep(100);
+        Console.WriteLine(File.ReadAllText(info));
+        File.Delete(info);
+        return 0;
+    }
+
+    static void Log(string line) {
+        string f = Environment.GetEnvironmentVariable("FAKE_ENGINE_LOG");
+        if (f != null) File.AppendAllText(f, line + "\n");
+    }
+
+    static int Serve(string info) {
+        var l = new TcpListener(IPAddress.Loopback, 0);
+        l.Start();
+        int port = ((IPEndPoint)l.LocalEndpoint).Port;
+        string url = "http://127.0.0.1:" + port;
+        string desk = Environment.GetEnvironmentVariable("UIAGENT_DESKTOP") ?? "";
+        string me = "{\"url\": \"" + url + "\", \"pid\": " + Process.GetCurrentProcess().Id + ", \"desktop\": \"" + desk +
+                    "\", \"started_by\": \"command\", \"api\": 1}";
+        File.WriteAllText(info + ".tmp", me); File.Move(info + ".tmp", info);
+        while (true) {
+            using (var c = l.AcceptTcpClient()) {
+                var s = c.GetStream();
+                var head = new StringBuilder();
+                while (!head.ToString().EndsWith("\r\n\r\n")) { int b = s.ReadByte(); if (b < 0) break; head.Append((char)b); }
+                string[] lines = head.ToString().Split(new[] { "\r\n" }, StringSplitOptions.None);
+                string[] first = lines[0].Split(' ');
+                string method = first[0], path = first.Length > 1 ? first[1] : "";
+                int length = 0; bool studio = false;
+                foreach (var h in lines) {
+                    if (h.StartsWith("Content-Length:", StringComparison.OrdinalIgnoreCase)) length = int.Parse(h.Substring(15).Trim());
+                    if (h.StartsWith("X-Studio:", StringComparison.OrdinalIgnoreCase) && h.Substring(9).Trim() == "1") studio = true;
+                }
+                var body = new byte[length]; int got = 0;
+                while (got < length) { int n = s.Read(body, got, length - got); if (n <= 0) break; got += n; }
+                Log(method + " " + path + " x-studio=" + (studio ? "1" : "0") + " " + Encoding.UTF8.GetString(body));
+                int status = 200; string answer;
+                bool stop = false;
+                if (method != "GET" && !studio) { status = 403; answer = "{\"error\": \"X-Studio missing\"}"; }
+                else if (method == "GET" && path == "/api/engine") answer = me;
+                else if (method == "POST" && path == "/api/apps") answer = "{\"id\": \"fake\"}";
+                else if (method == "POST" && path.StartsWith("/api/apps/") && path.EndsWith("/explore-first")) answer = "{\"answer\": \"no\"}";
+                else if (method == "POST" && path == "/api/engine/stop") { answer = "{\"stopped\": true}"; stop = true; }
+                else { status = 404; answer = "{\"error\": \"fake engine: not here\"}"; }
+                byte[] o = Encoding.UTF8.GetBytes(answer);
+                string h0 = "HTTP/1.1 " + status + " X\r\nContent-Type: application/json; charset=utf-8\r\nContent-Length: " + o.Length +
+                            "\r\nConnection: close\r\n\r\n";
+                byte[] hb = Encoding.ASCII.GetBytes(h0);
+                s.Write(hb, 0, hb.Length); s.Write(o, 0, o.Length); s.Flush();
+                if (stop) { c.Close(); return 0; }
+            }
+        }
     }
 }
 """
@@ -144,3 +213,27 @@ def test_an_app_the_user_has_open_is_skipped_and_never_started(fake_exe, tmp_pat
     assert rep["apps"][0]["status"] == "skipped" and "open" in rep["apps"][0]["reason"]
     commands = (out / "logs" / "commands.txt").read_text(encoding="utf-8-sig")
     assert "call ui_start" not in commands and "> uiagent.exe test " not in commands
+
+
+def test_an_app_to_test_starts_the_engine_from_the_copy_registers_the_app_and_stops_it(fake_exe, tmp_path):
+    # The tests drive uiagent through the engine's API (AGENT_MANUAL.md, THE ENGINE / THE CONTRACT): `engine start
+    # --background --json` once an app is to be tested, every change with `X-Studio: 1`, the engine stopped at the end.
+    # The fake engine knows no session, so the app's own tests fail; the engine's part must still hold.
+    out, log = tmp_path / "results", tmp_path / "engine.log"
+    app = tmp_path / "npp" / "notepad++.exe"
+    app.parent.mkdir()
+    shutil.copy2(fake_exe, app)
+    r = run(SHELLS[0], "-Exe", str(fake_exe), "-App", "notepad++", "-NotepadPlusPlus", str(app), "-Out", str(out),
+            env={"FAKE_ENGINE_LOG": str(log)})
+    assert r.returncode == 1, r.stdout + r.stderr
+    rep = json.loads((out / "report.json").read_text(encoding="utf-8-sig"))
+    by_id = {t["id"]: t for t in rep["tests"]}
+    assert by_id["engine"]["result"] == "passed", by_id["engine"]
+    assert by_id["no-leftovers"]["result"] == "passed", by_id["no-leftovers"]
+    commands = (out / "logs" / "commands.txt").read_text(encoding="utf-8-sig")
+    assert "> uiagent.exe engine start --background --json" in commands
+    requests = log.read_text(encoding="utf-8").splitlines()
+    assert requests[0].startswith("GET /api/engine "), requests
+    registered = [x for x in requests if x.startswith("POST /api/apps ")]
+    assert registered and "x-studio=1" in registered[0] and '"notepad-plus-plus"' in registered[0], requests
+    assert requests[-1].startswith("POST /api/engine/stop x-studio=1"), requests

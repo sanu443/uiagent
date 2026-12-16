@@ -154,6 +154,29 @@ def test_a_failed_test_keeps_its_folder_and_prints_it(tmp_path, exe):
     assert not procs.alive(app) and not (folder / "running.json").exists()        # closed all the same
 
 
+
+def test_the_report_names_the_build_each_test_and_whether_the_llm_group_ran(tmp_path, exe):
+    """`--report FILE` (what publish-release.ps1 reads): the build's --version line, every test with its outcome and the
+    reason of a skip or failure, and the LLM group's mode on this build ("not run" without --llm / --llm-fake)."""
+    report = tmp_path / "report.json"
+    child = subprocess.Popen([sys.executable, "-m", "pytest", f"{Path(__file__)}::test_an_import_of_uiagent_is_found",
+                              f"{Path(__file__)}::test_selfcheck_skips", f"{Path(__file__)}::test_selfcheck_fails_alone",
+                              "-q", "-p", "no:cacheprovider", "--exe", str(exe), "--runs-root", str(tmp_path / "runs"),
+                              "--report", str(report)], cwd=ROOT, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                             text=True, encoding="utf-8", errors="replace", env=dict(os.environ, UIAGENT_BB_SELFCHECK="1"))
+    out = child.communicate(timeout=300)[0]
+    assert child.returncode == 1, out
+    rep = json.loads(report.read_text(encoding="utf-8"))
+    version = subprocess.run([str(exe), "--version"], capture_output=True, text=True).stdout.strip()
+    assert rep["version"] == version and rep["exe"] == str(exe)
+    by = {t["test"].split("::")[-1]: t for t in rep["tests"]}
+    assert by["test_an_import_of_uiagent_is_found"]["outcome"] == "passed"
+    assert by["test_selfcheck_skips"]["outcome"] == "skipped" and "not installed" in by["test_selfcheck_skips"]["reason"]
+    assert by["test_selfcheck_fails_alone"]["outcome"] == "failed" and "on purpose" in by["test_selfcheck_fails_alone"]["reason"]
+    assert all(t["group"] == "suite" for t in rep["tests"])
+    assert (rep["passed"], rep["failed"], rep["skipped"]) == (1, 1, 1)
+    assert rep["llm"] == {"mode": "not run", "tries": []}
+
 @pytest.mark.selfcheck
 def test_selfcheck_starts_and_hangs(box):
     app = box.demo()
@@ -168,4 +191,14 @@ def test_selfcheck_fails(box):
     with box.witness("--window", app.window) as w:
         w.until(lambda x: find(x, id="add"))
     box.run("snapshot", "--window", app.window, "--background")
+    assert False, "this test fails on purpose"
+
+
+@pytest.mark.selfcheck
+def test_selfcheck_skips():
+    pytest.skip("Notepad++ is not installed at C:\\nowhere (a skip the report must name)")
+
+
+@pytest.mark.selfcheck
+def test_selfcheck_fails_alone():
     assert False, "this test fails on purpose"
