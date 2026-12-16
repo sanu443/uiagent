@@ -47,7 +47,9 @@ the hidden desktop is attached to, as without `--background`. An app started thr
 the shell would open it on the user's desktop.
 
 The engine on the hidden desktop follows the same rule whenever it starts an app (`studio/runs.py` `open_app`: runs,
-playground chats, Exploration): the run routes answer 409 `already_open` and `--new-instance` is the flag. There is no
+playground chats, Exploration): the run routes answer 409 `already_open` and `--new-instance` is the flag. A playground
+chat whose start command is the profile's `new_instance` (`projects.starts_apart`) counts as that answer: it starts
+its own instance beside the user's copy. There is no
 `--use-open`: that engine can't reach the user's desktop. Restarting an app on another Project closes only the copy on
 the hidden desktop (`close_here`).
 

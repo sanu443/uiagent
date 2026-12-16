@@ -732,7 +732,7 @@ class Handler(BaseHTTPRequestHandler):
             PJ.get(a, b["project"])
         chat = CH.create(a, {"provider": prov, "model": b.get("model", (st.get("models") or {}).get(prov)),
                              "tools": b.get("tools") if b.get("tools") is not None
-                             else P.tool_names() if b.get("script") or b.get("for_script")   # Script chats act
+                             else P.tool_names() if b.get("script") or b.get("for_script") or b.get("project")   # Script chats act
                              else st["tools"],
                              "title": b.get("title"), "background": b.get("background") is True}, b.get("script"))
         if b.get("project") and not b.get("script"):    # "New script" on a Project: its draft belongs to it

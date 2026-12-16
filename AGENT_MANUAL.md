@@ -708,9 +708,12 @@ GET /api/chats
 GET /api/apps/APP/chats
     The app's own chats (not a Script's), newest first, without messages.
     api GET /api/apps/notepad/chats
-POST /api/apps/APP/chats   {script?, project?, provider?, model?, tools?, title?, background?}
-    A new chat (with `script`: that Script's; with `project`: "New script" on that Project): the chat.
-    api POST /api/apps/notepad/chats @{provider = "claude"; title = "New tab"}
+POST /api/apps/APP/chats   {script?, project?, for_script?, provider?, model?, tools?, title?, background?}
+    A new chat (with `script`: that Script's; with `project`: "New script" on that Project): the chat. `tools`: the
+    MCP tool names it may use (`GET /api/tools`). Left out, a Script chat (`script`, `project` or `for_script: true`)
+    gets every tool, the ones that act included, so it can try the steps; any other chat the settings' `tools`
+    (reading only, unless changed). `background: true`: it works on the engine's hidden desktop.
+    api POST /api/apps/notepad/chats @{provider = "claude"; project = "play"; background = $true}
 GET /api/apps/APP/chats/CHAT
     The whole chat {id, title, messages, summary, answering, ...}.
     api GET /api/apps/notepad/chats/3f9a1c2b7d10
@@ -2065,7 +2068,8 @@ launcher. To start it on data of its own, write `profile.json` (UTF-8) into the 
 - `open_project`: the command line that opens the app on a Project; `${project}` is the Project's path. Chats, Test runs and
   Explorations on the playground start a closed app with it.
 - `new_instance`: the command line of a second, separate instance, for `--new-instance`. Also used for the playground when
-  there is no `open_project`, and by an Exploration that has no playground.
+  there is no `open_project` (a background chat on the playground then starts it even while the user has the app open),
+  and by an Exploration that has no playground.
 - Both are lists: the program and each argument as its own string. `${app_exe}` is the registered program.
 - `${own_settings}`: a settings folder of uiagent's own for this app (`<data folder>\app-settings\<app id>`), made on first
   use; `own_settings_files` (`{"config.xml": "..."}`) are written into it then. The bundled Notepad++ profile starts its

@@ -164,7 +164,8 @@ tools, chosen in the composer's **Tools** menu:
   `ui_batch`, `ui_goto`, `ui_explore` …);
 - presets None / Read only / Read and act, or one checkbox per tool. "Use for new chats" saves the set
   as `settings.tools` (default: Read only). A **Script chat** (New script, or a chat about a Script) starts
-  with every tool, act tools included: the safety mode, not the tool list, keeps a real Project safe;
+  with every tool, act tools included (through the API: a new chat with `script`, `project` or `for_script` and no
+  `tools`): the safety mode, not the tool list, keeps a real Project safe;
 - enforced by the CLI, not by the prompt. Claude: `--allowedTools` lists `Read,Glob,Grep` plus the chosen
   `mcp__uiagent__<tool>`, `--disallowedTools` the rest. Copilot: `--allow-tool uiagent(<tool>)` or
   `--deny-tool uiagent(<tool>)` for every tool (deny wins), and the ACP permission handler answers the
@@ -207,7 +208,9 @@ agent's next action does not fail with "no application attached".
 - **The app started on the playground** (`approvals.open_playground`): at a turn of a chat on the playground
   Project, with the app not running and a start command in the App Model profile (`open_project`, or
   `new_instance`), Studio starts the app there as a Test run would and remembers that process
-  (`projects.note_started`: pid + process start time, `<Studio folder>/started/<app>.json`). On any other
+  (`projects.note_started`: pid + process start time, `<Studio folder>/started/<app>.json`). Started with the
+  profile's `new_instance` (`projects.starts_apart`), it starts on the hidden desktop also while the user has the app
+  open, as `--new-instance` does. On any other
   Project Studio never starts the app; the agent can, with `ui_start`.
 - **Knowledge writers**: `ui_note_screen`, `ui_note_capability`, `ui_note_online`, `ui_note_project` write
   structured entries; the App Model re-renders its pages. The agent still has no file writes; `ui_recipe_save`

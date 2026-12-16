@@ -14,6 +14,8 @@ Decisions, "The suite"). The source suites (`tests/unit`, `tests/integration`) s
 py -3 -m pytest tests/blackbox                          # every group, on dist\uiagent\uiagent.exe
 py -3 -m pytest tests/blackbox --group reading          # one group; repeat --group or comma-separate for more
 py -3 -m pytest tests/blackbox --exe D:\x\uiagent.exe   # another build (its _internal\ beside it); --keep keeps folders
+py -3 -m pytest tests/blackbox --group llm --llm-fake   # the LLM group on a fake user and provider: no LLM
+py -3 -m pytest tests/blackbox --group llm --llm        # the tests that call an LLM: only when asked (they cost the plan)
 ```
 
 - **Which build:** `--exe` names the build's `uiagent.exe` (default `dist\uiagent\uiagent.exe`, the folder build of
@@ -48,6 +50,7 @@ Author client, "explore this app first?" as exit 2).
 | `test_sessions.py` | Sessions and reads through the API on the demo app: two sessions on two windows at once, each with its own app and refs; a tool that failed (200, `ok: false`), an unknown tool or session (404); a call past its `timeout` (504) and that session killed in the middle of it while the other answers, its app left open; a registered app started in a session; reads that name the app through one warm read session, no password in an answer; the tree watch as a long operation that sees a change, is cancelled and is picked up from a point |
 | `test_coverage.py` | Every route in the manual's API REFERENCE has a black-box test: the routes read from the manual, the calls from the group files' source (`api.get/post/delete(path)`, `.call` / `.stream`, the run helpers of `api.py`); the few in `NEVER` say why (a window on the user's desktop, signing in or out, a download). Reads files only |
 | `test_cli.py` | The command line's contract on a few commands against the Box's engine (`--url`): `--json`, what a command did shows in the API, a question is exit 2 naming its flag, a failure and a group's wrong usage exit 1, a single command's wrong usage exit 2 |
+| `test_llm.py` | From a wish in plain words to a Script that runs without an LLM, through the API, no person involved ([below](#the-llm-group)): fixed messages in two chats used in turn (each keeps its own history; one makes a Notepad++ Script), and an LLM with only the build, the manual and a goal playing the user from its shell through the API, for Notepad++ and for Eclipse; each published Script then run twice from a fresh start, judged by the Witness and the files. Only with `--llm` or `--llm-fake` |
 | `test_users_app.py` | A job never takes the user's own app (ticket 18): a stand-in "user" Notepad++ with its own settings, started by the test on the user's desktop (by pid; the real user's copy may be open too and is never touched); a Survey asks first with the engine on the user's desktop (`--use-open`) and on the hidden one (`--new-instance`), asks for a playground or `--real` when nothing says how to start the app with settings of its own, then runs in its own copy on the hidden desktop; the stand-in's title and settings unchanged. About 2 min |
 
 Each group has a test that must fail (in `test_reading.py`: `test_the_witness_can_say_no`; in `test_mcp.py`:
@@ -58,7 +61,7 @@ in `test_studio.py`: `test_settings_are_changed_and_a_wrong_one_changes_nothing`
 `test_a_failed_run_is_repaired_in_a_chat_and_published_only_after_a_run_passes`; in `test_operator.py`:
 `test_a_script_that_is_not_published_does_not_run`; in `test_cli.py`: `test_a_failure_and_wrong_usage_are_exit_1_with_the_error`;
 in `test_sessions.py`: `test_a_wait_that_does_not_hold_says_so`; in `test_coverage.py`: `test_a_route_without_a_test_is_found`;
-in `test_suite.py`: `test_a_missing_or_old_exe_says_what_to_do`), so that a check that can't fail is noticed.
+in `test_llm.py`: `test_the_judges_can_say_no`; in `test_suite.py`: `test_a_missing_or_old_exe_says_what_to_do`), so that a check that can't fail is noticed.
 
 ## Times (http-api ticket 05, 2026-12-16, this PC)
 
@@ -137,6 +140,40 @@ What the Witness must have seen when a Script ran, per app, for any Script (this
 
 A state shorter than one read plus the interval can be missed (Notepad++ ~0.3 s, Eclipse ~1.5 s): choose states that last
 until the next one, as `npp_new_tab_with_text` does (the tab without the full text lasts while the text is typed).
+
+## The LLM group
+
+`test_llm.py`, its tools in `llm.py`, its fakes in `fakes/` (`fake_claude.py`, `fake_user.py`). The three tests marked
+`llm` are deselected unless the run says `--llm` (real Claude on both sides; `--llm-model`, default sonnet) or
+`--llm-fake`; a plain run of the suite or of `--group llm` runs only `test_the_judges_can_say_no`, which needs no LLM.
+Decisions: the spec's Testing Decisions and http-api ticket 08's comments.
+
+- **Two sides.** The user's side (`play_user`) is `claude -p` started in the Box with `USER_PROMPT` (the goal, what is
+  set up, the rules): only the tools `PowerShell`, `Read` and `Glob`, no MCP. It drives the engine's HTTP API from its
+  shell as the manual's examples do: `api.ps1` in the Box is the manual's helper `api` (THE CONTRACT), cut out of the
+  Box's `AGENT_MANUAL.md` by `api_ps1` with `$e` set to the Box's engine.json, and every command dot-sources it (the
+  tool keeps no shell state). Its stream-json transcript is `user.transcript.jsonl`. Studio's provider is the engine's
+  own `claude`. Copilot is not used at home.
+- **Setup through the API, no LLM** (`prepare`, `npp_studio`, `eclipse_studio`): the provider and model in the settings,
+  the sign-in read from `GET /api/providers/claude/status` (skips when signed out; never signs in), the app registered
+  with a `profile.json` whose `new_instance` starts it on data of the Box (Notepad++ settings folder, a new Eclipse
+  workspace and configuration folder), that folder or workspace the playground Project, "explore first?" answered no.
+- **Tries** (fixture `tries` in `conftest.py`): each try gets a new Box and a time limit (`deadline`); a failed try's
+  folder is kept (transcripts, run logs, chats, trees), and the test passes if either try passes. The summary section
+  "LLM tries" names each try, PASSED or FAILED, the reason, and its real LLM calls: the user's side started, and the
+  provider turns, counted as the user messages stored in the Box's chats before it closes (`messages_sent`).
+- **Judges, never an LLM**: `user_problems` (the transcript: only those tools; no command that writes a file, starts or
+  stops a program, the exe included, or sends a Script; at least two messages through `POST /api/apps/APP/chat`),
+  `made_by_chats` (every revision has `source` `agent` and a chat), `tried_before_draft` (an acting MCP tool that
+  worked in the run log before the first draft's time), `history` (each chat holds only its own messages), and
+  `runs_twice` (the Box's apps closed, then the published revision run by `POST .../run` with another value and
+  `new_instance`, the Witness and `checks.py` deciding).
+- **The fakes** (`--llm-fake`, and the must-fail test): `fake_claude.py`, built into `claude.exe` by `fake_exe` (pip's
+  script launcher: arguments arrive unchanged, which a `.cmd` would not do), speaks the provider's stream-json, starts
+  the MCP server from `--mcp-config`, fires one menu entry and answers with the group's own Scripts as drafts;
+  `fake_user.py` runs a fixed list of PowerShell commands through `api.ps1` (`plays`, or `cheats`: writes the Script
+  itself and sends it with `POST /api/apps/APP/scripts`).
+- Times and what real runs found: ticket 08's comments.
 
 ## Cleaning up, and a failed test
 
