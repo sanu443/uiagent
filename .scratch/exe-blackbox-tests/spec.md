@@ -223,5 +223,6 @@ Tickets: [13](issues/13-studio-exe-in-the-release.md), [14](issues/14-research-b
 | 13 Studio exe, 14 Copilot research, 17 manual | none |
 | 15 Copilot inside | 14 |
 | 16 connect to Copilot | 15 |
-| 11 release | 02, 09, 10, 12, 13, 16, 17 |
+| 18 jobs never take the user's app (found by 07) | none |
+| 11 release | 02, 09, 10, 12, 13, 16, 17, 18 |
 

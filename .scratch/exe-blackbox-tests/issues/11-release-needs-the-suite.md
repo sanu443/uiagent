@@ -4,7 +4,7 @@
 
 Shared decisions: [spec](../spec.md).
 
-**Blocked by:** 02 (One meaning of "headless"), 09 (The rest of Studio), 10 (An LLM plays the user), 12 (Release tests for the work PC), 13 (The Studio exe in the release), 16 (Connecting to Copilot), 17 (The manual covers every headless function)
+**Blocked by:** 02 (One meaning of "headless"), 09 (The rest of Studio), 10 (An LLM plays the user), 12 (Release tests for the work PC), 13 (The Studio exe in the release), 16 (Connecting to Copilot), 17 (The manual covers every headless function), 18 (A job never takes the user's own app)
 
 **Status:** ready-for-agent
 
