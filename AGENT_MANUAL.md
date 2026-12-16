@@ -28,6 +28,7 @@ of your task, not the whole file. Where the prompt you were given and this manua
 | get the exe, or check which build it is | `--version` | GET IT, CHECK THE VERSION |
 | test a release's exe on this PC's apps and report, with no person and no LLM | `uiagent-tests.zip` | RELEASE TESTS |
 | call the engine's HTTP API from a program: find it, errors, questions, event streams | HTTP, `engine start` | THE API |
+| drive apps tool by tool over HTTP, several at once, and end a call that hangs | `/api/sessions` | THE API, Sessions |
 | look up a command, its options and exit codes | `COMMAND --help` | COMMAND REFERENCE |
 | look up an MCP tool and its arguments | `call TOOL --help` | COPILOT, COMMAND REFERENCE |
 | connect Copilot to the person's account, personal or company (you start it, the person enters a code) | `provider connect copilot`, `provider status`, `provider disconnect` | CONNECT TO COPILOT |
@@ -467,7 +468,8 @@ Invoke-RestMethod "$($e.url)/api/state"          # .api: the contract's version 
 `127.0.0.1` or `localhost`; else 403. Bodies are JSON.
 
 **Errors** are JSON with `error`, a sentence: 400 refused (bad values; a Script run with invalid Parameters also has
-`errors: {name: message}`), 403 the checks above, 404 no such route, app, Script, chat or job, 500 a bug.
+`errors: {name: message}`), 403 the checks above, 404 no such route, app, Script, chat, job or session, 500 a bug, 504 a
+session's tool call did not answer in time (below).
 
 **Questions.** A 409 did nothing and asks first. Its body has `error` (the question in words), `asks` (its key, also present
 with its data) and `answer_with` (the request field that answers it; null when none does). Send the same request again with
@@ -490,6 +492,47 @@ that field:
 **Event streams.** Long work (a Script run, a chat turn, a job) answers `text/event-stream`: lines `data: {JSON}`, the event's
 name in its `type`, ending with `done` (`exit` for a Python Script). A chat turn and a job can be followed again by their id
 (`GET /api/apps/APP/chat/events?chat=ID`, `GET /api/apps/APP/jobs/JOB/events`), from their first event.
+
+### Sessions: drive an app tool by tool (`/api/sessions`)
+
+A session keeps one app attached, with its `[eN]` refs and input policy, in a process of its own; you call any MCP tool
+(see "The MCP tools") in it by name. They are the same sessions as `uiagent call` / `uiagent session`: each side sees and
+calls the other's. A session ends when its app closes, after `idle` minutes without a call (default 120), or when you
+close or kill it; closing or killing never closes the app.
+
+| Route | Body | Answer |
+|---|---|---|
+| `POST /api/sessions/NAME/attach` | `args` (ui_attach's: `window`, `process`, `pid`, `launch`, `new_instance`, ...), `background`, `idle`, `policy`, `cwd`, `cap`, `timeout` | `{ok, result \| error, session}`; starts the session |
+| `POST /api/sessions/NAME/start` | `args` (ui_start's: `app`, `new_instance`, `explore`), the same options | the same, for a registered app |
+| `POST /api/sessions/NAME/call/TOOL` | `args`, `cwd`, `cap`, `timeout` | `{ok, result}` or `{ok: false, error}`; `ended` when the app closed |
+| `GET /api/sessions` | | `{sessions: [{name, running, desktop, process, app_pid, window, ended}]}`, ended ones with why |
+| `GET /api/sessions/NAME` | | one of those |
+| `DELETE /api/sessions/NAME` | | `{closed, app_open}`: ends it (by force when it doesn't answer) |
+| `POST /api/sessions/NAME/kill` | | `{killed, was_running}`: ends its process at once; its record says `ended: "killed"` |
+
+- `result` is the tool's JSON, else its text; a screenshot is `{image: BASE64, mime_type}`. A tool that failed is
+  200 with `ok: false` and `error`. A check that does not hold is `ok: true` with `result.ok: false`.
+- `background: true` puts the session (and an app it launches) on the hidden desktop. Launching an app that is open on the
+  user's desktop is the 409 `already_open`: ask the user, then send `new_instance: true` **inside `args`**.
+- `policy` (`no-input` default, `keyboard`, `mouse`) is set right after attaching; `cap` lowers the highest policy for this
+  call (never above the engine's `UIAGENT_MAX_POLICY`). `cwd`: an absolute folder that relative paths in `args` mean.
+- `timeout`: seconds this request waits for the tool (default 300; 0 = no limit). Past it: 504
+  `{error, timed_out: true, session}`; the session is still busy with that call (an app whose tree does not answer):
+  kill it, then attach again. Other sessions and the engine keep answering.
+- 404: no such session (never opened, or closed) or tool. Check "explore this app first?" before `start` (above).
+
+```
+$u = $e.url; $h = @{"X-Studio" = "1"}
+function Send($m, $path, $body) { Invoke-RestMethod -Method $m "$u$path" -Headers $h -ContentType application/json -Body ($body | ConvertTo-Json -Depth 9 -Compress) }
+Send POST /api/sessions/npp/attach @{args = @{process = "notepad++"}; background = $true}   # .ok, .result.window, .session
+Send POST /api/sessions/npp/call/ui_snapshot @{args = @{interactive_only = $true}}           # .result: the outline with [eN]
+Send POST /api/sessions/npp/call/ui_act @{args = @{action = "click"; target = "e12"}; timeout = 60}
+Send POST /api/sessions/ecl/start @{args = @{app = "eclipse"}}                               # a second session, another app
+Invoke-RestMethod "$u/api/sessions"                                                          # both, with their windows
+Invoke-RestMethod "$u/api/sessions/npp"
+Send POST /api/sessions/npp/kill @{}                                                          # after a 504
+Send DELETE /api/sessions/ecl @{}
+```
 
 ## COMMANDS
 
