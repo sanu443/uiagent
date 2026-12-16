@@ -1,4 +1,6 @@
-"""Studio's chats, named in each call: list, start, read, talk, change, cancel an answer, reset, delete."""
+"""Studio's chats, named in each call: list, start, read, talk (with or without waiting), wait for an answer, answer its
+Approvals, change, cancel an answer, reset, delete. A turn belongs to the engine: stopping a command that waits for it
+doesn't stop it (studio/turns.py); only `chat cancel` does."""
 from __future__ import annotations
 
 import argparse
@@ -13,8 +15,9 @@ PROVIDERS = ("copilot", "claude")
 
 
 def register(group) -> None:
-    c = group.command("list", list_chats, "the app's chats, newest first; a Script's chats with --script")
-    c.add_argument("app")
+    c = group.command("list", list_chats, "every app's chats with their app and whether an answer is in progress; "
+                                          "with APP that app's own chats, a Script's with --script")
+    c.add_argument("app", nargs="?")
     c.add_argument("--script", metavar="SCRIPT", help="the chats about this Script")
     c = group.command("new", new, "start a chat")
     c.add_argument("app")
@@ -27,8 +30,21 @@ def register(group) -> None:
     _config(c)
     first_option(c)
     c = _chat(group.command("show", show, "a chat with everything said in it"))
-    c = _chat(group.command("say", say, "send a message and print the answer as it comes"))
-    c.add_argument("text", help='"" sends the failed run that waits in the chat')
+    c = _chat(group.command("say", say, "send a message and print the answer as it comes; it ends with the turn or "
+                                        "when the agent waits for an Approval"))
+    c.add_argument("text", nargs="?", help='"" sends the failed run that waits in the chat')
+    c.add_argument("--file", metavar="FILE", help="the message from this file, - for stdin (UTF-8 or UTF-16), unchanged")
+    c.add_argument("--no-wait", dest="wait", action="store_false",
+                   help="return once the engine has the message; `chat wait` prints the answer")
+    c = _chat(group.command("wait", wait, "print the chat's answer: the turn in progress until it ends or waits for an "
+                                          "Approval, else the last one"))
+    c.add_argument("--timeout", type=float, metavar="SECONDS",
+                   help="return after this long with what was said so far (answering: true); the turn goes on")
+    _chat(group.command("approvals", approvals, "the chat's Approval requests that wait for an answer"))
+    for name, yes in (("approve", True), ("deny", False)):
+        c = _chat(group.command(name, approve if yes else deny,
+                                f"{name} an action the agent asked for (default: the only waiting request)"))
+        c.add_argument("request", nargs="?", help="the request's id (chat approvals)")
     c = _chat(group.command("change", change, "rename a chat or change its provider, model or tools"))
     _config(c)
     _chat(group.command("cancel", cancel, "stop the answer in progress"))
@@ -58,6 +74,10 @@ def _get(ctx, a) -> dict:
 
 def _line(c: dict) -> str:
     return f"{c['id']}  {c.get('updated') or '':<19}  {c.get('provider')} {c.get('model') or 'default model'}  {c['title']}"
+
+
+def _state(c: dict) -> str:
+    return "answering" if c.get("answering") else (c.get("ended") or "no message yet")
 
 
 def _given(ctx, a) -> dict:
@@ -90,6 +110,15 @@ def _tools(ctx, text: str) -> list:
 
 
 def list_chats(ctx, a) -> dict:
+    if not a.app:
+        if a.script:
+            raise Failed("--script needs the app: chat list APP --script SCRIPT")
+        found = ctx.api.get("/api/chats")["chats"]
+        for c in found:
+            ctx.say(f"{c['app']:<16} {c['id']}  {c.get('updated') or '':<19}  {_state(c):<14}  {c['title']}")
+        if not found:
+            ctx.say("no chats")
+        return {"chats": found}
     if a.script:
         found = ctx.api.get("/api/apps/{}/scripts/{}/chats", a.app, a.script)["chats"]
     else:
@@ -123,8 +152,29 @@ def show(ctx, a) -> dict:
     return {"chat": chat}
 
 
+def _author(ctx, a) -> Author:
+    return Author(ctx.api, {"app": a.app, "chat": a.chat}, sys.stdout, ctx.json)
+
+
 def say(ctx, a) -> dict:
-    return Author(ctx.api, {"app": a.app, "chat": a.chat}, sys.stdout, ctx.json).say(a)
+    return _author(ctx, a).say(a)
+
+
+def wait(ctx, a) -> dict:
+    _get(ctx, a)
+    return _author(ctx, a).wait(a)
+
+
+def approvals(ctx, a) -> dict:
+    return _author(ctx, a).approvals(a)
+
+
+def approve(ctx, a) -> dict:
+    return _author(ctx, a).decide(a, True)
+
+
+def deny(ctx, a) -> dict:
+    return _author(ctx, a).decide(a, False)
 
 
 def change(ctx, a) -> dict:

@@ -26,6 +26,10 @@ class ApiError(Exception):
         super().__init__(f"HTTP {status}: {data.get('error') if isinstance(data, dict) else data}")
 
 
+class Stop(Exception):
+    """Raised by an `on_event` to stop reading a stream before its end (what it read so far stands)."""
+
+
 class EngineError(Exception):
     """No engine answers, it could not start, or it went away in the middle of an answer."""
 
@@ -106,9 +110,9 @@ class Client:
         with self._open("POST", route, args, None, json.dumps(body).encode()) as r:
             _events(r, on_event)
 
-    def follow(self, route: str, *args, on_event: Callable[[dict], None]) -> None:
-        """GET and read a text/event-stream (a job's progress)."""
-        with self._open("GET", route, args, None, None) as r:
+    def follow(self, route: str, *args, on_event: Callable[[dict], None], query: Optional[dict] = None) -> None:
+        """GET and read a text/event-stream (a job's progress, a chat turn)."""
+        with self._open("GET", route, args, query, None) as r:
             _events(r, on_event)
 
 
@@ -121,6 +125,8 @@ def _events(response, on_event: Callable[[dict], None]) -> None:
                 ev = json.loads(line[6:])
                 ended = ended or ev.get("type") in ("done", "exit")
                 on_event(ev)
+    except Stop:
+        return
     except ConnectionError:
         pass
     if not ended:                                       # every stream says its end: this one was cut off

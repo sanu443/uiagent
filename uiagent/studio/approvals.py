@@ -5,6 +5,7 @@ Each chat runs its uiagent MCP server with `mcp_env(app, chat)`:
     UIAGENT_APP_MODEL   the app's App Model folder (the ui_note_* tools write there, recipes go to its recipes/)
     UIAGENT_SAFETY      `sandbox` or `ask` (`safety_mode`): see uiagent/explore/gate.py
     UIAGENT_APPROVALS   this chat's approval requests: <Studio folder>/approvals/<app>/<chat>/
+    UIAGENT_APPROVAL_WAIT   seconds an action waits there for the user's answer (`approval_wait`)
     UIAGENT_APP_WINDOW, UIAGENT_APP_PROCESS   the app's window pattern and process: `ui_attach` attaches only to a
                         window matching them (mcp_server.py), never to another program or another instance's window
     UIAGENT_APP_ID, UIAGENT_APP_NAME, UIAGENT_APP_EXE     what `ui_start` starts (registered.py)
@@ -26,8 +27,11 @@ Routes (`/api/apps/<id>/approvals...`):
     GET  /api/apps/<id>/approvals?chat=<cid>     the chat's requests {id, tool, action, label, value, text, status}
     POST /api/apps/<id>/approvals/<rid>          {chat, approve: bool} the user's decision -> {request}
 
-After a chat turn, `announce` sends each request the turn created as an `approval {request}` event and keeps it in
-the transcript (part `approval`), where the page shows Approve / Don't.
+While a chat turn runs, the server calls `announce` every 0.2 s: each request the agent filed becomes an `approval
+{request}` event and a transcript part (`approval`), where the page shows Approve / Don't, and the agent's tool waits
+for the answer (`UIAGENT_APPROVAL_WAIT`, the setting `approval_wait`, default 300 s; then it counts as a no, status
+`expired`: explore/gate.py). At the end of the turn `settle` writes each request's answer into its part, and `open_in`
+says whether one still waits (the turn ended `approval`: studio/turns.py).
 """
 from __future__ import annotations
 
@@ -36,6 +40,8 @@ from pathlib import Path
 
 from ..explore import gate as G
 from .store import slug, studio_dir
+
+DEFAULT_WAIT = 300
 
 BRIEF = {
     "ask": "Safety: this chat works on the user's real app and Project. Opening dialogs, typing into fields, Cancel and "
@@ -89,11 +95,22 @@ def folder(a: dict, chat_id: str) -> Path:
     return studio_dir() / "approvals" / slug(a["id"]) / slug(chat_id)
 
 
+def approval_wait() -> int:
+    """How long an agent's action waits for the user's answer before it counts as a no (seconds; setting
+    `approval_wait`). Below the provider's 600 s of silence that ends a turn (providers.py `_iterate`)."""
+    from .store import settings
+    try:
+        return max(0, min(int(settings().get("approval_wait", DEFAULT_WAIT)), 540))
+    except (TypeError, ValueError):
+        return DEFAULT_WAIT
+
+
 def mcp_env(a: dict, chat: dict, shows=None) -> dict:
     mode = safety_mode(a, chat, shows)
     return {"UIAGENT_APP_MODEL": a["model_dir"], "UIAGENT_SAFETY": mode,
             "UIAGENT_APPROVALS": str(folder(a, chat["id"])),
             "UIAGENT_APP_WINDOW": a.get("window") or "", "UIAGENT_APP_PROCESS": a.get("process") or "",
+            "UIAGENT_APPROVAL_WAIT": str(approval_wait()),
             "UIAGENT_APP_ID": a["id"], "UIAGENT_APP_NAME": a.get("name") or "", "UIAGENT_APP_EXE": a.get("exe") or "",
             **({"UIAGENT_MCP_BACKGROUND": "1"} if chat.get("background") else {}),
             **({"UIAGENT_DESKTOP": os.environ["UIAGENT_DESKTOP"]} if os.environ.get("UIAGENT_DESKTOP") else {}),
@@ -179,6 +196,21 @@ def announce(h, a: dict, chat: dict, m: dict) -> None:
         if req["status"] == "pending" and (req["id"], req.get("at")) not in shown:
             m["parts"].append({"t": "approval", "request": req})
             h._sse({"type": "approval", "request": req})
+
+
+def settle(a: dict, chat: dict, m: dict) -> None:
+    """At the end of a turn: each request it showed (part `approval`) gets its answer as it stands now (approved, denied,
+    used, expired: no answer in time), so the stored transcript says what became of it."""
+    now = {r["id"]: r for r in G.requests(folder(a, chat["id"]))}
+    for p in m.get("parts", []):
+        if p.get("t") == "approval" and p["request"]["id"] in now:
+            p["request"] = now[p["request"]["id"]]
+
+
+def open_in(a: dict, chat: dict, m: dict) -> list:
+    """The requests this turn showed that still wait for the user."""
+    return [p["request"] for p in m.get("parts", []) if p.get("t") == "approval"
+            and p["request"].get("status") == "pending"]
 
 
 def route(h, a: dict, method: str, sub: list, q: dict) -> None:

@@ -1741,7 +1741,8 @@ function bindAgentWork(root) {
     try { await api.post(`/api/apps/${S.appId}/approvals/${encodeURIComponent(el.dataset.approval)}`, { chat: S.chatId, approve: yes }); }
     catch (e) { return toast(e.message, "bad"); }
     hideButtons(el);
-    const t = $("#prompt"); if (t && yes) { t.value = "Approved. Go on."; sendChat(); }
+    // while the turn runs the agent's action waits for this answer (explore/gate.py); after it, say so in a new message
+    const t = $("#prompt"); if (t && yes && !S.busy) { t.value = "Approved. Go on."; sendChat(); }
   }));
 }
 
