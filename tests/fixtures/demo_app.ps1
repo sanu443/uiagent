@@ -1,7 +1,7 @@
 # Small classic Win32/WinForms app used as a deterministic test target.
 # Runs on stock Windows PowerShell 5.1 (.NET Framework): no install needed.
 # It has a native menu bar (MainMenu -> HMENU), labelled inputs, a checkbox, a combo,
-# a list, a status label and a modal dialog, i.e. the shapes classic apps are made of.
+# a list, a status label, a password field, a long text and a modal dialog, i.e. the shapes classic apps are made of.
 param([string]$Title = "uiagent demo")
 
 Add-Type -AssemblyName System.Windows.Forms
@@ -40,6 +40,16 @@ $btnAbout.Name = "aboutButton"; $btnAbout.Text = "About..."; $btnAbout.Left = 21
 $status = New-Object System.Windows.Forms.Label
 $status.Name = "status"; $status.Text = "Ready"; $status.Left = 12; $status.Top = 285; $status.Width = 480
 
+# A password field, and a text longer than an outline line shows.
+$lblPassword = New-Object System.Windows.Forms.Label
+$lblPassword.Text = "Password:"; $lblPassword.Left = 12; $lblPassword.Top = 314; $lblPassword.AutoSize = $true
+$txtPassword = New-Object System.Windows.Forms.TextBox
+$txtPassword.Name = "password"; $txtPassword.Left = 120; $txtPassword.Top = 310; $txtPassword.Width = 150
+$txtPassword.UseSystemPasswordChar = $true; $txtPassword.Text = "demo-secret-4711"
+$lblNote = New-Object System.Windows.Forms.Label
+$lblNote.Name = "note"; $lblNote.Left = 290; $lblNote.Top = 310; $lblNote.Width = 200; $lblNote.Height = 40
+$lblNote.Text = "A long note: " + ("0123456789" * 12) + " end"
+
 $txtName.Add_TextChanged({ $btnAdd.Enabled = ($txtName.Text.Trim().Length -gt 0) })
 $doAdd = {
     $item = "{0} ({1}{2})" -f $txtName.Text, $cmbKind.SelectedItem, ($(if ($chk.Checked) { ", tests" } else { "" }))
@@ -76,5 +86,6 @@ $mHelp = $menu.MenuItems.Add("&Help")
 [void]$mHelp.MenuItems.Add("&About...", $showAbout)
 $form.Menu = $menu
 
-$form.Controls.AddRange(@($lblName, $txtName, $lblKind, $cmbKind, $chk, $btnAdd, $btnAbout, $lst, $status))
+$form.Controls.AddRange(@($lblName, $txtName, $lblKind, $cmbKind, $chk, $btnAdd, $btnAbout, $lst, $status,
+    $lblPassword, $txtPassword, $lblNote))
 [System.Windows.Forms.Application]::Run($form)

@@ -252,8 +252,11 @@ the app's window/process (the Studio app's `window`/`process` fill in what the S
 `explore.config.make_backend`; it raises `script.AppNotRunning` when the app isn't running.
 
 A check (`expect`, `wait`, an action's `expect`, `postcondition`) may carry the keys of `ui_verify` besides `state`
-(`script.CHECK_KEYS`). Saving refuses a key or state uiagent doesn't know (`check_conditions`); in a Script saved
-earlier that check fails the run, so nothing that was not evaluated counts as passed.
+(`script.CHECK_KEYS`). A Script taken in, saved or imported from a zip (`scripts.save`, `exchange` import), goes through
+`script.normalize` and `check_conditions`: a key or state uiagent doesn't know is refused, with its name. One saved earlier
+is read through `script.opened`, which lets it through, so it still opens and can be repaired; that check then fails the run,
+so nothing that was not evaluated counts as passed. Capabilities follow the same rule in Practice
+([app-model/practice.md](app-model/practice.md#capability-format-capabilitiesnamejson)).
 
 **Generated Python** (`GET .../scripts/<id>/code`, "Show code"; also inside an [export](#export-and-import)) embeds the step list, with the
 app's window pattern and process filled in from the app's record (a Script's own `app` values win), and calls

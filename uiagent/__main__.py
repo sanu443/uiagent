@@ -4,6 +4,7 @@
   python -m uiagent studio [--port 8770] [--no-window]    # desktop web app (docs/studio.md)
   python -m uiagent windows [filter]
   python -m uiagent snapshot --window "Eclipse IDE" [--root SEL] [--interactive]
+  python -m uiagent tree --window "Eclipse IDE" [--watch]  # every element as JSON; a line per change (tree.py)
   python -m uiagent find --window "Eclipse IDE" 'button "Finish"'
   python -m uiagent menu --window "Eclipse IDE" ["File > New"]
   python -m uiagent run recipes/eclipse_new_java_project.json [--param project=Demo]
@@ -14,7 +15,7 @@
   python -m uiagent author say "Make a Java project"      # (studio/author.py)
   python -m uiagent test excel/table-and-sort --start     # test run with a sanitized log (headless.py)
   python -m uiagent test notepad-plus-plus/new-tab --start --background    # on a hidden desktop (background.py);
-                                                          # windows/snapshot/find/describe/menu take it too
+                                                          # windows/snapshot/tree/find/describe/menu take it
   python -m uiagent background list | close               # the apps left running there
   python -m uiagent call ui_attach --window Notepad       # then any MCP tool, one command per step, refs kept:
   python -m uiagent call ui_act --action click --target e12   # (sessions.py); `session list` / `session detach`
@@ -45,7 +46,7 @@ def parser() -> argparse.ArgumentParser:
                                        help="serve on the hidden desktop: the apps the agent starts are never on screen")
     w = sub.add_parser("windows")
     w.add_argument("filter", nargs="?")
-    for name in ("snapshot", "find", "menu", "describe"):
+    for name in ("snapshot", "tree", "find", "menu", "describe"):
         p = sub.add_parser(name)
         p.add_argument("--window")
         p.add_argument("--process")
@@ -54,11 +55,14 @@ def parser() -> argparse.ArgumentParser:
             p.add_argument("--interactive", action="store_true")
             p.add_argument("--offscreen", action="store_true")
             p.add_argument("--max-nodes", type=int, default=400)
+        elif name == "tree":
+            from . import tree
+            tree.options(p)
         elif name in ("find", "describe"):
             p.add_argument("selector")
         else:
             p.add_argument("path", nargs="?")
-    for name in ("windows", "snapshot", "find", "describe", "menu"):
+    for name in ("windows", "snapshot", "tree", "find", "describe", "menu"):
         sub.choices[name].add_argument("--background", action="store_true", help="look at the hidden desktop")
     r = sub.add_parser("run")
     r.add_argument("recipe")
@@ -105,6 +109,9 @@ def main(argv=None):
         from .background import main as background_main
         return background_main(args[1:])
     a = parser().parse_args(args or ["studio"])
+    if a.cmd == "tree":
+        from . import tree
+        return tree.main(a, args)
     if getattr(a, "background", False) or (a.cmd == "mcp" and os.environ.get("UIAGENT_MCP_BACKGROUND")):
         from . import background as B
         if not B.hidden():

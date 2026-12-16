@@ -20,5 +20,7 @@ which ships with the exe. To work on it, read the guide of your topic:
 | Background runs: the hidden desktop, an app that is already open, closing what a run started | [background.md](background.md) |
 | Conversations: a Script chat with Studio's agent by commands, by its id: send with or without waiting, wait, answer Approvals | [conversations.md](conversations.md) |
 | MCP: how a request flows from the agent to the app | [workflow.md](workflow.md); tools and client setup in [README.md](../README.md#tools) |
+| The whole tree and the Witness: `uiagent tree`, `--watch` | [tree.md](tree.md) |
+| The manual: what it holds, its structure, the test that it names every command, option and MCP tool | [manual.md](manual.md) |
 | Run logs: `uiagent test`, `report`, `mcp-config`, what the sanitizer hides, the failure report | [run-log.md](run-log.md) |
 | Input policy: the three values and the cap of a PC | [README.md](../README.md#input-policy); code: `policy_name` and `check_cap` in `uiagent/actions.py` |

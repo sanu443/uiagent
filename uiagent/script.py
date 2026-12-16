@@ -484,7 +484,8 @@ def _state_of(hits: list, cond: dict) -> Optional[str]:
         have, want = str({"name": n.name, "value": n.value, "text": n.text}[what] or ""), str(cond[key])
         if not (want.lower() in have.lower() if key.endswith("_contains") else
                 re.search(want, have, re.I) if key.endswith("_matches") else have == want):
-            return f"its {what} is {have!r}"
+            return f"its {what} is another one (a password is never printed)" if n.password and what != "name" \
+                else f"its {what} is {have!r}"
     return None
 
 

@@ -49,5 +49,5 @@ def test_the_headless_topics_are_three_reads_away():
     """AGENTS.md, then the headless page, then the guide."""
     headless = ROOT / "docs" / "headless.md"
     assert "docs/headless.md" in _links(ROOT / "AGENTS.md")
-    assert {"commands.md", "terminal.md", "background.md", "conversations.md", "workflow.md", "run-log.md"} <= set(_links(headless))
+    assert {"commands.md", "terminal.md", "background.md", "conversations.md", "workflow.md", "run-log.md", "manual.md"} <= set(_links(headless))
     assert len(headless.read_text(encoding="utf-8").splitlines()) < 50

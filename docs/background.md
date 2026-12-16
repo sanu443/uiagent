@@ -16,7 +16,8 @@ on it ends. Its name is `uiagent`; `UIAGENT_DESKTOP` gives another one, for runs
 Windows gives mouse and keyboard only to the desktop on screen, so nothing there can move the cursor or take the focus.
 The `keyboard` / `mouse` input policies can't work there: `actions.check_cap` refuses them.
 
-`run` waits for its child. `detach` doesn't: the process it starts (the Studio engine, a session host) outlives its
+`run` waits for its child. With `tied` (`uiagent tree`) the child also ends when `run`'s process is ended, through a job object:
+a caller stops a witness by ending the process it started. Never for a command that starts apps: they would end too. `detach` doesn't: the process it starts (the Studio engine, a session host) outlives its
 starter. It gets no console and none of the starter's handles except the desktop's own (else the desktop could vanish
 before the new process has a window on it), leaves the starter's job, and the exe unpacks a copy of its own. It is not
 one of the apps `save` records.
@@ -24,7 +25,7 @@ one of the apps `save` records.
 | Command | With `--background` |
 |---|---|
 | `uiagent test X --start` | app and run on the hidden desktop |
-| `windows`, `snapshot`, `find`, `describe`, `menu` | look at the hidden desktop instead of the user's |
+| `windows`, `snapshot`, `tree`, `find`, `describe`, `menu` | look at the hidden desktop instead of the user's |
 | `uiagent engine start` | the Studio engine there, and with it every app, provider CLI and MCP server it starts. One engine per data folder: an engine already running on another desktop must be stopped first (exit 1) |
 | `uiagent operator run`, `python run` | run a Studio Script through that engine; they start it there when none runs |
 | `uiagent mcp`, `uiagent mcp-config` | an MCP server there; the config entry that starts one |

@@ -5,8 +5,10 @@ A process belongs to the desktop it was started on, its children inherit that, a
 windows of the caller's own desktop. So a background run is: start uiagent itself again on the hidden desktop (`run`)
 and do the normal thing there.
 
-    run(args, desktop=None) -> exit code    `uiagent <args>` on that desktop (default: the hidden one), same stdio,
-                                            environment and folder as this process; waits for it
+    run(args, desktop=None, tied=False)     `uiagent <args>` on that desktop (default: the hidden one), same stdio,
+                -> exit code                environment and folder as this process; waits for it. `tied`: it and what it
+                                            starts end with this process (never for a command that starts apps)
+    end_with_unpacker()                     the one-file exe: end this process when the one its caller started is ended
     detach(args, desktop=None, log=None,    the same without waiting: a `Detached` (pid, poll()) that outlives this
            cwd=None, env=None)              process, holds none of its pipes and isn't one of its tracked apps
     here() / name() / hidden()              the desktop this process is on / the hidden one's name (UIAGENT_DESKTOP) /
@@ -111,6 +113,7 @@ prototype(kernel32.UpdateProcThreadAttribute, W.BOOL, ctypes.c_void_p, W.DWORD, 
 prototype(kernel32.DeleteProcThreadAttributeList, None, ctypes.c_void_p)
 prototype(kernel32.SetInformationJobObject, W.BOOL, W.HANDLE, ctypes.c_int, ctypes.c_void_p, W.DWORD)
 prototype(kernel32.OpenProcess, W.HANDLE, W.DWORD, W.BOOL, W.DWORD)
+prototype(kernel32.ResumeThread, W.DWORD, W.HANDLE)
 prototype(kernel32.TerminateProcess, W.BOOL, W.HANDLE, W.UINT)
 prototype(kernel32.WaitForSingleObject, W.DWORD, W.HANDLE, W.DWORD)
 prototype(kernel32.GetExitCodeProcess, W.BOOL, W.HANDLE, ctypes.POINTER(W.DWORD))
@@ -228,7 +231,7 @@ def _std_handles() -> list:
     return out
 
 
-def run(args, desktop: Optional[str] = None) -> int:
+def run(args, desktop: Optional[str] = None, tied: bool = False) -> int:
     """`uiagent <args>` on `desktop` (made when missing), with this process's stdio; returns its exit code."""
     from .frozen import self_command
     desktop = desktop or name()
@@ -243,23 +246,63 @@ def run(args, desktop: Optional[str] = None) -> int:
     si.hStdInput, si.hStdOutput, si.hStdError = std
     try:
         cmd = ctypes.create_unicode_buffer(subprocess.list2cmdline([str(x) for x in self_command(*args)]))
-        if not kernel32.CreateProcessW(None, cmd, None, None, True, 0, None, None, ctypes.byref(si), ctypes.byref(pi)):
+        job = _ending_job() if tied else None
+        # tied: CREATE_SUSPENDED, so that it starts nothing before it is in the job
+        if not kernel32.CreateProcessW(None, cmd, None, None, True, 0x4 if tied else 0, None, None, ctypes.byref(si), ctypes.byref(pi)):
             raise OSError(f"can't start uiagent on the desktop {desktop!r}: "
                           f"{ctypes.WinError(ctypes.get_last_error())}")
         try:
-            while kernel32.WaitForSingleObject(pi.hProcess, 200) == 0x102:        # WAIT_TIMEOUT: lets Ctrl+C in
-                pass
+            if tied:
+                if not kernel32.AssignProcessToJobObject(job, pi.hProcess):
+                    e = ctypes.WinError(ctypes.get_last_error())
+                    kernel32.TerminateProcess(pi.hProcess, 1)
+                    raise OSError(f"can't tie the process on the desktop {desktop!r} to this one: {e}")
+                kernel32.ResumeThread(pi.hThread)
+            try:
+                while kernel32.WaitForSingleObject(pi.hProcess, 200) == 0x102:    # WAIT_TIMEOUT: lets Ctrl+C in
+                    pass
+            except KeyboardInterrupt:
+                if not tied:
+                    raise
+                kernel32.WaitForSingleObject(pi.hProcess, 5000)                   # it got the Ctrl+C too: its last line
             code = W.DWORD()
             kernel32.GetExitCodeProcess(pi.hProcess, ctypes.byref(code))
             return ctypes.c_int32(code.value).value
         finally:
             kernel32.CloseHandle(pi.hThread)
             kernel32.CloseHandle(pi.hProcess)
+            if job:
+                kernel32.CloseHandle(job)
     finally:
         for h in std:
             if h is not None:
                 kernel32.CloseHandle(h)
         _u32.CloseDesktop(hdesk)                        # the desktop lives on while a process is on it
+
+
+def _ending_job():
+    """A job object whose processes Windows ends with the last handle to it, which is this process's."""
+    job, limits = kernel32.CreateJobObjectW(None, None), _JobLimits(flags=0x2000)   # KILL_ON_JOB_CLOSE
+    if not job or not kernel32.SetInformationJobObject(job, 9, ctypes.byref(limits), ctypes.sizeof(limits)):
+        raise ctypes.WinError(ctypes.get_last_error())
+    return job
+
+
+def end_with_unpacker() -> None:
+    """The one-file exe is two processes: the one a caller starts (and may end) only unpacks, and this one, its child,
+    would go on. From now on this one ends with it. (On the hidden desktop its parent is the uiagent that started it, which
+    it ends with as well.) From source there is only one process."""
+    from .frozen import FROZEN
+    if not FROZEN:
+        return
+    h = _process(os.getppid(), 0x100000)                    # SYNCHRONIZE
+    if not h:
+        os._exit(1)
+
+    def wait():
+        kernel32.WaitForSingleObject(h, 0xFFFFFFFF)
+        os._exit(1)
+    threading.Thread(target=wait, daemon=True).start()
 
 
 class Detached:
