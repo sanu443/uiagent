@@ -1,4 +1,5 @@
-"""The Box: one test's own world for the exe. A new folder with a copy of `uiagent.exe` and `AGENT_MANUAL.md`, its own data,
+"""The Box: one test's own world for the exe. A new folder with a copy of `uiagent.exe` (with its `_internal` folder: the
+release is a folder build) and `AGENT_MANUAL.md`, its own data,
 log, map and workspace folders, its own hidden desktop, port 0 (a free one) and its own LOCALAPPDATA (sessions and
 background records), in an environment without Python or the repo. Every process it starts is recorded by pid and creation
 time and ended at `close`, and only those. Guide: docs/blackbox-tests.md. Never imports uiagent."""
@@ -72,6 +73,8 @@ class Box:
         self.dir.mkdir(parents=True)
         self.exe = self.dir / "uiagent.exe"
         shutil.copy2(exe, self.exe)
+        if (Path(exe).parent / "_internal").is_dir():   # the folder build: the exe runs only with it beside it
+            shutil.copytree(Path(exe).parent / "_internal", self.dir / "_internal")
         shutil.copy2(manual, self.dir / "AGENT_MANUAL.md")
         self.data, self.logs, self.workspace = self.dir / "data", self.dir / "logs", self.dir / "workspace"
         self.trees = self.dir / "trees"
@@ -272,7 +275,9 @@ def sweep(root: Path) -> list:
 
 
 def exe_problem(exe: Path, head: str):
-    """Why the suite must not run on this exe, with what to do; None when it is built from commit `head` (full hash)."""
+    """Why the suite must not run on this exe, with what to do; None when it is built from commit `head` (full hash).
+    `exe` is the build's `uiagent.exe` (default `dist\\uiagent\\uiagent.exe`, `_internal\\` beside it); its `--version`
+    must be an exe's line (`(exe`) naming that commit."""
     build = "Build it with .\\build-exe.ps1 in the repo root, or give another one with --exe PATH."
     if not Path(exe).is_file():
         return f"No uiagent.exe at {exe}. {build}"

@@ -3,7 +3,8 @@
 Read this before adding or changing a route of the engine (`uiagent/studio/server.py` and the route modules it delegates to), or
 before relying on one from outside. Why the API is the public interface: [adr/0005](adr/0005-http-api-is-the-public-interface.md).
 Users read the API section of [AGENT_MANUAL.md](../AGENT_MANUAL.md); this guide is for developers. The route list is the module
-docstring of `uiagent/studio/server.py` (and `engine.py`, `jobs.py` for theirs) until the manual's API reference holds it.
+docstring of `uiagent/studio/server.py` (and `engine.py`, `jobs.py`, `operations.py`, `runfiles.py` for theirs) until the
+manual's API reference holds it.
 
 ## Stability
 
@@ -39,6 +40,7 @@ Every error body is JSON with at least `error`, a sentence for a person:
 | 403 | the Host or `X-Studio` check | `{"error"}` |
 | 404 | unknown route, app, Script, chat, job, provider (any `KeyError`) | `{"error"}` |
 | 409 | a **question** (below): nothing was done | `{"error", "asks", "answer_with", <asks>: data, ...}` |
+| 504 | a session's tool call did not answer within the request's `timeout` ([sessions-api.md](sessions-api.md#when-a-call-hangs)) | `{"error", "timed_out": true, "session"}` |
 | 500 | a bug (the traceback goes to `engine.log`) | `{"error": "Type: message"}` |
 
 ## Questions
@@ -59,7 +61,7 @@ builds its body with the key and nothing else. A new question is a row there and
 | `project_open` | `POST .../scripts/<sid>/run` | `switch` | another or an unknown Project is open: `open`, `restart` or `here`. Data: `{open, target, can_open, warning, unknown?, started?}` |
 | `no_playground` | `POST .../scripts/<sid>/run` (Test run), `POST .../jobs/<jid>/start` | `confirm_real` | there is no playground Project (or no settings of uiagent's own): `true` goes on. Data: `{warning}` |
 | `real_project` | `POST .../scripts/<sid>/run` (Test run) | `confirm_real` | a Test run on a real Project: `true` goes on. Data: `{warning}` |
-| `already_open` | `POST .../scripts/<sid>/run`, `POST .../script/run`, `POST .../jobs/<jid>/start` | `new_instance` | the app is open on the user's desktop. On an engine on the hidden desktop `new_instance: true` starts a second copy there; with `user_desktop: true` in the body (the engine is on the user's desktop too) the field is `use_open` (work in the open copy). Data: `true` |
+| `already_open` | `POST .../scripts/<sid>/run`, `POST .../script/run`, `POST .../jobs/<jid>/start`, `POST /api/sessions/<name>/attach` and `/start` (there `new_instance` goes inside `args`), `POST /api/runs` (with `background`: `use_open` answers too) | `new_instance` | the app is open on the user's desktop. On an engine on the hidden desktop `new_instance: true` starts a second copy there; with `user_desktop: true` in the body (the engine is on the user's desktop too) the field is `use_open` (work in the open copy). Data: `true` |
 | `needs_app` | `POST /api/scripts/import` | `app_path` | no registered app matches the Script: the app's exe, as a query parameter. Data: the manifest's app |
 | `needs_project` | `POST /api/scripts/import` | `project_path` | a Project Script with no matching Project: its folder, as a query parameter. Data: the manifest's Project |
 | `needs_app_model` | `POST .../scripts/<sid>/runs/<rid>/repair` | none | repair needs the App Model: import or explore it, then ask again. Data: `true` |
@@ -81,17 +83,46 @@ chat and run routes would change what the page gets; that waits for a ticket tha
 
 - A route that streams answers 200 with `Content-Type: text/event-stream; charset=utf-8`, `Cache-Control: no-store` and
   `Connection: close`; the stream ends when the connection closes (no `Content-Length`).
-- Each event is one frame `data: <JSON>` and a blank line. There is no `event:`, `id:` or `retry:` line: the event's name is
-  its JSON `type`. A stream ends with `done` (or `exit` for a Python Script run); a stream cut before that is an error
-  (`client._events` raises `EngineError`).
+- Each event is one frame `data: <JSON>` and a blank line; the event's name is its JSON `type` (no `event:` line). A stream of a
+  long operation also has `id: <n>` in each frame, the event's number in the operation (from 1). A stream ends with `done`
+  (or `exit` for a Python Script or a Script file run; a Script run may add `repair` after its `done`); a stream cut before
+  that is an error (`client._events` raises `EngineError`).
 - The streams and their types: the route list in `server.py`'s docstring; the runs' in [studio.md](studio.md), the chat
-  turn's in [conversations.md](conversations.md).
-- **Picking one up again** is by the thing's id, not by an event id: `GET /api/apps/<id>/chat/events?chat=<cid>` replays the
-  chat's turn from its start (the one running, else the last, from disk after a restart); `GET .../jobs/<jid>/events`
-  replays a job's events so far, then follows it. A Script run's stream can't be picked up; its record is
-  `GET .../scripts/<sid>/runs/<rid>`.
-- Writing one: `h._sse_start()`, then `h._sse(obj)` per event; it returns False when the reader went away, and the route
-  stops writing (work held by the engine, like a chat turn, goes on).
+  turn's in [conversations.md](conversations.md), the Script file runs' in `studio/runfiles.py`.
+- Writing one: `h._sse_start()`, then `h._sse(obj)` per event (`h._sse(obj, n)` adds the `id:` line); it returns False when
+  the reader went away, and the route stops writing.
+
+## Long operations
+
+Work that outlives a request (a step-list Script run, a Python Script run, a Script file run, a chat turn; later the tree
+watch) is a **long operation**, held by the engine: `uiagent/studio/operations.py` (`Operation`, `Operations`, `start`,
+`route`, `stream`, `after`). Its promise:
+
+- **Started with an id at once.** The route that starts it takes `wait: false` and answers `{id, operation}` (a chat turn:
+  `{ok, chat, id}`). Without `wait: false` it answers the operation's event stream, with the id in the header `X-Operation`
+  (what the routes did before, so existing callers keep working). Questions and refusals (409, 400) come from that request,
+  before anything runs.
+- **Events from any point.** `GET /api/operations/<id>/events?after=N` (or the header `Last-Event-ID: N`, which a browser's
+  `EventSource` sends when it reconnects): the events after the N-th so far, then live, then the stream closes when it has
+  ended. A reader that goes away stops reading; the work goes on.
+- **A final state.** `GET /api/operations/<id>`: `state` running, then `done` (it ran to its end; whether the Script passed
+  is in `result`), `failed` (it broke off: `result.error`) or `cancelled`; `result` per kind (manual, "Long operations").
+- **Cancel** is the only way to stop one: `POST /api/operations/<id>/cancel` -> `{cancelled}` (false when it had ended). It sets
+  `Operation.cancelled`, which the work checks between steps, and calls the hooks the work registered (`on_cancel`: kill a
+  child process, deny a waiting Approval and stop the CLI conversation).
+- **Kept** `KEEP_SECONDS` (30 minutes) after its end, at most `KEEP` (200) ended ones; then 404. A Script run's record stays
+  on disk (`GET .../scripts/<sid>/runs/<rid>`), a chat turn on its chat (`GET .../chat/events?chat=` rebuilds the last one).
+
+Instances (`kind`): `run` (`Handler._run_steps`), `python` (`Handler._run_script`), `file` (`studio/runfiles.py`,
+`POST /api/runs`), `turn` (`turns.Turn` is an `Operation`; its own routes `chat/events?after=` and `chat/cancel` stay).
+**Jobs** (`studio/jobs.py`) predate it and keep their own registry and routes, in the same shape: start is the OK
+(`.../jobs/<jid>/start`), state `GET .../jobs/<jid>`, events `.../jobs/<jid>/events?after=N` with `id:` lines, cancel.
+
+**A new long operation**: build an `Operation(kind, title, app_id)`, do the checks that can refuse in the request, then
+`operations.start(h.server, op, work, "what")` (a thread inside `engine.working`; what `work(op)` returns is the result, an
+exception ends it `failed`) and answer with `Handler._started(op, body)`. `work` emits with `op.emit(ev)`, checks
+`op.cancelled` between steps and registers `op.on_cancel(...)` for what can't wait. A child process: `runfiles.relay(op, cmd,
+cwd, env)` (lines, `::step` lines, `exit`; cancel kills it and its re-start on the hidden desktop).
 
 ## Where a route lives, and adding one
 
@@ -108,13 +139,14 @@ if p[:1] == ["engine"]:
   `route(h, method, rest, q)`, and add one line next to the `engine` one in the global block of `_api`, e.g.
   `if p[:1] == ["sessions"]: return SN.route(self, method, p[1:], q)`. Use a new top-level prefix; `/api/scripts/...` is taken
   (`scripts/import`), and the `apps/<id>/...` block changes most often. Existing examples: `engine.route`,
-  `approvals.route`, `jobs.route`, `projectprofile.route`.
+  `approvals.route`, `jobs.route`, `projectprofile.route`, `operations.route`, `runfiles.route`, `relay.route` (`/api/sessions`: sessions on target apps,
+  [sessions-api.md](sessions-api.md)).
 - **In the module**: answer with `h._json(obj, status)`, read the body with `h._body()`, stream with `h._sse_start()` /
   `h._sse()`. Raise `KeyError` for your own 404 and `ValueError` / `RuntimeError` for a 400; build a question as
   `h._json({"error": ..., "<key>": data}, 409)` with a key from `QUESTIONS`. Injected fakes and state are attributes of
   `h.server`, read as `getattr(h.server, name, None) or default`.
-- **Long work** goes inside `engine.working(h.server, "what")`, so `engine stop` asks first (`in_use`) and the Studio exe's
-  engine doesn't end under it.
+- **Long work** is a long operation ([above](#long-operations)): `operations.start` runs it inside
+  `engine.working(h.server, "what")`, so `engine stop` asks first (`in_use`) and the Studio exe's engine doesn't end under it.
 - **Path segments** arrive URL-encoded (`urlparse` doesn't unquote them); a route that takes free text in the path unquotes it.
 
 Adding a route, in the same change: a line in the route list (server.py's docstring, or the module's), the user's
@@ -134,3 +166,7 @@ app)`), the `X-Studio` header, JSON, files, event streams (`stream`, `follow`); 
   `question()` from that file where their route is tested (`test_studio_runs.py`, `test_studio_repair.py`,
   `test_studio_projects.py`, `test_studio_exchange.py`).
 - `tests/unit/test_studio.py` `test_api_guards`: the Host and `X-Studio` checks.
+- `tests/unit/test_studio_operations.py`: long operations through HTTP on the fake app: a run started with `wait: false` and
+  read by its id, events from any point (`after`, `Last-Event-ID`), a run that survives its reader, cancel, the list and
+  404; Script file runs (`POST /api/runs`: a broken Script fails at its step, `test`'s log and report, cancel kills the
+  process, the already-open question); a chat turn as an operation. Jobs' numbered events: `test_studio_jobs.py`.

@@ -23,8 +23,8 @@ PowerShell 5.1 or PowerShell 7, and shares no code with it.
    `uiagent-test-results\<date-time>\` next to `uiagent-tests\`: `report.md`, `report.json`, `logs\` (each command's output in
    `commands.txt`, run logs, the MCP exchange), `witness\` (the witness's lines per test), `work\` (deleted when all passed, unless
    `-Keep`).
-2. **Isolation** (this process's environment, inherited by every command): a copy of the exe in `work\` (so every process from
-   that file is this run's), every `UIAGENT_*` variable of the user removed but the PC's cap `UIAGENT_MAX_POLICY`, uiagent's
+2. **Isolation** (this process's environment, inherited by every command): a copy of the exe in `work\`, with its `_internal\`
+   folder when it has one: the folder build runs only with it (so every process from that file is this run's), every `UIAGENT_*` variable of the user removed but the PC's cap `UIAGENT_MAX_POLICY`, uiagent's
    folders (`UIAGENT_STUDIO_DIR`, `_MODEL_DIR`, `_DOCS_ROOT`, `_MAP_DIR`, `_LOG`, and `LOCALAPPDATA` for sessions and background
    records) in `work\data`, port `0`, `UIAGENT_LEARN=0`, its own hidden desktop `uiagent-release-tests-<pid>`, and
    `UIAGENT_WORKSPACE` = `work\workspace`, where each app gets `app.json` and a `profile.json` whose `new_instance` starts a
@@ -95,14 +95,14 @@ stay on the PC (GUIDE.md says never to send them).
 - Restoring a guarded folder also undoes what another program wrote there during the run (at home: other agents' Eclipse runs in
   `locations.setup`, which is only a list of workspaces).
 - Constrained Language Mode (AppLocker, WDAC) stops the script's .NET calls; not handled.
-- Times on this PC (2026-12-16): Notepad++ about 3 minutes, Notepad about 4, Eclipse about 1.5; `uiagent.exe --version` alone
-  takes about 11 s, because each start unpacks the one-file exe.
+- Times on this PC (2026-12-16): Notepad++ about 3 minutes, Notepad about 4, Eclipse about 1.5; measured before the release
+  became a folder build, when `uiagent.exe --version` alone took about 11 s from a new copy (now under 1 s: [release.md](release.md#start-time)).
 
 ## Checks
 
 ```powershell
 py -3 -m pytest tests/unit/test_release_tests.py -q          # packaging, both PowerShells, exit codes, privacy (fake exe)
-.\build-release-tests.ps1                                     # dist\uiagent-tests.zip; unpack next to a built exe, then:
+.\build-release-tests.ps1                                     # dist\uiagent-tests.zip; unpack it in dist\uiagent\, then:
 powershell -NoProfile -ExecutionPolicy Bypass -File .\uiagent-tests\run-tests.ps1           # all apps: exit 0
 powershell -NoProfile -ExecutionPolicy Bypass -File .\uiagent-tests\run-tests.ps1 -App notepad++ -Break   # must exit 1
 ```

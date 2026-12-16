@@ -19,7 +19,7 @@ local files. Nothing you see needs hiding from me. Only the final report has one
 
 SETTINGS (fixed):
 - Download folder: %LOCALAPPDATA%\uiagent\bin
-- Release: https://github.com/sanu443/uiagent/releases/download/test-latest/  (files: uiagent.exe, AGENT_MANUAL.md)
+- Release: https://github.com/sanu443/uiagent/releases/download/test-latest/  (files: uiagent.zip, AGENT_MANUAL.md)
 - Local config (never uploaded): %LOCALAPPDATA%\uiagent\local\  (redact.txt, params.json)
 - Mode: <script | agent>
 - Script (Mode script): <app>/<script id, or the full path of a script.json>
@@ -31,9 +31,12 @@ params.json, or delete files outside the download folder. Never press a control 
 deletes data unless the test goal asks for exactly that.
 
 STEP 1: GET THE LATEST RELEASE
-  foreach ($f in 'uiagent.exe','AGENT_MANUAL.md') { curl.exe -fL --retry 3 --create-dirs -o "$env:LOCALAPPDATA\uiagent\bin\$f" "https://github.com/sanu443/uiagent/releases/download/test-latest/$f" }
-  & "$env:LOCALAPPDATA\uiagent\bin\uiagent.exe" --version
-Remember the line --version prints (the commit). If the download fails because the exe is in use, close the
+  $b = "$env:LOCALAPPDATA\uiagent\bin"
+  foreach ($f in 'uiagent.zip','AGENT_MANUAL.md') { curl.exe -fL --retry 3 --create-dirs -o "$b\$f" "https://github.com/sanu443/uiagent/releases/download/test-latest/$f" }
+  Remove-Item "$b\_internal" -Recurse -Force -ErrorAction SilentlyContinue
+  tar.exe -xf "$b\uiagent.zip" -C $b
+  & "$b\uiagent.exe" --version
+Remember the line --version prints (the commit). If the download or unpacking fails because the exe is in use, close the
 uiagent process you or an earlier session started and retry once. Any other failure: go to STEP 5 with failed
 stage "download" or "start" and the full error.
 

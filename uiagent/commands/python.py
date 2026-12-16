@@ -8,6 +8,7 @@ from pathlib import Path
 from ..script import TRUE, header
 from ..studio.store import script_path
 from . import Failed, Question, background_options, pairs, read_json, run_in_background
+from ._runs import follow
 
 
 def register(group) -> None:
@@ -135,9 +136,10 @@ def _run(ctx, a, data: dict) -> dict:
         elif ev["type"] == "exit":
             data.update(exit=ev["code"], seconds=ev["seconds"])
 
-    ctx.api.stream("/api/apps/{}/script/run", a.app, on_event=on,
-                   body={"path": a.path, "params": given, "new_instance": a.new_instance,
-                         "use_open": a.use_open})
+    started = ctx.api.post("/api/apps/{}/script/run", a.app,
+                           body={"path": a.path, "params": given, "new_instance": a.new_instance,
+                                 "use_open": a.use_open, "wait": False})
+    data["operation"] = follow(ctx, started, on)        # a long operation: Ctrl+C cancels it (commands/_runs.py)
     if data["exit"]:
         raise Failed(f"FAILED (its exit code: {data['exit']})", **data)
     ctx.say(f"PASSED in {data['seconds']:.1f} s")

@@ -20,15 +20,17 @@ as given (only an all-blank one sends the failed run that waits).
 
 ## A turn belongs to the engine
 
-`studio/turns.py`, used by `server.Handler._chat`:
+`studio/turns.py`, used by `server.Handler._chat`. A `Turn` is a long operation of the engine (`kind` turn,
+[api.md](api.md#long-operations)): `wait: false` answers `{ok, chat, id}`, and `GET /api/operations/<id>` (state `done`,
+`failed` or `cancelled`, result `{ended, stats}`), `.../events?after=N` and `.../cancel` work on it too.
 
 - `POST .../chat` registers the turn and refuses a second one in one locked step (`Conversations.begin` → `turns.Busy`,
   HTTP 400, exit 1), prepares the chat (`_prepare`: errors before anything is saved), then runs `_turn` in its own
   thread. Every event goes into the `Turn`'s buffer; the request follows it (`Turn.follow`) unless `wait` is false. A
-  reader that goes away only stops reading. `chat cancel` (and the page's Stop) sets `cancelled`, denies a waiting
-  Approval and cancels the provider.
-- `GET .../chat/events?chat=` (`chat wait`) follows the held turn from its start; after an engine restart there is none,
-  and `turns.replay` rebuilds the last turn from the chat file.
+  reader that goes away only stops reading. `chat cancel` (and the page's Stop) cancels the turn: `cancelled`, and the
+  hooks `_chat` registered deny a waiting Approval and cancel the provider.
+- `GET .../chat/events?chat=&after=N` (`chat wait`) follows the held turn from its start (or after its N-th event; the
+  frames carry `id:`); after an engine restart there is none, and `turns.replay` rebuilds the last turn from the chat file.
 - What was said reaches the chat file within half a second (the turn's watcher thread), so a killed engine loses
   nothing; the assistant message's `ended` (`answered`, `approval`, `failed`, `cancelled`) is written at the end, and a
   message without it reads as `interrupted` (`turns.ending`).

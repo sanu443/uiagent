@@ -42,6 +42,11 @@ app from its `app.json` `exe` when it isn't running, `studio/runs.py` `start_or_
 open: [background.md](background.md)), `--json`. It prints `::step ok|fail` lines (sanitized), the log's path on stderr, and on failure the report.
 Exit code: 0 passed, 1 a step failed, 2 the Script or the app was not found, or a `::question` to answer with a flag.
 
+**Through the engine**: `POST /api/runs {command: "test", target, ...}` (`studio/runfiles.py`) runs the same command as a
+child of the engine, a long operation ([api.md](api.md#long-operations)): its lines and `::step` lines become events, and
+its result has the log's path (`log`, from the stderr line) and, on failure, the report (`report`, `runlog.report`). `log`
+in the body is `--log`; the default is the engine's `UIAGENT_LOG` or `%LOCALAPPDATA%\uiagent\logs`, as here.
+
 A step-list Script runs through `script.run(..., diagnose=True)`: a failed step also carries `screen`, the app's
 interactive controls at that moment (`runlog.screen_of`). A Python Script runs as a child process with
 `UIAGENT_LOG` set, so each `script.step()` writes a `py.step` event.

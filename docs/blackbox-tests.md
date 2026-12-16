@@ -9,16 +9,20 @@ Decisions, "The suite"). The source suites (`tests/unit`, `tests/integration`) s
 
 ```powershell
 .\build-exe.ps1                                         # the suite refuses an exe that is not built from HEAD
-py -3 -m pytest tests/blackbox                          # every group, on dist\uiagent.exe
+py -3 -m pytest tests/blackbox                          # every group, on dist\uiagent\uiagent.exe
 py -3 -m pytest tests/blackbox --group reading          # one group; repeat --group or comma-separate for more
-py -3 -m pytest tests/blackbox --exe D:\x\uiagent.exe   # another exe; --keep keeps every test's folder
+py -3 -m pytest tests/blackbox --exe D:\x\uiagent.exe   # another build (its _internal\ beside it); --keep keeps folders
 ```
 
-- A missing exe, or one whose `--version` names another commit than `git rev-parse HEAD`, stops the run with exit 1 and says
-  what to do (`exe_problem` in `box.py`). A build with local changes passes if its commit is HEAD.
+- **Which build:** `--exe` names the build's `uiagent.exe` (default `dist\uiagent\uiagent.exe`, the folder build of
+  [release.md](release.md#the-build)). `exe_problem(exe, head)` in `box.py` is the one check, before any test: None, or the reason
+  with what to do. A missing file, a `--version` line that is not an exe's (`uiagent <hash> ... (exe ...)`; a source run's
+  `(source)` is refused), or one naming another commit than `head` (`git rev-parse HEAD`) stops the run with exit 1. A build with
+  local changes passes if its commit is HEAD. It does not look for `_internal\`: an exe that lacks it fails its `--version`.
 - Plain `pytest` (no path) does not collect this folder (`testpaths` in `pyproject.toml`): name it.
 - A missing Notepad++ or Eclipse skips its tests and says where it looked (`UIAGENT_NOTEPADPP`, `UIAGENT_ECLIPSE`).
-- Each test takes 10 to 40 s: every exe start unpacks the one-file exe (~2-5 s), and starting an app through it ~10 s.
+- Each test takes 10 to 40 s, mostly starting apps (~10 s each); an exe start takes ~0.3 s (~0.7 s the first in a Box, whose
+  copy is new to antivirus).
 - The apps run on hidden desktops, so the PC stays usable. Other copies of Notepad++ or Eclipse may be open: the suite
   uses its own, and never closes one it did not start.
 
@@ -44,7 +48,7 @@ Each group has a test that must fail (in `test_reading.py`: `test_the_witness_ca
 
 Ask for the `box` fixture. Each test gets a new folder under `%TEMP%\uiagent-bb\<run>\<test>` (`--runs-root`) with:
 
-- a copy of the exe and the manual, and an environment (`Box.env`) with PATH = System32 and Windows PowerShell only (no
+- a copy of the exe with its `_internal\` folder (when the build has one) and the manual, and an environment (`Box.env`) with PATH = System32 and Windows PowerShell only (no
   `py`, no Python variables), its own `LOCALAPPDATA` (sessions, background records), data, log, map and workspace folders
   (`UIAGENT_*`), `UIAGENT_STUDIO_PORT=0` and a hidden desktop of its own (`Box.desktop`). The working folder is the Box.
 - `box.run(*args, ok=0)`: the exe, waited for, exit code asserted (`ok=None`: any); a `Result` with `code`, `out`, `err`,

@@ -36,7 +36,7 @@ from .client import Client, EngineError
 from .store import _read_json, _write_json, studio_dir
 
 PORT = 8770
-START_TIMEOUT = 60          # the one-file exe unpacks itself first
+START_TIMEOUT = 60          # ~4.5 s from a new install here, more where antivirus is slow (docs/release.md, "Start time")
 _LOCK = threading.Lock()    # of the server's `windows` and `work`
 
 
@@ -253,7 +253,7 @@ def _wait_if_second(proc, info: dict) -> None:
     """Commands started together each start an engine, and one wins. Wait until ours has given up: else it could take
     over when the winner is stopped a moment later."""
     from ..background import parents
-    ours = proc.pid in (info["pid"], parents().get(info["pid"]))       # the exe's unpacker is the engine's parent
+    ours = proc.pid in (info["pid"], parents().get(info["pid"]))       # a one-file build: its unpacker is the parent
     end = time.time() + 15
     while not ours and proc.poll() is None and time.time() < end:
         time.sleep(0.05)

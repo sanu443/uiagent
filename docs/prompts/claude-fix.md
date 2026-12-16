@@ -60,8 +60,8 @@ YOUR TASK
 6. Commit with a short generic message (the kind of fix; no report content, no names) and push to main.
    With "dubious ownership", use `git -c safe.directory=<repo path> ...` instead of changing global config.
 7. Publish the exe: `.\publish-release.ps1`. It refuses an unpushed or dirty tree, runs the unit tests,
-   builds dist\uiagent.exe, checks `--version` shows the commit, replaces the `test-latest` release (exe,
-   AGENT_MANUAL.md, SHA256SUMS.txt) and downloads the exe back from the public URL to compare. If it fails,
+   builds dist\uiagent\, checks `--version` shows the commit, replaces the `test-latest` release (uiagent.zip,
+   AGENT_MANUAL.md, SHA256SUMS.txt) and downloads the zip back from the public URL to compare. If it fails,
    fix the cause and run it again; do not reply before it printed "Published".
 8. Reply with:
    - Commit: the short hash now in `test-latest` (the next report's Commit line must show it).

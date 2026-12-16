@@ -11,7 +11,7 @@ upgrading the pinned version, or adding a command that runs Copilot. Why it is d
 | What | Where |
 |---|---|
 | Which program, its environment, the install | `uiagent/copilotcli.py`: `find()` → `Cli(path, source, version, env)`, `status()`, `install()`, `child_env()`, `PIN` |
-| The CLI's license, written beside the copy | `uiagent/copilot_license.py` (`TEXT`, a string so the one-file exe needs no build change) |
+| The CLI's license, written beside the copy | `uiagent/copilot_license.py` (`TEXT`, a string so the build needs no data file for it) |
 | The command | `uiagent provider install copilot [--from ZIP]` in `uiagent/commands/provider.py` (`install`); runs in the command's own process, not in the engine |
 | Callers of `find()` | `studio/providers.py` (`CopilotConversation.start`, `status`, `login`, `login_with_token`), `explore/research.py` (`cli_search`) |
 | Settings | `copilot_path`, `copilot_signin` (`own` / `shared`) in `studio/store.py` `DEFAULT_SETTINGS` |

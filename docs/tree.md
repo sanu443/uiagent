@@ -12,7 +12,7 @@ for a program. The JSON fields, options, exit codes and examples are the contrac
 |---|---|
 | Options, the single read, `--watch` and how it ends, the JSON of one element | `uiagent/tree.py`: `options`, `main`, `line`, `element`, `watch`, `reader_gone` |
 | The capture: every window of one pid, no depth limit, no labels, no rewritten states, every pattern UIA knows, children that could not be read | `uiagent/snapshot.py`: `windows_as_reported`, `_build_whole`, `_list_once`, `caption`; `uiagent/_uia.py`: `ALL_PATTERNS`, `cache_request(all_patterns=True)` |
-| `--background`: the copy on the hidden desktop ends with its caller; the one-file exe's process ends with its unpacker | `uiagent/background.py`: `run(tied=True)`, `end_with_unpacker` ([background.md](background.md)) |
+| `--background`: the copy on the hidden desktop ends with its caller; a one-file build's process ends with its unpacker (the released folder build has none) | `uiagent/background.py`: `run(tied=True)`, `end_with_unpacker` ([background.md](background.md)) |
 | Passwords never printed by other reading commands either | `Node.shown_value` (`uiagent/model.py`), `Session.describe` / `read` / failed checks (`uiagent/session.py`), `script._state_of` |
 
 ## How it works
@@ -32,8 +32,8 @@ for a program. The JSON fields, options, exit codes and examples are the contrac
   `closed`, `time` (`--seconds`) or `stopped` (Ctrl+C); silently (exit 0) when its stdout reader is gone (`reader_gone`, polled
   each read since a still app writes nothing) or the pipe breaks.
 - **Ending the process.** With `--background` the command restarts itself on the hidden desktop through `background.run(tied=True)`:
-  a job object with kill-on-close, so killing the process you started ends the copy too. From the one-file exe,
-  `end_with_unpacker` ends uiagent when the unpacker (the pid the caller holds) is killed.
+  a job object with kill-on-close, so killing the process you started ends the copy too. From a one-file build (not
+  the released folder build), `end_with_unpacker` ends uiagent when the unpacker (the pid the caller holds) is killed.
 
 ## Limits
 

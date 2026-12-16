@@ -1,7 +1,7 @@
-# Builds uiagent.exe and uiagent-studio.exe from the pushed commit and puts them on GitHub as the rolling release
-# `test-latest`, with AGENT_MANUAL.md and SHA256SUMS.txt. The work PC downloads uiagent.exe and the manual by fixed URLs
-# (AGENT_MANUAL.md, GET IT), never the Studio exe:
-#   https://github.com/sanu443/uiagent/releases/download/test-latest/uiagent.exe
+# Builds the release folder (uiagent.exe, uiagent-studio.exe, _internal\) from the pushed commit, zips it as uiagent.zip
+# and puts it on GitHub as the rolling release `test-latest`, with AGENT_MANUAL.md and SHA256SUMS.txt. The work PC downloads
+# the zip and the manual by fixed URLs (AGENT_MANUAL.md, GET IT) and unpacks the zip into a folder of its own:
+#   https://github.com/sanu443/uiagent/releases/download/test-latest/uiagent.zip
 # Run at home after `git push`. Usage: .\publish-release.ps1 [-Tag test-latest] [-SkipTests] [-AllowUnpushed] [-StageOnly]
 # -StageOnly builds, checks and stages .release\ and stops there: nothing is published (it implies -AllowUnpushed).
 # Needs: gh signed in with push rights to the repo. Background: docs/release.md.
@@ -30,8 +30,9 @@ if (-not $SkipTests) {
 
 # 3. Build, then check both exes run and say which commit they are, and which exe: the same line but `exe` / `studio exe`.
 & "$PSScriptRoot\build-exe.ps1"
-$exe = Join-Path $PSScriptRoot "dist\uiagent.exe"
-$studio = Join-Path $PSScriptRoot "dist\uiagent-studio.exe"
+$build = Join-Path $PSScriptRoot "dist\uiagent"
+$exe = Join-Path $build "uiagent.exe"
+$studio = Join-Path $build "uiagent-studio.exe"
 $version = (& $exe --version) -join ""
 if ($LASTEXITCODE -or $version -notmatch [regex]::Escape($short)) { throw "uiagent.exe --version says '$version', expected $short" }
 $studioVersion = (& $studio --version | Out-String).Trim()      # a window program: PowerShell waits only when piped
@@ -41,14 +42,16 @@ if ($studioVersion -ne ($version -replace '\(exe, built ', '(studio exe, built '
 & $exe report --help | Out-Null
 if ($LASTEXITCODE) { throw "uiagent.exe report --help failed" }
 
-# 4. Stage the assets: both exes, the manual, checksums of all of them.
+# 4. Stage the assets: the build folder as one zip (its files at the top: unpacked into a folder, uiagent.exe is in it), the
+# manual, checksums of all of them.
 $stage = Join-Path $PSScriptRoot ".release"
 Remove-Item $stage -Recurse -Force -ErrorAction SilentlyContinue
 New-Item -ItemType Directory $stage | Out-Null
-$assets = @($exe, $studio, (Join-Path $PSScriptRoot "AGENT_MANUAL.md"))
-# Ticket 11 (exe-blackbox-tests): the release tests, uiagent-tests.zip (built by ticket 12's script), join $assets here,
+Add-Type -AssemblyName System.IO.Compression.FileSystem       # not Compress-Archive: a module PS 7's path can hide
+[IO.Compression.ZipFile]::CreateFromDirectory($build, (Join-Path $stage "uiagent.zip"))
+# Ticket 11 (exe-blackbox-tests): the release tests, uiagent-tests.zip (built by ticket 12's script), join the assets here,
 # and the suite runs on the staged files before step 5.
-Copy-Item $assets $stage
+Copy-Item (Join-Path $PSScriptRoot "AGENT_MANUAL.md") $stage
 $sums = Get-ChildItem $stage -File | ForEach-Object { "$((Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower())  $($_.Name)" }
 $sums | Set-Content -Encoding ascii (Join-Path $stage "SHA256SUMS.txt")
 if ($StageOnly) {
@@ -64,8 +67,8 @@ $notes = "Rolling test build of $short ($version).`n`nDownload on the work PC: s
     (Get-ChildItem $stage -File).FullName
 if ($LASTEXITCODE) { throw "gh release create failed" }
 
-# 6. Download the exes back through the public URLs, exactly as a PC will, and compare.
-foreach ($built in @($exe, $studio)) {
+# 6. Download the zip back through its public URL, exactly as a PC will, and compare.
+foreach ($built in @((Join-Path $stage "uiagent.zip"))) {
     $name = Split-Path $built -Leaf
     $check = Join-Path $env:TEMP "uiagent-release-check-$name"
     for ($i = 1; $i -le 5; $i++) {

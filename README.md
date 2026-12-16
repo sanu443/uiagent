@@ -53,24 +53,24 @@ git clone <this repo> C:\tools\uiagent
 
 No admin rights are needed. Python 3.10+ is required; it was tested on 3.15.
 
-### Or as one exe
+### Or as a build with no Python
 
 ```powershell
-.\build-exe.ps1          # once, on a PC with Python and internet: makes dist\uiagent.exe and dist\uiagent-studio.exe (~16 MB each)
+.\build-exe.ps1          # once, on a PC with Python and internet: makes dist\uiagent\ (uiagent.exe, uiagent-studio.exe, _internal\)
 ```
 
 `uiagent-studio.exe` is the same build as a window program: a double-click opens Studio with no console
 ([docs/release.md](docs/release.md#the-two-exes)). The rest of this section is about `uiagent.exe`.
 
-Copy `dist\uiagent.exe` anywhere; the target PC needs no Python. It takes the same subcommands as
+Copy the folder `dist\uiagent\` anywhere (the exe runs only with its `_internal\` beside it); the target PC needs no Python. It takes the same subcommands as
 `py -m uiagent`; with no arguments (or a double-click) it opens Studio (`uiagent.exe studio`, `uiagent.exe run recipe.json`, `uiagent.exe mcp`, …). For an MCP client
 use `"command": "C:\\tools\\uiagent.exe", "args": ["mcp"]`. Studio runs Python Scripts through `uiagent.exe run-py`,
-so they can import only the standard library and uiagent. Start-up takes 1–2 s longer (the exe unpacks to %TEMP%).
+so they can import only the standard library and uiagent. A command starts in about 0.3 s ([docs/release.md](docs/release.md#start-time)).
 `uiagent.exe --version` prints the commit it was built from.
 
-The newest test build is also on GitHub, with its agent manual: `curl.exe -fL --create-dirs -o
-"$env:LOCALAPPDATA\uiagent\bin\uiagent.exe" https://github.com/sanu443/uiagent/releases/download/test-latest/uiagent.exe`
-([AGENT_MANUAL.md](AGENT_MANUAL.md), how it is published: [docs/release.md](docs/release.md)).
+The newest test build is also on GitHub as one zip, with its agent manual:
+`https://github.com/sanu443/uiagent/releases/download/test-latest/uiagent.zip` (download and unpack: AGENT_MANUAL.md, GET IT;
+how it is published: [docs/release.md](docs/release.md)).
 
 ## Studio: the desktop app
 

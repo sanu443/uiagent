@@ -72,8 +72,8 @@ known cost or gap; **risk** = may misbehave, not proven either way. Evidence for
 - **`uiagent tree`** (the whole tree as JSON; [tree.md](tree.md)), measured 2026-12-16 with the built exe on the hidden
   desktop: one read (`read_seconds`) of Notepad++ (71 elements, 29 KB of JSON) took 0.13–0.26 s, of Eclipse on a new
   workspace (141 elements, 64 KB; 179 with the New Project wizard open) 0.54–0.65 s alone and up to 1.2 s while another
-  process ran a Script on it. Each command from the exe also takes about 3 s to start, so a single `tree` costs 3–4 s;
-  `--watch` pays the start once and then reads every `--interval` (0.2 s) after a read. A state shorter than a read
+  process ran a Script on it. Each command from the exe also takes about 0.3 s to start (the folder build;
+  the one-file exe took about 2 s: [release.md](release.md#start-time)); `--watch` pays the start once and then reads every `--interval` (0.2 s) after a read. A state shorter than a read
   plus the interval can be missed.
 - Model turns still dominate wall time. The fast path (`ui_map` → `ui_goto` → `ui_batch`) only helps on
   screens the map already knows.
