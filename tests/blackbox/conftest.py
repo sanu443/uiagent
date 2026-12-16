@@ -3,6 +3,8 @@
     py -3 -m pytest tests/blackbox                      # every group, on dist\\uiagent\\uiagent.exe
     py -3 -m pytest tests/blackbox --group reading      # one group (a file test_<group>.py); repeat or comma-separate
     py -3 -m pytest tests/blackbox --exe D:\\x\\uiagent.exe --keep
+    py -3 -m pytest tests/blackbox --group llm --llm-fake   # the LLM group on fakes: no LLM
+    py -3 -m pytest tests/blackbox --group llm --llm        # the LLM group's real LLM tests (cost the plan): only when asked
 """
 import json
 import os
@@ -17,9 +19,11 @@ import pytest
 
 from . import procs
 from .box import ROOT, Box, exe_problem, sweep
+from .llm import Sides, messages_sent
 
 HERE = Path(__file__).resolve().parent
 _kept = []
+_tries = []         # the LLM group's tries: (test, try, passed, reason, folder, calls)
 
 
 def pytest_addoption(parser):
@@ -30,6 +34,9 @@ def pytest_addoption(parser):
     g.addoption("--keep", action="store_true", help="keep every test's folder, also when it passed")
     g.addoption("--runs-root", default=str(Path(tempfile.gettempdir()) / "uiagent-bb"),
                 help="where the tests' folders go (default %%TEMP%%\\uiagent-bb)")
+    g.addoption("--llm", action="store_true", help="also run the tests that call an LLM (group llm; they cost the plan)")
+    g.addoption("--llm-fake", action="store_true", help="run the LLM tests with a fake user and provider (no LLM)")
+    g.addoption("--llm-model", default="sonnet", help="the Claude model of both sides (default sonnet)")
 
 
 def groups() -> list:
@@ -47,7 +54,8 @@ def pytest_collection_modifyitems(config, items):
     keep, drop = [], []
     for item in items:
         mine = _ours(item)
-        if mine and (wanted and item.path.stem[5:] not in wanted
+        llm = item.get_closest_marker("llm") and not (config.getoption("--llm") or config.getoption("--llm-fake"))
+        if mine and (wanted and item.path.stem[5:] not in wanted or llm
                      or item.get_closest_marker("selfcheck") and not os.environ.get("UIAGENT_BB_SELFCHECK")):
             drop.append(item)
         else:
@@ -59,6 +67,7 @@ def pytest_collection_modifyitems(config, items):
 
 def pytest_configure(config):
     config.addinivalue_line("markers", "selfcheck: runs only inside the suite's own checks (UIAGENT_BB_SELFCHECK=1)")
+    config.addinivalue_line("markers", "llm: calls an LLM; runs only with --llm (or --llm-fake: fakes instead)")
 
 
 def pytest_collection_finish(session):
@@ -95,19 +104,23 @@ def exe(request) -> Path:
     return Path(request.config.getoption("--exe"))
 
 
-@pytest.fixture
-def box(request):
-    """This test's Box (tests/blackbox/box.py): its own folder, exe copy, data, desktop and port. Closed afterwards;
-    the folder is removed when the test passed, else kept and printed."""
-    config = request.config
-    name = re.sub(r"[^\w.-]+", "_", request.node.name)[:48]
+def _new_box(config, name) -> Box:
+    name = re.sub(r"[^\w.-]+", "_", name)[:48]
     folder = config._bb_run / name
     n = 1
     while folder.exists():
         n += 1
         folder = config._bb_run / f"{name}-{n}"
-    request.node._bb_folder = folder
-    b = Box(folder, Path(config.getoption("--exe")), ROOT / "AGENT_MANUAL.md")
+    return Box(folder, Path(config.getoption("--exe")), ROOT / "AGENT_MANUAL.md")
+
+
+@pytest.fixture
+def box(request):
+    """This test's Box (tests/blackbox/box.py): its own folder, exe copy, data, desktop and port. Closed afterwards;
+    the folder is removed when the test passed, else kept and printed."""
+    config = request.config
+    b = _new_box(config, request.node.name)
+    folder = request.node._bb_folder = b.dir
     yield b
     problems = b.close()
     failed = any(getattr(request.node, "rep_" + w, None) and getattr(request.node, "rep_" + w).failed for w in ("setup", "call"))
@@ -116,6 +129,57 @@ def box(request):
     else:
         remove(folder)
     assert not problems, f"the Box did not close cleanly ({folder}): {problems}"
+
+
+@pytest.fixture
+def sides(request) -> Sides:
+    """Who plays the user and Studio's provider in the LLM group: Claude on both sides (`--llm-model`), or fakes with
+    `--llm-fake`."""
+    c = request.config
+    return Sides("fake", "fake", c.getoption("--llm-model")) if c.getoption("--llm-fake") else \
+        Sides("claude", "claude", c.getoption("--llm-model"))
+
+
+@pytest.fixture
+def tries(request, sides):
+    """`tries(body, minutes)`: run `body(box, deadline)` in a new Box, and once more in another new Box when it fails.
+    Each try has `minutes`; a failed try's folder is kept (its transcripts, run logs, trees). The provider turns of a
+    try are the messages stored in its chats (counted before the Box closes). The terminal summary says which try
+    passed, why one failed, and each try's real LLM calls."""
+    config, test = request.config, request.node.name
+
+    def run(body, minutes):
+        reasons = []
+        for n in (1, 2):
+            b = _new_box(config, f"{test[:42]}-try{n}")
+            before = dict(sides.calls)
+            try:
+                body(b, time.monotonic() + minutes * 60)
+                reason = None
+            except pytest.skip.Exception:
+                b.close()
+                raise
+            except Exception as e:                      # AssertionError and the rest
+                reason = f"{type(e).__name__}: {e}"[:1500]
+            if sides.real and b._api is not None:
+                try:
+                    sides.calls["provider turns"] += messages_sent(b)
+                except Exception as e:                  # noqa: BLE001 - the engine gone: say so, don't guess
+                    reason = (reason or "") + f" (turns not counted: {e!r})"
+            problems = b.close()
+            if problems and not reason:
+                reason = f"the Box did not close cleanly: {problems}"
+            calls = {k: v - before.get(k, 0) for k, v in sides.calls.items()}
+            _tries.append((test, n, not reason, reason, b.dir, calls))
+            if reason or config.getoption("--keep"):
+                _kept.append(b.dir)
+            else:
+                remove(b.dir)
+            if not reason:
+                return n
+            reasons.append(f"try {n}: {reason} (kept: {b.dir})")
+        raise AssertionError("both tries failed:\n" + "\n".join(reasons))
+    return run
 
 
 def remove(folder: Path, seconds: float = 20):
@@ -131,6 +195,11 @@ def remove(folder: Path, seconds: float = 20):
 
 def pytest_terminal_summary(terminalreporter, config):
     run = getattr(config, "_bb_run", None)
+    if _tries:
+        terminalreporter.section("uiagent black-box: LLM tries")
+        for test, n, ok, reason, folder, calls in _tries:
+            terminalreporter.write_line(f"{test} try {n}: {'PASSED' if ok else 'FAILED'}; real LLM calls {calls}"
+                                        + ("" if ok else f"; {reason[:300]}; kept {folder}"))
     if _kept:
         terminalreporter.section("uiagent black-box: kept folders (run log, trees, commands.log)")
         for f in _kept:
