@@ -41,7 +41,8 @@ on the hidden desktop, and end by naming the apps that stay open there ([backgro
 
 The interface is described in `uiagent/commands/__init__.py`. Add `commands/<group>.py` with
 `register(group)`; nothing else lists it. Call the server with a literal template
-(`ctx.api.get("/api/apps/{}/projects", app)`). Test it through `tests/unit/commandline.py` (`Cli`).
+(`ctx.api.get("/api/apps/{}/projects", app)`). Test it through `tests/unit/commandline.py` (`Cli`). Its section in the manual's COMMAND REFERENCE comes in the same change;
+`tests/unit/test_manual.py` fails until it is there ([manual.md](manual.md)).
 
 ## The parity test
 
