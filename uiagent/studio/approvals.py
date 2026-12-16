@@ -13,7 +13,8 @@ Each chat runs its uiagent MCP server with `mcp_env(app, chat)`:
     UIAGENT_APP_PID     in `sandbox`, the instance Studio started on the playground (`open_playground`, a Test run):
                         `ui_attach` attaches only to that process
 
-`open_playground`: a chat on the playground with the app not running starts it there (profile `open_project`).
+`open_playground`: a chat on the playground with the app not running starts it there (profile `open_project`; or its
+`new_instance`, which also starts beside a copy the user has open, `projects.starts_apart`).
 
 `safety_mode`: `sandbox` only when the chat's Project (`chat_project`: a Script chat's is its Script's Project, else
 the chat's `project`) is the app's playground (studio/projects.py, `playground: true`) AND the running app shows it
@@ -148,7 +149,8 @@ def open_playground(h, a: dict, chat: dict) -> bool:
     command = project and PJ.start_command(a, project)
     if not command or elsewhere(chat) or PP.attach(h, a) is not None:
         return False
-    launcher = getattr(h.server, "app_launcher", None) or R.open_app
+    apart = PJ.starts_apart(a)          # the profile's `new_instance`: its own data, beside a copy the user has open
+    launcher = getattr(h.server, "app_launcher", None) or (lambda app, cmd: R.open_app(app, cmd, new_instance=apart))
     attach = getattr(h.server, "backend_factory", None) or (lambda app, s: SC.backend_for(s))
     script = {"app": {"window": a.get("window") or "", "process": a.get("process") or ""}}
     try:

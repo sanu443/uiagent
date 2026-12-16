@@ -378,6 +378,16 @@ def start_command(a: dict, project: dict) -> Optional[list]:
     return R.expand(a, cmd, prof, project["path"])
 
 
+def starts_apart(a: dict) -> bool:
+    """The Project start command is the profile's `new_instance` (no `open_project` naming `${project}`): an instance
+    with data of its own, which may start beside a copy the user has open, as `--new-instance` does."""
+    prof = _read_json(Path(a["model_dir"]) / "profile.json", {}) or {}
+    prof = prof if isinstance(prof, dict) else {}
+    cmd = prof.get("open_project")
+    uses_project = isinstance(cmd, list) and cmd and any("${project}" in str(x) for x in cmd)
+    return not uses_project and isinstance(prof.get("new_instance"), list) and bool(prof["new_instance"])
+
+
 def restart(a: dict, project: dict, new_instance: bool = False) -> None:
     """Close the app and start it on the Project (the fallback, after the user accepted losing unsaved work): with
     the profile's start command, else the Project path as the only argument. On the hidden desktop an app that the user

@@ -207,7 +207,9 @@ agent's next action does not fail with "no application attached".
 - **The app started on the playground** (`approvals.open_playground`): at a turn of a chat on the playground
   Project, with the app not running and a start command in the App Model profile (`open_project`, or
   `new_instance`), Studio starts the app there as a Test run would and remembers that process
-  (`projects.note_started`: pid + process start time, `<Studio folder>/started/<app>.json`). On any other
+  (`projects.note_started`: pid + process start time, `<Studio folder>/started/<app>.json`). Started with the
+  profile's `new_instance` (`projects.starts_apart`), it starts on the hidden desktop also while the user has the app
+  open, as `--new-instance` does. On any other
   Project Studio never starts the app; the agent can, with `ui_start`.
 - **Knowledge writers**: `ui_note_screen`, `ui_note_capability`, `ui_note_online`, `ui_note_project` write
   structured entries; the App Model re-renders its pages. The agent still has no file writes; `ui_recipe_save`

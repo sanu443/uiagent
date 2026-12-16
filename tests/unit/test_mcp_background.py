@@ -2,6 +2,7 @@
 `ui_attach`, the config entry, and a Studio chat that works on the hidden desktop. Desktops and the app are faked
 here; tests/integration/test_mcp_background.py runs the server on a real one."""
 import json
+from pathlib import Path
 
 import pytest
 
@@ -267,3 +268,37 @@ def test_a_sandbox_chat_never_launches(in_chat, desks, monkeypatch):  # noqa: F8
         for args in ({}, {"new_instance": True}):
             err, out = tool(in_chat, "ui_attach", launch=NPP["exe"], **args)
             assert err and "playground" in out and in_chat.started == []
+
+
+def test_a_background_playground_chat_starts_its_own_instance_beside_the_users(studio, tmp_path, desks, monkeypatch):  # noqa: F811
+    """The user has the app open on their desktop; a background chat on the playground still starts the profile's
+    `new_instance` (its own data) on the hidden desktop, as `--new-instance` does, and never uses the user's copy.
+    Found by the black-box LLM group (ticket 10 of exe-blackbox-tests): the chat stayed without an app."""
+    from uiagent.script import AppNotRunning
+
+    from .test_studio_jobs import make_app
+    monkeypatch.setattr(B, "here", B.name)                  # the engine runs on the hidden desktop
+    monkeypatch.setattr(B, "track", lambda: None)
+    desks.add("Default")                                    # the user's own Notepad++
+    a = studio("POST", "/api/apps", {"name": "Notepad++", **{k: NPP[k] for k in ("exe", "process", "window")}})[1]
+    Path(a["model_dir"]).mkdir(parents=True, exist_ok=True)
+    (Path(a["model_dir"]) / "profile.json").write_text('{"new_instance": ["${app_exe}", "-multiInst", "-nosession"]}',
+                                                      encoding="utf-8")
+    (tmp_path / "play").mkdir()
+    proj = studio("POST", f"/api/apps/{a['id']}/projects", {"name": "Play", "path": str(tmp_path / "play"),
+                                                            "playground": True})[1]
+    started = []
+
+    def launch(app, command=None):
+        started.append(command)
+        desks.add(B.name(), pid=51)
+    monkeypatch.setattr(R, "launch", launch)
+
+    def attach(app, script):
+        if not started:
+            raise AppNotRunning("not running")
+        return make_app()
+    studio.httpd.backend_factory = attach
+    chat = studio("POST", f"/api/apps/{a['id']}/chats", {"provider": "claude", "project": proj["id"], "background": True})[1]
+    chat_env(studio, chat, a)
+    assert started == [[NPP["exe"], "-multiInst", "-nosession"]]
