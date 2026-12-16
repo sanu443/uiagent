@@ -336,7 +336,8 @@ def test_a_reader_that_gets_done_finds_the_turn_ended():
     turn.finish("answered", {"seconds": 1})
     assert turn.events.running_at == [("text", True), ("done", False)]
     assert list(turn.follow(0))[-1] == {"type": "done", "stats": {"seconds": 1}, "ended": "answered"}
-    assert turn.state == "done" and turn.result == {"ended": "answered", "stats": {"seconds": 1}}
+    assert turn.state == "done" and turn.result == {"ended": "answered", "stats": {"seconds": 1}, "script": None,
+                                                    "script_error": None, "text": "hi"}
 
 
 def test_a_reader_woken_by_done_never_sees_the_turn_running():
@@ -468,3 +469,22 @@ def test_a_runs_read_values_are_its_result_and_kept_in_its_record(studio):
     run = call(base, "GET", f"/api/apps/{a['id']}/scripts/{sid}/runs/{op['result']['run']}")[1]
     assert run["outputs"] == {"made": "Alpha"}
     assert run["steps"][5]["skipped"] is True and run["steps"][6]["output"] == {"made": "Alpha"}
+
+
+def test_a_turns_result_names_the_script_it_saved_and_its_last_words(chats):
+    """Over HTTP the flow polls the turn: its result says how it ended, which Script it saved (or why not) and the
+    answer's text, so nobody has to read the stream (gap 9)."""
+    from .test_studio_chats import answer as answer_with
+    a = chats("POST", "/api/apps", {"name": "Fake"})[1]["id"]
+    cid = chats("POST", f"/api/apps/{a}/chats", {"provider": "claude", "for_script": True})[1]["id"]
+    chats.fake.turns.append(answer_with({"title": "Hello", "steps": [{"do": "click", "target": 'button "OK"'}]},
+                                        "Here it is."))
+    r = chats("POST", f"/api/apps/{a}/chat", {"chat_id": cid, "message": "make it", "wait": False})[1]
+    op = wait_state(chats.base, r["id"])
+    assert op["result"]["ended"] == "answered" and op["result"]["script"]["id"] == "hello"
+    assert op["result"]["script"]["revision"] == 1 and op["result"]["script_error"] is None
+    assert op["result"]["text"].startswith("Here it is.")
+    chats.fake.turns.append(answer_with({"title": "Bad", "steps": []}, "Again."))
+    r = chats("POST", f"/api/apps/{a}/chat", {"chat_id": cid, "message": "again", "wait": False})[1]
+    op = wait_state(chats.base, r["id"])
+    assert op["result"]["script"] is None and "steps" in op["result"]["script_error"]

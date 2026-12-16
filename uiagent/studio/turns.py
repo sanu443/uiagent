@@ -36,7 +36,9 @@ class Busy(RuntimeError):
 class Turn(OP.Operation):
     """A chat turn as a long operation (studio/operations.py, `kind` turn): its events, readers from any point, cancel
     (the hooks the server adds stop the CLI conversation and deny a waiting Approval). Its state: `done` when it
-    answered or waits for an Approval, `failed`, `cancelled`; the result `{ended, stats}`."""
+    answered or waits for an Approval, `failed`, `cancelled`; the result `{ended, stats, script, script_error, text}`:
+    the Script the answer saved (`{id, title, revision, created}`) or null, why a Script in it was not saved, and the
+    answer's text, so a client that polls needs no stream."""
     STATE = {"answered": "done", "approval": "done", "failed": "failed", "cancelled": "cancelled",
              "interrupted": "failed"}
 
@@ -44,13 +46,27 @@ class Turn(OP.Operation):
         super().__init__("turn", f"chat {chat_id}", app_id)
         self.app_id, self.chat_id = app_id, chat_id
         self.ended: Optional[str] = None
+        self.script: Optional[dict] = None
+        self.script_error: Optional[str] = None
+        self.text: list = []
         self.lock = threading.RLock()          # the turn's message is changed by the turn and the approval watcher
+
+    def emit(self, ev: dict) -> int:
+        kind = ev.get("type")
+        if kind == "script":
+            self.script = {k: ev.get(k) for k in ("id", "title", "revision", "created")}
+        elif kind == "script_error":
+            self.script_error = ev.get("error")
+        elif kind == "text":
+            self.text.append(str(ev.get("text") or ""))
+        return super().emit(ev)
 
     def finish(self, ended: str, stats: dict) -> None:
         """How the turn ended: its state and its last event, `done`, in one step (`Operation.end`'s `last`), so a
         reader that gets `done` finds the chat no longer answering."""
         self.ended = ended
-        self.end(self.STATE.get(ended, "done"), {"ended": ended, "stats": stats},
+        self.end(self.STATE.get(ended, "done"), {"ended": ended, "stats": stats, "script": self.script,
+                                                 "script_error": self.script_error, "text": "".join(self.text)},
                  last={"type": "done", "stats": stats, "ended": ended})
 
 
