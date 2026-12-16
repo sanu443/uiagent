@@ -33,7 +33,6 @@ def test_without_an_app_model_the_question_comes_before_any_work(box):
     assert "no App Model" in said["result"]["app_model"] and "explore" in said["result"]["app_model"], said
     assert box.background() == [] and api.get("/api/chats")["chats"] == []           # nothing started
     assert api.get(f"/api/apps/{app}/explore-first")["answer"] == "yes"               # remembered
-    api.delete("/api/sessions/s")
     api.post(f"/api/apps/{app}/explore-first", {"answer": "no"})
     assert api.get(f"/api/apps/{app}/explore-first")["answer"] == "no"
     chat = api.post(f"/api/apps/{app}/chats", {})["id"]
