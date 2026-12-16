@@ -1,0 +1,64 @@
+# Sessions through the engine: `/api/sessions`
+
+Read this before changing the session routes, or before adding an operation that runs in a session's process (ticket 03
+of http-api routes the reads and the tree through here). The routes are `uiagent/studio/relay.py` (its docstring is the
+route list); the session process is `uiagent/sessions.py` ([terminal.md](terminal.md) describes it, its pipe and how it
+ends). The contract every route follows is [api.md](api.md); users read AGENT_MANUAL.md, THE API, "Sessions".
+
+## How a call travels
+
+```
+client --HTTP--> engine (relay.route, one thread per request) --named pipe--> session process (sessions.serve)
+                                                                              one MCP Server, one call at a time
+```
+
+- **One process per session, none per call.** The engine starts the process with the first `attach` / `start`
+  (`sessions.attach` → `_start` → `background.detach`, on the user's desktop or, with `background: true`, the hidden one)
+  and then opens one pipe connection per call. Pipes don't belong to a desktop, so an engine on either desktop reaches
+  sessions on both.
+- **The same sessions as `uiagent call`.** The routes use `sessions.attach / call / detach / kill / record / sessions`,
+  so the records in `%LOCALAPPDATA%\uiagent\sessions\` are shared: a session opened by a command is listed and called by
+  the API, and the other way round (an engine with another `LOCALAPPDATA` sees other sessions).
+- **The caller is the HTTP client, not the engine.** A message carries `cwd` and `cap`; `sessions._caller()` fills them
+  from the command that calls, `relay._caller(body)` from the request: `cwd` (absolute, else 400; none: the session's own
+  folder) and `cap`, lowered to the engine's own `UIAGENT_MAX_POLICY` (`actions.lower_cap`). The session applies the
+  lower of that and its own cap, so a client can only lower it.
+- **Policy.** A session starts with `no-input`; `policy` in the open body runs `ui_policy` right after the attach.
+
+## When a call hangs
+
+A UIA call that never returns holds its session's process only (one loop thread), never the engine: each request has its
+own thread, and `sessions._ask` gives up after the body's `timeout` (default `relay.TIMEOUT`, 300 s; `0` or null waits for
+ever). The route then answers 504 `{error, timed_out: true, session}`. The session is still in the call; later calls
+queue behind it. `POST .../kill` ends the process at once (`sessions.kill` → `background.kill`, TerminateProcess) and
+keeps the record with `ended: "killed"`; the app stays open. `DELETE` (close) asks the session to end first and kills
+it after about 13 s when it doesn't answer (`sessions.detach`). While a call runs it counts as the engine's work
+(`engine.working`), so `engine stop` asks first.
+
+## Answers
+
+- A tool's MCP result becomes `{ok: true, result}` or `{ok: false, error}` (`relay._reply`): `result` is the parsed JSON
+  of the tool's text, else the text; an image is `{image: base64, mime_type}`. A failed tool is 200 with `ok: false`, as in
+  MCP: the call was relayed. A check that does not hold is `ok: true` with `result.ok: false`.
+- `ended` (why) when the app closed with this call or before it; also for a session whose record says it ended.
+- The already-open rule (a `launch` or `ui_start` in the background while the program is open on the user's desktop) is the
+  409 question `already_open`; it is answered by `new_instance: true` **inside `args`** (the tool's own argument).
+- "Explore this app first?" is not asked here: as everywhere in the API, the client reads
+  `GET /api/apps/<id>/explore-first` before starting work ([api.md](api.md#questions)); `args.explore` passes the answer
+  to `ui_start` as the MCP tool takes it.
+- 404: no such session (never opened, or closed), or no such tool.
+
+## Adding an operation to the session process
+
+A message is `{op, ...fields, cwd, cap}`. `sessions.OPS` maps `op` to a function `(server, msg) -> reply` beside `_tool`
+(the one for `call`); the loop in `serve` answers an unknown `op` with an error. The client side is `sessions.ask(name,
+op, fields, background, caller, timeout)`; `call` is `ask(name, "call", {tool, args}, ...)`. A new op runs in the same
+process, in order with the calls, under the caller's folder and cap only if it uses them as `_tool` does.
+
+## Tests
+
+`tests/unit/test_studio_sessions.py`: the routes on the engine's `Handler` with sessions as threads of the test, each a
+fake `Session` behind the real pipe (fixtures `pc` and `FakeSession` of `test_command_call.py`): refs kept between calls,
+two sessions on two apps, close and 404s, a closed app, a call that hangs (504, the other session and the engine answer,
+kill), the engine's work, the already-open question, desktops, policy and caps, `cwd`, a screenshot, the same sessions
+from the command line, `start` of a registered app. Black-box tests on the built exe: with http-api ticket 05/07.

@@ -11,6 +11,7 @@ import pytest
 
 from .fakeprovider import FakeProvider
 from .scriptapp import projects
+from .test_api_contract import question
 from .test_studio import dirs  # noqa: F401 - fixture
 from .test_studio_params import TWO, WIZ
 from .test_studio_projects import GENERAL, PC, Proj, project_app
@@ -67,7 +68,7 @@ def test_without_a_playground_a_test_run_warns_before_acting_on_a_real_project(s
     url = f"/api/apps/{a['id']}/scripts/{sid}"
     body = {"test": True, "project": ps["real"]["id"], "values": {"name": "T2"}}
     code, warn = studio("POST", f"{url}/run", body)
-    assert code == 409 and "playground" in warn["no_playground"]["warning"]
+    assert code == 409 and "playground" in question(warn, "no_playground")["no_playground"]["warning"]
     assert studio.pc.app.log == [] and studio("GET", f"{url}/runs")[1]["runs"] == []
     code, stream = studio("POST", f"{url}/run", {**body, "confirm_real": True})
     assert code == 200 and events(stream)[-1]["ok"] and projects(studio.pc.app) == ["T2"]
@@ -80,7 +81,7 @@ def test_an_authors_run_on_a_real_project_is_a_test_run_with_the_warning(studio,
     url = f"/api/apps/{a['id']}/scripts/{sid}"
     body = {"test": True, "project": ps["real"]["id"], "values": {"name": "T5"}}
     code, warn = studio("POST", f"{url}/run", body)
-    assert code == 409 and "real" in warn["real_project"]["warning"] and studio.pc.app.log == []
+    assert code == 409 and "real" in question(warn, "real_project")["real_project"]["warning"] and studio.pc.app.log == []
     code, stream = studio("POST", f"{url}/run", {**body, "confirm_real": True})
     evs = events(stream)
     [done] = [e for e in evs if e["type"] == "done"]
@@ -204,5 +205,5 @@ def test_without_an_app_model_repair_explains_why_it_cant(studio, dirs):  # noqa
     studio("POST", f"{url}/run", {"values": {"name": "R2"}})
     [rec] = studio("GET", f"{url}/runs")[1]["runs"]
     code, err = studio("POST", f"{url}/runs/{rec['id']}/repair")
-    assert code == 409 and err["needs_app_model"] is True and "App Model" in err["error"]
+    assert code == 409 and question(err, "needs_app_model")["needs_app_model"] is True and "App Model" in err["error"]
     assert studio("GET", f"{url}/chats")[1]["chats"] == []

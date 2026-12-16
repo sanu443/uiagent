@@ -21,6 +21,7 @@ from pathlib import Path
 import pytest
 
 from .scriptapp import make_app, projects
+from .test_api_contract import question
 from .test_studio import call, dirs  # noqa: F401 - fixture
 from .test_studio_params import TWO
 from .test_studio_scripts import events, results
@@ -124,7 +125,7 @@ def test_export_then_import_into_a_clean_studio_runs_with_the_same_result(pcs):
     data = export(author, url)
 
     code, r = operator.import_zip(data)                    # the Operator's Studio doesn't know the app
-    assert code == 409 and r["needs_app"]["name"] == "Fake" and r["needs_app"]["process"] == "fake.exe"
+    assert code == 409 and question(r, "needs_app")["needs_app"]["name"] == "Fake" and r["needs_app"]["process"] == "fake.exe"
     assert operator.import_zip(data, "?app_path=" + quote(r"D:\nowhere\fake.exe"))[0] == 400   # not a program
     exe = program(operator)
     code, r = operator.import_zip(data, "?app_path=" + quote(exe))
@@ -257,7 +258,7 @@ def test_a_project_script_asks_for_the_project_path_and_maps_to_a_project_here(p
 
     exe = quote(program(operator))
     code, r = operator.import_zip(data, "?app_path=" + exe)
-    assert code == 409 and r["needs_project"]["name"] == "Demo"
+    assert code == 409 and question(r, "needs_project")["needs_project"]["name"] == "Demo"
     here = tmp_path / "operator-work" / "demo"
     here.mkdir(parents=True)
     code, r = operator.import_zip(data, f"?app_path={exe}&project_path={quote(str(here))}")

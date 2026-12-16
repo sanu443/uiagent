@@ -27,6 +27,8 @@ of your task, not the whole file. Where the prompt you were given and this manua
 | know what it can't do | | LIMITATIONS |
 | get the exe, or check which build it is | `--version` | GET IT, CHECK THE VERSION |
 | test a release's exe on this PC's apps and report, with no person and no LLM | `uiagent-tests.zip` | RELEASE TESTS |
+| call the engine's HTTP API from a program: find it, errors, questions, event streams | HTTP, `engine start` | THE API |
+| drive apps tool by tool over HTTP, several at once, and end a call that hangs | `/api/sessions` | THE API, Sessions |
 | look up a command, its options and exit codes | `COMMAND --help` | COMMAND REFERENCE |
 | look up an MCP tool and its arguments | `call TOOL --help` | COPILOT, COMMAND REFERENCE |
 | connect Copilot to the person's account, personal or company (you start it, the person enters a code) | `provider connect copilot`, `provider status`, `provider disconnect` | CONNECT TO COPILOT |
@@ -446,6 +448,92 @@ Every log line and every report line goes through it. Matching is case-insensiti
 
 Secrets are hidden in every mode: GitHub and API tokens (`ghp_…`, `github_pat_…`, `sk-…`), `Bearer …`,
 and the value after `password=`, `token:`, `secret=`, `api_key=`, `license key=`. They become `<SECRET>`.
+
+## THE API
+
+Everything Studio does is also an HTTP route of the **engine**, a background uiagent process with no window (one per data folder).
+The API is the stable interface; the commands below are a convenience over it. A request costs milliseconds, a command start
+seconds, so a program that makes many steps should call the API. The route reference comes in a later release; until then the
+commands' `--json` output shows the same fields.
+
+**Find or start the engine.** `uiagent.exe engine start` starts it (any command that needs it does too) and prints where it is.
+While it runs, `engine.json` in the data folder (`UIAGENT_STUDIO_DIR`, default `%LOCALAPPDATA%\uiagent\studio`) says
+`{url, pid, data_dir, started_by, version, desktop}`. It listens on `127.0.0.1` only, port 8770 or a free one.
+
+```
+$e = Get-Content "$env:LOCALAPPDATA\uiagent\studio\engine.json" | ConvertFrom-Json
+Invoke-RestMethod "$($e.url)/api/state"          # .api: the contract's version (1); .apps, .settings
+```
+
+**Every request that changes something** (anything but GET) sends the header `X-Studio: 1`, and every request uses the host
+`127.0.0.1` or `localhost`; else 403. Bodies are JSON.
+
+**Errors** are JSON with `error`, a sentence: 400 refused (bad values; a Script run with invalid Parameters also has
+`errors: {name: message}`), 403 the checks above, 404 no such route, app, Script, chat, job or session, 500 a bug, 504 a
+session's tool call did not answer in time (below).
+
+**Questions.** A 409 did nothing and asks first. Its body has `error` (the question in words), `asks` (its key, also present
+with its data) and `answer_with` (the request field that answers it; null when none does). Send the same request again with
+that field:
+
+| `asks` | `answer_with` | Asked when |
+|---|---|---|
+| `danger` | `confirm` | a run has steps the App Model marks dangerous |
+| `project_open` | `switch` (`open`, `restart`, `here`) | the app shows another or an unknown Project |
+| `no_playground`, `real_project` | `confirm_real` | a Test run would act on a real Project |
+| `already_open` | `new_instance`, or `use_open` when `user_desktop` | the app is open on the user's desktop |
+| `needs_app`, `needs_project` | `app_path`, `project_path` (query) | an imported Script's app or Project is not known here |
+| `needs_app_model` | none | repair needs the App Model: explore or import it first |
+| `connected` | `again` | Copilot is already connected |
+| `in_use` | `force` | stopping an engine that a window or work is using |
+
+"Explore this app first?" is no 409: `GET /api/apps/APP/explore-first` says `{app_model, answer}`, and
+`POST` the same route with `{"answer": "yes"}` or `"no"` answers it.
+
+**Event streams.** Long work (a Script run, a chat turn, a job) answers `text/event-stream`: lines `data: {JSON}`, the event's
+name in its `type`, ending with `done` (`exit` for a Python Script). A chat turn and a job can be followed again by their id
+(`GET /api/apps/APP/chat/events?chat=ID`, `GET /api/apps/APP/jobs/JOB/events`), from their first event.
+
+### Sessions: drive an app tool by tool (`/api/sessions`)
+
+A session keeps one app attached, with its `[eN]` refs and input policy, in a process of its own; you call any MCP tool
+(see "The MCP tools") in it by name. They are the same sessions as `uiagent call` / `uiagent session`: each side sees and
+calls the other's. A session ends when its app closes, after `idle` minutes without a call (default 120), or when you
+close or kill it; closing or killing never closes the app.
+
+| Route | Body | Answer |
+|---|---|---|
+| `POST /api/sessions/NAME/attach` | `args` (ui_attach's: `window`, `process`, `pid`, `launch`, `new_instance`, ...), `background`, `idle`, `policy`, `cwd`, `cap`, `timeout` | `{ok, result \| error, session}`; starts the session |
+| `POST /api/sessions/NAME/start` | `args` (ui_start's: `app`, `new_instance`, `explore`), the same options | the same, for a registered app |
+| `POST /api/sessions/NAME/call/TOOL` | `args`, `cwd`, `cap`, `timeout` | `{ok, result}` or `{ok: false, error}`; `ended` when the app closed |
+| `GET /api/sessions` | | `{sessions: [{name, running, desktop, process, app_pid, window, ended}]}`, ended ones with why |
+| `GET /api/sessions/NAME` | | one of those |
+| `DELETE /api/sessions/NAME` | | `{closed, app_open}`: ends it (by force when it doesn't answer) |
+| `POST /api/sessions/NAME/kill` | | `{killed, was_running}`: ends its process at once; its record says `ended: "killed"` |
+
+- `result` is the tool's JSON, else its text; a screenshot is `{image: BASE64, mime_type}`. A tool that failed is
+  200 with `ok: false` and `error`. A check that does not hold is `ok: true` with `result.ok: false`.
+- `background: true` puts the session (and an app it launches) on the hidden desktop. Launching an app that is open on the
+  user's desktop is the 409 `already_open`: ask the user, then send `new_instance: true` **inside `args`**.
+- `policy` (`no-input` default, `keyboard`, `mouse`) is set right after attaching; `cap` lowers the highest policy for this
+  call (never above the engine's `UIAGENT_MAX_POLICY`). `cwd`: an absolute folder that relative paths in `args` mean.
+- `timeout`: seconds this request waits for the tool (default 300; 0 = no limit). Past it: 504
+  `{error, timed_out: true, session}`; the session is still busy with that call (an app whose tree does not answer):
+  kill it, then attach again. Other sessions and the engine keep answering.
+- 404: no such session (never opened, or closed) or tool. Check "explore this app first?" before `start` (above).
+
+```
+$u = $e.url; $h = @{"X-Studio" = "1"}
+function Send($m, $path, $body) { Invoke-RestMethod -Method $m "$u$path" -Headers $h -ContentType application/json -Body ($body | ConvertTo-Json -Depth 9 -Compress) }
+Send POST /api/sessions/npp/attach @{args = @{process = "notepad++"}; background = $true}   # .ok, .result.window, .session
+Send POST /api/sessions/npp/call/ui_snapshot @{args = @{interactive_only = $true}}           # .result: the outline with [eN]
+Send POST /api/sessions/npp/call/ui_act @{args = @{action = "click"; target = "e12"}; timeout = 60}
+Send POST /api/sessions/ecl/start @{args = @{app = "eclipse"}}                               # a second session, another app
+Invoke-RestMethod "$u/api/sessions"                                                          # both, with their windows
+Invoke-RestMethod "$u/api/sessions/npp"
+Send POST /api/sessions/npp/kill @{}                                                          # after a 504
+Send DELETE /api/sessions/ecl @{}
+```
 
 ## COMMANDS
 

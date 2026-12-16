@@ -5,9 +5,10 @@
 Standard library only. Binds 127.0.0.1. Opens the page in an Edge/Chrome app window (no tabs or address
 bar); Edge can also install it as an app (it is a PWA). API (JSON unless noted):
 
-  GET  /api/state                         settings, apps, provider sign-in (fast), version
+  GET  /api/state                         settings, apps, provider sign-in (fast), version, api (studio/api.py)
   GET  /api/engine;  POST /api/engine/stop   this server as a process (studio/engine.py); the page holds
                                           /api/engine open as an EventSource, so an open window is counted
+  GET|POST|DELETE /api/sessions/...       sessions on target apps: open, list, call a tool, close, kill (studio/relay.py)
   POST /api/settings                      patch settings
   GET  /api/providers/<p>/status?deep=1   sign-in state; deep opens a session to prove it (Copilot)
   POST /api/providers/<p>/login           {host?} opens the CLI's sign-in in a console window
@@ -168,10 +169,12 @@ from .. import script as SC
 from ..explore import exchange as XC
 from ..explore import gate as G
 from ..explore.backend import file_version
+from . import api as API
 from . import approvals as AP
 from . import chats as CH
 from . import connect as K
 from . import engine as E
+from . import relay as RL
 from . import jobs as J
 from . import projectprofile as PP
 from . import projects as PJ
@@ -295,6 +298,8 @@ class Handler(BaseHTTPRequestHandler):
         return host in ("127.0.0.1", "localhost")
 
     def _json(self, obj, code: int = 200):
+        if code == 409:                                 # a question: `asks` and `answer_with` (studio/api.py)
+            obj = API.question(obj)
         body = json.dumps(obj, ensure_ascii=False).encode("utf-8")
         self.send_response(code)
         self.send_header("Content-Type", "application/json; charset=utf-8")
@@ -377,11 +382,13 @@ class Handler(BaseHTTPRequestHandler):
         # --- global
         if p == ["state"]:
             st = S.settings()
-            return self._json({"version": VERSION, "settings": st, "apps": S.apps(),
+            return self._json({"version": VERSION, "api": API.VERSION, "settings": st, "apps": S.apps(),
                                "providers": {"copilot": P.status("copilot", host=st.get("copilot_host") or None),
                                              "claude": {"installed": bool(P.exe("claude"))}}})
         if p[:1] == ["engine"]:
             return E.route(self, method, p[1:])
+        if p[:1] == ["sessions"]:                              # sessions on target apps (studio/relay.py)
+            return RL.route(self, method, p[1:], q)
         if p == ["settings"] and method == "POST":
             return self._json(S.save_settings(self._body()))
         if p == ["chats"]:                                     # every app's chats, a Script's too (`uiagent chat list`)

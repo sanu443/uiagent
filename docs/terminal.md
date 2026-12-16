@@ -2,7 +2,8 @@
 
 Read this before changing `uiagent call`, `uiagent session` or the session process. The code is `uiagent/sessions.py`
 (its docstring is the interface), `uiagent/commands/call.py` and `uiagent/commands/session.py`. How an agent uses the
-commands is in [AGENT_MANUAL.md](../AGENT_MANUAL.md), CALL.
+commands is in [AGENT_MANUAL.md](../AGENT_MANUAL.md), CALL. The engine's routes `/api/sessions` use the same sessions
+([sessions-api.md](sessions-api.md)).
 
 ## How it works
 
@@ -17,7 +18,8 @@ the input policy and the run log last between commands. It does one call at a ti
 `ui_note_*` tools also work without a session, inside the command itself.
 
 What a call takes from its command: the working folder (relative paths) and `UIAGENT_MAX_POLICY`; the lower of the
-command's and the session's cap holds. Everything else (`UIAGENT_LOG`, `UIAGENT_AGENT`, ...) is the environment of the
+command's and the session's cap holds. The engine passes its HTTP client's instead (`caller` of `sessions.call`).
+A message to the session is `{op, ...}`; `sessions.OPS` says what each `op` does (`call`: an MCP tool). Everything else (`UIAGENT_LOG`, `UIAGENT_AGENT`, ...) is the environment of the
 `ui_attach` that started the session.
 
 ## Exit codes
@@ -36,7 +38,8 @@ program is open on another desktop (the rule of [background.md](background.md)),
 
 The record `%LOCALAPPDATA%\uiagent\sessions\<name>.json` stays with the reason, so the next command and `session list`
 can say it, until the name is used again or detached. Detaching never closes the app. A session stuck in a call (an app
-whose accessibility tree does not answer) is ended by force after 10 seconds.
+whose accessibility tree does not answer) is ended by force after 10 seconds; `sessions.kill` (the API's
+`POST /api/sessions/<name>/kill`) ends it at once and keeps the record with `ended: "killed"`.
 
 ## Who may call
 

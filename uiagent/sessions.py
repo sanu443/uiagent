@@ -6,6 +6,7 @@ no command came for `idle` minutes, or when its record is gone.
 
     attach(name, args, background, idle, ...)  `ui_attach` (or `ui_start`) in that session; starts its process when there is none
     call(name, tool, args) -> reply            the tool's MCP result: {content, isError, ended?, question?}
+    kill(name)                                 end its process at once (a call that hangs); the app stays open
     record(name) / sessions()                  one / every session: {name, running, desktop, process, app_pid, window,
                                                ended: why}
     detach(name)                               end it; the app stays open
@@ -154,19 +155,20 @@ def _live(name: str) -> dict:
 # ------------------------------------------------------------------ the commands' side
 
 def _caller() -> dict:
-    """What a call takes from the command that makes it: its folder (relative paths) and its input policy cap."""
+    """What a call takes from the command that makes it: its folder (relative paths) and its input policy cap. The
+    engine relays for an HTTP client and passes that client's instead (`caller`)."""
     return {"cwd": os.getcwd(), "cap": os.environ.get("UIAGENT_MAX_POLICY", "")}
 
 
-def _ask(rec: dict, msg: dict, timeout: Optional[float] = None) -> dict:
-    """The session's answer. It handles one call at a time, in order. TimeoutError after `timeout` seconds."""
+def _ask(rec: dict, msg: dict, timeout: Optional[float] = None, caller: Optional[dict] = None) -> dict:
+    """The session's answer. It handles one message at a time, in order. TimeoutError after `timeout` seconds."""
     end = None if timeout is None else time.monotonic() + timeout
     try:
         conn = C.Client(address(rec["pipe"]), family="AF_PIPE")
         try:
             if _server_pid(conn) != rec["pid"]:
                 raise SessionError(f"session {rec['name']!r} does not answer: its pipe belongs to another process")
-            conn.send_bytes(json.dumps({**msg, **_caller()}).encode())
+            conn.send_bytes(json.dumps({**msg, **(caller or _caller())}).encode())
             while not conn.poll(0.5):
                 if end is not None and time.monotonic() > end:
                     raise TimeoutError
@@ -184,17 +186,27 @@ def _ask(rec: dict, msg: dict, timeout: Optional[float] = None) -> dict:
                            f"{rec['name']}") from None
 
 
-def call(name: str, tool: str, args: dict, background: bool = False) -> dict:
+def call(name: str, tool: str, args: dict, background: bool = False, caller: Optional[dict] = None,
+         timeout: Optional[float] = None) -> dict:
+    """The MCP tool `tool` in the session `name`. `caller`: {cwd, cap} (default: this process's); `timeout`: seconds,
+    else TimeoutError (the session goes on with the call: `kill` ends it)."""
+    return ask(name, "call", {"tool": tool, "args": args}, background, caller, timeout)
+
+
+def ask(name: str, op: str, fields: dict, background: bool = False, caller: Optional[dict] = None,
+        timeout: Optional[float] = None) -> dict:
+    """Any operation of the session's process (`OPS`) with its `fields`; `call` is the one for MCP tools."""
     rec = _live(name)
     if background and rec["desktop"] != B.name():
         raise SessionError(f"session {name!r} is not in the background but on "
                            f"{'your desktop' if rec['desktop'] == B.USER_DESKTOP else rec['desktop']}: detach it first, "
                            "or use another name with --session")
-    return _ask(rec, {"op": "call", "tool": tool, "args": args})
+    return _ask(rec, {"op": op, **fields}, timeout, caller)
 
 
 def attach(name: str, args: dict, background: bool = False, idle: float = IDLE, tool: str = "ui_attach",
-           say: Callable[[str], None] = lambda text: None) -> dict:
+           say: Callable[[str], None] = lambda text: None, caller: Optional[dict] = None,
+           timeout: Optional[float] = None) -> dict:
     """`ui_attach` or `ui_start` with `args` in the session `name`, which is started when it isn't running."""
     rec = record(name)
     if not rec or not rec["running"]:
@@ -202,7 +214,7 @@ def attach(name: str, args: dict, background: bool = False, idle: float = IDLE, 
         new = True
     else:
         new = False
-    out = call(name, tool, args, background)
+    out = call(name, tool, args, background, caller, timeout)
     if new and out.get("isError"):                      # the session is over already
         _drop_log(name)
     elif new:
@@ -249,6 +261,20 @@ def detach(name: str) -> dict:
             B.kill(rec["pid"])
     _file(name).unlink(missing_ok=True)
     _drop_log(name)
+    return rec
+
+
+def kill(name: str, why: str = "killed") -> dict:
+    """End the session's process at once, also in the middle of a call that hangs; its app stays open. Its record
+    stays and says `why`. Returns the record as it was."""
+    rec = record(name)
+    if not rec:
+        _live(name)
+    if rec["running"]:
+        from .studio.store import _write_json
+        B.kill(rec["pid"])
+        keep = {k: v for k, v in rec.items() if k != "running"}
+        _write_json(_file(name), {**keep, "ended": why})
     return rec
 
 
@@ -333,11 +359,14 @@ def serve(name: str, pipe: str, idle: float = IDLE, server=None) -> int:
                 file.unlink(missing_ok=True)
                 _answer(conn, {})
                 return 0
+            if msg.get("op") not in OPS:
+                _answer(conn, {"isError": True, "content": [{"type": "text", "text": f"unknown operation {msg.get('op')!r}"}]})
+                continue
             if app and app.gone():                      # closed between two commands
                 why = _closed(app)
                 reply = {"isError": True, "content": [], "ended": why}
             else:
-                reply = _tool(server, msg)
+                reply = OPS[msg["op"]](server, msg)
                 pid = getattr(server.s, "pid", None)
                 if pid is None:                         # the first attach failed: nothing to keep
                     file.unlink(missing_ok=True)
@@ -345,7 +374,7 @@ def serve(name: str, pipe: str, idle: float = IDLE, server=None) -> int:
                     return 0
                 if not app or app.pid != pid:
                     app = _App(pid)
-                if msg["tool"] in ("ui_attach", "ui_start") and not reply["isError"]:
+                if msg.get("tool") in ("ui_attach", "ui_start") and not reply["isError"]:
                     rec.update(app_pid=pid, process=app.process, window=_window(reply))
                     if mine():
                         _write_json(file, rec)
@@ -405,3 +434,9 @@ def _tool(server, msg: dict) -> dict:
             os.environ.pop("UIAGENT_MAX_POLICY", None)
         else:
             os.environ["UIAGENT_MAX_POLICY"] = own
+
+
+# What a session's process does with a message, by its `op` ("end" is the loop's own). Each takes the MCP `Server` and the
+# message (with the caller's `cwd` and `cap`) and returns a reply {content, isError, ...}. A new operation is a row here
+# and a function beside `_tool`.
+OPS = {"call": _tool}
