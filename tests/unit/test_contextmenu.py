@@ -194,3 +194,24 @@ def test_the_safety_gate_judges_a_context_menu_by_the_item_chosen(tmp_path):
     g.check("ui_act", "context_menu", "Probe1", "New > Folder")          # opens a dialog: fine
     with pytest.raises(G.NeedsApproval):
         g.check("ui_act", "context_menu", "Probe1", "Delete")
+
+
+@pytest.mark.parametrize("selected", [True, False])
+def test_a_control_that_cannot_be_selected_gets_its_menu_only_when_it_is_the_selection(selected):
+    """Eclipse's Welcome tab: Select raises COMError 'Member not found'. The menu is for the selection, so firing it
+    while something else is selected could act on that."""
+    class COMError(Exception):
+        pass
+
+    def act(node, action):
+        raise COMError(-2147352573, "Member not found.")
+    root = eclipse()
+    node = named(root, "Probe1")
+    node.selected = selected
+    win = FakeWin({"Close": (7, True)})
+    if selected:
+        assert "wm_command" in CM.choose(node, "Close", snapshot=lambda: root, act=act, win=win)
+    else:
+        with pytest.raises(CM.ContextMenuError, match="could not be selected"):
+            CM.choose(node, "Close", snapshot=lambda: root, act=act, win=win)
+        assert not win.log

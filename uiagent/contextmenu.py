@@ -153,7 +153,12 @@ def choose(node, path: str, *, snapshot: Callable, act: Callable, win: Optional[
         raise ContextMenuError(f"{node.line() if hasattr(node, 'line') else node} has no window handle to send "
                                "WM_CONTEXTMENU to")
     if "select" in (getattr(node, "actions", None) or ()):
-        act(node, "select")             # the menu is for the selection (a tree item, a list row, a cell)
+        try:
+            act(node, "select")         # the menu is for the selection (a tree item, a list row, a cell)
+        except Exception as e:  # noqa: BLE001 - a COMError: some controls offer select and then refuse it
+            if not node.selected:       # the menu would act on whatever else is selected
+                raise ContextMenuError(f"{node.line()} could not be selected, so its context menu was not opened "
+                                       f"({type(e).__name__}); use the menu bar or a button instead") from None
     pid = win.pid_of(hwnd)
     before = set(win.popups(pid))
     names_before = set(_menu_names(snapshot()))

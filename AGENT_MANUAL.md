@@ -866,6 +866,7 @@ author status
 - A turn of `chat say` that drives the app takes one to five minutes: give the command a long timeout. Say exactly what the result
   must be and what to leave as it was. No draft in the answer, or `The Script in this answer was not saved`: tell the agent what was
   said, in the same chat.
+- PowerShell fills in `$...` and `${...}` inside double quotes. Put a message that contains them in single quotes: `'... ${text} ...'`.
 - The chat's agent has uiagent's tools and can read files in the app's App Model and documentation folders; it can't write files
   or run programs.
 - A step that could lose or overwrite something is "dangerous", also when that is the point (answering No to "Save?"): `test-run` and
@@ -1077,6 +1078,12 @@ Start the server from the MCP view, open Copilot Chat in Agent mode and give it 
 When `ui_start` or `ui_attach` answers with `app_model`, the app has no App Model: the agent has to ask the user whether to
 explore it first, and records the answer with `explore=true` or `false` on that tool. It is remembered per app. `ui_explore`
 and `ui_learn` are refused until the answer is yes.
+
+`ui_start` with `new_instance=true` uses `new_instance` of the app's `profile.json`: the way to get an instance with its own data.
+Use it when the task asks for a separate instance; else ask the user first when the app is already open.
+
+An MCP server stays attached until its client ends it or attaches to another app; there is nothing to detach. `background close` closes
+the apps it started on the hidden desktop.
 
 ### The task to give the agent (template)
 

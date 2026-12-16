@@ -708,7 +708,7 @@ class Session:
             return False, f"bad selector {target!r}: {e}"
         state = cond.get("state", "exists")
         if state == "gone":
-            return (not found), (f"{target} gone" if not found else f"{target} still present: {found[0].line()}")
+            return (not found), (f"ok: {target} gone" if not found else f"{target} still present: {found[0].line()}")
         if "count" in cond:
             return len(found) == int(cond["count"]), f"{target}: {len(found)} matches (want {cond['count']})"
         if not found:
