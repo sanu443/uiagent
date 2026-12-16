@@ -11,13 +11,15 @@ free port when the usual one is taken. `ensure(background=True)` starts it on th
 CLIs and MCP servers it starts are then there too (docs/background.md); a provider's login console is not.
 
 Routes (`route`, called by server.py):
-  GET  /api/engine            the record plus `windows`: how many Studio pages are open. As an EventSource it stays
+  GET  /api/engine            the record plus `windows`: how many Studio pages are open, and `busy`: what it is doing
+                              (runs, chat turns: `working`; Explorations and other jobs). As an EventSource it stays
                               open; the page holds one (app.js), and that is how its window is counted
-  POST /api/engine/stop       {force?} -> 409 while a Studio window is open or when the user started this engine, until
-                              force; else the engine ends
+  POST /api/engine/stop       {force?} -> 409 while a Studio window is open, while it is busy, or when the user started this
+                              engine, until force; else the engine ends
 """
 from __future__ import annotations
 
+import contextlib
 import json
 import os
 import select
@@ -30,12 +32,12 @@ from pathlib import Path
 from typing import Callable, Optional
 from urllib.request import ProxyHandler, build_opener
 
-from .client import EngineError
+from .client import Client, EngineError
 from .store import _read_json, _write_json, studio_dir
 
 PORT = 8770
 START_TIMEOUT = 60          # the one-file exe unpacks itself first
-_WINDOWS_LOCK = threading.Lock()
+_LOCK = threading.Lock()    # of the server's `windows` and `work`
 
 
 # ------------------------------------------------------------------------------------------- the engine's side
@@ -101,17 +103,20 @@ def retire(lock) -> None:
 
 
 def route(h, method: str, rest: list):
-    info = {**getattr(h.server, "engine", {}), "windows": getattr(h.server, "windows", 0)}
+    from .jobs import busy
+    info = {**getattr(h.server, "engine", {}), "windows": getattr(h.server, "windows", 0),
+            "busy": [*getattr(h.server, "work", []), *busy(h)]}
     if rest == [] and method == "GET":
         if "text/event-stream" in (h.headers.get("Accept") or ""):
             return _window(h, info)
         return h._json(info)
     if rest == ["stop"] and method == "POST":
         if not h._body().get("force"):
-            why = (f"{info['windows']} Studio window(s) use this engine" if info["windows"] else
-                   "the user started this Studio, not a command" if info.get("started_by") == "user" else "")
+            why = [*([f"{info['windows']} Studio window(s) use this engine"] if info["windows"] else []),
+                   *([f"it is working on {', '.join(info['busy'])}"] if info["busy"] else []),
+                   *(["the user started this Studio, not a command"] if info.get("started_by") == "user" else [])]
             if why:
-                return h._json({"error": f"{why}: stopping it also ends their chats and runs", **info}, 409)
+                return h._json({"error": f"{'; '.join(why)}: stopping it also ends its chats and runs", **info}, 409)
         h._json({"stopping": True, **info})
         threading.Thread(target=h.server.shutdown, daemon=True).start()
         return None
@@ -119,8 +124,22 @@ def route(h, method: str, rest: list):
 
 
 def _count(server, change: int) -> None:
-    with _WINDOWS_LOCK:
+    with _LOCK:
         server.windows = getattr(server, "windows", 0) + change
+
+
+@contextlib.contextmanager
+def working(server, what: str):
+    """Around a run or a chat turn: the engine is `busy` with it, so stopping it asks first."""
+    with _LOCK:
+        server.work = [*getattr(server, "work", []), what]
+    try:
+        yield
+    finally:
+        with _LOCK:
+            left = list(server.work)
+            left.remove(what)
+            server.work = left
 
 
 def _window(h, info: dict) -> None:
@@ -150,6 +169,22 @@ def running() -> Optional[dict]:
     rec = _read_json(studio_dir() / "engine.json", {})
     info = ask(rec["url"]) if rec.get("url") else None
     return info if info and info.get("data_dir") == str(studio_dir().resolve()) else None
+
+
+def stop(info: dict, force: bool = False) -> None:
+    """End that engine and wait until it is gone. ApiError 409 (its `error`: why) when something uses it and not `force`."""
+    Client(info["url"]).post("/api/engine/stop", body={"force": force})
+    end = time.time() + 15
+    while ask(info["url"]):
+        if time.time() > end:
+            raise EngineError(f"the engine on {info['url']} (pid {info.get('pid')}) did not end")
+        time.sleep(0.1)
+
+
+def out_of_sight(info: dict) -> bool:
+    """That engine is on a hidden desktop and this process isn't there: what it opens would not be seen here."""
+    from ..background import USER_DESKTOP, here
+    return (info.get("desktop") or USER_DESKTOP) not in (USER_DESKTOP, here())
 
 
 def _say(text: str) -> None:

@@ -160,6 +160,7 @@ from . import providers as P
 from . import runs as R
 from . import scripts as SS
 from . import store as S
+from .client import ApiError
 
 STATIC = Path(__file__).resolve().parent / "static"
 VERSION = "0.1.0"
@@ -360,6 +361,8 @@ class Handler(BaseHTTPRequestHandler):
             return self._json({"programs": S.find_programs(q.get("q", ""))})
         if p == ["pick"] and method == "POST":
             b = self._body()
+            if B.hidden():
+                raise RuntimeError("this Studio runs in the background, where a file dialog would not be seen: type the path")
             return self._json({"path": S.pick(b.get("kind", "file"), b.get("start", ""))})
 
         # --- providers
@@ -434,7 +437,9 @@ class Handler(BaseHTTPRequestHandler):
                 b = self._body()
                 return self._json(S.save_param_file(a, b["path"], b.get("values") or {}))
             if sub == ["script", "run"] and method == "POST":
-                return self._run_script(a, self._body())
+                b = self._body()
+                with E.working(self.server, f"a run of {b.get('path')}"):
+                    return self._run_script(a, b)
             if sub == ["chats"]:
                 if method == "POST":
                     return self._json(self._new_chat(a, self._body()))
@@ -450,7 +455,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json(CH.patch(a, sub[1], self._body()))
             if sub == ["chat"] and method == "POST":
                 b = self._body()
-                with self._convs().turn(a["id"], b.get("chat_id") or ""):
+                with self._convs().turn(a["id"], b.get("chat_id") or ""), E.working(self.server, "a chat turn"):
                     return self._chat(a, b)
             if sub == ["chat", "cancel"] and method == "POST":
                 cid = self._body().get("chat_id", "")
@@ -599,7 +604,8 @@ class Handler(BaseHTTPRequestHandler):
         if len(rest) == 2 and rest[0] == "runs":
             return self._json(R.get_run(a, sid, rest[1]))
         if rest == ["run"] and method == "POST":
-            return self._run_steps(a, sid, self._body())
+            with E.working(self.server, f"a run of {SS.get(a, sid)['script']['title']}"):
+                return self._run_steps(a, sid, self._body())
         raise KeyError("no such API: " + "/".join(["scripts", sid] + rest))
 
     def _run_steps(self, a: dict, sid: str, body: dict):
@@ -905,6 +911,12 @@ def main(argv=None) -> int:
     a = ap.parse_args(argv)
     port = a.port or E.default_port()
     lock = E.claim()
+    if lock is None and not a.auto:
+        info = E.running()
+        if info and E.out_of_sight(info):
+            lock = _replace(info)
+            if lock is None:
+                return 1
     if lock is None:                                # one engine per data folder
         return 0 if a.auto else _use_running(a)
     try:
@@ -929,6 +941,24 @@ def main(argv=None) -> int:
         return 0
     finally:
         E.retire(lock)
+
+
+def _replace(info: dict):
+    """End an engine on the hidden desktop, where this window's runs and dialogs would not be seen, and take its place: the
+    lock. None when something uses it, or another engine came first."""
+    try:
+        E.stop(info)
+    except (ApiError, E.EngineError) as e:
+        why = e.data.get("error") if isinstance(e, ApiError) and isinstance(e.data, dict) else e
+        print(f"the Studio engine of this data folder runs on the hidden desktop ({info['url']}), where you would not see what "
+              f"it starts, and it was not ended: {why}.\nEnd it with `uiagent engine stop --force`, then open Studio again",
+              flush=True)
+        return None
+    print("ended the idle Studio engine on the hidden desktop; this one takes its place", flush=True)
+    lock = E.claim(15)
+    if lock is None:
+        print("another engine started meanwhile: open Studio again", flush=True)
+    return lock
 
 
 def _use_running(a) -> int:

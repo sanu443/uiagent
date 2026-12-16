@@ -1,8 +1,6 @@
 """The Studio engine (the server behind Studio and these commands): status, start, stop."""
 from __future__ import annotations
 
-import time
-
 from . import Failed, Question
 from ..background import USER_DESKTOP
 from ..studio import engine as E
@@ -14,7 +12,7 @@ def register(group) -> None:
     c = group.command("start", start, "start it without a window, if it isn't running (other commands do this themselves)")
     c.add_argument("--background", action="store_true",
                    help="on the hidden desktop: the apps it starts never show on the user's screen")
-    c = group.command("stop", stop, "end it; asks first when a Studio window uses it or the user started it")
+    c = group.command("stop", stop, "end it; asks first when a Studio window uses it, it is busy or the user started it")
     c.add_argument("--force", action="store_true", help="end it anyway, with the chats and runs in it")
 
 
@@ -32,7 +30,8 @@ def _line(info: dict) -> str:
     where = "your desktop" if desktop == USER_DESKTOP else f"the hidden desktop {desktop!r}"
     return (f"running on {info['url']} (pid {info.get('pid')}, started by a {info.get('started_by')}, "
             f"{info.get('windows', 0)} Studio window(s), on {where})\n"
-            f"data folder: {info.get('data_dir')}\n{info.get('version')}")
+            + "".join(f"busy with {x}\n" for x in info.get("busy") or [])
+            + f"data folder: {info.get('data_dir')}\n{info.get('version')}")
 
 
 def status(ctx, a) -> dict:
@@ -61,15 +60,10 @@ def stop(ctx, a) -> dict:
         ctx.say("not running")
         return {"stopped": False}
     try:
-        Client(info["url"]).post("/api/engine/stop", body={"force": a.force})
+        E.stop(info, a.force)
     except ApiError as e:
         if e.status == 409:
             raise Question(e.data["error"], "--force", **{k: v for k, v in e.data.items() if k != "error"}) from None
         raise
-    end = time.time() + 15
-    while _find(a):
-        if time.time() > end:
-            raise Failed(f"the engine on {info['url']} (pid {info.get('pid')}) did not end")
-        time.sleep(0.1)
     ctx.say("stopped")
     return {"stopped": True}

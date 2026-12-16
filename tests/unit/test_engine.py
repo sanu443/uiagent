@@ -1,6 +1,7 @@
 """The engine (Studio's server) started, found and stopped by commands (uiagent/studio/engine.py,
 uiagent/commands/engine.py). Real processes on a temp data folder and free ports, never the user's Studio."""
 import json
+import os
 import socket
 import subprocess
 import sys
@@ -11,6 +12,7 @@ import urllib.request
 
 import pytest
 
+from uiagent import background as B
 from uiagent.studio import engine as E
 
 from .commandline import Cli
@@ -102,6 +104,37 @@ def test_a_second_studio_on_the_same_data_uses_the_running_engine(cli):
     r = subprocess.run([sys.executable, "-m", "uiagent", "studio", "--no-window", "--port", str(free_port())], cwd=ROOT,
                        capture_output=True, text=True, encoding="utf-8", timeout=60)
     assert r.returncode == 1 and url in r.stdout             # the port asked for is not served
+
+
+@pytest.fixture
+def hidden(monkeypatch):
+    """Background mode's desktop for this test only."""
+    monkeypatch.setenv("UIAGENT_DESKTOP", f"uiagent-unit-{os.getpid()}")
+
+
+def test_opening_studio_replaces_an_idle_engine_on_the_hidden_desktop(cli, hidden):
+    """What it starts there would be invisible to the user whose window it is."""
+    old = cli.json("engine", "start", "--background")[1]
+    assert old["desktop"].startswith("uiagent-unit-")
+    p = subprocess.Popen([sys.executable, "-m", "uiagent", "studio", "--no-window"], cwd=ROOT,
+                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    try:
+        until(lambda: (E.running() or old)["pid"] != old["pid"], 30)
+        info = E.running()
+        assert info["desktop"] == B.here() and info["started_by"] == "user"
+    finally:
+        cli("engine", "stop", "--force")
+        p.kill()
+
+
+def test_opening_studio_says_the_way_out_when_the_hidden_engine_is_in_use(cli, hidden):
+    old = cli.json("engine", "start", "--background")[1]
+    page = open_page(old["url"])
+    r = subprocess.run([sys.executable, "-m", "uiagent", "studio"], cwd=ROOT, capture_output=True, text=True,
+                       encoding="utf-8", timeout=60)
+    assert r.returncode == 1 and "hidden desktop" in r.stdout and "uiagent engine stop --force" in r.stdout
+    assert "opened in" not in r.stdout and E.running()["pid"] == old["pid"]
+    page.close()
 
 
 def test_commands_started_together_share_one_engine(cli):

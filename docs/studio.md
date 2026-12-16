@@ -551,7 +551,10 @@ fair test: say only what a person would say (the task, answers, corrections); ne
 **The engine** is Studio's server as a process (`studio/engine.py`): one per data folder, held by a lock. Commands use
 the running one, else start `uiagent studio --auto` (no window, outlives the command, output in `engine.log`) on port
 8770 (`UIAGENT_STUDIO_PORT`), or a free port when that is taken; `engine.json` says where. Opening Studio while an
-engine runs only opens a window on it. The page holds `/api/engine` open as an EventSource, so the engine knows
+engine runs only opens a window on it, unless that engine is on the hidden desktop, where the user would not see what it
+starts: an idle one is ended and Studio takes its place, one in use is left alone and Studio says how to end it (exit 1;
+`server._replace`). A page that is on such an engine all the same asks about `already_open` like the commands, and
+`/api/pick` is refused there. The page holds `/api/engine` open as an EventSource, so the engine knows
 how many windows use it: `engine stop` asks first (exit 2, `--force`) while there is one, or when the user started
 this Studio. `--url` / `UIAGENT_STUDIO_URL` names another server; such an address is never started.
 

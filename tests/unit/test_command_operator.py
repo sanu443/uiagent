@@ -125,6 +125,27 @@ def test_each_step_is_printed_before_the_next_one_runs(cli, studio, monkeypatch)
     assert cli("operator", "run", a, sid)[0] == 0 and in_time and all(in_time)
 
 
+def test_the_engine_is_not_stopped_under_a_run_or_a_chat_turn(cli, studio):
+    a, sid = published(studio, TWO)
+    attach, stops = studio.pc.attach, []
+
+    def stop():
+        stops.append(studio("POST", "/api/engine/stop", {}))
+
+    def during(app, script):
+        stop()
+        return attach(app, script)
+    studio.httpd.backend_factory = during
+    assert cli("operator", "run", a, sid)[0] == 0
+    chat = studio("POST", f"/api/apps/{a}/chats", {"provider": "claude"})[1]
+    studio.fake.turns.append([stop, {"type": "text", "text": "Done."}])
+    studio.say(a, chat["id"], "hi")
+    (code, run), (code2, turn) = stops[0], stops[-1]
+    assert (code, code2) == (409, 409) and run["busy"] == ["a run of Create a project"]
+    assert turn["busy"] == ["a chat turn"] and "a chat turn" in turn["error"]
+    assert cli.json("engine", "status")[1]["busy"] == []
+
+
 def test_invalid_values_stop_the_run_and_name_the_field(cli, studio, tmp_path):
     a, sid = published(studio, MORE)
     for command in ("preview", "run"):

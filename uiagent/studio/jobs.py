@@ -172,6 +172,10 @@ class Jobs:
             items = list(self._items.values())
         return [j for j in reversed(items) if j.app["id"] == app_id]
 
+    def running(self) -> list:
+        with self._cond:
+            return [j for j in self._items.values() if j.status == "running"]
+
     def emit(self, job: Job, ev: dict) -> None:
         with self._cond:
             if ev.get("line"):
@@ -323,6 +327,11 @@ def extract_plan(text: str):
 
 def _jobs(h) -> Jobs:
     return getattr(h.server, "jobs", None) or JOBS
+
+
+def busy(h) -> list:
+    """What the running jobs of this server do, for "stopping it also ends …" (engine.py)."""
+    return [j.title for j in _jobs(h).running()]
 
 
 def _agent(h, app):

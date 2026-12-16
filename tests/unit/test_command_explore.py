@@ -76,6 +76,8 @@ def test_a_running_job_is_listed_followed_and_cancelled_from_other_commands(cli,
     assert code == 0 and data["job"]["status"] == "running" and gate.reached.wait(10)
     assert [(j["id"], j["status"]) for j in cli.json("explore", "list", "fake")[1]["jobs"]] == [(jid, "running")]
     assert jid in cli("explore", "list", "fake")[1]
+    code, data = cli.json("engine", "stop")                               # it would end the job
+    assert code == 2 and data["answer"] == "--force" and "Survey of Fake" in data["question"]
     code, out, _ = cli("explore", "cancel", "fake", jid)
     assert code == 0 and "after its current action" in out
     gate.open.set()
