@@ -6,7 +6,7 @@ Shared decisions: [spec](../spec.md).
 
 **Blocked by:** none
 
-**Status:** ready-for-agent
+**Status:** done (merged into http-api)
 
 - [x] Measured on this PC, cold and warm, 10 starts each of `--version` and one engine-backed command: one-file exe (today), `--onedir`, `py -m uiagent` from source. Numbers in `docs/release.md`
 - [x] The choice and its reason recorded (ticket comment + `docs/release.md`); if `--onedir` wins, `build-exe.ps1` builds it for both programs (`uiagent.exe`, `uiagent-studio.exe`), `frozen.py` still finds itself, and `START_TIMEOUT` in `studio/engine.py` is revisited
