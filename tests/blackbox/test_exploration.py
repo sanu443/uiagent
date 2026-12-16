@@ -21,16 +21,19 @@ def register(box, model=None) -> str:
 
 
 def test_without_an_app_model_the_question_comes_before_any_work(box):
-    """"Explore this app first?" is a standing question (`GET .../explore-first`); an agent's tool refuses to start the
-    app until it is answered, and the answer is remembered."""
+    """"Explore this app first?" is a standing question (`GET .../explore-first`); an agent's `ui_start` that answers yes
+    gets the way to the plan and starts nothing (the Exploration starts the app itself), and the answer is remembered.
+    (Never a `ui_start` without an answer here: it would start Notepad++ with the user's own settings.)"""
     api = box.api
     app = register(box)
     assert app == APP
     assert api.get(f"/api/apps/{app}/explore-first") == {"app_model": False, "answer": None}
-    refused = api.post("/api/sessions/s/start", {"args": {"app": app}, "background": True})
-    said = refused.get("error") or json.dumps(refused.get("result"))
-    assert "no App Model" in said and "explore" in said, refused
-    assert box.background() == [] and api.get("/api/chats")["chats"] == []           # asked before anything started
+    said = api.post("/api/sessions/s/start", {"args": {"app": app, "explore": True}, "background": True})
+    assert said["ok"] and said["result"]["started"] is False, said
+    assert "no App Model" in said["result"]["app_model"] and "explore" in said["result"]["app_model"], said
+    assert box.background() == [] and api.get("/api/chats")["chats"] == []           # nothing started
+    assert api.get(f"/api/apps/{app}/explore-first")["answer"] == "yes"               # remembered
+    api.delete("/api/sessions/s")
     api.post(f"/api/apps/{app}/explore-first", {"answer": "no"})
     assert api.get(f"/api/apps/{app}/explore-first")["answer"] == "no"
     chat = api.post(f"/api/apps/{app}/chats", {})["id"]

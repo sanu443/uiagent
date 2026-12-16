@@ -316,7 +316,7 @@ class Box:
         Returns what is left (should be nothing)."""
         problems = []
         try:
-            api = self._api or self._running_engine()
+            api = self._running_engine()        # (`_api` may be an engine a test stopped)
             if api is not None:
                 self._close_through(api)
             elif self.starts:                   # (a Box that never ran the exe has nothing of it to close)

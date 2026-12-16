@@ -241,7 +241,7 @@ def test_call_keeps_the_attachment_and_refs_between_commands(box):
         typed = w.until(lambda x: scintilla_text(x) == [text])
         assert empty < typed
     listed = box.run("session", "list", "--json").json()["sessions"]
-    assert [s["name"] for s in listed] == ["n"]
+    assert [s["name"] for s in listed if not s["name"].startswith("read-")] == ["n"]      # (read-: the Witness's)
     box.run("session", "detach", "n")
 
 

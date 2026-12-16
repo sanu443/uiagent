@@ -30,7 +30,8 @@ def untouched():
 @dataclass
 class Ran:
     code: int
-    out: str        # the lines `test` printed, as the command prints them
+    out: str        # the lines `test` printed, but its `::step` lines, which are the `step` events
+    steps: list     # the `step` events: {index, ok, seconds, name}
     log: Path
     result: dict
 
@@ -43,7 +44,7 @@ def run_test(box, app, script, params=None, ok=0):
                            params=params or {})
     out = "\n".join(e["text"] for e in ran.of("line"))
     assert ran.done["code"] == ok, f"code {ran.done['code']}, wanted {ok}:\n{out}"
-    return Ran(ran.done["code"], out, log, ran.operation["result"])
+    return Ran(ran.done["code"], out, ran.of("step"), log, ran.operation["result"])
 
 
 def npp_with(box, *scripts):
@@ -61,7 +62,7 @@ def test_notepad_pp_new_tab_then_text(box, untouched, text):
     npp_with(box, "new-tab")
     with npp_witness(box) as w:
         r = run_test(box, NPP, "new-tab", {"text": text})
-        assert "::done PASSED" in r.out and "::step fail" not in r.out
+        assert "::done PASSED" in r.out and r.steps and all(e["ok"] for e in r.steps)
         npp_new_tab_with_text(w, text)
 
 
@@ -72,7 +73,7 @@ def test_eclipse_new_project_in_its_workspace(box, untouched, name):
     box.add_script("eclipse", "new-project", SCRIPTS / "eclipse" / "new-project" / "script.json")
     with box.witness(process="eclipse.exe", wait=300, name="eclipse") as w:
         r = run_test(box, "eclipse", "new-project", {"name": name})
-        assert "::done PASSED" in r.out and "::step fail" not in r.out
+        assert "::done PASSED" in r.out and r.steps and all(e["ok"] for e in r.steps)
         eclipse_new_project(w, ws, name)
     eclipse_project_on_disk(ws, name)
 
@@ -82,11 +83,11 @@ def test_eclipse_new_project_in_its_workspace(box, untouched, name):
 def test_a_broken_script_fails_at_that_step(box, script, step):
     npp_with(box, script)
     r = run_test(box, NPP, script, {"text": "x7"}, ok=1)
+    fails = [i for i, e in enumerate(r.steps) if not e["ok"]]
+    assert len(fails) == 1 and r.steps[fails[0]]["name"].endswith(step), r.steps
+    assert fails[0] == len(r.steps) - 1, f"a step ran after the failed one: {r.steps}"
     lines = r.out.splitlines()
-    fails = [i for i, x in enumerate(lines) if x.startswith("::step fail")]
-    assert len(fails) == 1 and lines[fails[0]].endswith(step), r.out
-    assert lines[fails[0] + 1].startswith("::expected ") and lines[fails[0] + 2].startswith("::found ")
-    assert not [x for x in lines[fails[0] + 1:] if x.startswith("::step ")], "a step ran after the failed one"
+    assert [x.split(" ", 1)[0] for x in lines if x.startswith(("::expected ", "::found "))] == ["::expected", "::found"], r.out
     assert any(x.startswith("::done FAILED") for x in lines)
     report = r.out[r.out.index("# Failure report"):]
     assert step in report and step in r.result["report"]
