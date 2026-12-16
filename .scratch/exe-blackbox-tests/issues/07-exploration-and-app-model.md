@@ -8,13 +8,13 @@ Shared decisions: [spec](../spec.md).
 
 **Status:** ready-for-agent
 
-- [ ] With no App Model, starting work gives exit 2 and names both flags; `--no-explore` goes on without a question, and the answer is remembered
-- [ ] An Exploration prints its plan first and runs only after the yes
-- [ ] A short Survey of Notepad++ ends with an App Model whose summary and pages name a dialog that the witness saw
-- [ ] The Survey changed no setting and no open document
-- [ ] A running Exploration can be followed and cancelled from another command
-- [ ] Export from one data folder and import into a clean one gives the same pages and says what was added
-- [ ] Without an LLM provider, the commands that need one say what is missing and exit 1
+- [x] With no App Model, starting work gives exit 2 and names both flags; `--no-explore` goes on without a question, and the answer is remembered
+- [x] An Exploration prints its plan first and runs only after the yes
+- [x] A short Survey of Notepad++ ends with an App Model whose summary and pages name a dialog that the witness saw
+- [x] The Survey changed no setting and no open document
+- [x] A running Exploration can be followed and cancelled from another command
+- [x] Export from one data folder and import into a clean one gives the same pages and says what was added
+- [x] Without an LLM provider, the commands that need one say what is missing and exit 1
 
 ## Comments
 
@@ -38,6 +38,7 @@ Decisions (no user available):
   plan that says describing needs an LLM (as the manual says). `call ui_learn` is left out: it needs an attached app and the
   answer yes, and its message comes from `UIAGENT_AGENT`, not a provider.
 - The group's test that must fail: `test_the_app_model_check_can_say_no`.
+- Seen on the committed build (4117b1c): `4 passed in 394.51s`. All boxes ticked; the last one covers `chat say` and `author say` (see above for `explore plan` and `call ui_learn`).
 
 Found:
 - **A Survey through an engine that a command started by itself runs on the user's desktop and attaches to the user's own
