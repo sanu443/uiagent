@@ -79,6 +79,9 @@ py -m uiagent studio                  # server on 127.0.0.1:8770 + an Edge/Chrom
 py -m uiagent studio --no-window      # server only; open http://127.0.0.1:8770
 ```
 
+From a build, `uiagent-studio.exe` (double-click) opens Studio with no console window and ends with its last window; `uiagent.exe`
+with no arguments does the same with a console ([The two exes](release.md#the-two-exes)).
+
 Edge can install it (address bar → "Install uiagent Studio"): it is a PWA with a manifest and service
 worker, so it gets its own taskbar icon and window. The server must still be running.
 

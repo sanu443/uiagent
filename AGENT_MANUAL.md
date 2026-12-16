@@ -360,9 +360,15 @@ Every release has fixed download URLs. The release `test-latest` always holds th
 
 | File | URL |
 |---|---|
-| The exe (CLI, MCP server and Studio GUI in one file, about 16 MB) | `https://github.com/sanu443/uiagent/releases/download/test-latest/uiagent.exe` |
+| The exe (every command and the MCP server, one file, about 16 MB) | `https://github.com/sanu443/uiagent/releases/download/test-latest/uiagent.exe` |
 | This manual | `https://github.com/sanu443/uiagent/releases/download/test-latest/AGENT_MANUAL.md` |
-| SHA-256 of both | `https://github.com/sanu443/uiagent/releases/download/test-latest/SHA256SUMS.txt` |
+| SHA-256 of every file of the release | `https://github.com/sanu443/uiagent/releases/download/test-latest/SHA256SUMS.txt` |
+| The Studio exe (`uiagent-studio.exe`, about 16 MB): not for an agent | `https://github.com/sanu443/uiagent/releases/download/test-latest/uiagent-studio.exe` |
+
+**On the work PC download only `uiagent.exe`, this manual and the release tests** (`uiagent-tests.zip`, when the release has it), never the Studio exe. `uiagent-studio.exe` is the
+same build as a window program with no console: a person double-clicks it to open Studio. It shares the data and the engine with
+`uiagent.exe` (what one makes, the other sees), and its `--version` is the same line with `studio exe`. Everything in this manual is
+done with `uiagent.exe`.
 
 The repository is public: no sign-in, no `gh`, no git. `curl.exe` is built into Windows 10 and 11.
 
@@ -394,7 +400,8 @@ uiagent 3f2a9c1 Release loop: names-only log mode (exe, built 2026-12-15 14:02 U
 ```
 
 The short hash is the git commit the exe was built from. Put it in every report. `(+ local changes)`
-after the subject means the developer built from uncommitted code (not a normal release).
+after the subject means the developer built from uncommitted code (not a normal release). `(exe, …)` is `uiagent.exe`;
+`(studio exe, …)` is `uiagent-studio.exe` of the same build (GET IT).
 
 ## LOCAL CONFIGURATION (this PC only, never uploaded)
 

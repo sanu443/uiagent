@@ -123,6 +123,27 @@ def route(h, method: str, rest: list):
     raise KeyError("no such API: engine/" + "/".join(rest))
 
 
+def end_when_unused(server, grace: float = 30, first: float = 300, poll: float = 1) -> None:
+    """For uiagent-studio.exe, which has no console to stop it with: end this engine once no Studio window has been open
+    for `grace` seconds (a reloaded page reconnects sooner) and it works on nothing, or when no window came at all within
+    `first` seconds. Commands find it gone and start an engine of their own (`ensure`)."""
+    from types import SimpleNamespace
+    from .jobs import busy
+    started = last_used = time.time()
+    seen = False
+    while True:
+        time.sleep(poll)
+        now = time.time()
+        with _LOCK:
+            used = getattr(server, "windows", 0) > 0 or bool(getattr(server, "work", []))
+        used = used or bool(busy(SimpleNamespace(server=server)))
+        if used:
+            seen, last_used = True, now
+        elif now - last_used >= grace if seen else now - started >= first:
+            server.shutdown()
+            return
+
+
 def _count(server, change: int) -> None:
     with _LOCK:
         server.windows = getattr(server, "windows", 0) + change

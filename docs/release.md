@@ -8,7 +8,7 @@ a failure gets back. Replaces the earlier loop in which the work PC cloned the r
 
 ```
 home: Claude Code fixes code + AGENT_MANUAL.md, commits, pushes
-      .\publish-release.ps1  ──► GitHub release `test-latest` (uiagent.exe, AGENT_MANUAL.md, SHA256SUMS.txt)
+      .\publish-release.ps1  ──► GitHub release `test-latest` (uiagent.exe, uiagent-studio.exe, AGENT_MANUAL.md, SHA256SUMS.txt)
 work: Copilot: curl.exe the two files ──► uiagent.exe --version ──► reads the manual ──► runs the test
       ──► "PASSED, commit <hash>" or a failure report (names-only: only project names hidden)
 home ◄── the person reads it and pastes it into Claude Code with the fix prompt
@@ -29,29 +29,54 @@ remotely, so it builds and publishes itself; no CI is involved.
   not GitHub's "latest release".
 - A separate binaries-only repository was considered: it adds a second repo to keep in step and gives
   nothing a release asset does not.
-- One exe serves both uses: with arguments it is the command line and MCP server, with none it opens Studio.
-  A separate build without Studio would save little (Studio's own files are a small part of the 16 MB, which is
-  mostly Python and pywinauto) and would be a second artifact to keep in step.
+- Two exes of the same code, not two builds of different code: [The two exes](#the-two-exes).
+
+## The two exes
+
+`build-exe.ps1` runs PyInstaller twice in one run, on the same source and the same baked-in commit
+(`uiagent/_buildinfo.py`), so both exes always come from one commit:
+
+| Exe | What it is | Who downloads it |
+|---|---|---|
+| `uiagent.exe` | A console program: every command, the MCP server, `test`. With no arguments it also opens Studio. The manual describes this one | The work PC (with the manual and the tests), and the release tests test it |
+| `uiagent-studio.exe` | The same code as a window program (PyInstaller `--windowed`): a double-click opens Studio with no console window | A person at home. The work PC never does |
+
+- **Which one it is.** The Studio exe's entry script (written by `build-exe.ps1`) sets `frozen.STUDIO_EXE` before anything else;
+  `frozen.version_line` then says `studio exe` where `uiagent.exe` says `exe`. Otherwise the two `--version` lines are equal.
+- **The same data and engine.** Both read `UIAGENT_STUDIO_DIR` (default `%LOCALAPPDATA%\uiagent\studio`) and take the one engine of
+  that folder (`studio/engine.py`): Studio opened from either sees the apps, Scripts and chats made with the other, and a double-click
+  while a command's engine runs opens a window on that engine.
+- **No console, so it ends by itself.** An engine the Studio exe started for a person ends once no Studio window has used it for
+  30 s and it is busy with nothing, or when no window came within 5 minutes (`engine.end_when_unused`). `uiagent engine stop`
+  works too.
+- **Its children.** Everything uiagent starts of itself goes through `frozen.self_command`, so under the Studio exe the MCP server of a
+  chat and a Python Script also run as `uiagent-studio.exe`. A window program has working standard streams when its parent gives it
+  pipes (so `mcp` over stdio and `--version | Out-String` work); with none, `frozen.windowed_stdio` points them at the null device.
+- A build without Studio would save little: Studio's own files are a small part of the 16 MB, which is mostly Python and pywinauto.
 
 ## What is in a release
 
-| Asset | Made by |
-|---|---|
-| `uiagent.exe` | `build-exe.ps1` (PyInstaller one-file): uiagent, Studio, pywinauto, the UIA bridge, and `workspace/apps` (so `uiagent.exe test <app>/<script>` finds the Scripts of that commit). The commit is baked in (`uiagent/_buildinfo.py`, generated and deleted by the build, never committed; `frozen.build_info`), and `uiagent.exe --version` prints it |
-| `AGENT_MANUAL.md` | hand-written, committed at the repo root; changes in the same commit as the behavior it describes. Its reader has only this file and the exe, so it never points into the repo, and it names no app that only the work PC has (`tests/unit/test_manual.py`) |
-| `SHA256SUMS.txt` | `publish-release.ps1` |
+| Asset | Purpose | Size | Made by |
+|---|---|---|---|
+| `uiagent.exe` | The headless exe: commands, MCP server, `test`. What the work PC downloads and runs | about 16 MB | `build-exe.ps1` (PyInstaller one-file): uiagent, Studio, pywinauto, the UIA bridge, and `workspace/apps` (so `uiagent.exe test <app>/<script>` finds the Scripts of that commit). The commit is baked in (`uiagent/_buildinfo.py`, generated and deleted by the build, never committed; `frozen.build_info`), and `--version` prints it |
+| `uiagent-studio.exe` | Studio as a window, for a person at home; not downloaded by the work PC | about 16 MB | `build-exe.ps1`, the same run and content as `uiagent.exe` ([The two exes](#the-two-exes)) |
+| `AGENT_MANUAL.md` | The only documentation the work PC's agent has | about 0.1 MB | hand-written, committed at the repo root; changes in the same commit as the behavior it describes. Its reader has only this file and the exe, so it never points into the repo, and it names no app that only the work PC has (`tests/unit/test_manual.py`) |
+| `SHA256SUMS.txt` | SHA-256 of every other asset, to check a download | under 1 KB | `publish-release.ps1` |
 
 ## `publish-release.ps1`
 
-`.\publish-release.ps1 [-Tag test-latest] [-SkipTests] [-AllowUnpushed]`, in order:
+`.\publish-release.ps1 [-Tag test-latest] [-SkipTests] [-AllowUnpushed] [-StageOnly]`, in order:
 
 1. Refuses a dirty tree or a HEAD that is not on `origin/<branch>` (the release must be a commit anyone can
    see), unless `-AllowUnpushed`.
 2. `py -3 -m pytest tests/unit` (without the stdio handshake test, which needs visible windows).
-3. `build-exe.ps1`, then `dist\uiagent.exe --version` must show HEAD's short hash.
-4. Stages exe, manual and checksums in `.release\` (ignored by git).
+3. `build-exe.ps1`, then `dist\uiagent.exe --version` must show HEAD's short hash, and `dist\uiagent-studio.exe --version` the same
+   line with `studio exe`.
+4. Stages both exes, the manual and their checksums in `.release\` (ignored by git). The release tests (`uiagent-tests.zip`) join the
+   assets here, at the marked place in the script (exe-blackbox-tests tickets 11 and 12). `-StageOnly` stops after this step, lists the
+   staged files with their sizes and publishes nothing; it implies `-AllowUnpushed`.
 5. `gh release delete test-latest --cleanup-tag`, `gh release create test-latest --target <sha> --prerelease`.
-6. Downloads the exe back through the public URL and compares hashes.
+6. Downloads both exes back through the public URLs and compares hashes.
 
 Needs `gh` signed in with push rights (`gh auth status`). The URLs give 404 for the few seconds between
 delete and create.
@@ -92,5 +117,8 @@ release. The standard and strict modes remain for other uses ([run-log.md](run-l
 ## Checks
 
 `tests/unit/test_runlog.py`: names-only mode, secrets in every mode, the default redact file,
-`test --names-only --params-file`, `--version`. The build and publish themselves are checked by
-`publish-release.ps1` steps 3 and 6.
+`test --names-only --params-file`, `--version` (also which exe it is) and standard streams of the window exe.
+`tests/unit/test_engine.py`: the Studio exe's engine ending after its last window. `tests/integration/test_studio_exe.py`
+(`UIAGENT_EXE` = the built `uiagent.exe`, the Studio exe next to it): one build, a window program and a console program, the same
+data and engine both ways, MCP over stdio from the Studio exe. The build and publish themselves are checked by
+`publish-release.ps1` steps 3 and 6; `.\publish-release.ps1 -StageOnly` checks them up to staging.
