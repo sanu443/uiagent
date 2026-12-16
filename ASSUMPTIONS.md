@@ -30,8 +30,8 @@ What this project is betting on. Updated whenever evidence changes.
 
 ## A4: A whole Eclipse window can be snapshotted fast enough for an agent loop
 - Status: holding
-- Evidence: one CacheRequest, ~170-300 nodes with 36 properties each in 0.4-0.7 s. For comparison, pywinauto's descendants() took 1.5 s for the same window reading only 4 properties.
-- Last checked: 2026-12-09
+- Evidence: one CacheRequest, ~170-300 nodes with 36 properties each in 0.4-0.7 s. For comparison, pywinauto's descendants() took 1.5 s for the same window reading only 4 properties. On 2026-12-16 (`tests/integration/measure_reads.py`, hidden desktop): Eclipse on a new workspace 141 elements in 0.34-0.65 s, Notepad++ 71 in 0.11-0.17 s; a WinForms window with 5,000 rows 3.4-5.7 s, the app walking its elements being the cost (about 1 ms each). Where it is too slow, a step reads less: `ui_act` with `changes: false` (and a ref read alone), waits on refs, and Script steps that read only the window they name on apps of 1,000 elements or more (docs/limitations.md, "Speed and turns"). UIA change events were no way to read less: Notepad++ and Eclipse raised none on the hidden desktop.
+- Last checked: 2026-12-16
 
 ## A5: The agent never needs coordinates or screenshots
 - Status: holding for the tested flows

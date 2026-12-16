@@ -38,6 +38,8 @@ Fast path (fewest model turns):
 3. ui_batch runs several steps in one call (fill a form, click OK, check the result).
 4. Every ui_act / ui_batch reply already says what changed, and lists the controls of
    any window it opened ("opened"). Do not take a new snapshot just to see the result.
+   On a big app, ui_act(changes=false) skips that report (and the reads it costs) for a step
+   whose result you don't need; on a ref from your last snapshot it then reads only that control.
 The map learns by itself: each window an action opens is recorded for the next run.
 
 Explore first? When the reply of ui_start or ui_attach has "app_model", the app has no App Model: do what it says, which
@@ -147,11 +149,13 @@ TOOLS = [
                "window messages to the control's window), the menu path for menu, the item path for context_menu (the target's "
                "right-click menu, opened without the mouse). expect: checks verified after the action. Prefer click "
                "(no mouse: through UIA, also for items you would double-click by hand); double_click and right_click are "
-               "physical mouse input, refused under no-input; for a right-click menu use context_menu.",
+               "physical mouse input, refused under no-input; for a right-click menu use context_menu. "
+               "changes=false: no change report and no 'opened' (saves reading the whole app, twice on a ref from your "
+               "last snapshot); use it for steps whose result you don't need to see, or check with expect.",
      _schema({"action": {"type": "string", "enum": sorted(ACTIONS)}, "target": S, "value": S,
               "expect": {"type": "array", "items": CHECK},
               "policy": {"type": "string", "enum": list(A.POLICIES)},
-              "window": S, "timeout": N}, ["action"])),
+              "window": S, "timeout": N, "changes": {"type": "boolean"}}, ["action"])),
     ("ui_menu", "Read a native menu bar without opening it: no path = top menus; "
                 "'File' or 'File > New' = that submenu's items (dynamic menus are populated).",
      _schema({"path": S, "window": S})),
@@ -399,7 +403,8 @@ class Server:
             return s.describe(a["target"])
         if name == "ui_act":
             return s.act(a["action"], a.get("target"), a.get("value"), expect=a.get("expect"),
-                         policy=a.get("policy"), window=a.get("window"), timeout=a.get("timeout", 5))
+                         policy=a.get("policy"), window=a.get("window"), timeout=a.get("timeout", 5),
+                         changes=a.get("changes", True) is not False)
         if name == "ui_menu":
             return s.menu(a.get("path"), a.get("window"))
         if name == "ui_wait":

@@ -19,8 +19,13 @@ known cost or gap; **risk** = may misbehave, not proven either way. Evidence for
 ## Limits of the workflow
 
 **Speed and turns**
-- Every `act` takes at least two full snapshots (resolve + after). Resolving a missing target polls a
-  full snapshot every 0.25 s. About 0.4–0.7 s per snapshot on Eclipse (ASSUMPTIONS A4).
+- By default every `act` reads the whole app twice (resolve, and after the action for the change report). Resolving
+  a missing target polls a whole read every 0.25 s. About 0.4–0.7 s per read on Eclipse (ASSUMPTIONS A4).
+  `ui_act` with `changes: false` (`--no-changes`) skips the read after the action and its report; a ref from the last
+  snapshot is then read alone with its subtree, when its control has a runtime id of its own (Win32 menu bar items
+  have none: looked up in a whole read). Waits (`ui_wait`, `ui_verify`, `expect`) whose targets are all such refs
+  read only those controls; a ref that no longer answers, or a selector, reads the whole app. `ui_act` and waits by
+  selector always read the whole app, because their replies carry refs and only a whole read gives refs out.
 - **Apps with very many elements work, but the time of a step grows with the whole tree** (measured 2026-12-16 on a
   WinForms window with a long ListBox): the app's UIA provider needs about 1 ms per element, so a snapshot took about
   1.5 s at 1,100 elements and 4.5–6.5 s at 5,100; `ui_act` (two snapshots) 11 s and a Script's click + `expect`
@@ -28,8 +33,43 @@ known cost or gap; **risk** = may misbehave, not proven either way. Evidence for
   elements is the cost. uiagent's own work on a tree is near-linear (refs, map learning and diff together under
   0.5 s at 20,000 elements; `tests/unit/test_big_trees.py`). A Script step reads the app once before acting, and an
   `expect` that already holds reads it once. Toolkits that virtualize (WPF, WinUI, Excel's grid) expose only the rows
-  on screen, so a big document there is not a big tree. Not done: reading only the window or subtree a selector
-  starts from instead of the whole app, which is the next lever.
+  on screen, so a big document there is not a big tree.
+- **A Script step reads only the windows its selector names, on big apps** (`uiagent/scope.py`,
+  `PywinautoBackend.snapshot_scope`, `Runner.look`): when the target starts with `window "X"` (an exact name; no
+  `:nth`, `:visible`, `label` or `title` in that first step) and the app's last whole read had 1,000 elements or more,
+  a condition search finds every Window element of the app wherever UIA nests it, and only the windows named X are
+  read. The search still walks the whole app (measured 2026-12-16: 1.8 s beside a 5.7 s whole read at 5,000
+  elements, 0.5 of 0.7 s on Eclipse, 0.12 of 0.21 s on Notepad++), so smaller apps, and windows holding half the app
+  or more, are read whole. The answer is a whole read's: with several matches (their order may differ), a window
+  gone meanwhile or a selector that doesn't name its window, the step reads the whole app. A failed scoped step
+  reports the changes inside those windows and the open windows of a whole read. Practice keeps whole reads.
+- **Measured 2026-12-16** with `tests/integration/measure_reads.py` (median of 3, seconds, on its own hidden
+  desktop; the WinForms demo with 5,000 rows, Notepad++ and Eclipse on new settings/workspace). Before = branch
+  `http-api` at 7a2353a (UIA timeouts of ticket 03 in), after = this change (scoped reads, `changes: false`,
+  `AutoSetFocus` off, see "A hung app"), one run after the other. Each Script step runs as its own Script run, so a
+  run's one-time cost (reading the main window's menu, about 0.5 s on Notepad++) is in every step number.
+
+  | Case | demo 5,032 before → after | Notepad++ 71 | Eclipse 141 |
+  |---|---|---|---|
+  | one whole read | 3.6 → 3.5 | 0.11 → 0.11 | 0.34 → 0.65 |
+  | `ui_act` click by selector | 7.0 → 8.4; `changes: false` 3.9 | 0.57 → 0.56; 0.43 | 0.96 → 1.62; 1.04 |
+  | `ui_act` by ref (demo, Notepad++: click; Eclipse: focus) | 8.5 → 7.3; `changes: false` 0.31 | 4.1 → 0.54; 0.31 | 2.95 → 3.53; 2.97 |
+  | Script step + `expect` (menu Help > About, expect the box) | 7.1 → 5.4 | 1.06 → 1.05 | 1.5 → 1.7 |
+  | Script `wait` for the box's button | 3.4 → 1.1 | 0.56 → 0.67 | 0.64 → 1.08 |
+  | `ui_wait` (by selector, unchanged) | 3.8 → 4.2 | 0.13 → 0.14 | 0.40 → 0.86 |
+  | Script click + `expect` gone | 13.6 → 2.7 | 2.9 → 1.0 | 3.3 → 1.75 |
+
+  What changed by design: the demo's Script steps (its windows read alone), the `changes: false` rows (the ref read
+  alone: 0.31 s on a 5,000-element app), and every action (AutoSetFocus off: a pattern call 0.3 s instead of about 2 s,
+  which is the click + `expect` gone row and Notepad++'s by-ref row). Eclipse's numbers moved with the PC's load in the
+  after run (its whole read itself went from 0.34 to 0.65 s); its focus by ref is the focus call itself (about 2.5 s,
+  not the reads). A Script step's first read stays whole (the size is known from it).
+- **UIA change events as a wake-up for waits and `tree --watch`: tried and rejected** (2026-12-16, on the hidden
+  desktop, StructureChanged, WindowOpened/Closed and Name/IsEnabled/IsOffscreen changes on the app's windows, About
+  box opened and closed by menu 5 times each). The WinForms demo raised events in 10 of 10 changes, 0.01–0.32 s
+  after the action; Notepad++ and Eclipse raised none in 10 of 10 (their UIA comes from Windows' Win32/MSAA proxy,
+  whose events did not reach the client there; cause inferred, not looked into). A wake-up that works for some apps
+  saves no read on the others, so waits and the watch keep polling.
 - **`uiagent tree`** (the whole tree as JSON; [tree.md](tree.md)), measured 2026-12-16 with the built exe on the hidden
   desktop: one read (`read_seconds`) of Notepad++ (71 elements, 29 KB of JSON) took 0.13–0.26 s, of Eclipse on a new
   workspace (141 elements, 64 KB; 179 with the New Project wizard open) 0.54–0.65 s alone and up to 1.2 s while another
@@ -124,11 +164,19 @@ returned **a shortened tree with no error** (2 of 13 elements); later reads came
   answer: its window 0x... handled no message within 2 s"). Measured: 2.0 s for the first read after the hang began, 0.0 s
   once Windows counts the window as hung; a hang that starts within a read costs up to the transaction timeout plus 2 s.
   `tests/integration/test_hung_app.py` (`UIAGENT_BACKGROUND=1`) measures it on the hidden desktop.
-- **Not covered.** Actions, `ui_*` tools and Script steps don't check yet (ticket 10 of http-api owns the read path of an
-  action); they rely on the transaction timeout, and a call that still hangs is ended by killing its session
-  ([sessions-api.md](sessions-api.md#when-a-call-hangs)). An app with no window at all (a console) is never "not answering".
-- `IUIAutomation2.AutoSetFocus` is left at Windows' default (true), as with the old client: whether turning it off keeps
-  pattern calls from moving the focus was not measured.
+- **Actions and Script steps check too.** `Session.act` checks before it reads or acts (also with `changes: false` and a
+  ref read alone), and so does every whole read of a Session (`ui_*` tools) and of a Script step
+  (`PywinautoBackend.snapshot`, `snapshot_scope`), through `snapshot.check_answering`. A Session refuses with
+  `NotAnswering` once its resolve timeout is over; a Script step fails with "the app's UI could not be read: ... does not
+  answer". A call that still hangs is ended by killing its session ([sessions-api.md](sessions-api.md#when-a-call-hangs)).
+  An app with no window at all (a console) is never "not answering".
+- **`IUIAutomation2.AutoSetFocus` is off** (`UIAGENT_UIA_AUTO_SET_FOCUS=1` turns Windows' default back on). Measured
+  2026-12-16 on the hidden desktop (Toggle, SetValue, SelectionItem.Select through `ui_act` under `no-input`, 3-5
+  controls per app): with it on, every pattern call took 1.8-2.3 s, with it off 0.3 s, on the WinForms demo, Notepad++'s
+  Find dialog and Eclipse's Preferences alike. Eclipse's Win32 focus moved in 3 of 3 calls with it on and 2 of 3 with
+  it off (the toggle and the radio button: SWT moves the focus itself when a button is selected). The demo and
+  Notepad++ had no focused window on the hidden desktop either way, so a focus move could not show there. Not
+  measured on the user's desktop.
 
 ## GUI map (button tree)
 

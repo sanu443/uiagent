@@ -93,6 +93,53 @@ def _build(el, parent: Optional[Node], depth: int, max_depth: int) -> Node:
     return n
 
 
+def check_answering(pid: int) -> None:
+    """`_uia.NotAnswering` when a window of `pid` handles no message (a hung or busy app): checked before a Session or
+    Script step reads or acts, since UI Automation would otherwise wait out its timeouts or answer from less."""
+    _uia.check_answering(pid, process_name(pid))
+
+
+def refresh(node: Node, max_depth: int = 200) -> Optional[Node]:
+    """`node`'s element and its subtree read again without the rest of the app (labels inferred inside it, not for the
+    element itself); None when it is gone."""
+    if node.element is None:
+        return None
+    try:
+        root = _build(node.element.BuildUpdatedCache(_uia.cache_request(subtree=True)), None, 0, max_depth)
+    except (comtypes.COMError, OSError, ValueError):            # ValueError: a NULL element
+        return None
+    infer_labels(root)
+    return root
+
+
+def window_elements(pid: int) -> List[tuple]:
+    """Every element of `pid` whose control type is Window, wherever it is nested, as (top, node, minimized): `top` the
+    index of the top-level window it is in (in `app_root`'s order), `node` read alone (no children, no label; the
+    top-level window itself with `title` and `minimized` as app_root gives them), `minimized` whether that top-level
+    window is iconic. A condition search: UIA still walks the whole app, but reads
+    only the windows' properties (measured 2026-12-16: a third of a whole read on 5,000 elements, most of one on
+    Eclipse and Notepad++)."""
+    a = uia()
+    one = _uia.cache_request(subtree=False)
+    cond = a.CreatePropertyCondition(U.UIA_ProcessIdPropertyId, pid)
+    is_window = a.CreatePropertyCondition(U.UIA_ControlTypePropertyId, _WINDOW)
+    out = []
+    for i, top in enumerate(_uia.as_list(a.GetRootElement().FindAllBuildCache(_uia.TreeScope_Children, cond, one))):
+        hwnd = int(_get(top, P["hwnd"], 0) or 0)
+        iconic = bool(hwnd and _user32.IsIconic(hwnd))
+        rid = tuple(_get(top, P["runtime_id"], ()) or ())
+        for el in _uia.as_list(top.FindAllBuildCache(_uia.TreeScope_Subtree, is_window, one)):
+            n = _node_from(el)
+            if rid and n.runtime_id == rid:
+                cap = window_text(n.hwnd)
+                n.title, n.minimized = (cap if cap and cap != n.name else ""), iconic
+            out.append((i, n, iconic))
+    return out
+
+
+_WINDOW = 50032
+
+
 def capture(element, max_depth: int = 200, raw: bool = False) -> Node:
     """Snapshot the subtree under a live element."""
     cr = _uia.cache_request(subtree=True, raw=raw)

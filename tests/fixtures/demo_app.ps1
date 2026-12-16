@@ -3,7 +3,8 @@
 # It has a native menu bar (MainMenu -> HMENU), labelled inputs, a checkbox, a combo,
 # a list, a status label, a password field, a long text and a modal dialog, i.e. the shapes classic apps are made of.
 # -HangAfter N: after N seconds its UI thread blocks for two minutes in a handler (a hung app, for UIA's timeouts).
-param([string]$Title = "uiagent demo", [int]$HangAfter = 0)
+# -Items N: N rows in the list (a big tree).
+param([string]$Title = "uiagent demo", [int]$HangAfter = 0, [int]$Items = 0)
 
 Add-Type -AssemblyName System.Windows.Forms
 [System.Windows.Forms.Application]::EnableVisualStyles()
@@ -31,6 +32,7 @@ $chk.Name = "createTests"; $chk.Text = "Create tests"; $chk.Left = 120; $chk.Top
 
 $lst = New-Object System.Windows.Forms.ListBox
 $lst.Name = "projects"; $lst.Left = 12; $lst.Top = 150; $lst.Width = 480; $lst.Height = 120
+if ($Items -gt 0) { [void]$lst.Items.AddRange([object[]](1..$Items | ForEach-Object { "Row $_" })) }
 
 $btnAdd = New-Object System.Windows.Forms.Button
 $btnAdd.Name = "add"; $btnAdd.Text = "Add"; $btnAdd.Left = 120; $btnAdd.Top = 110; $btnAdd.Enabled = $false

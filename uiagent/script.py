@@ -496,20 +496,19 @@ def _state_of(hits: list, cond: dict) -> Optional[str]:
 
 
 def _await(runner, cond: dict, timeout: Optional[float]) -> None:
-    from .explore.practice import report
-    from .selector import select
     b = runner.b
     end = b.now() + (runner.timeout if timeout is None else float(timeout))
-    before = root = runner.snap()
+    root, hits = runner.look(cond["target"])
+    before = root
     while True:
-        found = _state_of(select(root, cond["target"]), cond)
+        found = _state_of(hits, cond)
         if found is None:
             return
         if b.now() >= end:
             want = cond.get("state", "exists") + "".join(f" with {k} {cond[k]!r}" for k in CHECK_KEYS if k in cond)
-            raise _Mismatch(f"{cond['target']} {want}", found, report(before, root))
+            raise _Mismatch(f"{cond['target']} {want}", found, runner.report(before, root))
         b.sleep(runner.poll)
-        root = runner.snap()
+        root, hits = runner.look(cond["target"])
 
 
 def _windows(change: list) -> str:
@@ -556,7 +555,7 @@ def run(script: dict, values: Optional[dict], backend, *, timeout: float = 10.0,
     t0 = time.perf_counter()
     yield {"type": "start", "title": script["title"], "total": len(steps), "values": vals,
            "steps": [say(s) for s in steps]}
-    runner = Runner(backend, timeout=timeout, poll=poll)    # no deny list: the user runs their own Script
+    runner = Runner(backend, timeout=timeout, poll=poll, scoped=True)   # no deny list: the user runs their own Script
     failed = None
     for i, step in enumerate(steps):
         t = time.perf_counter()
