@@ -4,7 +4,7 @@ Notepad++ and Eclipse, each started anew in the Box's background (`--start --new
 settings or workspace. Exit codes of `test` (AGENT_MANUAL.md, COMMAND REFERENCE): 0 passed, 1 a step failed, 2 nothing ran
 (the app is open on another desktop: a question naming the flags). The Scripts are in tests/blackbox/scripts/; the
 witness checks in checks.py."""
-import re
+import json
 import uuid
 from pathlib import Path
 
@@ -109,18 +109,19 @@ def test_an_app_open_on_another_desktop_is_a_question(box):
 
 
 def test_an_exported_script_runs_from_its_zip(box):
-    box.run("app", "add", "Notepad++", "--exe", NOTEPAD_PP, "--process", "notepad++.exe", "--window", r" - Notepad\+\+")
-    app = box.run("app", "list", "--json").json()
-    app = next(a["id"] for a in app.get("apps", app) if a["name"] == "Notepad++")
-    saved = box.run("script", "save", app, SCRIPTS / NPP / "new-tab" / "script.json", "--json").json()
-    sid = saved.get("id") or saved["script"]["id"]
-    box.run("script", "publish", app, sid)
+    """Made, published and exported through the API; the zip then run by the engine as `run-script` would
+    (`POST /api/runs`), in the Notepad++ already open on the Box's hidden desktop."""
+    api = box.api
+    app = box.add_app("Notepad++", NOTEPAD_PP, process="notepad++.exe", window=r" - Notepad\+\+")
+    sid = api.post(f"/api/apps/{app}/scripts", {"script": json.loads((SCRIPTS / NPP / "new-tab" / "script.json")
+                                                                        .read_text(encoding="utf-8"))})["id"]
+    api.post(f"/api/apps/{app}/scripts/{sid}/publish", {})
     zip_file = box.dir / "new-tab.zip"
-    box.run("operator", "export", app, sid, "--out", zip_file)
-    assert zip_file.is_file()
-    box.run("engine", "stop", "--force")
+    zip_file.write_bytes(api.get(f"/api/apps/{app}/scripts/{sid}/export", raw=True))
     npp = box.notepad_pp()
     with box.witness("--process", "notepad++.exe", "--pid", npp.pid, name="zip") as w:
-        r = box.run("run-script", zip_file, "--param", "text=from the zip", "--background")
-        assert "::step fail" not in r.out and not re.search(r"^::error", r.out, re.M), r.out
+        ran = api.run_file("run-script", zip_file, params={"text": "from the zip"}, background=True)
+        assert ran.done["code"] == 0 and ran.operation["result"]["ok"], ran.events
+        assert all(e["ok"] for e in ran.of("step")) and ran.of("step"), ran.events
         npp_new_tab_with_text(w, "from the zip")
+    assert [x["pid"] for x in box.background()] == [npp.pid]               # it used the open copy, started nothing

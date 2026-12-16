@@ -269,6 +269,7 @@ def defaults(script: dict) -> dict:
 
 KINDS = ("text", "longtext", "checkbox", "choice", "checklist", "file", "folder")
 TRUE = ("true", "1", "yes", "on", "checked")
+FALSE = ("false", "0", "no", "off", "unchecked", "")
 
 
 def window_of(selector: str) -> str:
@@ -342,8 +343,13 @@ def problems(params: list, values: dict) -> dict:
     out = {}
     for p in params:
         name, kind = p["name"], p.get("kind", "text")
-        v = coerce_value(kind, values.get(name, p.get("default")))
+        raw = values.get(name, p.get("default"))
+        v = coerce_value(kind, raw)
         label = p.get("label") or name
+        if kind == "checkbox" and not (raw is None or isinstance(raw, bool)
+                                       or isinstance(raw, str) and raw.strip().lower() in (*TRUE, *FALSE)):
+            out[name] = f"{label} is a checkbox: true or false, not {raw!r}"
+            continue
         empty = not v if kind == "checklist" else (kind != "checkbox" and not str(v).strip())
         opts = [str(o) for o in p.get("options") or []]
         if empty:
