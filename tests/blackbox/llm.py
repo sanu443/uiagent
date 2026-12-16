@@ -355,16 +355,16 @@ def user_problems(t: dict, box) -> list:
 # -- the user's side -----------------------------------------------------------------------------------------------
 
 def api_ps1(box) -> Path:
-    """`api.ps1` in the Box: the manual's helper `api` (THE CONTRACT) as the manual prints it, with `$e` read from this
-    Box's engine.json instead of the default data folder. The user's side dot-sources it (its shell keeps no state
+    """`api.ps1` in the Box: the manual's helper `api` (THE CONTRACT) as the manual prints it, with `$engine` this Box's
+    engine.json instead of the default data folder's. The user's side dot-sources it (its shell keeps no state
     between commands)."""
     manual = (box.dir / "AGENT_MANUAL.md").read_text(encoding="utf-8")
-    block = re.search(r"```powershell\n(\$e = Get-Content [^\n]*\nfunction api\(.*?\n\}\n)", manual, re.S)
+    block = re.search(r"```powershell\n(\$engine = [^\n]*\nfunction api\(.*?\n\}\n)", manual, re.S)
     assert block, "the manual has no helper `api` in a powershell block (THE CONTRACT)"
     engine = box.data / "studio" / "engine.json"
-    code = re.sub(r"^\$e = Get-Content [^\n]*", lambda _: f'$e = Get-Content "{engine}" | ConvertFrom-Json', block.group(1))
+    code = re.sub(r"^\$engine = [^\n]*", lambda _: f'$engine = "{engine}"', block.group(1))
     f = box.dir / "api.ps1"
-    f.write_text("# The helper `api` of AGENT_MANUAL.md, THE CONTRACT; $e is this engine.\n" + code, encoding="utf-8-sig")
+    f.write_text("# The helper `api` of AGENT_MANUAL.md, THE CONTRACT; $engine is this Box's engine.json.\n" + code, encoding="utf-8-sig")
     return f
 
 

@@ -23,7 +23,9 @@ of your task, not the whole file. Where the prompt you were given and this manua
 | start an app and drive it tool by tool, several apps at once; end a call that hangs | `/api/sessions` | API REFERENCE, Sessions |
 | read an app's accessibility tree, or watch it change while something else drives the app | `/api/read`; `windows`, `snapshot`, `find`, `describe`, `menu`, `tree` | API REFERENCE, Reads and the tree, COMMANDS |
 | run a Script that exists, with no LLM | `/api/runs`, `.../scripts/SCRIPT/run`; `test`, `operator run` | API REFERENCE, Script files, COMMANDS |
-| write a Script yourself | sessions, `.../scripts`; `call`, `script save`, `script test-run`, `script publish` | WORKED EXAMPLE, SCRIPTS |
+| write a Script yourself, from nothing to a published Script run in the background, over HTTP | sessions, `.../scripts`, `.../run`, `/api/operations` | WORKED EXAMPLE: NOTEPAD++ OVER HTTP, SCRIPTS |
+| follow a run that takes many minutes from a shell that times out | `wait: false`, `GET /api/operations/ID`, `events?follow=0` | THE CONTRACT, Long operations |
+| automate an app that writes to a device (ECU flashing: vFlash) | `profile.json` `deny`, `danger`, `wait` with `range_at_least`, `read` | SCRIPTS, EXPLORATION AND THE APP MODEL |
 | have an LLM chat write it | `.../chats`, `.../chat`; `chat`, `script`, `params`, `author` | API REFERENCE, Chats, THE WHOLE FLOW |
 | hold that chat by its id: send, wait, answer its Approvals | `chat` | A CONVERSATION BY ID |
 | let uiagent learn the app's screens first | `.../explore`, `.../jobs`; `explore`, `model` | EXPLORATION AND THE APP MODEL |
@@ -60,7 +62,9 @@ Before your first action on an app read RULES FOR THE AGENT; the words used here
    app or a dialog that you didn't open.
 6. **Ask before anything that can't be undone** or that reaches a device, another person or a server: writing to hardware,
    deleting, overwriting, sending. In a Script mark such a step with `"danger": "what it does"`: `script test-run` and
-   `operator run` then need `--confirm`. `test` and `run-script` don't ask.
+   `operator run` (`POST .../scripts/SCRIPT/run`) then need `--confirm` (`confirm: true`). `test` and `run-script`
+   (`POST /api/runs`) don't ask. To build a Script for hardware without running its dangerous step, try every step
+   before it in a session (`call/ui_act`, `ui_batch`), and run the whole Script only with the user's yes.
 
 ## HOW IT WORKS
 
@@ -196,7 +200,7 @@ after the subject means the developer built from uncommitted code (not a normal 
 The **engine** is a uiagent process with no window that holds everything: apps, Scripts, chats, runs, jobs and the
 sessions on target apps. There is one per data folder. Its HTTP API is the interface; the commands, Studio's page and the
 release tests are its clients. A request costs a few milliseconds plus the app's own time; a command costs a process start
-(about 0.3 s, 0.7 s with the engine) on top.
+(about 0.3 s, 0.7 s when it has to start the engine) on top.
 
 **Find it.** While it runs, `engine.json` in the data folder (`UIAGENT_STUDIO_DIR`, default `%LOCALAPPDATA%\uiagent\studio`)
 says `{url, pid, data_dir, started_by, version, desktop}`. The file may be left from an engine that ended: `GET /api/engine`
@@ -207,10 +211,16 @@ at that `url` tells.
 It listens on `127.0.0.1` only, port 8770 (`UIAGENT_STUDIO_PORT`) or a free one when that is taken; it is never reachable
 from another PC. `uiagent.exe engine stop` (or `POST /api/engine/stop`) ends it.
 
+**Its desktop is where the work happens.** Script runs, Test runs, chats and Explorations started over HTTP have no
+`background` field: they run on **the engine's** desktop (`GET /api/engine` `.desktop`: the hidden desktop's name, or
+null for the user's). Only sessions, reads and `POST /api/runs` choose per request (`background`). So, for work the user
+never sees, start the engine with `engine start --background` before anything else. An engine already running on the
+user's desktop (`desktop` null) is stopped first: `POST /api/engine/stop`; a 409 `in_use` means a person uses it: ask.
+
 ```powershell
 $u = "$env:LOCALAPPDATA\uiagent\bin\uiagent.exe"
 & $u engine start --background --json                     # {"url": "http://127.0.0.1:8770", "desktop": "uiagent-...", ...}
-$e = Get-Content "$env:LOCALAPPDATA\uiagent\studio\engine.json" | ConvertFrom-Json
+$e = Get-Content -Raw -Encoding UTF8 "$env:LOCALAPPDATA\uiagent\studio\engine.json" | ConvertFrom-Json
 Invoke-RestMethod "$($e.url)/api/engine"                   # .api: the contract's version (1), .pid, .desktop, .busy
 ```
 
@@ -228,9 +238,15 @@ api DELETE /api/sessions/npp                                                    
 What every route promises. A route, its fields and its questions keep their meaning while `api` (in `GET /api/state` and
 `GET /api/engine`) stays 1; a later build may add routes, fields, event types and questions. Ignore fields you don't know.
 
-**Requests.** JSON bodies (UTF-8). Every request that is not a GET carries the header `X-Studio: 1`, and every request names
+**Requests.** JSON bodies (UTF-8; a byte order mark is accepted, here and in every JSON file uiagent reads, such as
+`profile.json` and `script.json`, so Windows PowerShell 5.1's `Set-Content -Encoding utf8` is fine). Answers carry
+`charset=utf-8`. Every request that is not a GET carries the header `X-Studio: 1`, and every request names
 the host `127.0.0.1` or `localhost`; else 403. A GET never changes anything. Values in a path are the ids the engine gave
-(`notepad-plus-plus`, `new-tab`, `20261216-140233-123`); in this manual they are written in CAPITALS: `APP`, `SCRIPT`, `RUN`.
+(`notepad`, `new-tab`, `20261216-140233-123`); in this manual they are written in CAPITALS: `APP`, `SCRIPT`, `RUN`. Keep the
+`id` of the answer that made a thing: `$app = (api POST /api/apps @{...}).id`. An id made from a name is that name in
+lowercase with each run of other characters turned into one `-`, trimmed at both ends (`Notepad++` is `notepad`, `My Editor 2`
+is `my-editor-2`); a taken one gets `-2`, `-3`. Apps and Scripts take their id this way; `POST /api/apps` also takes your
+own `id`.
 
 **Answers and errors.** 200 with JSON, or an event stream (below), or a zip for the export routes. An error is JSON with
 `error`, a sentence:
@@ -249,21 +265,27 @@ A tool call that failed in the app is no error: 200 with `{ok: false, error}`, a
 **Questions.** A 409 asks something first and did nothing. Its body has `error` (the question in words), `asks` (the key
 naming it, also present with its data) and `answer_with` (the request field that answers it; null when none does). Ask the
 user, then send the same request again with that field. Never answer a question on your own unless your task already does.
+One request may ask several questions in turn (a run: `danger`, then `already_open`): send it again with every answer so
+far, until it is no 409. A session's `attach` and `start` take their answers (`new_instance`, `explore`, `confirm_real`)
+inside `args` or at the top level of the body.
 
 | `asks` | `answer_with` | Asked when |
 |---|---|---|
-| `danger` | `confirm` | a run has steps the App Model marks dangerous. Data: `[{index, text, why}]` |
+| `danger` | `confirm` | a run has dangerous steps: a step with its own `"danger"` key, or an action on a control the App Model's Screen cards mark. Data: `[{index, text, why}]`. Only `POST .../scripts/SCRIPT/run` asks it; `POST /api/runs` never does: run a Script with dangerous steps there only with the user's yes |
+| `explore_first` | `explore` | a session's `start` on an app with no App Model that nobody answered "explore this app first?" for: `false` goes on without, `true` starts nothing (plan an Exploration). Data: `{app, app_model}` |
 | `project_open` | `switch` (`open`, `restart`, `here`) | the app shows another or an unknown Project. Data: `{open, target, can_open, warning}` |
-| `no_playground`, `real_project` | `confirm_real` | a Test run would act on a real Project. Data: `{warning}` |
-| `already_open` | `new_instance`, or `use_open` when the body has `user_desktop` | the app is open on the user's desktop; `new_instance: true` starts a second copy on the hidden desktop, `use_open: true` works in the user's copy (only when the user said so) |
+| `no_playground`, `real_project` | `confirm_real` | a Test run would act on a real Project; a job or a session's `start` would start the app with the user's own settings (its `profile.json` has no `new_instance` command line of its own). Data: `{warning}` |
+| `already_open` | `new_instance`, or `use_open` when the body has `user_desktop` | the app is open on the user's desktop; `new_instance: true` starts a second copy on the hidden desktop, `use_open: true` works in the user's copy (only when the user said so). `user_desktop: true`: this engine runs on the user's desktop too, the only case where `use_open` can work. An app that allows one copy only (many Vector tools) hands a second start over to the open one, on the user's screen: ask the user to close theirs instead |
 | `needs_app`, `needs_project` | `app_path`, `project_path` (query) | an imported Script's app or Project is not known here |
 | `needs_app_model` | none | repair needs the App Model: explore or import it first |
 | `connected` | `again` | Copilot is already connected |
 | `in_use` | `force` | stopping an engine that a window or work is using |
 
-"Explore this app first?" is no 409 but a standing question of its own: `GET /api/apps/APP/explore-first` says
-`{app_model, answer}`; it is asked when `app_model` is false and `answer` null. Ask the user before a chat, a run or a
-session on that app, and `POST` the answer (`yes` or `no`) to the same route.
+"Explore this app first?" is a standing question of its own: `GET /api/apps/APP/explore-first` says `{app_model,
+answer}`; it is asked when `app_model` is false and `answer` null. Ask the user before a chat, a run or a session on that
+app, and `POST` the answer (`yes` or `no`) to the same route. Only a session's `start` refuses until it is answered (409
+`explore_first`; `explore` in its body records the same answer as the route); chats and runs go on without asking, so
+ask first yourself.
 
 **Event streams.** A route that streams answers `text/event-stream`: frames `data: {JSON}` and a blank line, the event's name
 in its `type`. A stream ends with `done` (or `exit` for a Python Script or a Script file; a failed Test run adds `repair`
@@ -279,12 +301,22 @@ a reader whose `after=N` is older gets one `gap` event `{type: gap, missed, firs
 on. An ended operation is kept 30 minutes (fewer when many big ones ended). A job has the same shape under
 its own routes (Exploration).
 
+**A run longer than your shell's timeout** (a flash of 20 minutes, a chat turn): never wait in one request. Start it with
+`wait: false` and keep its `id` (in a file, if your shell may be replaced). Then, one short call each time:
+`GET /api/operations/ID` says `state` and `last`, its newest event (the step it is at); `GET
+/api/operations/ID/events?after=N&follow=0` answers at once with the events after the N-th as JSON
+`{state, events: [{id, event}], next}`: keep `next` as the next `N`. When `state` is no longer `running`, `result` holds
+the outcome; a Script run's record stays on disk (`GET /api/apps/APP/scripts/SCRIPT/runs/RUN`, `RUN` = `result.run`) after
+the operation is forgotten. Lost the id? `GET /api/operations` lists the engine's operations, newest first, running ones
+included (`kind`, `app`, `title`, `state`); `GET .../scripts/SCRIPT/runs` lists the finished runs on disk.
+
 **The helper `api`.** Every example in API REFERENCE is a call of this function. PowerShell 7 and Windows PowerShell 5.1:
 
 ```powershell
-$e = Get-Content "$env:LOCALAPPDATA\uiagent\studio\engine.json" | ConvertFrom-Json
+$engine = "$env:LOCALAPPDATA\uiagent\studio\engine.json"         # <UIAGENT_STUDIO_DIR>\engine.json when moved
 function api($method, $path, $body, $out) {
-    $a = @{ Method = $method; Uri = "$($e.url)$path"; Headers = @{ "X-Studio" = "1" }; UseBasicParsing = $true }
+    $e = Get-Content -Raw -Encoding UTF8 $engine | ConvertFrom-Json      # read each time: a restarted engine has a new port
+    $a = @{ Method = $method; Uri = "$($e.url)$path"; Headers = @{ "X-Studio" = "1" }; UseBasicParsing = $true; TimeoutSec = 0 }
     if ($body -is [IO.FileInfo]) { $a.ContentType = "application/zip"; $a.InFile = $body.FullName }
     elseif ($null -ne $body) { $a.ContentType = "application/json; charset=utf-8"
                                $a.Body = [Text.Encoding]::UTF8.GetBytes((ConvertTo-Json $body -Depth 20 -Compress)) }
@@ -293,12 +325,16 @@ function api($method, $path, $body, $out) {
     catch { $m = $_.ErrorDetails.Message; if (-not $m) { throw }; try { $m | ConvertFrom-Json } catch { @{ error = $m } } }
 }
 api GET /api/state                                          # .api, .apps, .settings
-api POST /api/apps @{ name = "Notepad++"; exe = "C:\Program Files\Notepad++\notepad++.exe" }
-$r = api POST /api/apps/notepad/scripts/new-tab/run @{ values = @{ text = "Hi" }; wait = $false }
+$app = (api POST /api/apps @{ name = "Notepad++"; exe = "C:\Program Files\Notepad++\notepad++.exe" }).id   # notepad
+$r = api POST "/api/apps/$app/scripts/new-tab/run" @{ values = @{ text = "Hi" }; wait = $false }
 if ($r.asks) { "question: $($r.error) - answer with $($r.answer_with)" }
 ```
 
-An error comes back as its JSON body (`error`, and `asks` for a question); no engine at that `url` throws. A stream comes back as its text once it ended. A
+An error comes back as its JSON body (`error`, and `asks` for a question); no engine at that `url` throws. A stream comes
+back as its text once it ended: use streams only for short things, and poll the rest (Long operations above).
+`TimeoutSec = 0` keeps Windows PowerShell 5.1 from giving up after 100 s on a long request. In double quotes PowerShell
+fills in `$name` and `${name}`: put a Script's `${...}` in single quotes, or read the Script from a file
+(`Get-Content -Raw -Encoding UTF8 x.json | ConvertFrom-Json`). A
 zip goes to the file `$out` names: `api GET /api/apps/notepad/model/export $null model.zip`; a zip to send is a file:
 `api POST /api/apps/notepad/model/import (Get-Item model.zip)`.
 
@@ -346,13 +382,17 @@ print(api("GET", f"/api/operations/{op['id']}")["result"])      # {code, ok, sec
 is the client every command uses (`Client().get("/api/apps/{}/scripts", app)`, `post`, `delete`, `stream`, `follow`; it
 starts the engine when none runs; `ApiError(status, data)` for an error answer, `EngineError` when no engine answers), and
 `uiagent.session.Session` drives an app in your own process with no engine (`attach`, `snapshot`, `act`; the MCP tools
-are its methods). The exe has neither: there, use HTTP.
+are its methods). From your own program the exe offers HTTP only. A Python Script that the exe runs (`python`, `run-py`)
+runs inside the exe's own Python, where `from uiagent import script` (`params`, `step`) and `from uiagent.session import
+Session` (`attach`, `snapshot`, `act`, `expect`, with selectors) are there: the way to branch and loop where a step list
+can't.
 
 ## API REFERENCE
 
 Every route of the engine, by task. A route is `METHOD /api/path`, then its body or query (`?` marks a field that may be
 left out), what it does and answers, and an example with the helper `api` (THE CONTRACT). Placeholders are in CAPITALS.
-The examples use the app `notepad`, the Script `new-tab` and the session `npp`.
+The examples use the app `notepad`, the Script `new-tab` and the session `npp`. In the bodies, a field that an MCP
+tool's option takes as JSON (`checks`, `expect`, `steps`) is that JSON value (an array), never a string.
 
 ### The engine, settings and this PC
 
@@ -395,10 +435,26 @@ A registered app: its exe, process name and window title pattern, where its App 
 in every route below. `app add`, `app change`, `app forget` and `app sample` use these.
 
 ```
+GET /api/apps
+    The registered apps: {apps: [{id, name, exe, process, window, model_dir, docs_dir, created}]}.
+    api GET /api/apps
 POST /api/apps   {id?, name, exe, process?, window?, model_dir?, docs_dir?, research?}
-    Registers an app (with `id`: changes it) and answers it. `exe` may be a URI (`ms-settings:`). `research: true` on
-    an app never explored starts web research and a Survey as a job: the answer has `job`.
+    Registers an app and answers it: {id, name, exe, process, window, model_dir, docs_dir, created}. The id is made
+    from `name` (THE CONTRACT, Requests) unless you send one; an `id` that is registered changes that app. `process`
+    defaults to the exe's file name; `window` is a regular expression of its window titles. `exe` may be a URI
+    (`ms-settings:`). `research: true` on an app never explored starts web research and a Survey as a job: the answer
+    has `job`.
     api POST /api/apps @{name = "Notepad"; exe = "C:\Windows\notepad.exe"; window = "Notepad$"}
+GET /api/apps/APP
+    The app as above, with its `profile` (profile.json, {} when none) and `explore_first` {app_model, answer}.
+    api GET /api/apps/notepad
+GET /api/apps/APP/profile
+    Its profile.json, how it is started and explored (`profile.json` under THE WHOLE FLOW): {profile, path}.
+    api GET /api/apps/notepad/profile
+POST /api/apps/APP/profile   {profile}
+    Writes profile.json into the app's `model_dir` and answers it as above. 400 when `profile` is no JSON object, or
+    `new_instance` or `open_project` is no list of strings. Write it before the app's first start.
+    api POST /api/apps/notepad/profile @{profile = @{new_instance = @('${app_exe}', '-multiInst', '-nosession', '-settingsDir=${own_settings}')}}
 POST /api/apps/sample
     Registers the Eclipse sample App Model that comes with uiagent (id `eclipse-sample`) and answers the app.
     api POST /api/apps/sample
@@ -430,15 +486,22 @@ it; closing or killing never closes the app.
   `does not answer` (LIMITATIONS). Wait and try again; nothing was done in the app.
 - On a big app, `ui_act` with `"changes": false` in `args` reads only the control it acted on (no change report): a step
   costs the action, not two reads of the whole app.
-- Check "explore this app first?" (THE CONTRACT) before `start`.
+- `start` asks first, before anything starts: 409 `explore_first` when the app has no App Model and the user has not
+  answered "explore this app first?"; then, when the app is not running on the session's desktop, it starts it with its
+  own settings: with the `new_instance` command line of its `profile.json` (unless that says `shares_user_settings`).
+  With no such line it is 409 `no_playground` (`confirm_real: true` starts it plainly, with the user's settings and open
+  files: only on the user's yes). `attach` with `launch` starts exactly the command line you give.
+- Tool arguments over HTTP are the MCP tool's (`ui_snapshot` takes `interactive_only`, `include_offscreen`, `max_depth`),
+  while `/read/snapshot` takes the reading command's names (`interactive`, `offscreen`).
 
 ```
 POST /api/sessions/NAME/attach   {args, background?, idle?, policy?, cwd?, cap?, timeout?}
     Starts the session NAME (when none runs) and calls `ui_attach` with `args` (`window`, `process`, `pid`, `launch`,
     `new_instance`, ...): {ok, result | error, session}; `session` is its record, as `GET /api/sessions/NAME` shows it.
     api POST /api/sessions/npp/attach @{args = @{process = "notepad++.exe"}; background = $true}
-POST /api/sessions/NAME/start   {args, background?, idle?, policy?, cwd?, cap?, timeout?}
-    The same with `ui_start` (`args`: `app`, a registered app's id or name; `new_instance`; `explore`).
+POST /api/sessions/NAME/start   {args, background?, idle?, policy?, cwd?, cap?, timeout?, explore?, new_instance?, confirm_real?}
+    The same with `ui_start` (`args`: `app`, a registered app's id or name; `new_instance`; `explore`). 409
+    `explore_first`, `no_playground` or `already_open` first (above). `result`: {pid, process, window, started}.
     api POST /api/sessions/ecl/start @{args = @{app = "eclipse"}; background = $true}
 POST /api/sessions/NAME/call/TOOL   {args, cwd?, cap?, timeout?}
     Calls one MCP tool in the session: {ok, result} or {ok: false, error}; `ended` when the app closed. 404: no such
@@ -467,7 +530,7 @@ What the reading commands (`windows`, `snapshot`, `find`, `describe`, `menu`, `t
 `result` is what the command prints with `--json` (for `tree`: its line; its fields are in COMMANDS, `tree`). A read is
 answered by a session that stays warm, so it costs the read only, never the start of a process.
 
-- `WHAT` and its `args`: `windows` `{filter}` (names no app); `snapshot` `{root, interactive, offscreen, max_nodes}` ->
+- `WHAT` and its `args`: `windows` `{filter}` (names no app: its body is only `background?` and `args`); `snapshot` `{root, interactive, offscreen, max_nodes}` ->
   `{snapshot: TEXT}`; `find` `{selector, limit}`; `describe` `{selector}`; `menu` `{path}`; `tree` `{}`.
 - Naming the app opens a **read session** for it (named `read-...`), on the hidden desktop with `background: true`; later
   reads of that app reuse it. It ends with its app, or after 30 minutes without a read.
@@ -500,19 +563,23 @@ GET /api/operations
     The operations the engine holds, newest first: {operations: [...]}, each as below.
     api GET /api/operations
 GET /api/operations/ID
-    {id, kind, title, app, state, cancelled, result, events, dropped, started, ended}. `kind`: run, python, file, turn,
-    watch. `events`: how many it has had; `dropped`: how many of the oldest are no longer kept.
-    `result`: a Script run {ok, failed_step, run, seconds}; a Python or file run {code, ok, seconds, ...}; a turn
-    {ended, stats}; a watch its `done`. A failed one has `result.error`.
+    {id, kind, title, app, state, cancelled, result, events, last, dropped, started, ended}. `kind`: run, python,
+    file, turn, watch. `events`: how many it has had; `last`: the newest of them (a run's current step);
+    `dropped`: how many of the oldest are no longer kept.
+    `result`: a Script run {ok, failed_step, run, seconds, outputs} (`outputs`: what its `read` steps read); a Python
+    or file run {code, ok, seconds, ...}; a turn {ended, stats, script, script_error, text}; a watch its `done`. A
+    failed one has `result.error`.
     api GET "/api/operations/$($r.id)"
-GET /api/operations/ID/events?after=N
+GET /api/operations/ID/events?after=N&follow=0
     Its events after the N-th (or the header `Last-Event-ID: N`) as an event stream, each frame with `id: N`, live
     until it ends. `after=0` or none: from the first. Events older than the last 10,000 (or 20 MB) are gone: such a
     reader gets `{type: gap, missed, first}` (its id: the last one missed), then the events from `first` on.
-    api GET "/api/operations/$($r.id)/events?after=0"
+    `follow=0`: no stream; the events there are now, at once, as JSON {state, events: [{id, event}], next}: the way to
+    follow from a shell (THE CONTRACT, Long operations).
+    api GET "/api/operations/$($r.id)/events?after=0&follow=0"
 POST /api/operations/ID/cancel
-    Stops it: a run after its current step, a process at once: {cancelled, operation}; `cancelled` is false when it
-    had ended.
+    Stops it: a run after its current step, and a step that waits (a `wait` of 30 minutes) within about a second; a
+    process at once: {cancelled, operation}; `cancelled` is false when it had ended.
     api POST "/api/operations/$($r.id)/cancel"
 ```
 
@@ -529,7 +596,8 @@ POST /api/runs   {command, target, cwd?, params?, set?, background?, new_instanc
     seconds, name}`, `exit {code, seconds}`. Result: {code, ok, seconds, log?, report?, question?}: `code` is the
     command's exit code (0 passed, 1 a step failed, 2 not found or a question), `log` `test`'s sanitized run log,
     `report` its failure report. 404: no such file. 409 `already_open` before anything runs; a `run-py` Script names
-    no app, so its own run asks (`result.question`).
+    no app, so its own run asks (`result.question`). It never asks `danger`: a Script with dangerous steps runs through
+    `.../scripts/SCRIPT/run`, or here only after the user's yes. `params` here is `values` there.
     api POST /api/runs @{command = "test"; target = "notepad-plus-plus/new-tab"; start = $true; background = $true; wait = $false}
 POST /api/report   {log, goal?, commit?}
     The failure report of a run log, as the command `report` prints it: {log, report, self_check}. `log`: a run log
@@ -567,8 +635,9 @@ GET /api/apps/APP/scripts
     {path, kind: "python", ...}.
     api GET /api/apps/notepad/scripts
 POST /api/apps/APP/scripts   {script}
-    Creates a step-list Script: {id, script, steps_text, values}. 400 names what is wrong with the step list.
-    api POST /api/apps/notepad/scripts @{script = (Get-Content new-tab.json -Raw | ConvertFrom-Json)}
+    Creates a step-list Script: {id, revision, script, steps_text, values}; `id` is made from its title. 400 names
+    what is wrong with the step list. Build `script` from a file, or keep every `${name}` in single quotes.
+    api POST /api/apps/notepad/scripts @{script = (Get-Content new-tab.json -Raw -Encoding UTF8 | ConvertFrom-Json)}
 GET /api/apps/APP/scripts/SCRIPT
     The Script {id, script, steps_text, revision, published, needs_passing_run?, not_verified_on_version?, ...}.
     api GET /api/apps/notepad/scripts/new-tab
@@ -655,16 +724,19 @@ DELETE /api/apps/APP/scripts/SCRIPT/sets/SCOPE/KEY
 POST /api/apps/APP/scripts/SCRIPT/run   {set?, values?, published?, test?, project?, confirm?, switch?, confirm_real?, new_instance?, use_open?, wait?}
     Runs the Script as a long operation (kind `run`): starts the app when it isn't running (on the Project when the
     profile says how) and records the run on this PC. `published: true` runs the published revision (an Operator's
-    run), `test: true` a Test run of the newest one on the playground Project. Before anything runs: 400 with
+    run), `test: true` a Test run of the newest one on the playground Project; neither: the newest revision on
+    whatever the app shows. It runs on the engine's desktop (THE ENGINE: there is no `background` here). The result's
+    `outputs` are what the Script's `read` steps read (SCRIPTS). Before anything runs: 400 with
     `errors` on invalid values; the questions `danger`, `project_open`, `no_playground`, `real_project`,
     `already_open`. Events: `status {text}`, `start`, `step {index, text, ok, seconds, expected?, found?, change?}`,
-    `done {ok, failed_step, run}`, and after a failed Test run `repair {chat}` (the failure put into the Script's chat).
+    `done {ok, failed_step, run, outputs}`, and after a failed Test run `repair {chat}` (the failure put into the Script's chat).
     api POST /api/apps/notepad/scripts/new-tab/run @{published = $true; values = @{text = "Hi"}; wait = $false}
 GET /api/apps/APP/scripts/SCRIPT/runs
     This PC's runs of it, newest first: {runs: [{id, at, title, revision, published, set, values, test, ok, failed_step, seconds, ...}]}.
     api GET /api/apps/notepad/scripts/new-tab/runs
 GET /api/apps/APP/scripts/SCRIPT/runs/RUN
-    One run with its steps (`expected`, `found` and the change of a failed one).
+    One run with its steps (`expected`, `found` and the change of a failed one; `skipped` for an optional step whose
+    target did not appear; `output` for a `read` step) and its `outputs`.
     api GET /api/apps/notepad/scripts/new-tab/runs/20261216-140233-123
 POST /api/apps/APP/scripts/SCRIPT/runs/RUN/repair   {provider?}
     "Repair with agent": a new Script chat whose next message (even empty) sends the failure to the agent; answers the
@@ -745,7 +817,9 @@ POST /api/apps/APP/chats   {script?, project?, for_script?, provider?, model?, t
     (reading only, unless changed). `background: true`: it works on the engine's hidden desktop.
     api POST /api/apps/notepad/chats @{provider = "claude"; project = "play"; background = $true}
 GET /api/apps/APP/chats/CHAT
-    The whole chat {id, title, messages, summary, answering, ...}.
+    The whole chat {id, title, messages, summary, answering, ...}; a user's message is {role: "user", text, at};
+    the agent's {role: "assistant", provider, model, at, parts: [{t: text|thought|error|tool, text, ...}], ended,
+    script?}.
     api GET /api/apps/notepad/chats/3f9a1c2b7d10
 POST /api/apps/APP/chats/CHAT   {title?, provider?, model?, tools?}
     Changes it and answers it.
@@ -757,7 +831,11 @@ POST /api/apps/APP/chat   {chat_id, message, provider?, model?, tools?, wait?}
     Sends a message; the turn is a long operation (kind `turn`; `wait: false` -> {ok, chat, id}). Events: `text`,
     `thought`, `tool`, `permission`, `mcp`, `error`, `status`, `session {model, models}`, `approval {request}` while
     the agent waits for one, `script {id, title, revision, created}` or `script_error` when the answer held a Script,
-    `explore {job}`, then `done {stats, ended}`. 400 while the chat is still answering.
+    `explore {job}`, then `done {stats, ended}`. 400 while the chat is still answering. Follow it as any long
+    operation: its result is {ended, stats, script, script_error, text}: `ended` as in A CONVERSATION BY ID, `script`
+    the Script the answer saved ({id, title, revision, created}) or null, `script_error` why a Script in it was not
+    saved, `text` all the agent said. While it waits for an Approval the operation still runs: poll `GET
+    .../approvals?chat=CHAT` too.
     api POST /api/apps/notepad/chat @{chat_id = "3f9a1c2b7d10"; message = "Make a Script that opens a new tab"; wait = $false}
 GET /api/apps/APP/chat/events?chat=CHAT&after=N
     The chat's turn as an event stream (after its N-th event): the one in progress until `done`, else the last one.
@@ -789,7 +867,8 @@ POST /api/apps/APP/explore-first   {answer: yes|no|null}
     The user's answer, kept for the app (null forgets it): the same object.
     api POST /api/apps/notepad/explore-first @{answer = "no"}
 POST /api/apps/APP/explore   {mode: general|survey|research, budget?}
-    Plans a job with its estimate; nothing runs yet: {job}. `budget`: {actions, seconds}.
+    Plans a job with its estimate; nothing runs yet: {job}. `budget`: {actions, seconds} (the command's `--minutes`
+    times 60). Read the plan, and for an app that writes to a device its `deny` list first (EXPLORATION).
     api POST /api/apps/notepad/explore @{mode = "survey"; budget = @{actions = 40}}
 GET /api/apps/APP/jobs
     The app's jobs, without their reports: {jobs: [...]}.
@@ -798,7 +877,8 @@ GET /api/apps/APP/jobs/JOB
     One job with its report: {job: {id, kind, title, status, estimate, line, report, error, ...}}.
     api GET /api/apps/notepad/jobs/7c41d2
 POST /api/apps/APP/jobs/JOB/start   {new_instance?, use_open?, confirm_real?}
-    The OK: starts it: {job}. 409 `already_open` or `no_playground` first.
+    The OK: starts it on the engine's desktop: {job}. 409 `already_open` or `no_playground` first. Follow it with
+    `GET .../jobs/JOB` (`status`, `line`) until `status` is `done`, `failed` or `cancelled`.
     api POST /api/apps/notepad/jobs/7c41d2/start @{new_instance = $true}
 POST /api/apps/APP/jobs/JOB/cancel
     Stops it: {job}.
@@ -828,7 +908,8 @@ The sign-in of the CLIs that Studio's chats run, and Copilot CLI, which comes wi
 
 ```
 GET /api/providers/PROVIDER/status?deep=1
-    Installed, signed in, which account and host. `deep=1` opens a session to prove it (Copilot).
+    {installed, signed_in, account, detail, ...}; Claude also `plan`, Copilot `host` and its CLI's path and version.
+    `deep=1` opens a session to prove it (Copilot).
     api GET /api/providers/copilot/status
 GET /api/providers/PROVIDER/models
     The models the account may use: {models}.
@@ -860,6 +941,157 @@ POST /api/providers/copilot/install   {zip?}
     Puts the pinned Copilot CLI into uiagent's data folder (`zip`: a downloaded `copilot-win32-x64.zip`, checked by its
     SHA-256): {path, version, status}. The command `provider install copilot` does the same in its own process.
     api POST /api/providers/copilot/install @{zip = "C:\Downloads\copilot-win32-x64.zip"}
+```
+
+## WORKED EXAMPLE: NOTEPAD++ OVER HTTP
+
+From nothing to a published Script that runs in the background, with the API only: register Notepad++ with settings of
+its own, try the steps in a session, write the Script, Test run it, publish it, run it with another value and check the
+file it wrote. The blocks run in order in one PowerShell session (7 or Windows PowerShell 5.1); each line that matters
+checks its answer, so the whole thing stops at the first surprise. The suite runs exactly these blocks against every
+build. Each call is short: a shell that times out between calls loses nothing (Long operations).
+
+**1. The engine on the hidden desktop, and the helper.** Everything it starts stays off the user's screen.
+
+```powershell
+$u = "$env:LOCALAPPDATA\uiagent\bin\uiagent.exe"
+& $u engine start --background --json            # desktop: "uiagent..."; an engine on the user's desktop: stop it first
+# then paste the helper `api` of THE CONTRACT here
+```
+
+**2. Where things go, and two small helpers.** `Check` stops at a wrong answer; `Wait-Operation` follows a long operation
+with short calls (`follow=0`) and prints each step.
+
+```powershell
+$npp  = "C:\Program Files\Notepad++\notepad++.exe"
+$work = "$env:TEMP\uiagent-example"; New-Item -ItemType Directory -Force $work | Out-Null
+function Check($ok, $what) { if (-not $ok) { throw "not as expected: $what" } }
+function Wait-Operation($id) {
+    $n = 0
+    do {
+        Start-Sleep -Milliseconds 500
+        $got = api GET "/api/operations/$id/events?after=$n&follow=0"
+        foreach ($x in $got.events) {
+            if ($x.event.type -eq "step") { Write-Host "  step $($x.event.index): $($x.event.text): ok=$($x.event.ok) $($x.event.found)" }
+        }
+        $n = $got.next
+    } while ($got.state -eq "running")
+    api GET "/api/operations/$id"                 # {state, result}
+}
+```
+
+**3. Register the app, with settings of its own.** Started plainly, Notepad++ would use the user's settings and rewrite
+them when it closes. `${own_settings}` is a folder of uiagent's own; `config.xml` there turns off the update check. Single
+quotes keep PowerShell from filling in `${...}`.
+
+```powershell
+$app = (api POST /api/apps @{ name = "Notepad++"; exe = $npp; process = "notepad++.exe"; window = ' - Notepad\+\+' }).id
+Check ($app -eq "notepad") "the app's id is made from its name"
+$prof = @{
+    new_instance = @('${app_exe}', '-multiInst', '-nosession', '-settingsDir=${own_settings}')
+    own_settings_files = @{ 'config.xml' = '<?xml version="1.0" encoding="UTF-8" ?><NotepadPlus><GUIConfigs><GUIConfig name="noUpdate">yes</GUIConfig></GUIConfigs></NotepadPlus>' }
+}
+$r = api POST "/api/apps/$app/profile" @{ profile = $prof }
+Check ($r.profile.new_instance.Count -eq 4) "profile.json written"
+New-Item -ItemType Directory -Force "$work\play" | Out-Null
+$r = api POST "/api/apps/$app/projects" @{ path = "$work\play"; playground = $true }   # what Test runs may change
+Check $r.playground "the playground"
+```
+
+**4. Try each step by hand in a session.** `start` asks first: the app has no App Model. This task's answer is no
+(the user's, normally). Then it starts Notepad++ on the hidden desktop with the profile's own settings.
+
+```powershell
+$r = api POST /api/sessions/npp/start @{ args = @{ app = $app }; background = $true }
+Check ($r.asks -eq "explore_first" -and $r.answer_with -eq "explore") "the question 'explore this app first?'"
+$r = api POST /api/sessions/npp/start @{ args = @{ app = $app; explore = $false }; background = $true }
+Check ($r.ok -and $r.result.started) "Notepad++ started"
+$r = api POST /api/sessions/npp/call/ui_snapshot @{ args = @{ interactive_only = $true } }
+Check ($r.result -match 'Scintilla') "the editor in the outline"               # [e5] pane [class="Scintilla"] ...
+$r = api POST /api/sessions/npp/call/ui_act @{ args = @{ action = "menu"; value = "File > Save As..." } }
+Check ($r.result.changes -match 'window "Save As"') "the Save As dialog opened"
+$r = api POST /api/sessions/npp/call/ui_find @{ args = @{ selector = 'window "Save As" >> edit "File name:"' } }
+Check ($r.ok -and $r.result) "the file name field"                              # its value: the proposed name
+$r = api POST /api/sessions/npp/call/ui_act @{ args = @{ action = "click"; target = 'window "Save As" >> button "Cancel"' } }
+Check $r.ok "the dialog cancelled"
+api DELETE /api/sessions/npp | Out-Null                                         # the app stays open
+$r = api POST /api/background/close @{}                                         # a run from a closed app proves the most
+Check ($r.open.Count -eq 0) "Notepad++ closed"
+```
+
+**5. Write the Script.** The selectors are the ones that worked above. The path is a `text` Parameter: a `file` one
+must exist already. `danger` marks the step that writes; the optional step answers an overwrite question only when it
+comes; `read` puts the window title into the run's result.
+
+```powershell
+$script = @'
+{"title": "Save a text as a file", "group": "Examples",
+ "app": {"window": " - Notepad\\+\\+", "process": "notepad++.exe"},
+ "params": [{"name": "text", "label": "Text", "default": "Hello"},
+            {"name": "path", "label": "File to write", "kind": "text", "required": true}],
+ "steps": [
+  {"do": "menu", "value": "File > New", "say": "Open a new tab"},
+  {"do": "wait", "target": "window[name~=\"^new [0-9]+ - Notepad\"] >> pane[class=\"Scintilla\"][name=\"\"]",
+   "say": "Wait for the empty tab"},
+  {"do": "type", "target": "window[name~=\"^new [0-9]+ - Notepad\"] >> pane[class=\"Scintilla\"][name=\"\"]", "value": "${text}",
+   "say": "Type ${text}"},
+  {"do": "menu", "value": "File > Save As..."},
+  {"do": "wait", "target": "window \"Save As\""},
+  {"do": "set_value", "target": "window \"Save As\" >> edit \"File name:\"", "value": "", "say": "Clear the file name"},
+  {"do": "type", "target": "window \"Save As\" >> edit \"File name:\"", "value": "${path}"},
+  {"do": "expect", "target": "window \"Save As\" >> edit \"File name:\"", "value": "${path}"},
+  {"do": "click", "target": "window \"Save As\" >> button \"Save\"", "danger": "writes the file"},
+  {"do": "click", "target": "window \"Confirm Save As\" >> button \"Yes\"", "optional": true, "timeout": 2,
+   "danger": "overwrites the file"},
+  {"do": "wait", "target": "window \"Save As\"", "state": "gone"},
+  {"do": "read", "target": "window[name$=\" - Notepad++\"]", "as": "title", "what": "name", "say": "Read the window title"}],
+ "postcondition": [{"target": "pane[class=\"Scintilla\"][name=\"${text}\"]", "state": "exists"}]}
+'@ | ConvertFrom-Json
+$saved = api POST "/api/apps/$app/scripts" @{ script = $script }
+$sid = $saved.id
+Check ($sid -eq "save-a-text-as-a-file" -and $saved.revision -eq 1) "the Script saved"
+```
+
+**6. Test run it, answering the questions the task already answers.** A request may ask several questions in turn; each
+409 names the field that answers it (THE CONTRACT, Questions). Here the task says yes to writing the file, and a copy of
+Notepad++ of its own is what the profile is for. Any other question goes to the user.
+
+```powershell
+$answers = @{ confirm = $true; new_instance = $true }
+function Send-Answered($path, $body) {
+    while ($true) {
+        $r = api POST $path $body
+        if (-not $r.asks) { return $r }
+        Write-Host "question $($r.asks): $($r.error)"
+        if (-not $answers.ContainsKey($r.answer_with)) { throw "ask the user: $($r.error)" }
+        $body[$r.answer_with] = $answers[$r.answer_with]
+    }
+}
+$run = Send-Answered "/api/apps/$app/scripts/$sid/run" @{ test = $true; values = @{ text = "From the Test run"; path = "$work\test.txt" }; wait = $false }
+$op = Wait-Operation $run.id
+Check ($op.result.ok) "the Test run passed"
+Check ((Get-Content -Raw -Encoding UTF8 "$work\test.txt") -eq "From the Test run") "the file of the Test run"
+```
+
+**7. Publish it, run it with another value, and check the file.** The run's record stays on disk after the operation is
+forgotten; `outputs` holds what the `read` step read.
+
+```powershell
+$r = api POST "/api/apps/$app/scripts/$sid/publish" @{}
+Check ($r.published -eq 1) "published"
+$run = Send-Answered "/api/apps/$app/scripts/$sid/run" @{ published = $true; values = @{ text = "From the published run"; path = "$work\published.txt" }; wait = $false }
+$op = Wait-Operation $run.id
+Check ($op.result.ok -and $op.result.outputs.title -like "*published.txt - Notepad++") "the published run passed"
+$rec = api GET "/api/apps/$app/scripts/$sid/runs/$($op.result.run)"
+Check ($rec.published -and $rec.revision -eq 1 -and $rec.outputs.title -eq $op.result.outputs.title) "its record"
+Check ((Get-Content -Raw -Encoding UTF8 "$work\published.txt") -eq "From the published run") "the file of the published run"
+```
+
+**8. Clean up.** Close what uiagent started on the hidden desktop; both files are saved, so nothing asks.
+
+```powershell
+$r = api POST /api/background/close @{}
+Check ($r.open.Count -eq 0) "everything closed"
 ```
 
 ## MCP TOOLS
@@ -1417,7 +1649,8 @@ line CAPITALS are your values, `[ ]` is optional, `...` may be repeated.
 All command groups from `app` to `author` (not the single commands) also take:
 - `--json`: one JSON object on stdout instead of text: `{"ok": true, ...}`, `{"ok": false, "error": ...}` or
   `{"ok": false, "question": ..., "answer": "--flag"}`. For `author` it goes after its command.
-- `--url URL`: the engine at that address (not for `call` and `session`, which need none). For `author` it goes before its command.
+- `--url URL`: the engine at that address (not for `call` and `session`: they talk to the session processes of this data
+  folder directly, without an engine; `/api/sessions` of the engine of that data folder sees the same sessions). For `author` it goes before its command.
 
 **Exit codes of every command group: 0 done; 1 failed, also wrong usage; 2 a question: nothing was done. Ask the user
 (or decide, if that is yours to decide) and give the command again with the flag it names.**
@@ -2089,15 +2322,19 @@ author status
 ### `profile.json`: how the app is started
 
 Without it an app is started plainly: with the user's own session or settings, or with a question such as Eclipse's workspace
-launcher. To start it on data of its own, write `profile.json` (UTF-8) into the app's `model_dir` before the first start:
+launcher. To start it on data of its own, write `profile.json` into the app's `model_dir` before the first start
+(`POST /api/apps/APP/profile`, or the file itself, UTF-8):
 
 ```json
 {"open_project": ["${app_exe}", "-data", "${project}", "-nosplash"],
  "new_instance": ["${app_exe}", "-data", "D:\\work\\playground", "-nosplash"]}
 ```
 
-- `open_project`: the command line that opens the app on a Project; `${project}` is the Project's path. Chats, Test runs and
-  Explorations on the playground start a closed app with it.
+- `open_project`: the command line that opens the app on a Project; `${project}` is the Project's path (a folder, or a file
+  for an app whose Project is a file: vFlash's `.vflashpack`). Chats, Test runs and Explorations on the playground start
+  a closed app with it. When the app shows another Project a run asks `project_open`: `switch: "open"` opens the target in
+  the running app, `"restart"` closes the app (unsaved work is lost) and starts it on the target, `"here"` runs in what is
+  open now.
 - `new_instance`: the command line of a second, separate instance, for `--new-instance`. Also used for the playground when
   there is no `open_project` (a background chat on the playground then starts it even while the user has the app open),
   and by an Exploration that has no playground.
@@ -2112,7 +2349,8 @@ launcher. To start it on data of its own, write `profile.json` (UTF-8) into the 
   exist. A new one looks for updates: `<NotepadPlus><GUIConfigs><GUIConfig name="noUpdate">yes</GUIConfig></GUIConfigs></NotepadPlus>` in
   its `config.xml` turns that off.
 
-`call ui_start --app APP --new-instance --background` uses `new_instance`; without `--new-instance` it starts the app plainly. An
+In the background (and through `POST /api/sessions/NAME/start`) an app that runs nowhere is started with `new_instance`
+when that line has settings of its own; `call ui_start --app APP --new-instance --background` uses it too. An
 app that isn't registered, in PowerShell: `call ui_attach --launch '"C:\...\app.exe" ARGUMENTS' --background`. Name the `.exe`:
 with a script, a shortcut or PowerShell in its place uiagent can't tell which app starts, and asks (exit 2, `--new-instance`).
 
@@ -2228,7 +2466,10 @@ plan without the second command. `follow` and `--follow` exit 1 when the job fai
 until the engine stops; their reports stay in the App Model's `runs` folder.
 
 **What it won't do.** It never presses OK, Finish, Apply, Save, Yes, Create or Done. It skips items whose name says delete,
-remove, exit, install, update, run, build, save, import, export, replace and the like (`pruned`, "deny list"). File and print dialogs
+remove, exit, install, update, run, build, save, import, export, replace and the like, and what writes to a device: flash,
+program, download, upload, erase, write, burn, unlock, calibrate (`pruned`, "deny list"). For an app that writes to hardware
+(vFlash) add the app's own words in its language to `deny` in `profile.json` **before** the first plan (`"deny":
+"(?i)flashen|programmieren|löschen|reset"`), and read the plan's screens before you start it. File and print dialogs
 are closed untouched. When a dialog can't be closed, it stops.
 
 **What it may do.** It opens the app's dialogs and types into their fields. In an app whose settings apply at once (Notepad++
@@ -2329,8 +2570,9 @@ uiagent.exe background close
 `--background` starts and drives the app on a separate hidden desktop: no window appears, the focus and the mouse stay
 with the user, who can keep working. The reading commands need it too to see an app that runs there.
 
-- **`--start` alone starts the app plainly**, with the user's own settings and open files. With `--new-instance` it is started by the
-  `new_instance` command of its `profile.json`: use that whenever the app has one.
+- **An app is started with its own settings when it can be**: in the background, a run, a session's `start` and `--start`
+  use the `new_instance` command of its `profile.json` (unless that says `shares_user_settings`). Without one it starts
+  plainly, with the user's own settings and open files: write the profile first.
 - **The app stays open there after the run**, passed or failed. Each one is printed:
   `::open notepad++.exe (pid 1234) still runs in the background; ...`. The next `--background` run uses it.
 - **`background close`** closes what uiagent started there and nothing else (a PID: only that one). Exit 0 closed,
@@ -2407,15 +2649,32 @@ two WORKED EXAMPLES.
 | `check`, `uncheck`, `toggle` | `target` | a checkbox. `check` with `"value": "${flag}"` ticks or unticks it as the checkbox Parameter says |
 | `expand` | `target` | opens a tree item or a combobox |
 | `close` | `target` | closes a window or dialog |
-| `wait` | `target`, maybe `state` | waits until it holds: `exists` (default), `gone`, `enabled`, ... |
+| `wait` | `target`, maybe `state` and other check keys | waits until it holds: `exists` (default), `gone`, `enabled`, `"range_at_least": 100` (a progress bar), ... |
 | `expect` | `target` and a check, or `checks`: a list of them | fails when the check doesn't hold in time |
+| `read` | `target`, `as`: a name; maybe `what`: `value`, `name`, `text`, `range_value` | puts the target's value (default: its value, else its name, which is what a status text shows) into the run's result as `outputs.NAME` |
 
 Any step may also have `say` (the text that people see), `danger` (what could be lost, see RULES FOR THE AGENT), `timeout` (seconds to
-wait for the control or the check; default 10) and `each` (below). An action may have `expect`: a list of checks made right after it.
+wait for the control or the check; default 10, no upper limit), `optional` and `each` (below). An action may have `expect`: a list of
+checks made right after it.
+
+- **`"optional": true`**: when the target does not appear within the step's `timeout`, the step is skipped (`skipped: true` in
+  the run, not a failure). For a dialog that comes only sometimes ("Overwrite?", "Already up to date"): `{"do": "click",
+  "target": "window \"Confirm Save As\" >> button \"Yes\"", "optional": true, "timeout": 3}`. More branching than that: a
+  Python Script (THE CONTRACT, the end).
+- **A long busy action** (a flash of 20 minutes): one `wait` with a `timeout` above the longest time it can take, on what
+  shows the end: `{"do": "wait", "target": "progressbar", "range_at_least": 100, "timeout": 1800}`, or a status text with
+  `name_contains`. While the app does not answer (its window is busy), `wait`, `expect` and finding a target keep trying
+  until their `timeout`; only then does the step fail, with `does not answer`. A cancel ends the waiting step within about a
+  second.
+- **The result of a run**: `{"do": "read", "target": "text#status", "as": "result"}` puts what the status text says into the
+  run's `outputs` (`result.outputs` of the operation, `outputs` of `GET .../runs/RUN`). A failed run keeps what was read
+  before the failure. A password field is never read.
 
 **A check**: `{"target": SELECTOR, "state": STATE}`. States: `exists`, `gone`, `enabled`, `disabled`, `checked`, `unchecked`, `selected`,
 `expanded`, `collapsed`. Instead of `state`, or next to it: `name`, `value` (the exact text), `name_contains`, `value_contains`, `text_contains`,
-`value_matches` (a regular expression), `count` (how many controls match). These look at the first control that matches. A key or state
+`value_matches` (a regular expression), `count` (how many controls match), `range_value` and `range_at_least` (a number: a progress
+bar or slider's value, equal or at least). These look at the first control that matches. `ui_wait` and `ui_verify` take the
+same; `focused` and `visible` are `ui_wait`'s only. A key or state
 that uiagent doesn't know is refused, with its name, when the Script is saved (`script save`) or imported (`operator import`). A
 Script saved before that rule still opens, and its run fails at that check.
 
@@ -2428,12 +2687,17 @@ Script saved before that rule still opens, and its run fails at that check.
 | `checkbox` | `true` or `false` |
 | `choice` | one of its `options`: `["Debug", "Release"]` |
 | `checklist` | several of its `options`; the step with `"each": "NAME"` runs once per chosen item, with `${NAME}` as that item |
-| `file`, `folder` | a path that exists |
+| `file`, `folder` | a path that exists (a file to be written does not exist yet: give it `kind: text`) |
 
 `"project": true` on a `file` or `folder` Parameter marks the one that names the Project to work on.
 
 **A good Script** waits for each window before it uses it, checks after each action that matters, works from a fresh start of the
 app, says in its title or description what it leaves behind, and has as Parameters only the values that the user wants to change.
+
+`type` sends the text as keystrokes: in the JSON, `\n` (a newline in the string) is Enter and `\t` Tab; `{F12}` is a named key
+and `{{` / `}}` a brace. A Parameter's value is typed as it is: its braces are text, never key names. A Windows file dialog
+(Save As, Open) takes a typed name: clear the `File name:` field with `set_value` `""`, `type` the path, `expect` its
+`value`, click `Save` (WORKED EXAMPLE: NOTEPAD++ OVER HTTP).
 
 Some text areas have no name of their own (Notepad++'s editor is `pane [class="Scintilla"]`): the text they hold is shown as their
 name. `type` into them works, `set_value` does not. To check the text: `pane[class="Scintilla"][name="..."]`. Windows leaves a single
@@ -2591,10 +2855,8 @@ $d = "$env:LOCALAPPDATA\uiagent\release-test"
 foreach ($f in 'uiagent.zip','AGENT_MANUAL.md','uiagent-tests.zip','SHA256SUMS.txt') {
   curl.exe -fL --retry 3 --create-dirs -o "$d\$f" "https://github.com/sanu443/uiagent/releases/download/test-latest/$f"
 }
-foreach ($l in Get-Content "$d\SHA256SUMS.txt") {
-  $h, $n = $l -split '\s+', 2
-  if ((Get-FileHash "$d\$n" -Algorithm SHA256).Hash -ne $h) { throw "$n does not match SHA256SUMS.txt" }
-}
+foreach ($l in Get-Content "$d\SHA256SUMS.txt") { $h, $n = $l -split '\s+', 2        # lines are "HASH  NAME"
+  if ((Test-Path "$d\$n") -and (Get-FileHash "$d\$n" -Algorithm SHA256).Hash -ne $h) { throw "$n does not match SHA256SUMS.txt" } }
 tar.exe -xf "$d\uiagent.zip" -C $d
 Expand-Archive -Force "$d\uiagent-tests.zip" $d
 Set-Location $d
@@ -2736,7 +2998,7 @@ When one of these applies, tell the user. Don't work around it silently.
 - A value with `"` in it, put into a selector through `${...}`, can break that selector.
 
 **Speed.** Reading a tree takes about a second, a step 1 to 4 seconds, more in an app with thousands of controls. Each command also needs the
-start of the exe, a few seconds. `call` is for finding out, a Script is for running.
+start of the exe, about 0.3 s (THE ENGINE). `call` is for finding out, a Script is for running.
 
 **Exploration** knows dangerous items by English names only, doesn't enter file dialogs, and may list a value as rejected that the form only
 commented on. What it wrote is a hint until a run confirmed it.
@@ -2756,7 +3018,7 @@ one.
 | first start after a download takes a few seconds | Normal: antivirus scans the new files once; later starts take about 0.3 s |
 | `no window matches` / `window not found` | Wrong title regex: run `windows`. The app may show a splash or a login dialog first: wait, then attach again |
 | tree is empty or `access denied` reading the app | The app runs elevated (as administrator) and uiagent does not. Run uiagent at the same level, or report it |
-| `... does not answer: its window ... handled no message` | The app hangs or is busy. Wait and read again; when it stays so, the app needs the user |
+| `... does not answer: its window ... handled no message` | The app hangs or is busy. Wait and read again (a Script step waits until its `timeout`). When it stays so on the hidden desktop, where the user can't reach it: `POST /api/background/close {pids: [PID], force: true}` (`background close PID --force`) ends it; tell the user that its unsaved work is lost |
 | `ui_act` says ok but nothing changed | The control ignores the UIA pattern. Try `type` (posted keystrokes); with permission `ui_policy keyboard` |
 | `session 'default' ended: ...` or `no session 'default'` | Its app closed, it was unused too long, or nothing was attached: `call ui_attach` again |
 | `PolicyRefused` | The action needs a higher input policy than `UIAGENT_MAX_POLICY` allows on this PC, or that variable has a value nobody knows (the message says which) |
