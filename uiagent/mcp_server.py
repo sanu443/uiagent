@@ -116,8 +116,10 @@ CHECK = {"type": "object", "properties": {
 TOOLS = [
     ("ui_windows", "List top-level windows (title, process, pid).", _schema({"filter": S})),
     ("ui_attach", "Choose the application to work on: by window title regex, process name or pid. "
-                  "Optionally launch it first (launch = command line). In a Studio chat it always attaches to the "
-                  "chat's app (its window pattern and process), never to another window. new_instance=true: with launch, only "
+                  "Optionally launch it first (launch = command line; name the program's .exe itself: what a script or shortcut "
+                  "starts can't be checked in the background). In a Studio chat it always attaches to the "
+                  "chat's app (its window pattern and process), never to another window, and launch needs the user's approval of that command line; "
+                  "prefer ui_start. new_instance=true: with launch, only "
                   "after the user chose a second instance of an app that is open on their desktop. explore: the user's answer to "
                   "'explore this app first?' (true or false), only after you asked; it is remembered.",
      _schema({"window": S, "process": S, "pid": {"type": "integer"}, "launch": S, "timeout": N, "new_instance": B,
@@ -266,7 +268,8 @@ class Server:
 
     def _guard(self, name: str, a: dict):
         """Refuse a state-changing action outside a Sandbox until the user approved it (explore/gate.py; ui_goto and
-        ui_learn always count as one, as they act by themselves); keep recipe files inside the App Model (the agent
+        ui_learn always count as one, as they act by themselves; so do `ui_attach(launch=…)` of anything but the chat's
+        app as it is, and a second instance); keep recipe files inside the App Model (the agent
         has no general file write). Returns (gate, approvals the call relies on) for `call` to spend once it ran."""
         from pathlib import Path
         if name == "ui_recipe_save" and self._folder():
@@ -276,13 +279,19 @@ class Server:
                 raise PermissionError("recipes are saved inside the App Model (recipes/): give a file name only")
             a["path"] = str(p)
             return None, []
-        if name not in GATED or not os.environ.get("UIAGENT_SAFETY") or (
-                name in ("ui_start", "ui_attach") and not a.get("new_instance")):
+        if name not in GATED or not os.environ.get("UIAGENT_SAFETY"):
             return None, []
+        command = a.get("launch") if name == "ui_attach" else None
+        if name in ("ui_start", "ui_attach") and not a.get("new_instance"):
+            from .registered import plain
+            if not command or plain(command):       # the chat's own app, as it is: the already-open rule is enough
+                return None, []
         from .explore.gate import Gate
         gate = Gate.from_env(self._model())
         if name in ("ui_goto", "ui_learn"):         # tools that act by themselves: the whole call is the action
             return gate, [gate.check(name, name[3:], str(a.get("screen") or a.get("goal") or ""))]
+        if command:                                 # the user decides about this very command line
+            return gate, [gate.check(name, "new_instance" if a.get("new_instance") else "launch", f"`{command}`")]
         if name in ("ui_start", "ui_attach"):
             return gate, [gate.check(name, "new_instance", os.environ.get("UIAGENT_APP_NAME") or "instance of the app")]
         if name == "ui_act":
@@ -321,12 +330,13 @@ class Server:
 
     # ---- tool implementations -------------------------------------------------
     def call(self, name: str, a: dict):
+        from . import background as BG
         self._reattach(name)
         gate, approvals = self._guard(name, a)
         try:
             out = self._call(name, a)
-        except (LookupError, PermissionError, SelectorError):   # nothing was pressed (not attached, no such
-            raise                                   # control, refused by input policy, a malformed selector): kept
+        except (LookupError, PermissionError, SelectorError, BG.AlreadyOpen):   # nothing was pressed (not attached, no such
+            raise                   # control, refused by input policy, a malformed selector) or started: kept
         except Exception:
             if gate:
                 gate.spend([r for r in approvals if r])

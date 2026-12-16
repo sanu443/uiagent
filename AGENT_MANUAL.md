@@ -896,7 +896,8 @@ launcher. To start it on data of its own, write `profile.json` (UTF-8) into the 
   its `config.xml` turns that off.
 
 `call ui_start --app APP --new-instance --background` uses `new_instance`; without `--new-instance` it starts the app plainly. An
-app that isn't registered, in PowerShell: `call ui_attach --launch '"C:\...\app.exe" ARGUMENTS' --background`.
+app that isn't registered, in PowerShell: `call ui_attach --launch '"C:\...\app.exe" ARGUMENTS' --background`. Name the `.exe`:
+with a script, a shortcut or PowerShell in its place uiagent can't tell which app starts, and asks (exit 2, `--new-instance`).
 
 ## WITHOUT CLAUDE OR COPILOT CLI
 

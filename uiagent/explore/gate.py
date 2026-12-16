@@ -17,7 +17,7 @@ never-press lists (OK, Finish, Apply, Save, Delete, Run …; crawler.py) or on E
 control the App Model's Screen cards list as dangerous; when it sends keys that commit (Enter, Ctrl/Alt chords,
 Delete); when it types a line break; or when it is a whole tool that acts by itself: `ui_goto` (replays the
 recorded clicks and menu entries to a screen) and `ui_learn` (explores and practises; actions `goto` / `learn`,
-always gated in `ask`); or when it starts a second instance of an app the user has open (`ui_start`, `new_instance`). Typing into a field, selecting, expanding, closing a dialog and reading
+always gated in `ask`); or when it starts a second instance of an app the user has open (`new_instance`) or any command line (`ui_attach`, `launch`; the label is that command line). Typing into a field, selecting, expanding, closing a dialog and reading
 never do.
 
 Approval requests are files in the approvals folder, `<id>.json` = `{id, tool, action, label, value, text, status:
@@ -85,6 +85,8 @@ class Gate:
             return f"learning {label!r} explores the app and practises the workflow"
         if action == "new_instance":
             return f"starting a second {label} while one is open"
+        if action == "launch":
+            return f"starting {label}"
         if action == "menu":
             path = str(value or label)
             return f"menu {path}" if DENY.search(path) or EXTRA.search(path) else None

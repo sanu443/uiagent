@@ -124,7 +124,7 @@ mouse; `uiagent mcp-config --background` prints that entry ([docs/background.md]
 | Tool | What it does |
 |---|---|
 | `ui_windows` | list top-level windows |
-| `ui_attach` | pick the app (window title regex / process / pid), optionally `launch` it; in a Studio chat, always the chat's app window. An app without an App Model is said in the reply (`app_model`): ask the user whether to explore it first, `explore` = their answer |
+| `ui_attach` | pick the app (window title regex / process / pid), optionally `launch` it; in a Studio chat, always the chat's app window, and `launch` needs the user's approval of that exact command line. In the background a command line whose program can't be known is a question. An app without an App Model is said in the reply (`app_model`): ask the user whether to explore it first, `explore` = their answer |
 | `ui_start` | start a registered app (Studio's, or the workspace's `app.json`) and attach to it, attach only when it runs; asks first when the app is open on another desktop (`new_instance`); in a Studio chat, always the chat's app. `explore`: as for `ui_attach` |
 | `ui_snapshot` | compact outline of all the app's windows and dialogs (`root`, `interactive_only`, `max_nodes`, `max_depth`) |
 | `ui_find` | elements matching a selector, each with its stable selector |

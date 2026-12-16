@@ -357,7 +357,8 @@ def detach(args, desktop: Optional[str] = None, log=None, cwd=None, env: Optiona
 def _is_app(app: dict, w: dict) -> bool:
     exe = (app.get("exe") or "").strip('" ')
     uri = bool(re.match(r"[\w.+-]{2,}:", exe))
-    known = {x.lower() for x in (app.get("process"), None if uri else os.path.basename(exe)) if x}
+    names = (app.get("process"), None if uri else os.path.basename(exe))
+    known = {x.lower() for x in names if x and not x.lower().endswith((".cmd", ".bat", ".lnk"))}     # never a process's name
     if known and not uri:
         return w["process"].lower() in known
     if known and w["process"].lower() not in known:
