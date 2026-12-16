@@ -6,7 +6,7 @@ Shared decisions: [spec](../spec.md).
 
 **Blocked by:** 04, 07, 08
 
-**Status:** ready-for-agent
+**Status:** ready-for-human (merged into http-api; boxes 5 acceptance run and 6 publishing wait for the user; the gate is closed by 2 Survey tests, fixed in the review)
 
 - [x] `release-tests/run-tests.ps1` drives Studio functions through the API (`Invoke-RestMethod`, PowerShell 5.1 and 7) and target apps through the API or MCP; still no Python needed; its unit tests pass
 - [x] `publish-release.ps1` runs the black-box suite on the build it staged and stages nothing for publishing when a test fails or a required app is skipped; says whether the LLM group ran on this build
