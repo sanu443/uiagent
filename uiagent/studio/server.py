@@ -8,7 +8,8 @@ bar); Edge can also install it as an app (it is a PWA). API (JSON unless noted):
   GET  /api/state                         settings, apps, provider sign-in (fast), version, api (studio/api.py)
   GET  /api/engine;  POST /api/engine/stop   this server as a process (studio/engine.py); the page holds
                                           /api/engine open as an EventSource, so an open window is counted
-  POST /api/settings                      patch settings
+  POST /api/settings                      patch settings; 400 naming the key when one is unknown or its value
+                                          wrong (store.check_settings), and then nothing is saved
   GET  /api/providers/<p>/status?deep=1   sign-in state; deep opens a session to prove it (Copilot)
   POST /api/providers/<p>/login           {host?} opens the CLI's sign-in in a console window
   POST /api/providers/<p>/token           {token, host?} Copilot: store a fine-grained PAT (a classic ghp_ one: 400)
@@ -386,7 +387,9 @@ class Handler(BaseHTTPRequestHandler):
         if p[:1] == ["engine"]:
             return E.route(self, method, p[1:])
         if p == ["settings"] and method == "POST":
-            return self._json(S.save_settings(self._body()))
+            b = self._body()
+            S.check_settings(b)                                 # nothing is saved when one key is wrong
+            return self._json(S.save_settings(b))
         if p == ["chats"]:                                     # every app's chats, a Script's too (`uiagent chat list`)
             return self._json({"chats": [self._listed(a, c) for a in S.apps() for c in CH.list_all(a)]})
         if p == ["tools"]:

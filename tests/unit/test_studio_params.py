@@ -119,6 +119,19 @@ def test_invalid_choice_empty_required_field_or_missing_path_is_refused_and_noth
     assert ticked(app) == ["Add sample code", "Core", "Tests"]                # checkbox + one tick per item
 
 
+def test_a_checkbox_value_that_is_neither_true_nor_false_is_refused(studio):
+    """Found by the black-box suite (http-api ticket 05): `wrap=maybe` ran as false; only the command refused it."""
+    a, sid, _ = authored(studio, MORE)
+    url = f"/api/apps/{a['id']}/scripts/{sid}"
+    for wrong in ("maybe", 2, ["true"]):
+        code, pre = studio("POST", f"{url}/preview", {"values": {"sample": wrong}})
+        assert code == 200 and pre["ok"] is False and "true or false" in pre["errors"]["sample"], (wrong, pre)
+    for right in (True, False, "true", "No", "", None):
+        assert "sample" not in studio("POST", f"{url}/preview", {"values": {"sample": right}})[1]["errors"], right
+    code, r = studio("POST", f"{url}/run", {"values": {"sample": "maybe"}})
+    assert code == 400 and "sample" in r["errors"] and studio.apps == []
+
+
 def test_a_choice_offers_the_values_exploration_measured_and_required_comes_from_the_probe(studio):
     a, sid, _ = authored(studio)
     measured(a, {"Template": {"required": True, "source": "measured", "accepted": ["Empty", "Plugin"], "rejected": []},

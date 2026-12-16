@@ -368,3 +368,16 @@ def test_a_file_that_is_being_read_is_written_a_moment_later(tmp_path):
     threading.Timer(0.3, reader.close).start()
     S._write_json(f, {"pid": 1})
     assert json.loads(f.read_text()) == {"pid": 1} and list(tmp_path.iterdir()) == [f]
+
+
+def test_a_wrong_setting_is_refused_by_the_route_and_changes_nothing(server):
+    """POST /api/settings checks what `settings set` checks (found by the black-box suite, http-api ticket 05): an
+    unknown key, a value outside a setting's choices or a number that isn't one is a 400, and nothing is saved."""
+    status, before = call(server, "POST", "/api/settings", {"provider": "claude", "models": {"claude": "opus"}})
+    assert status == 200 and before["provider"] == "claude" and before["models"]["claude"] == "opus"
+    for wrong, named in (({"provider": "nobody"}, "provider"), ({"no_such_key": 1}, "no_such_key"),
+                         ({"sidebar": "middle"}, "sidebar"), ({"approval_wait": "soon"}, "approval_wait"),
+                         ({"models": {"nobody": "x"}}, "models.nobody"), ({"provider": "copilot", "x": 1}, "x")):
+        status, said = call(server, "POST", "/api/settings", wrong)
+        assert status == 400 and named in said["error"], (wrong, said)
+    assert call(server, "GET", "/api/state")[1]["settings"] == before

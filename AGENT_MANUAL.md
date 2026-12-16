@@ -488,8 +488,9 @@ that field:
 `POST` the same route with `{"answer": "yes"}` or `"no"` answers it.
 
 **Event streams.** Long work (a Script run, a chat turn, a job) answers `text/event-stream`: lines `data: {JSON}`, the event's
-name in its `type`, ending with `done` (`exit` for a Python Script). A chat turn and a job can be followed again by their id
-(`GET /api/apps/APP/chat/events?chat=ID`, `GET /api/apps/APP/jobs/JOB/events`), from their first event.
+name in its `type`, ending with `done` (`exit` for a Python Script; a failed Test run adds `repair` after `done`). A chat
+turn and a job can be followed again by their id (`GET /api/apps/APP/chat/events?chat=ID`,
+`GET /api/apps/APP/jobs/JOB/events`), from their first event.
 
 ## COMMANDS
 

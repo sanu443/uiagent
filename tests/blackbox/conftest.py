@@ -113,8 +113,19 @@ def box(request):
     if failed or problems or config.getoption("--keep"):
         _kept.append(folder)
     else:
-        shutil.rmtree(folder, ignore_errors=True)
+        remove(folder)
     assert not problems, f"the Box did not close cleanly ({folder}): {problems}"
+
+
+def remove(folder: Path, seconds: float = 20):
+    """Remove a passed test's folder. A process of the Box that is still ending (the engine after its stop) holds its
+    files for a moment, so try again for a while instead of leaving a copy of the exe behind."""
+    end = time.monotonic() + seconds
+    while True:
+        shutil.rmtree(folder, ignore_errors=True)
+        if not folder.exists() or time.monotonic() > end:
+            return
+        time.sleep(1)
 
 
 def pytest_terminal_summary(terminalreporter, config):

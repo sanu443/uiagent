@@ -1,7 +1,9 @@
 """The Box: one test's own world for the exe. A new folder with a copy of `uiagent.exe` and `AGENT_MANUAL.md`, its own data,
 log, map and workspace folders, its own hidden desktop, port 0 (a free one) and its own LOCALAPPDATA (sessions and
 background records), in an environment without Python or the repo. Every process it starts is recorded by pid and creation
-time and ended at `close`, and only those. Guide: docs/blackbox-tests.md. Never imports uiagent."""
+time and ended at `close`, and only those. Tests drive Studio's functions through the engine's API (`box.api`, an engine
+started once per Box from its copy of the build) and the target app through the exe's commands (`box.run`).
+Guide: docs/blackbox-tests.md. Never imports uiagent."""
 import itertools
 import json
 import os
@@ -16,11 +18,14 @@ from pathlib import Path
 import pytest
 
 from . import procs
+from .api import Api
 
 ROOT = Path(__file__).resolve().parents[2]
 DEMO = ROOT / "tests" / "fixtures" / "demo_app.ps1"
 NOTEPAD_PP = Path(os.environ.get("UIAGENT_NOTEPADPP", r"C:\Program Files\Notepad++\notepad++.exe"))
 ECLIPSE = Path(os.environ.get("UIAGENT_ECLIPSE", r"C:\Users\Administrator\tools\eclipse\eclipse.exe"))
+CSC = Path(os.environ.get("SystemRoot", r"C:\Windows")) / r"Microsoft.NET\Framework64\v4.0.30319\csc.exe"
+FAKES = Path(__file__).resolve().parent / "fakes"
 
 # What the exe keeps of the caller's environment (as acceptance-test.ps1 does); everything else, PYTHON* included, is gone.
 KEEP = ["SystemRoot", "windir", "SystemDrive", "ComSpec", "PATHEXT", "TEMP", "TMP", "USERPROFILE", "HOMEDRIVE", "HOMEPATH",
@@ -61,7 +66,8 @@ class Box:
         """The Box of an earlier run that was killed before it could close (its `running.json`), to close it now."""
         b = cls.__new__(cls)
         b.dir = Path(folder)
-        b.exe, b.data, b.logs, b.workspace, b.trees = (b.dir / x for x in ("uiagent.exe", "data", "logs", "workspace", "trees"))
+        b.exe, b.data, b.logs, b.workspace, b.trees = (b.dir / x for x in (EXE, "data", "logs", "workspace", "trees"))
+        b.path, b._api = [], None
         b._mark = b.dir / "running.json"
         mark = json.loads(b._mark.read_text(encoding="utf-8"))
         b.desktop, b.started = mark["desktop"], [tuple(x) for x in mark["started"]]
@@ -70,8 +76,7 @@ class Box:
     def __init__(self, folder: Path, exe: Path, manual: Path):
         self.dir = Path(folder)
         self.dir.mkdir(parents=True)
-        self.exe = self.dir / "uiagent.exe"
-        shutil.copy2(exe, self.exe)
+        self.exe = copy_build(exe, self.dir)
         shutil.copy2(manual, self.dir / "AGENT_MANUAL.md")
         self.data, self.logs, self.workspace = self.dir / "data", self.dir / "logs", self.dir / "workspace"
         self.trees = self.dir / "trees"
@@ -79,6 +84,8 @@ class Box:
             d.mkdir(parents=True, exist_ok=True)
         self.desktop = f"uiagent-bb-{os.getpid()}-{next(_count)}-{uuid.uuid4().hex[:4]}"
         self.started = []                       # (pid, creation time) of every process this Box started
+        self.path = []                          # folders put before PATH (a fake provider CLI: `fake_claude`)
+        self._api = None                        # the engine's API, once started (`api`)
         self._mark = self.dir / "running.json"  # what a later run's sweep needs if this one is killed
         self._save()
 
@@ -86,13 +93,72 @@ class Box:
     def env(self, **more) -> dict:
         env = {k: os.environ[k] for k in KEEP if k in os.environ}
         d = self.data
-        env.update(PATH=plain_path(), LOCALAPPDATA=str(self.dir / "localappdata"), UIAGENT_DESKTOP=self.desktop,
+        env.update(PATH=os.pathsep.join([*map(str, self.path), plain_path()]), LOCALAPPDATA=str(self.dir / "localappdata"), UIAGENT_DESKTOP=self.desktop,
                    UIAGENT_STUDIO_DIR=str(d / "studio"), UIAGENT_MODEL_DIR=str(d / "models"), UIAGENT_DOCS_ROOT=str(d / "docs"),
                    UIAGENT_MAP_DIR=str(d / "map"), UIAGENT_LOG=str(self.logs), UIAGENT_STUDIO_PORT="0",
                    UIAGENT_WORKSPACE=str(self.workspace))
         env.update({k: str(v) for k, v in more.items()})
         return env
 
+    # -- the engine and its API ------------------------------------------------------------------------------------
+    @property
+    def api(self) -> Api:
+        """The engine's API for this Box's data folder (tests/blackbox/api.py), started at the first use (`engine`)."""
+        if self._api is None:
+            self._api = self.engine()
+        return self._api
+
+    def engine(self, env: dict = None) -> Api:
+        """Start the build's engine (`engine start --background`: `studio --auto` on this Box's hidden desktop, port 0)
+        for this Box's data folder, or for the data folder of `env` (a clean one, for an import), and return its API.
+        Its pid is recorded, so it ends at `close` even if a test does not stop it. Set `path` (`fake_claude`) before:
+        the engine keeps the PATH it started with."""
+        info = self.run("engine", "start", "--background", "--json", env=env).json()
+        assert info["desktop"] == self.desktop and info["started_by"] == "command", info
+        self.own(info["pid"])
+        return Api(info["url"], self.dir / "commands.log")
+
+    def fake_claude(self, answer: str = "Done.") -> Path:
+        """A fake `claude` CLI first on this Box's PATH: call it before the engine starts. Built from fakes/claude.cs
+        with .NET Framework's csc.exe, no Python. `auth status` says signed in as fake@example.invalid; a chat turn
+        answers with the text in `answer.txt` (change it between turns), after `delay.txt` seconds if that file exists
+        (a cancel ends the wait). It writes its arguments to `calls.txt` and each message to `inbox.txt`. No LLM is
+        called. Returns its folder."""
+        assert self._api is None, "fake_claude must come before the engine starts"
+        if not CSC.exists():
+            pytest.skip(f"csc.exe of .NET Framework 4 is not at {CSC}: no fake claude")
+        folder = self.dir / "fake-claude"
+        folder.mkdir()
+        r = subprocess.run([str(CSC), "/nologo", "/target:exe", f"/out:{folder / 'claude.exe'}", str(FAKES / "claude.cs")],
+                           capture_output=True, text=True, creationflags=subprocess.CREATE_NO_WINDOW)
+        assert r.returncode == 0, r.stdout + r.stderr
+        (folder / "answer.txt").write_text(answer, encoding="utf-8")
+        self.path.insert(0, folder)
+        return folder
+
+    def add_app(self, name: str, exe, **fields) -> str:
+        """Register an app with Studio (`POST /api/apps`); returns its id. `fields`: process, window, model_dir, ..."""
+        rec = self.api.post("/api/apps", {"name": name, "exe": str(exe), **{k: str(v) for k, v in fields.items()}})
+        return rec["id"]
+
+    def register_notepad_pp(self, playground: bool = True) -> str:
+        """Notepad++ as a Studio app of this Box, through the API, for runs that the engine starts on the Box's hidden
+        desktop: an App Model folder in the Box whose `profile.json` starts Notepad++ with a settings folder of its own
+        (`notepad_pp_app`), and with `playground` a playground Project (a folder in the Box), so that Test runs may
+        change it. Returns the app's id."""
+        need(NOTEPAD_PP, "Notepad++", "UIAGENT_NOTEPADPP")
+        settings = self.notepad_pp_app()
+        model = self.dir / "npp-model"
+        model.mkdir(exist_ok=True)
+        (model / "profile.json").write_text(json.dumps({"new_instance": [
+            "${app_exe}", "-multiInst", "-nosession", f"-settingsDir={settings}"]}), encoding="utf-8")
+        app = self.add_app("Notepad++", NOTEPAD_PP, process="notepad++.exe", window=r" - Notepad\+\+", model_dir=model)
+        if playground:
+            (self.dir / "playground").mkdir(exist_ok=True)
+            self.api.post(f"/api/apps/{app}/projects", {"path": str(self.dir / "playground"), "playground": True})
+        return app
+
+    # -- commands ------------------------------------------------------------------------------------------------
     def run(self, *args, ok=0, timeout=300, input=None, env=None) -> Result:
         """`uiagent.exe ARGS` in this Box; asserts the exit code `ok` (None: any). Output is UTF-8 text."""
         t = time.monotonic()
@@ -229,6 +295,12 @@ class Box:
                 self.run("background", "close", "--force", "--timeout", 20, ok=None, timeout=120)
             for s in self.sessions():
                 self.run("session", "detach", s, ok=None, timeout=60)
+            if self._api is not None and (self.data / "studio" / "engine.json").exists():
+                self._api, api = None, self._api
+                api.post("/api/engine/stop", {"force": True}, ok=None, timeout=30)
+                end = time.monotonic() + 30
+                while (self.data / "studio" / "engine.json").exists() and time.monotonic() < end:
+                    time.sleep(0.2)
             if (self.data / "studio" / "engine.json").exists():
                 self.run("engine", "stop", "--force", ok=None, timeout=120)
         except Exception as e:                  # the exe misbehaving must not stop the pid clean-up below
@@ -245,6 +317,17 @@ class Box:
         if r.code:
             return []
         return [s["name"] for s in r.json().get("sessions", []) if s.get("running", s.get("alive", True))]
+
+
+EXE = "uiagent.exe"
+
+
+def copy_build(build: Path, folder: Path) -> Path:
+    """Put the build under test into a Box's folder; returns the exe to run there. The one place that knows the build's
+    shape (one file today), so a build of another shape changes only this function and `EXE`."""
+    exe = Path(folder) / EXE
+    shutil.copy2(build, exe)
+    return exe
 
 
 def need(program: Path, name: str, variable: str):

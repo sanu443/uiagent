@@ -76,6 +76,21 @@ def test_a_missing_or_old_exe_says_what_to_do(tmp_path):
     assert exe_problem(fake(f"uiagent {head[:7]} Now (exe, built 2026-12-16 10:00 UTC)"), head) is None
 
 
+def test_the_box_starts_the_builds_engine_once_on_its_desktop_and_ends_it(box):
+    """`box.api`: one engine for the Box's data folder, from its copy of the build, on its hidden desktop, on a free port;
+    the contract's checks hold; `close` ends it."""
+    info = box.api.get("/api/engine")
+    assert info["desktop"] == box.desktop and Path(info["data_dir"]).samefile(box.data / "studio") and info["started_by"] == "command"
+    assert info["version"].split()[1] in box.run("--version").out and info["api"] == box.api.get("/api/state")["api"]
+    assert box.api.get("/api/engine")["pid"] == info["pid"] and box.api.url == info["url"]       # the same one, once
+    assert not info["url"].endswith(":8770")                                                  # port 0: a free one
+    refused = box.api.post("/api/settings", {"provider": "claude"}, ok=403, headers={"X-Studio": ""})
+    assert "X-Studio" in refused["error"]
+    pid = procs.record(info["pid"])
+    assert box.close() == []
+    assert not procs.alive(pid) and not (box.data / "studio" / "engine.json").exists()
+
+
 def test_closing_ends_what_the_box_started_and_nothing_else(box):
     """A process of the same program (powershell.exe, as the demo app) started outside the Box survives."""
     foreign = subprocess.Popen(["powershell.exe", "-NoProfile", "-Command", "Start-Sleep 300"],

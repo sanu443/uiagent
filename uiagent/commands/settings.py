@@ -2,8 +2,7 @@
 from __future__ import annotations
 
 from . import Failed
-
-CHOICES = {"provider": ("copilot", "claude"), "sidebar": ("left", "right"), "copilot_signin": ("own", "shared")}
+from ..studio.store import SETTING_CHOICES as CHOICES
 
 
 def register(group) -> None:

@@ -82,8 +82,8 @@ chat and run routes would change what the page gets; that waits for a ticket tha
 - A route that streams answers 200 with `Content-Type: text/event-stream; charset=utf-8`, `Cache-Control: no-store` and
   `Connection: close`; the stream ends when the connection closes (no `Content-Length`).
 - Each event is one frame `data: <JSON>` and a blank line. There is no `event:`, `id:` or `retry:` line: the event's name is
-  its JSON `type`. A stream ends with `done` (or `exit` for a Python Script run); a stream cut before that is an error
-  (`client._events` raises `EngineError`).
+  its JSON `type`. A stream ends with `done` (or `exit` for a Python Script run); only a failed Test run sends one more
+  event after `done`, `repair {chat}`. A stream cut before `done` is an error (`client._events` raises `EngineError`).
 - The streams and their types: the route list in `server.py`'s docstring; the runs' in [studio.md](studio.md), the chat
   turn's in [conversations.md](conversations.md).
 - **Picking one up again** is by the thing's id, not by an event id: `GET /api/apps/<id>/chat/events?chat=<cid>` replays the

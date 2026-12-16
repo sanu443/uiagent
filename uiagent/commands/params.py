@@ -1,10 +1,8 @@
 """Parameter files (named sets of values) of a Script: list, create, change, delete; the Author's or this PC's."""
 from __future__ import annotations
 
-from ..script import TRUE, coerce_value
+from ..script import FALSE, TRUE, coerce_value
 from . import Failed, pairs, read_json, script_args
-
-FALSE = ("false", "0", "no", "off", "")
 
 
 def register(group) -> None:
