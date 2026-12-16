@@ -65,8 +65,26 @@ def test_docs_live_in_one_folder_and_sidebar_is_left(dirs, monkeypatch):
     assert S.save_app({"name": "Other"})["docs_dir"] == str(dirs / "mydocs" / "other")
 
 
+def test_a_program_that_was_only_unpacked_somewhere_is_found_on_disk(dirs, monkeypatch, tmp_path):
+    """Eclipse from a zip or its installer: in no Start menu, registry or PATH."""
+    from uiagent.studio import store as S
+    for f in ("tools/fancyide/fancyide.exe", "fancyide/java-2026/fancyide/fancyide.exe", "deep/a/b/c/d/fancyide.exe",
+              "tools/fancyide/jre/bin/java.exe", ".cache/fancyide/fancyide.exe", "AppData/Local/fancyide/fancyide.exe"):
+        (tmp_path / f).parent.mkdir(parents=True)
+        (tmp_path / f).write_text("")
+    monkeypatch.setattr(S, "_start_menu_dirs", lambda: [])
+    monkeypatch.setattr(S, "_app_paths", lambda: [])
+    monkeypatch.setattr(S, "_store_apps", lambda: [])
+    monkeypatch.setattr(S, "_unpacked_dirs", lambda: [tmp_path])
+    found = S.find_programs("fancyide")
+    assert {p["exe"] for p in found} == {str(tmp_path / "tools" / "fancyide" / "fancyide.exe"),
+                                         str(tmp_path / "fancyide" / "java-2026" / "fancyide" / "fancyide.exe")}
+    assert found[0]["source"] == "on disk" and found[0]["process"] == "fancyide.exe"
+
+
 def test_find_programs_by_name(dirs, monkeypatch, tmp_path):
     from uiagent.studio import store as S
+    monkeypatch.setattr(S, "_unpacked_dirs", lambda: [])
     exe = tmp_path / "Tools" / "fancyedit.exe"
     exe.parent.mkdir()
     exe.write_bytes(b"MZ")

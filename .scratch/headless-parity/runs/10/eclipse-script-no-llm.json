@@ -1,0 +1,134 @@
+{
+ "title": "Create a General project",
+ "group": "Projects",
+ "scope": "general",
+ "params": [
+  {
+   "name": "project_path",
+   "label": "Workspace folder",
+   "kind": "folder",
+   "project": true,
+   "group": "Workspace",
+   "default": "C:\\Users\\Administrator\\AppData\\Local\\Temp\\claude\\s\\375072392964\\scratchpad\\t10\\nocli\\eclws"
+  },
+  {
+   "name": "project_name",
+   "label": "Project name",
+   "kind": "text",
+   "default": "MyProject",
+   "required": true,
+   "group": "Project",
+   "target": "window \"New Project\" >> edit \"Project name:\"",
+   "screen": "New Project"
+  }
+ ],
+ "steps": [
+  {
+   "do": "menu",
+   "value": "Help > Welcome",
+   "say": "Show the Welcome page, so the next step works whether or not it was open"
+  },
+  {
+   "do": "wait",
+   "target": "tab \"Welcome\" >> link[name*=\"Go to the workbench\"]",
+   "state": "exists"
+  },
+  {
+   "do": "click",
+   "target": "tab \"Welcome\" >> link[name*=\"Go to the workbench\"]",
+   "say": "Go to the workbench, so Welcome doesn't cover the views"
+  },
+  {
+   "do": "wait",
+   "target": "tabitem \"Welcome\"",
+   "state": "gone"
+  },
+  {
+   "do": "menu",
+   "value": "Window > Show View > Project Explorer",
+   "say": "Open the Project Explorer, or bring it to the front"
+  },
+  {
+   "do": "wait",
+   "target": "tab \"Project Explorer\"",
+   "state": "exists"
+  },
+  {
+   "do": "expect",
+   "checks": [
+    {
+     "target": "tab \"Project Explorer\" >> treeitem \"${project_name}\"",
+     "state": "gone"
+    }
+   ],
+   "say": "Check that no project with this name is listed yet"
+  },
+  {
+   "do": "menu",
+   "value": "File > New > Project...",
+   "say": "Open the New Project wizard"
+  },
+  {
+   "do": "wait",
+   "target": "window \"New Project\"",
+   "state": "exists"
+  },
+  {
+   "do": "expand",
+   "target": "window \"New Project\" >> treeitem \"General\""
+  },
+  {
+   "do": "wait",
+   "target": "window \"New Project\" >> treeitem \"Project\"",
+   "state": "exists"
+  },
+  {
+   "do": "select",
+   "target": "window \"New Project\" >> treeitem \"Project\"",
+   "say": "Choose General > Project",
+   "expect": [
+    {
+     "target": "window \"New Project\" >> button \"Next\"",
+     "state": "enabled"
+    }
+   ]
+  },
+  {
+   "do": "click",
+   "target": "window \"New Project\" >> button \"Next\""
+  },
+  {
+   "do": "wait",
+   "target": "window \"New Project\" >> edit \"Project name:\"",
+   "state": "exists"
+  },
+  {
+   "do": "set_value",
+   "target": "window \"New Project\" >> edit \"Project name:\"",
+   "value": "${project_name}",
+   "expect": [
+    {
+     "target": "window \"New Project\" >> button \"Finish\"",
+     "state": "enabled"
+    }
+   ]
+  },
+  {
+   "do": "click",
+   "target": "window \"New Project\" >> button \"Finish\""
+  },
+  {
+   "do": "wait",
+   "target": "window \"New Project\"",
+   "state": "gone"
+  }
+ ],
+ "postcondition": [
+  {
+   "target": "tab \"Project Explorer\" >> treeitem \"${project_name}\"",
+   "state": "exists"
+  }
+ ],
+ "status": "draft",
+ "app": {}
+}

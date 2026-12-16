@@ -73,7 +73,6 @@ known cost or gap; **risk** = may misbehave, not proven either way. Evidence for
 `.scratch/headless-parity/runs/09-agent-made-scripts.md`)
 - A chat on the playground makes a Project Script whose Parameter default is that PC's playground path. To use it
   elsewhere, ask in its chat to make it general.
-- `script repair` opens its chat with the provider in the settings, not the one that wrote the Script.
 - A failed run leaves the app where it stopped. With a question open, `background close` may not be enough: `--force`
   loses what is unsaved there.
 - Eclipse writes to the user's own files whatever its workspace: a log per start in its `configuration` folder and the

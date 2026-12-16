@@ -360,7 +360,7 @@ def parser() -> argparse.ArgumentParser:
     g = n.add_mutually_exclusive_group()
     g.add_argument("--playground", action="store_true", help="on the app's playground Project (the Sandbox)")
     g.add_argument("--project")
-    n.add_argument("--provider", default="copilot", choices=("copilot", "claude"))
+    n.add_argument("--provider", choices=("copilot", "claude"), help="default: the setting")
     n.add_argument("--model")
     n.add_argument("--script", help="a chat about this existing Script")
     n.add_argument("--background", action="store_true", help="the agent works on the hidden desktop, never on the screen")

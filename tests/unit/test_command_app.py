@@ -36,6 +36,18 @@ def test_an_app_is_added_by_its_exe_and_listed(cli):
     assert "editor" in cli("app", "list")[1]
 
 
+def test_the_window_pattern_is_kept_as_given(cli):
+    assert cli.json("app", "add", "Ed", "--exe", r"C:\x\ed.exe", "--window", " - Ed$")[1]["app"]["window"] == " - Ed$"
+
+
+def test_a_program_that_is_not_there_is_added_with_a_warning(cli, tmp_path):
+    said = cli("app", "add", "Editor", "--exe", str(tmp_path / "no.exe"))
+    assert said[0] == 0 and "no such file" in said[1]
+    (tmp_path / "yes.exe").write_text("")
+    assert "no such file" not in cli("app", "change", "editor", "--exe", str(tmp_path / "yes.exe"))[1]
+    assert "no such file" not in cli("app", "add", "Settings", "--exe", "ms-settings:")[1]
+
+
 def test_find_lists_programs_and_add_registers_the_one_with_that_name(cli, programs):
     code, out, _ = cli("app", "find", "notepad")
     assert code == 0 and r"C:\npp\notepad++.exe" in out and r"C:\Windows\notepad.exe" in out

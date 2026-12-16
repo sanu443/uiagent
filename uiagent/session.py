@@ -31,6 +31,7 @@ ACTIONS = {"click", "double_click", "right_click", "set_value", "toggle", "check
 import ctypes.wintypes  # noqa: E402
 
 AFTER_READ_SECONDS = 3.0     # how long Session.act waits out a tree that can't be read right after an action
+NO_WINDOW_SECONDS = 3.0         # how long a running app may show no window before that is an error
 
 
 def _unreadable(e: Exception) -> bool:
@@ -138,7 +139,8 @@ class Session:
                process: Optional[str] = None, timeout: float = 0.0) -> dict:
         deadline = time.time() + timeout
         while True:
-            for w in S.top_windows(pid):
+            there = S.top_windows(pid)
+            for w in there:
                 pname = S.process_name(w.pid)
                 if process and pname.lower() != process.lower():
                     continue
@@ -150,7 +152,8 @@ class Session:
                 self.window_pattern = window
                 self.refs.clear()
                 self.map = GuiMap.load(pname) if self.learn and pname else None
-                return {"pid": w.pid, "process": pname, "window": _title(w) or w.name}
+                return {"pid": w.pid, "process": pname, "window": _title(w) or w.name
+                        or next((_title(x) or x.name for x in there if x.pid == w.pid and (_title(x) or x.name)), "")}
             if time.time() >= deadline:
                 raise TargetError(f"no window matches window={window!r} pid={pid} process={process!r}. "
                                   f"Open windows: {[x['title'] for x in self.windows()][:25]}")
@@ -158,9 +161,14 @@ class Session:
 
     def launch(self, command: list | str, window: Optional[str] = None, timeout: float = 60.0) -> dict:
         from pywinauto import Application
+        from pywinauto.application import AppStartError
         if isinstance(command, (list, tuple)):
             command = subprocess.list2cmdline([str(c) for c in command])
-        app = Application(backend="uia").start(command, wait_for_idle=False)
+        try:
+            app = Application(backend="uia").start(command, wait_for_idle=False)
+        except AppStartError as e:
+            missing = "(2, " in str(e) or "(3, " in str(e)
+            raise RuntimeError(f"can't start {command}: " + ("Windows finds no such program" if missing else str(e))) from None
         if window:
             return self.attach(window=window, timeout=timeout)
         return self.attach(pid=app.process, timeout=timeout)
@@ -179,6 +187,10 @@ class Session:
     def snap(self) -> Node:
         self._require()
         root = S.app_root(self.pid)
+        end = time.time() + NO_WINDOW_SECONDS
+        while not root.children and time.time() < end and S.process_name(self.pid):     # Eclipse between two screens
+            time.sleep(0.25)
+            root = S.app_root(self.pid)
         if not root.children:
             raise TargetError(f"process {self.pid} has no windows (closed?)")
         self.refs.assign(root)
@@ -696,7 +708,7 @@ class Session:
             return False, f"bad selector {target!r}: {e}"
         state = cond.get("state", "exists")
         if state == "gone":
-            return (not found), (f"{target} gone" if not found else f"{target} still present: {found[0].line()}")
+            return (not found), (f"ok: {target} gone" if not found else f"{target} still present: {found[0].line()}")
         if "count" in cond:
             return len(found) == int(cond["count"]), f"{target}: {len(found)} matches (want {cond['count']})"
         if not found:

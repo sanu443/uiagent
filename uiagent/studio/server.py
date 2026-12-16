@@ -58,7 +58,8 @@ bar); Edge can also install it as an app (it is a PWA). API (JSON unless noted):
                                           Script's chat); the run is recorded on this PC
   GET  .../scripts/<sid>/runs             this PC's runs, newest first;  GET .../runs/<rid>  one, with its steps
   POST .../scripts/<sid>/runs/<rid>/repair  "Repair with agent": a new Script chat whose `pending` is the failure
-                                          (the next chat message, even empty, sends it); 409 {needs_app_model}
+                                          (the next chat message, even empty, sends it); {provider?}, else set up
+                                          like the Script's last chat; 409 {needs_app_model}
   GET  /api/apps/<id>/projects            the app's Projects [{id, name, path, playground}];  POST {path, name?,
                                           playground?} import one (studio/projects.py) -> the Project with its `job`:
                                           the read-only Project Exploration (studio/projectprofile.py)
@@ -508,12 +509,14 @@ class Handler(BaseHTTPRequestHandler):
             return self._json(e.payload, 409)
 
     def _repair(self, a: dict, sid: str, rid: str) -> tuple:
-        """"Repair with agent" on a failed run: a new Script chat seeded with the failure (studio/repair.py)."""
+        """"Repair with agent" on a failed run: a new Script chat seeded with the failure (studio/repair.py), set up like
+        the Script's last chat; `provider` in the body chooses another one."""
         rec = R.get_run(a, sid, rid)
         if not RP.has_model(a):
             return {"error": "Repair needs the App Model of this app, and this PC doesn't have it: ask the Author, "
                              "or import the App Model first.", "needs_app_model": True}, 409
-        chat = self._new_chat(a, {"script": sid, "title": f"Repair: {rec.get('title') or sid}"})
+        chat = self._new_chat(a, {"script": sid, "title": f"Repair: {rec.get('title') or sid}",
+                                  **RP.like_last_chat(a, sid, self._body().get("provider"))})
         return RP.seed(a, chat, rec), 200
 
     def _project(self, a: dict, method: str, rest: list):

@@ -129,7 +129,10 @@ PLACEHOLDER = re.compile(r"\$\{(\w+)\}")
 ACTION_STEPS = ("click", "invoke", "set_value", "type", "keys", "select", "toggle", "check", "uncheck", "expand",
                 "close")
 STEPS = ACTION_STEPS + ("menu", "context_menu", "wait", "expect")
-STATES = ("exists", "gone", "enabled", "disabled", "checked", "unchecked")
+STATES = ("exists", "gone", "enabled", "disabled", "checked", "unchecked", "selected", "expanded", "collapsed")
+
+# What a check may say besides `target` and `state`: the keys of `ui_verify` (Session.check), on the first match.
+CHECK_KEYS = ("count", "name", "name_contains", "value", "value_contains", "value_matches", "text_contains")
 
 
 def placeholders(obj) -> set:
@@ -157,7 +160,30 @@ def fill(obj, values: dict):
 def _conditions(step: dict) -> list:
     if step.get("checks"):
         return [dict(c) for c in step["checks"]]
-    return [{k: v for k, v in step.items() if k in ("target", "state", "value", "timeout")}]
+    return [{k: v for k, v in step.items() if k not in ("do", "say", "danger", "each", "expect", "checks")}]
+
+
+def _bad_condition(c: dict) -> Optional[str]:
+    """Why `c` can't be checked, or None: what is not understood must never count as passed."""
+    if c.get("state", "exists") not in STATES:
+        return f"{c.get('state')!r} is not a check uiagent knows: `state` is one of {', '.join(STATES)}"
+    unknown = [k for k in c if k not in ("target", "state", "timeout", "say") + CHECK_KEYS]
+    return (f"{', '.join(map(repr, unknown))} is not a check uiagent knows: use `state`, "
+            + ", ".join(f"`{k}`" for k in CHECK_KEYS)) if unknown else None
+
+
+def check_conditions(script: dict) -> None:
+    """ValueError when a check of the Script has a key or state nobody evaluates. Asked when a Script is saved; one
+    saved earlier can still be opened, and its run fails at that check."""
+    post = script.get("postcondition") or []
+    conds = [("postcondition", c) for c in ([post] if isinstance(post, dict) else post)]
+    for i, s in enumerate(script.get("steps") or [], 1):
+        own = _conditions(s) if s.get("do") in ("expect", "wait") else []
+        conds += [(f"step {i}", c) for c in own + list(s.get("expect") or [])]
+    for where, c in conds:
+        bad = _bad_condition(c)
+        if bad:
+            raise ValueError(f"{where}: {bad}")
 
 
 def normalize(script: dict) -> dict:
@@ -365,7 +391,9 @@ def control_name(selector: str) -> str:
 
 def _cond_text(c: dict) -> str:
     name, state = control_name(c.get("target", "")), c.get("state", "exists")
-    return f"{name} {'exists' if state == 'exists' else 'is ' + state}"
+    more = [f"{k} {c[k]}" if k == "count" else f"{k} {c[k]!r}" for k in CHECK_KEYS if k in c]
+    return f"{name} {'exists' if state == 'exists' else 'is ' + state}" if not more else \
+        f"{name} {'has' if state == 'exists' else 'is ' + state + ' with'} {' and '.join(more)}"
 
 
 def say(step: dict, values: Optional[dict] = None) -> str:
@@ -416,7 +444,12 @@ class _Mismatch(Exception):
 
 def _state_of(hits: list, cond: dict) -> Optional[str]:
     """None if `cond` holds on the matches, else what was found instead."""
+    bad = _bad_condition(cond)
+    if bad:
+        return bad
     state = cond.get("state", "exists")
+    if "count" in cond:
+        return None if len(hits) == int(cond["count"]) else f"{len(hits)} match"
     if state == "gone":
         return None if not hits else "it is still there"
     if not hits:
@@ -426,8 +459,18 @@ def _state_of(hits: list, cond: dict) -> Optional[str]:
         return "it is " + ("enabled" if n.enabled else "disabled")
     if state in ("checked", "unchecked") and (n.toggle == "on") != (state == "checked"):
         return "it is " + ("checked" if n.toggle == "on" else "unchecked")
-    if "value" in cond and str(n.value or "") != str(cond["value"]):
-        return f"its value is {n.value or ''!r}"
+    if state == "selected" and not n.selected:
+        return "it is not selected"
+    if state in ("expanded", "collapsed") and n.expand != state:
+        return f"it is {n.expand}" if n.expand else f"it can't be {state}"
+    for key in CHECK_KEYS:
+        if key not in cond:
+            continue
+        what = key.split("_")[0]
+        have, want = str({"name": n.name, "value": n.value, "text": n.text}[what] or ""), str(cond[key])
+        if not (want.lower() in have.lower() if key.endswith("_contains") else
+                re.search(want, have, re.I) if key.endswith("_matches") else have == want):
+            return f"its {what} is {have!r}"
     return None
 
 
@@ -443,7 +486,7 @@ def _await(runner, cond: dict, timeout: Optional[float]) -> None:
         if found is None:
             return
         if b.now() >= end:
-            want = cond.get("state", "exists") + (f" with value {cond['value']!r}" if "value" in cond else "")
+            want = cond.get("state", "exists") + "".join(f" with {k} {cond[k]!r}" for k in CHECK_KEYS if k in cond)
             raise _Mismatch(f"{cond['target']} {want}", found, report(before, root))
         b.sleep(runner.poll)
 
@@ -466,7 +509,9 @@ def _expected(step: dict) -> str:
 
 def _do(runner, step: dict) -> None:
     from .explore.practice import StepFailed
-    if step["do"] == "expect":
+    # A plain wait (exists, gone) is the Runner's; it knows no other state, so those are waited for as a check.
+    if step["do"] == "expect" or step["do"] == "wait" and (
+            step.get("state", "exists") not in ("exists", "gone") or set(_conditions(step)[0]) - {"target", "state", "timeout"}):
         for c in _conditions(step):
             _await(runner, c, c.get("timeout", step.get("timeout")))
         return

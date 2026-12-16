@@ -7,6 +7,7 @@ import sys
 from ..studio.author import Author, test_run_options
 from ..studio.client import ApiError
 from . import Failed, read_json
+from .chat import PROVIDERS
 
 
 def register(group) -> None:
@@ -35,6 +36,8 @@ def register(group) -> None:
     test_run_options(c)
     c = _script(group.command("repair", repair, "put a failed run into a new chat, for the agent to repair the Script"))
     c.add_argument("run_id", metavar="RUN", help="the run's id, as the run printed it")
+    c.add_argument("--provider", choices=PROVIDERS,
+                   help="who repairs it (default: the provider of the Script's last chat, else the setting)")
 
 
 def _script(c):
@@ -141,10 +144,11 @@ def test_run(ctx, a) -> dict:
 
 def repair(ctx, a) -> dict:
     try:
-        chat = ctx.api.post("/api/apps/{}/scripts/{}/runs/{}/repair", a.app, a.script, a.run_id)
+        chat = ctx.api.post("/api/apps/{}/scripts/{}/runs/{}/repair", a.app, a.script, a.run_id,
+                            body={"provider": a.provider} if a.provider else {})
     except ApiError as e:
         if e.status == 409:                         # no App Model here: nothing a flag could answer
             raise Failed(e.data["error"], **{k: v for k, v in e.data.items() if k != "error"}) from None
         raise
-    ctx.say(f'the failure waits in chat {chat["id"]}; send it to the agent with: chat say {a.app} {chat["id"]} ""')
+    ctx.say(f'the failure waits in chat {chat["id"]} ({chat["provider"]}); send it to the agent with: chat say {a.app} {chat["id"]} ""')
     return {"chat": chat}

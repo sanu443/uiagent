@@ -118,7 +118,7 @@ def _finish(log: L.RunLog, ok: bool, goal: str) -> None:
         print(f"self-check: {w} - read it before passing the report on", file=sys.stderr, flush=True)
 
 
-def test_main(argv) -> int:
+def test_parser() -> argparse.ArgumentParser:
     ap = argparse.ArgumentParser(prog="uiagent test", description=__doc__.split("\n\n")[1],
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("target")
@@ -142,6 +142,11 @@ def test_main(argv) -> int:
                         help="with --background, when the app is already open: run in it, where it is")
     answer.add_argument("--new-instance", action="store_true",
                         help="with --background, when the app is already open: start a second one in the background")
+    return ap
+
+
+def test_main(argv) -> int:
+    ap = test_parser()
     a = ap.parse_args(argv)
     if (a.use_open or a.new_instance) and not a.background:
         ap.error("--use-open and --new-instance go with --background")
@@ -263,12 +268,16 @@ def newest_log(path: str) -> Path:
     return p
 
 
-def report_main(argv) -> int:
+def report_parser() -> argparse.ArgumentParser:
     ap = argparse.ArgumentParser(prog="uiagent report")
     ap.add_argument("log", nargs="?", default=str(default_log_dir()))
     ap.add_argument("--goal", default=os.environ.get("UIAGENT_TEST_GOAL", ""))
-    ap.add_argument("--commit", default="")
-    a = ap.parse_args(argv)
+    ap.add_argument("--commit", default="", help="the commit to name in it (default: this build's)")
+    return ap
+
+
+def report_main(argv) -> int:
+    a = report_parser().parse_args(argv)
     try:
         path = newest_log(a.log)
     except FileNotFoundError as e:
@@ -301,7 +310,7 @@ def mcp_config(log: Optional[str] = None, strict: bool = False, redact: Optional
                                        "env": spec["env"], "tools": ["*"]}}}
 
 
-def mcp_config_main(argv) -> int:
+def mcp_config_parser() -> argparse.ArgumentParser:
     ap = argparse.ArgumentParser(prog="uiagent mcp-config")
     ap.add_argument("--log")
     ap.add_argument("--strict", action="store_true")
@@ -309,7 +318,11 @@ def mcp_config_main(argv) -> int:
     ap.add_argument("--redact")
     ap.add_argument("--background", action="store_true", help="the server works on the hidden desktop")
     ap.add_argument("--out", help="write the JSON to this file (UTF-8) instead of printing it")
-    a = ap.parse_args(argv)
+    return ap
+
+
+def mcp_config_main(argv) -> int:
+    a = mcp_config_parser().parse_args(argv)
     text = json.dumps(mcp_config(a.log, a.strict, a.redact, a.names_only, a.background), indent=1)
     if a.out:
         Path(a.out).write_text(text + "\n", encoding="utf-8")

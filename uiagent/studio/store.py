@@ -9,6 +9,7 @@ On disk (Studio's own state; App Models stay where uiagent.explore keeps them):
 """
 from __future__ import annotations
 
+import ctypes
 import functools
 import json
 import os
@@ -145,7 +146,7 @@ def save_app(data: dict) -> dict:
     rec = {
         "id": app_id, "name": name, "exe": exe,
         "process": (data.get("process") or ("" if is_uri(exe) else Path(exe).name) or "").strip(),
-        "window": (data.get("window") or "").strip(),
+        "window": data.get("window") if (data.get("window") or "").strip() else "",
         "model_dir": (data.get("model_dir") or "").strip().strip('"') or str(models_dir() / app_id),
         "docs_dir": str(docs_root() / app_id),       # one place for all docs, never picked per app
         "created": data.get("created") or time.strftime("%Y-%m-%d %H:%M"),
@@ -449,10 +450,45 @@ def _store_apps() -> list:
     return _STORE_APPS["items"]
 
 
+def _unpacked_dirs() -> list:
+    """Where people unpack programs that have no installer."""
+    env = os.environ.get
+    drives = [f"{d}:\\" for d in "CDEFGH" if os.name == "nt" and ctypes.windll.kernel32.GetDriveTypeW(f"{d}:\\") == 3]   # fixed
+    return [Path(p) for p in (env("USERPROFILE"), env("ProgramFiles"), env("ProgramFiles(x86)"),
+                              env("LOCALAPPDATA") and Path(env("LOCALAPPDATA")) / "Programs", *drives) if p]
+
+
+NOT_UNPACKED = {"windows", "users", "programdata", "program files", "program files (x86)", "appdata", "node_modules"}
+
+
+def _on_disk(q: str, depth: int = 3, seconds: float = 4.0):
+    """The .exe files named like `q` in `_unpacked_dirs`, at most `depth` folders down, hidden ones left out."""
+    end = time.monotonic() + seconds
+    level = _unpacked_dirs()
+    for d in range(depth + 1):
+        below = []
+        for folder in level:
+            if time.monotonic() > end:
+                return
+            try:
+                items = list(os.scandir(folder))
+            except OSError:
+                continue
+            for x in items:
+                low = x.name.lower()
+                if low.endswith(".exe"):
+                    if q in low[:-4]:
+                        yield x.path
+                elif d < depth and low not in NOT_UNPACKED and low[0] not in ".$" and x.is_dir(follow_symlinks=False):
+                    below.append(x.path)
+        level = below
+
+
 def find_programs(query: str, limit: int = 10) -> list:
     """Programs on this PC whose name contains `query`, best first, each ready to register:
     {name, exe, process, window, source}. Looks in Start menu shortcuts, the App Paths registry, PATH, the Start
-    menu's packaged (Store) apps (`shell:AppsFolder\\<AppID>`) and Windows' own URI apps (Settings)."""
+    menu's packaged (Store) apps (`shell:AppsFolder\\<AppID>`) and Windows' own URI apps (Settings); when none of these
+    has it, on disk (`_on_disk`), where an unpacked Eclipse is."""
     q = (query or "").strip().lower()
     if len(q) < 2:
         return []
@@ -485,6 +521,9 @@ def find_programs(query: str, limit: int = 10) -> list:
         named = {r["name"].lower() for r in out}
         if q in name.lower() and "!" in appid and name.lower() not in named:   # packaged apps not found above
             add(name, "shell:AppsFolder\\" + appid, "Store app")
+    if not out:
+        for exe in _on_disk(q):
+            add(Path(exe).stem, exe, "on disk")
     out.sort(key=lambda r: (not r["name"].lower().startswith(q), len(r["name"])))
     return out[:limit]
 
@@ -552,7 +591,8 @@ Enter, "\\t" Tab, "{{F12}}" a named key; use it where set_value is ignored, as i
 follow it with an expect that reads the value back), keys (a "target" and "value" = single keys such as "f12" or \
 "down enter", no Ctrl/Alt chords), select, toggle, check, uncheck, expand, close, wait (state exists or gone) or expect (a condition, or \
 "checks": [...]); an action may carry "expect" conditions; states are exists, gone, enabled, disabled, checked, \
-unchecked. Give a step a "say" (plain-language text the user reads) when the generated one would be unclear. \
+unchecked, selected, expanded, collapsed, and a condition may also have "count" (how many match), "name", \
+"name_contains", "value", "value_contains", "value_matches" (a regex) or "text_contains"; no other keys. Give a step a "say" (plain-language text the user reads) when the generated one would be unclear. \
 Fill in the obvious steps yourself from the App Model; ask only what it can't tell you. Parameters ("params", \
 used as ${{name}}) are exactly the values the user said should change, nothing else; when the user later asks for \
 another one, add it and send the whole Script again. Each Parameter is {{"name", "label", "kind", "default", \

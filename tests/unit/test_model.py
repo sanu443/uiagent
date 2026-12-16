@@ -14,6 +14,18 @@ def test_line_format_is_compact_and_informative():
     assert c.line(with_ref=False) == 'checkbox "Tests" {focused, checked}'
 
 
+def test_a_text_area_without_a_role_of_its_own_is_shown_and_found_by_its_class():
+    """Notepad++'s editor is a nameless pane without actions; what it holds is its name, so neither can find it again."""
+    root = app(("window", "Ed", {}, [("pane", "", {}), ("pane", "", {"cls": "Scintilla"})]))
+    assert '[e3] pane [class="Scintilla"]' in render(root) and "[e2]" not in render(root)
+    assert 'pane [class="Scintilla"]' in render(root, interactive_only=True)
+    editor = root.children[0].children[1]
+    editor.name = "some text"
+    assert editor.line(with_ref=False) == 'pane "some text" [class="Scintilla"]'
+    assert stable_selector(editor, root) == 'pane[class="Scintilla"]'
+    assert select(root, editor.line(with_ref=False)) == select(root, 'pane[class="Scintilla"]') == [editor]
+
+
 def test_password_value_is_never_rendered():
     n = Node(role="edit", name="Password", value="hunter2", password=True)
     assert "hunter2" not in n.line()

@@ -52,6 +52,12 @@ def test_a_plan_shows_its_estimate_and_runs_only_after_the_start_command(cli, st
     assert code == 1 and "done" in err                                    # a plan runs once
 
 
+def test_a_plan_without_an_llm_says_what_is_missing(cli, studio):
+    studio.httpd.explore_agent = lambda app: None                         # no claude CLI on this PC
+    assert "claude CLI is not on PATH" in cli("explore", "plan", "fake")[1]
+    assert "PATH" not in cli("explore", "plan", "fake", "--mode", "survey")[1]
+
+
 def test_yes_starts_the_plan_at_once(cli, studio):
     code, data = cli.json("explore", "plan", "fake", "--mode", "survey", "--minutes", "2", "--depth", "2",
                           "--yes", "--follow")

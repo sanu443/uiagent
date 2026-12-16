@@ -581,7 +581,7 @@ def line(a: dict) -> str:
     return f"{a['process']} (pid {a['pid']})" + (": " + " | ".join(a["windows"]) if a["windows"] else "")
 
 
-def main(argv) -> int:
+def parser() -> argparse.ArgumentParser:
     ap = argparse.ArgumentParser(prog="uiagent background", description="Apps uiagent started on the hidden desktop.")
     sub = ap.add_subparsers(dest="cmd", required=True)
     ls = sub.add_parser("list", help="the ones still running")
@@ -591,7 +591,11 @@ def main(argv) -> int:
     cl.add_argument("--timeout", type=float, default=20.0, help="seconds to wait for them (default 20)")
     for p in (ls, cl):
         p.add_argument("--json", action="store_true")
-    a = ap.parse_args(argv)
+    return ap
+
+
+def main(argv) -> int:
+    a = parser().parse_args(argv)
     apps = started()
     if a.cmd == "list":
         print(json.dumps(apps, ensure_ascii=False) if a.json else

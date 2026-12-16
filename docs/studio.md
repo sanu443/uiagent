@@ -227,7 +227,7 @@ A Script is a **step list** ([adr/0003](adr/0003-script-is-a-step-list.md)) in t
   (keystrokes posted to the target's window, headless: `uiagent/keymsg.py`), `select`, `toggle`,
   `check`/`uncheck`, `expand`, `close`, `wait` with `state` exists/gone) plus `expect` (one condition, or `checks: [...]`);
   an action may carry recipe-style `expect` conditions checked right after it. States: exists, gone,
-  enabled, disabled, checked, unchecked (and `value`). `timeout` per step or condition (default 10 s).
+  enabled, disabled, checked, unchecked, selected, expanded, collapsed (and `value`). `timeout` per step or condition (default 10 s).
 - **Parameters** (`params`): typed and tied to a control, see [Parameters](#parameters). A Capability's
   `{name: {example}}` is accepted. Every `${name}` in the steps (and every `each`) must be a Parameter, or
   saving is refused (400).
@@ -245,6 +245,10 @@ streams the events as SSE ([Running](#running)); the Backend comes from the serv
 `backend_factory(app, script)` (tests inject `tests/unit/scriptapp.py`), else `script.backend_for` attaches to
 the app's window/process (the Studio app's `window`/`process` fill in what the Script leaves out) and uses
 `explore.config.make_backend`; it raises `script.AppNotRunning` when the app isn't running.
+
+A check (`expect`, `wait`, an action's `expect`, `postcondition`) may carry the keys of `ui_verify` besides `state`
+(`script.CHECK_KEYS`). Saving refuses a key or state uiagent doesn't know (`check_conditions`); in a Script saved
+earlier that check fails the run, so nothing that was not evaluated counts as passed.
 
 **Generated Python** (`GET .../scripts/<id>/code`, "Show code"; also inside an [export](#export-and-import)) embeds the step list, with the
 app's window pattern and process filled in from the app's record (a Script's own `app` values win), and calls
@@ -412,7 +416,9 @@ Test run. Run, ▶ and the Operator's Run view run normally (no `test`).
   stream ends with `repair {chat}`, and the UI opens that chat and sends it; a chat message that is empty sends
   the pending text (`repair.take_pending`).
 - **Repair with agent** (a failed run's details, in the progress line or Runs; also in the Run view):
-  `POST .../runs/<rid>/repair` makes a new Script chat seeded the same way. When this PC has no App Model (no
+  `POST .../runs/<rid>/repair` makes a new Script chat seeded the same way, with the provider, model and background
+  setting of the Script's last chat (`repair.like_last_chat`; `{provider}` in the body, `script repair --provider`,
+  chooses another one; without an earlier chat: the settings). When this PC has no App Model (no
   `index.md`, `graph.json`, `knowledge.json` or Capability), 409 `{needs_app_model: true}` with the reason, and no chat.
 - **Stays a draft**: a revision the agent makes in such a chat carries `repair`. Until a run of that revision passes
   on this PC, `GET .../scripts/<sid>` says `needs_passing_run: true` (shown in Revisions) and Publish of it is
@@ -560,7 +566,7 @@ this Studio. `--url` / `UIAGENT_STUDIO_URL` names another server; such an addres
 | `provider` | `status [claude or copilot] [--deep]`, `login P`, `token copilot [--env NAME]`, `logout P`, `models P` |
 | `settings` | `show`, `set KEY=VALUE ...`, `tools` |
 | `chat` | `list APP [--script S]`, `new APP` (`--[no-]explore`: [explore first?](app-model/explore-first.md)), `show`, `say ... TEXT`, `change` (title, provider, model, tools), `cancel`, `reset`, `delete` |
-| `script` | `list APP`, `show [--revision N] [--out F]`, `code`, `save APP FILE [--id S]`, `delete`, `revisions`, `compare A [B]`, `rollback N`, `publish [--revision N]`, `test-run`, `repair RUN` |
+| `script` | `list APP`, `show [--revision N] [--out F]`, `code`, `save APP FILE [--id S]`, `delete`, `revisions`, `compare A [B]`, `rollback N`, `publish [--revision N]`, `test-run`, `repair RUN [--provider P]` |
 | `params` | `list`, `create NAME [--scope operator]`, `change SCOPE/ID`, `delete SCOPE/ID`: Parameter files |
 | `operator` | `list APP`, `show`, `preview`, `run`, `history [RUN]`, `export`, `import ZIP`: the Run view, for the published revision (`--draft`: the current one) |
 | `python` | `list APP`, `show PATH`, `save FILE [--path P]`, `params PATH`, `run PATH`, `delete PATH`: Python Scripts |

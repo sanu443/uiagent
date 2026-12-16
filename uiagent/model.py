@@ -10,6 +10,9 @@ from typing import Any, Iterator, Optional
 # Roles that are only structure unless they carry a name/id.
 WRAPPER_ROLES = {"pane", "custom", "group", "", "unknown"}
 # Roles an agent would act on.
+# Text areas that UIA knows only as a nameless pane without actions (Notepad++): shown all the same, and found by class,
+# because the name they get is the text they hold. `type` and `ui_read` work on them.
+TEXT_AREAS = {"Scintilla"}
 INTERACTIVE_ROLES = {
     "button", "checkbox", "combobox", "edit", "link", "listitem", "menuitem",
     "radio", "slider", "spinner", "tabitem", "treeitem", "splitbutton",
@@ -160,10 +163,10 @@ class Node:
     def is_interesting(self) -> bool:
         if self.role not in WRAPPER_ROLES:
             return True
-        return bool(self.name or self.stable_aid)
+        return bool(self.name or self.stable_aid or self.cls in TEXT_AREAS)
 
     def is_interactive(self) -> bool:
-        return self.role in INTERACTIVE_ROLES or bool(self.actions and self.role not in WRAPPER_ROLES)
+        return self.role in INTERACTIVE_ROLES or self.cls in TEXT_AREAS or bool(self.actions and self.role not in WRAPPER_ROLES)
 
     def line(self, with_ref: bool = True, max_text: int = 80) -> str:
         """One compact line, e.g. `[e12] button "Finish" #finish {disabled}`.
@@ -178,6 +181,8 @@ class Node:
             parts.append(quote(clip(self.name, max_text)))
         if self.aid and not self.aid.isdigit():
             parts.append("#" + self.aid if is_simple(self.aid) else f"[id={quote(self.aid)}]")
+        if self.cls in TEXT_AREAS:
+            parts.append(f"[class={quote(self.cls)}]")
         if self.title and self.title != self.name:
             parts.append(f"title={quote(clip(self.title, max_text))}")
         if self.label and _label_norm(self.label) != _label_norm(self.name):
@@ -308,6 +313,8 @@ def _compound(n: Node, use_name: bool = True) -> str:
         s += "#" + n.aid
     elif n.aid and not n.aid.isdigit():
         s += f"[id={quote(n.aid)}]"
+    if n.cls in TEXT_AREAS:
+        return s + f"[class={quote(n.cls)}]"
     if not use_name:
         return s
     if n.name:
