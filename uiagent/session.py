@@ -404,8 +404,8 @@ class Session:
         for the report), so the target is found with the smallest read that gives the same answer (`_locate`).
         """
         policy = A.check_cap(policy or self.policy)
-        self._require()
-        S.check_answering(self.pid)                 # a hung app: refused before anything is read or done
+        if self.pid is not None:                    # a hung app: refused before anything is read or done
+            S.check_answering(self.pid)
         t_start = time.time()
         menu_hwnd = None
         node = None
