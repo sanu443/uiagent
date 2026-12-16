@@ -45,6 +45,8 @@ Author client, "explore this app first?" as exit 2).
 | `test_chats.py` | Conversations by id with no LLM: created, listed, renamed, deleted; each wrong chat, app or provider a 404 naming it; a turn of the fake `claude` answered, its events picked up again by the chat's id, a second message a 400 while it answers, cancelled, reset |
 | `test_authoring.py` | Making Scripts through the API: a step-list Script saved, revised, compared, rolled back, Test run on Notepad++ (Witness) and published; a failed Test run (its `repair` event), repaired in a chat of the fake `claude`, refused for publishing until a run passes; typed Parameters by preview (each wrong value named), Parameter files of both scopes, the default, a run refused for a wrong value; Python Scripts saved, run, failing, and a file run as `run-py` (`POST /api/runs`) |
 | `test_operator.py` | Published Scripts through the API: the published revision runs, not a newer draft (Witness), the run history and one run's steps, export and import into a clean data folder (a second engine; `needs_app` answered by `app_path`; the Author's Parameter file only); a Script never published is a 404 and runs nothing |
+| `test_sessions.py` | Sessions and reads through the API on the demo app: two sessions on two windows at once, each with its own app and refs; a tool that failed (200, `ok: false`), an unknown tool or session (404); a call past its `timeout` (504) and that session killed in the middle of it while the other answers, its app left open; a registered app started in a session; reads that name the app through one warm read session, no password in an answer; the tree watch as a long operation that sees a change, is cancelled and is picked up from a point |
+| `test_coverage.py` | Every route in the manual's API REFERENCE has a black-box test: the routes read from the manual, the calls from the group files' source (`api.get/post/delete(path)`, `.call` / `.stream`, the run helpers of `api.py`); the few in `NEVER` say why (a window on the user's desktop, signing in or out, a download). Reads files only |
 | `test_cli.py` | The command line's contract on a few commands against the Box's engine (`--url`): `--json`, what a command did shows in the API, a question is exit 2 naming its flag, a failure and a group's wrong usage exit 1, a single command's wrong usage exit 2 |
 | `test_users_app.py` | A job never takes the user's own app (ticket 18): a stand-in "user" Notepad++ with its own settings, started by the test on the user's desktop (by pid; the real user's copy may be open too and is never touched); a Survey asks first with the engine on the user's desktop (`--use-open`) and on the hidden one (`--new-instance`), asks for a playground or `--real` when nothing says how to start the app with settings of its own, then runs in its own copy on the hidden desktop; the stand-in's title and settings unchanged. About 2 min |
 
@@ -55,6 +57,7 @@ in `test_studio.py`: `test_settings_are_changed_and_a_wrong_one_changes_nothing`
 `test_the_errors_name_what_is_wrong`; in `test_authoring.py`:
 `test_a_failed_run_is_repaired_in_a_chat_and_published_only_after_a_run_passes`; in `test_operator.py`:
 `test_a_script_that_is_not_published_does_not_run`; in `test_cli.py`: `test_a_failure_and_wrong_usage_are_exit_1_with_the_error`;
+in `test_sessions.py`: `test_a_wait_that_does_not_hold_says_so`; in `test_coverage.py`: `test_a_route_without_a_test_is_found`;
 in `test_suite.py`: `test_a_missing_or_old_exe_says_what_to_do`), so that a check that can't fail is noticed.
 
 ## Times (http-api ticket 05, 2026-12-16, this PC)
@@ -161,4 +164,6 @@ until the next one, as `npp_new_tab_with_text` does (the tab without the full te
    where a job asks before it goes into an app open there ([background.md](background.md#jobs-never-take-the-users-app)).
    For an Exploration give the app a playground Project or a `new_instance` command line in its `profile.json` with a
    settings folder of its own (`test_exploration.py`, `test_users_app.py` show the setup).
-5. Run the group, then `py -3 -m pytest tests/unit/test_docs.py -q`.
+5. A new route in the manual's API REFERENCE needs a test that calls it through `box.api` (`test_coverage.py` fails until
+   one does; its path as a string, an f-string or a local name holding one).
+6. Run the group, then `py -3 -m pytest tests/unit/test_docs.py -q`.

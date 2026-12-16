@@ -415,6 +415,10 @@ it; closing or killing never closes the app.
 - `timeout`: seconds this request waits for the tool (default 300; 0 = no limit). Past it: 504 `{error, timed_out: true,
   session}`; the session is still busy with that call (an app whose tree does not answer): kill it, then attach again.
   Other sessions and the engine keep answering.
+- An app whose windows don't answer is refused before a read or an action touches it: `{ok: false, error}` saying
+  `does not answer` (LIMITATIONS). Wait and try again; nothing was done in the app.
+- On a big app, `ui_act` with `"changes": false` in `args` reads only the control it acted on (no change report): a step
+  costs the action, not two reads of the whole app.
 - Check "explore this app first?" (THE CONTRACT) before `start`.
 
 ```
@@ -574,7 +578,8 @@ POST /api/scripts/import?app=APP&app_path=EXE&project_path=FOLDER
     matching Project (send `project_path`). Operator Parameter files on this PC are never touched.
     api POST /api/scripts/import (Get-Item new-tab.uiagent-script.zip)
 POST /api/apps/APP/scripts/SCRIPT/values   {values}
-    Saves the values of the default Parameter file and answers them.
+    Saves the values of the default Parameter file and answers the Script. 400, and nothing saved, for a
+    Parameter the Script doesn't have or a checkbox value that is neither true nor false.
     api POST /api/apps/notepad/scripts/new-tab/values @{values = @{text = "Hello"}}
 ```
 
@@ -828,7 +833,7 @@ is `"explore": false`); `--idle` and `--out` exist only as options.
 |---|---|
 | finding and attaching to the app | `ui_windows`, `ui_attach` (window regex, process, pid, or `launch`), `ui_start` (a registered app) |
 | reading it | `ui_snapshot`, `ui_find`, `ui_describe`, `ui_menu`, `ui_read`, `ui_screenshot` (last resort, never logged) |
-| acting and checking | `ui_act` (`click`, `set_value`, `type`, `keys`, `menu`, `context_menu`, `close`, …; optional `expect`), `ui_wait`, `ui_verify`, `ui_batch` (several steps, one report), `ui_policy` (`no-input` default; `keyboard`, `mouse` for controls with no pattern) |
+| acting and checking | `ui_act` (`click`, `set_value`, `type`, `keys`, `menu`, `context_menu`, `close`, …; optional `expect`; `changes: false` skips reading the app again after the action), `ui_wait`, `ui_verify`, `ui_batch` (several steps, one report), `ui_policy` (`no-input` default; `keyboard`, `mouse` for controls with no pattern) |
 | recording and replaying a recipe | `ui_recipe_start`, `ui_recipe_save`, `ui_recipe_run` |
 | the app's map and windows | `ui_map`, `ui_explore`, `ui_goto`, `ui_park` |
 | the App Model (EXPLORATION AND THE APP MODEL) | `ui_capability`, `ui_learn`, `ui_note_screen`, `ui_note_capability`, `ui_note_online`, `ui_note_project` |
@@ -2649,7 +2654,7 @@ When one of these applies, tell the user. Don't work around it silently.
 - Some Windows apps (Settings) show an empty page in the tree.
 - A list that loads its rows while scrolling shows only the loaded ones.
 - When the app runs as administrator and uiagent doesn't, Windows blocks it. Running uiagent as administrator too is the user's decision.
-- An app that doesn't answer (its window hangs, or is busy for more than 2 s) can't be read: a read says `does not answer` after
+- An app that doesn't answer (its window hangs, or is busy for more than 2 s) can't be read or acted on: a read or an action says `does not answer` after
   at most about 2 s (14 s when it hangs in the middle of a read) instead of giving a shortened tree. Read again later. A tool call
   that still waits on it: kill the session (API REFERENCE, Sessions).
 
@@ -2730,4 +2735,5 @@ one.
 | `UIAGENT_LEARN=0` | `call` and MCP don't remember the screens they see |
 | `UIAGENT_STUDIO_URL` | use only the engine at this address, never start one (as `--url`) |
 | `UIAGENT_TEST_GOAL` | default for `--goal` |
+| `UIAGENT_UIA_AUTO_SET_FOCUS` | `1`: UI Automation may move the focus to a control it reads or acts on (Windows' default). Off by default, so that reading never takes the focus |
 | `UIAGENT_UIA_CONNECTION_TIMEOUT`, `UIAGENT_UIA_TRANSACTION_TIMEOUT` | seconds UI Automation waits for an app to be reached (default 2; also how long a read waits for a window to answer) and for one answer of it (default 10; Windows' own is 20) |

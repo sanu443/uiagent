@@ -16,7 +16,7 @@ which ships with the exe. To work on it, read the guide of your topic:
 | Topic | Read |
 |---|---|
 | The API: its contract (version, errors, questions, `X-Studio` and Host, event streams), finding the engine, adding a route | [api.md](api.md) |
-| Commands: the groups, the engine behind them, `--json`, exit codes, adding one, the parity test | [commands.md](commands.md) |
+| Commands: the groups, the engine behind them, `--json`, exit codes, adding one | [commands.md](commands.md) |
 | Sessions: `uiagent call <tool>`, one command per step with the attachment kept | [terminal.md](terminal.md) |
 | Background runs: the hidden desktop, an app that is already open, closing what a run started | [background.md](background.md) |
 | Conversations: a Script chat with Studio's agent by commands, by its id: send with or without waiting, wait, answer Approvals | [conversations.md](conversations.md) |

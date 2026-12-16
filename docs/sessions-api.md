@@ -1,9 +1,9 @@
 # Sessions through the engine: `/api/sessions`
 
 Read this before changing the session routes, or before adding an operation that runs in a session's process (ticket 03
-of http-api routes the reads and the tree through here). The routes are `uiagent/studio/relay.py` (its docstring is the
-route list); the session process is `uiagent/sessions.py` ([terminal.md](terminal.md) describes it, its pipe and how it
-ends). The contract every route follows is [api.md](api.md); users read AGENT_MANUAL.md, THE API, "Sessions".
+of http-api routes the reads and the tree through here). The routes are `uiagent/studio/relay.py` (the users' route list is the manual's API REFERENCE,
+"Sessions"); the session process is `uiagent/sessions.py` ([terminal.md](terminal.md) describes it, its pipe and how it
+ends). The contract every route follows is [api.md](api.md); users read AGENT_MANUAL.md, API REFERENCE, "Sessions".
 
 ## How a call travels
 
@@ -50,7 +50,7 @@ it after about 13 s when it doesn't answer (`sessions.detach`). While a call run
 
 ## Reads and the tree
 
-`uiagent/studio/reads.py` (its docstring is the route list) answers the reading commands over HTTP from the session
+`uiagent/studio/reads.py` (API REFERENCE, "Reads and the tree") answers the reading commands over HTTP from the session
 processes, never from a process started per read (a process sees only its own desktop's apps, and only a process can be
 killed when UI Automation hangs).
 

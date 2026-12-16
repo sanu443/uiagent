@@ -1,8 +1,9 @@
-"""Group "studio": Studio's own records through the engine's API, as AGENT_MANUAL.md promises (THE API; the routes are
+"""Group "studio": Studio's own records through the engine's API, as AGENT_MANUAL.md promises (API REFERENCE; the routes are
 those of the commands `app`, `project`, `settings`, `engine`, `provider`): apps and Projects added, shown, changed and
 forgotten; settings; the engine, started once and reused, that stops only after asking while it works; the providers'
 state, read without signing anyone in or out (a fake `claude` records every call). Each result is read back by another
 route. Statuses: 200 done, 400 refused, 404 no such thing, 409 a question."""
+import time
 from pathlib import Path
 
 from .box import NOTEPAD_PP
@@ -38,6 +39,17 @@ def test_an_app_and_its_projects_are_added_changed_and_forgotten(box):
     api.post(f"/api/apps/{app}/projects/{projects['Other']['id']}", {"name": "Renamed", "playground": True})
     projects = {p["name"]: p for p in api.get(f"/api/apps/{app}/projects")["projects"]}
     assert set(projects) == {"play", "Renamed"} and projects["Renamed"]["playground"] and not projects["play"]["playground"]
+    # its read-only Project Exploration, again: the app isn't running, so the job fails and the profile stays empty
+    renamed = projects["Renamed"]["id"]
+    job = api.post(f"/api/apps/{app}/projects/{renamed}/explore")["job"]
+    for _ in range(120):
+        job = api.get(f"/api/apps/{app}/jobs/{job['id']}")["job"]
+        if job["status"] not in ("awaiting_ok", "running"):
+            break
+        time.sleep(0.5)
+    assert job["status"] == "failed" and "not running" in job["line"], job
+    profile = api.get(f"/api/apps/{app}/projects/{renamed}/profile")
+    assert profile["project"] == "Renamed" and profile["entries"] == {}, profile
     api.delete(f"/api/apps/{app}/projects/{projects['play']['id']}")
     assert [p["name"] for p in api.get(f"/api/apps/{app}/projects")["projects"]] == ["Renamed"]
     assert play.is_dir()                                                                    # its files stay
@@ -118,5 +130,15 @@ def test_provider_state_is_read_without_signing_anyone_in_or_out(box):
     copilot = api.get("/api/providers/copilot/status")
     assert copilot["installed"] is False and copilot["signed_in"] is False, copilot
     api.get("/api/providers/nobody/status", ok=404)
+    # connecting Copilot: no flow waits; an environment token as the sign-in needs no flow; disconnect removes
+    # only uiagent's own accounts (none here)
+    assert api.get("/api/providers/copilot/connect")["state"] == "none"
+    assert api.post("/api/providers/copilot/connect/cancel")["state"] == "none"
+    assert api.post("/api/providers/copilot/connect", {"use_env": "NOT_A_TOKEN_VAR"}, ok=400)["error"]
+    chosen = api.post("/api/providers/copilot/connect", {"use_env": "GH_TOKEN"})
+    assert chosen["state"] == "token_env" and api.get("/api/state")["settings"]["copilot_token_env"] == "GH_TOKEN"
+    gone = api.post("/api/providers/copilot/disconnect")
+    assert gone["removed"] == [] and Path(gone["copilot_home"]).is_relative_to(box.dir), gone
+    assert api.get("/api/state")["settings"]["copilot_token_env"] == ""
     calls = (fake / "calls.txt").read_text(encoding="utf-8").splitlines()
     assert calls and all(c == "auth status" for c in calls), calls
