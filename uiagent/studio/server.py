@@ -173,6 +173,7 @@ from . import approvals as AP
 from . import chats as CH
 from . import connect as K
 from . import engine as E
+from . import relay as RL
 from . import jobs as J
 from . import projectprofile as PP
 from . import projects as PJ
@@ -385,6 +386,8 @@ class Handler(BaseHTTPRequestHandler):
                                              "claude": {"installed": bool(P.exe("claude"))}}})
         if p[:1] == ["engine"]:
             return E.route(self, method, p[1:])
+        if p[:1] == ["sessions"]:                              # sessions on target apps (studio/relay.py)
+            return RL.route(self, method, p[1:], q)
         if p == ["settings"] and method == "POST":
             return self._json(S.save_settings(self._body()))
         if p == ["chats"]:                                     # every app's chats, a Script's too (`uiagent chat list`)
