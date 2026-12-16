@@ -176,7 +176,7 @@ def test_named_sets_create_pick_rename_delete_and_the_default_is_used_when_none_
     url = f"/api/apps/{a['id']}/scripts/{sid}/sets"
     assert studio("GET", url)[1]["sets"] == [] and ran_with(studio, a, sid, {}) == "Demo"   # no set: defaults
 
-    code, ecu = studio("POST", url, {"scope": "author", "name": "ECU A", "values": {"name": "EcuA", "junk": 1}})
+    code, ecu = studio("POST", url, {"scope": "author", "name": "ECU A", "values": {"name": "EcuA"}})
     assert code == 200 and (ecu["id"], ecu["values"], ecu["default"]) == ("ecu-a", {"name": "EcuA"}, False)
     nightly = studio("POST", url, {"scope": "author", "name": "Nightly", "values": {"name": "Night"},
                                    "default": True})[1]
@@ -193,6 +193,22 @@ def test_named_sets_create_pick_rename_delete_and_the_default_is_used_when_none_
     assert ran_with(studio, a, sid, {}) == "Demo"                                 # the default is gone
     assert studio("DELETE", f"{url}/author/nightly")[0] == 404
     assert studio("POST", url, {"scope": "nobody", "name": "x"})[0] == 400
+
+
+def test_a_parameter_file_with_an_unknown_name_or_a_wrong_checkbox_is_refused_and_nothing_saved(studio):
+    """Found by http-api ticket 05: `POST .../sets` dropped unknown names and kept a checkbox's "maybe" (refused only
+    when the file was used); `params create` checked both. Now the route refuses with 400 naming it."""
+    a, sid, _ = authored(studio, MORE)
+    url = f"/api/apps/{a['id']}/scripts/{sid}/sets"
+    code, r = studio("POST", url, {"scope": "author", "name": "Junk", "values": {"name": "EcuA", "junk": 1}})
+    assert code == 400 and "junk" in r["error"], r
+    code, r = studio("POST", url, {"scope": "operator", "name": "Maybe", "values": {"sample": "maybe"}})
+    assert code == 400 and "sample" in r["error"] and "true or false" in r["error"], r
+    assert studio("GET", url)[1]["sets"] == []                                   # nothing was saved
+    ok = studio("POST", url, {"scope": "author", "name": "Fine", "values": {"name": "EcuA", "sample": "yes"}})[1]
+    code, r = studio("POST", f"{url}/author/{ok['id']}", {"values": {"gone": 2}})
+    assert code == 400 and "gone" in r["error"]
+    assert studio("GET", url)[1]["sets"][0]["values"] == {"name": "EcuA", "sample": "yes"}   # unchanged
 
 
 def test_a_per_run_override_does_not_change_any_set(studio):

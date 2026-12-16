@@ -165,8 +165,17 @@ def _migrate_values(a: dict, sid: str) -> None:
 
 
 def _known(a: dict, sid: str, vals: dict) -> dict:
-    names = {p["name"] for p in _view(a, sid)["script"]["params"]}
-    return {k: v for k, v in (vals or {}).items() if k in names}
+    """The values of a Parameter file, checked as `params create` checks them: a name the Script doesn't have, or a
+    checkbox value that is neither true nor false, is refused (ValueError -> 400) and nothing is saved."""
+    params = {p["name"]: p for p in _view(a, sid)["script"]["params"]}
+    vals = vals or {}
+    unknown = sorted(set(vals) - set(params))
+    if unknown:
+        raise ValueError(f"the Script has no Parameter {', '.join(unknown)}; it has: {', '.join(params) or 'none'}")
+    wrong = SC.problems([params[k] for k in vals if params[k].get("kind") == "checkbox"], vals)
+    if wrong:
+        raise ValueError("; ".join(wrong.values()))
+    return dict(vals)
 
 
 def sets(a: dict, sid: str) -> list:
