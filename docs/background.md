@@ -90,8 +90,10 @@ the profile has a start command, else with the profile's `new_instance` command 
 profile says `"shares_user_settings": true` (Excel's `/x`); with neither it is
 409 `{no_playground: {warning}}`, exit 2 naming `--real` and `project import APP FOLDER --playground`. `default_backend` applies
 the same checks again inside the job (a research job that `app add --research` starts has no route to ask in: it fails with
-the reason on its line). A Script run that starts a closed app still starts it plainly or on its Project, as the Operator
-asked (a Test run has its own playground question, studio/repair.py).
+the reason on its line). A Script run that starts a closed app on the user's desktop still starts it plainly or on its
+Project, as the Operator asked (a Test run has its own playground question, studio/repair.py); on the hidden desktop
+`background.start` starts it with the profile's `new_instance` command line when it has one (`runs.own_settings`,
+ticket 12), never with the user's settings.
 
 `${own_settings}` in a profile command line (`runs.expand`, also for `open_project` and `--new-instance`) is a settings
 folder of uiagent's own, `<data folder>\app-settings\<app id>` (`runs.own_settings_dir`), made on first use with the

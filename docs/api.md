@@ -72,13 +72,13 @@ builds its body with the key and nothing else. A new question is a row there and
 The command line turns every 409 into exit 2 ([commands.md](commands.md)); with `--json` its object has the body's fields
 too, while `question` and `answer` there are the command's words and flag.
 
-**"Explore this app first?" is not a 409.** It is a standing question with a route of its own:
+**"Explore this app first?"** is a standing question with a route of its own:
 `GET /api/apps/<id>/explore-first` gives `{app_model, answer}`; it is asked when `app_model` is false and `answer` is null, and
-answered with `POST /api/apps/<id>/explore-first {answer: "yes" | "no" | null}` (null forgets the answer). No route refuses
-work because of it: a client that starts work on an app (a chat, a run) reads it first, as the commands do
-(`commands/explore.py` `first`, which turns it into exit 2), and the MCP tools refuse on their side
-([app-model/explore-first.md](app-model/explore-first.md)). Decision of http-api ticket 01: turning it into a 409 on the
-chat and run routes would change what the page gets; that waits for a ticket that changes the page with it.
+answered with `POST /api/apps/<id>/explore-first {answer: "yes" | "no" | null}` (null forgets the answer). Only a session's
+`start` refuses work because of it: 409 `explore_first` until the request says `explore` (true or false) or the app has an
+App Model or an answer (http-api ticket 12, `relay.ask_before_start`). The chat and run routes don't: a client reads it
+first, as the commands do (`commands/explore.py` `first`, which turns it into exit 2), and the MCP tools refuse on their side
+([app-model/explore-first.md](app-model/explore-first.md)); a 409 there would change what the page gets.
 
 ## Event streams
 

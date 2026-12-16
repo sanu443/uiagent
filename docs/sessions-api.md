@@ -42,10 +42,13 @@ it after about 13 s when it doesn't answer (`sessions.detach`). While a call run
   MCP: the call was relayed. A check that does not hold is `ok: true` with `result.ok: false`.
 - `ended` (why) when the app closed with this call or before it; also for a session whose record says it ended.
 - The already-open rule (a `launch` or `ui_start` in the background while the program is open on the user's desktop) is the
-  409 question `already_open`; it is answered by `new_instance: true` **inside `args`** (the tool's own argument).
-- "Explore this app first?" is not asked here: as everywhere in the API, the client reads
-  `GET /api/apps/<id>/explore-first` before starting work ([api.md](api.md#questions)); `args.explore` passes the answer
-  to `ui_start` as the MCP tool takes it.
+  409 question `already_open`; it is answered by `new_instance: true` inside `args` (the tool's own argument) or at the top
+  of the body (`relay.ANSWERS`: `new_instance`, `explore`, `confirm_real` are copied into `args`).
+- `start` asks before anything starts (`relay.ask_before_start`, ticket 12): 409 `explore_first` for an app with no App
+  Model and no answer, until `explore` is given; then, when the app isn't running on the session's desktop, it starts with
+  the profile's own settings (`new_instance` with `${own_settings}`, so `new_instance` is set for it), and an app whose
+  profile has none is 409 `no_playground`, answered by `confirm_real: true` (the user's own settings). An app already
+  running on that desktop is attached to without asking.
 - 404: no such session (never opened, or closed), or no such tool.
 
 ## Reads and the tree

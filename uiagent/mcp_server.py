@@ -128,7 +128,8 @@ TOOLS = [
      _schema({"window": S, "process": S, "pid": {"type": "integer"}, "launch": S, "timeout": N, "new_instance": B,
               "explore": B})),
     ("ui_start", "Start a registered app and attach to it; attaches only when it already runs. app = its id or name "
-                 "(a wrong one lists them); in a Studio chat always the chat's app. In the background the app starts on "
+                 "(a wrong one lists them); in a Studio chat always the chat's app. It starts with its profile's own settings "
+                 "when the profile has them, never the user's. In the background the app starts on "
                  "the hidden desktop; when the user has it open on theirs, nothing starts and you must ask the user. "
                  "new_instance=true only after the user chose a second instance. explore: the user's answer to 'explore "
                  "this app first?', only after you asked: false goes on without, true starts nothing and says how to show "

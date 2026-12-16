@@ -260,7 +260,11 @@ the app's window/process (the Studio app's `window`/`process` fill in what the S
 `explore.config.make_backend`; it raises `script.AppNotRunning` when the app isn't running.
 
 A check (`expect`, `wait`, an action's `expect`, `postcondition`) may carry the keys of `ui_verify` besides `state`
-(`script.CHECK_KEYS`). A Script taken in, saved or imported from a zip (`scripts.save`, `exchange` import), goes through
+(`script.CHECK_KEYS`; `range_value` and `range_at_least` take numbers, for a progress bar). Steps for a long busy
+action (ticket 12): a `wait` outlasts an app that stops answering, up to its `timeout`, and a cancelled run stops inside it
+(`practice.Runner.stop`, `Cancelled`); `{"do": "read", "target", "what": value|name|text|range_value, "as": NAME}` puts
+a value into the run's `outputs` (the `done` event, the run record, the operation's result; a password is refused);
+`"optional": true` skips a step whose target doesn't appear within its `timeout` (`skipped` in its event). A Script taken in, saved or imported from a zip (`scripts.save`, `exchange` import), goes through
 `script.normalize` and `check_conditions`: a key or state uiagent doesn't know is refused, with its name. One saved earlier
 is read through `script.opened`, which lets it through, so it still opens and can be repaired; that check then fails the run,
 so nothing that was not evaluated counts as passed. Capabilities follow the same rule in Practice
