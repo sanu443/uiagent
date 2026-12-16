@@ -309,3 +309,124 @@ def test_a_chat_turn_is_an_operation_read_and_cancelled_by_its_id(chats):
     got = frames(chats("GET", f"/api/operations/{r['id']}/events")[1])
     assert got[-1][1]["type"] == "done" and got[-1][1]["ended"] == "cancelled"
     assert frames(chats("GET", f"/api/apps/{a}/chat/events?chat={cid}&after=1")[1]) == got[1:]
+
+
+# ------------------------------------------------------------------ a turn's "done" and its end are one step
+from uiagent.studio import turns as T  # noqa: E402
+
+
+class SeenWhenAdded(list):
+    """The events of a turn, noting whether the turn still ran when each was added: what a reader woken by that
+    event finds when it then asks (the chat's `answering`, a next message's Busy)."""
+
+    def __init__(self, turn):
+        super().__init__()
+        self.turn, self.running_at = turn, []
+
+    def append(self, ev):
+        self.running_at.append((ev.get("type"), self.turn.running))
+        super().append(ev)
+
+
+def test_a_reader_that_gets_done_finds_the_turn_ended():
+    turn = T.Turn("app", "c1")
+    turn.events = SeenWhenAdded(turn)
+    turn.emit({"type": "text", "text": "hi"})
+    turn.finish("answered", {"seconds": 1})
+    assert turn.events.running_at == [("text", True), ("done", False)]
+    assert list(turn.follow(0))[-1] == {"type": "done", "stats": {"seconds": 1}, "ended": "answered"}
+    assert turn.state == "done" and turn.result == {"ended": "answered", "stats": {"seconds": 1}}
+
+
+def test_a_reader_woken_by_done_never_sees_the_turn_running():
+    for _ in range(200):
+        turn, seen = T.Turn("app", "c1"), []
+
+        def read():
+            for ev in turn.follow(0):
+                if ev["type"] == "done":
+                    seen.append(turn.running)
+        reader = threading.Thread(target=read, daemon=True)
+        reader.start()
+        turn.finish("answered", {})
+        reader.join(5)
+        assert seen == [False]
+
+
+# ------------------------------------------------------------------ Operation: unit seams (http-api review)
+from uiagent.studio import operations as OPS  # noqa: E402
+
+
+def test_a_cancel_hook_given_after_the_cancel_runs_at_once():
+    op = OPS.Operation("file")
+    assert op.cancel()
+    stopped = []
+    op.on_cancel(lambda: stopped.append("child"))     # the work had not started its process yet
+    assert stopped == ["child"]
+
+
+def test_an_operation_keeps_its_last_events_and_numbers_them_from_the_start(monkeypatch):
+    monkeypatch.setattr(OPS, "MAX_EVENTS", 3)
+    op = OPS.Operation("run")
+    assert [op.emit({"type": "line", "text": str(i)}) for i in range(1, 6)] == [1, 2, 3, 4, 5]
+    op.end("done", {})
+    assert op.view()["events"] == 5 and op.view()["dropped"] == 2
+    assert list(op.numbered(3)) == [(4, {"type": "line", "text": "4"}), (5, {"type": "line", "text": "5"})]
+
+
+def test_a_reader_from_before_the_kept_events_gets_a_gap_then_the_rest(monkeypatch):
+    monkeypatch.setattr(OPS, "MAX_EVENTS", 3)
+    op = OPS.Operation("run")
+    for i in range(1, 7):
+        op.emit({"type": "line", "text": str(i)})
+    op.end("done", {})
+    got = list(op.numbered(1))
+    assert got[0] == (3, {"type": "gap", "missed": 2, "first": 4})       # events 2 and 3 are gone; resume after 3
+    assert [n for n, _ in got[1:]] == [4, 5, 6]
+    assert [ev["text"] for ev in op.follow(0) if ev["type"] == "line"] == ["4", "5", "6"]
+
+
+def test_big_events_are_dropped_by_size_too(monkeypatch):
+    monkeypatch.setattr(OPS, "MAX_BYTES", 1000)
+    op = OPS.Operation("watch")
+    for i in range(5):
+        op.emit({"type": "tree", "text": "x" * 400})
+    assert op.view()["dropped"] == 3 and len(op.events) == 2
+
+
+def test_the_last_event_is_kept_even_when_it_alone_is_over_the_size():
+    op = OPS.Operation("watch")
+    op.emit({"type": "tree", "text": "x" * (OPS.MAX_BYTES + 1)})
+    assert len(op.events) == 1
+
+
+def test_ended_operations_are_forgotten_oldest_first_beyond_the_registry_size(monkeypatch):
+    monkeypatch.setattr(OPS, "KEEP_BYTES", 2500)
+    ops = OPS.Operations()
+    ended = []
+    for _ in range(4):
+        op = ops.add(OPS.Operation("watch"))
+        op.emit({"type": "tree", "text": "x" * 1000})
+        op.end("done", {})
+        ended.append(op.id)
+    running = ops.add(OPS.Operation("watch"))
+    running.emit({"type": "tree", "text": "x" * 5000})
+    assert [o.id for o in ops.list()] == [running.id, ended[3], ended[2]]
+
+
+class SlowFirstLook:
+    """A server without a registry yet, whose first look for one takes a moment (two requests arrive together)."""
+
+    def __getattr__(self, name):
+        time.sleep(0.2)
+        return None
+
+
+def test_two_first_requests_get_the_same_registry():
+    server, got = SlowFirstLook(), []
+    readers = [threading.Thread(target=lambda: got.append(OPS.registry(server))) for _ in range(2)]
+    for t in readers:
+        t.start()
+    for t in readers:
+        t.join(5)
+    assert len(got) == 2 and got[0] is got[1] is server.operations

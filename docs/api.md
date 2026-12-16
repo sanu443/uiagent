@@ -96,7 +96,7 @@ chat and run routes would change what the page gets; that waits for a ticket tha
 
 Work that outlives a request (a step-list Script run, a Python Script run, a Script file run, a chat turn, the tree
 watch) is a **long operation**, held by the engine: `uiagent/studio/operations.py` (`Operation`, `Operations`, `start`,
-`route`, `stream`, `after`). Its promise:
+`route`, `stream`, `stream_op`, `after`). Its promise:
 
 - **Started with an id at once.** The route that starts it takes `wait: false` and answers `{id, operation}` (a chat turn:
   `{ok, chat, id}`). Without `wait: false` it answers the operation's event stream, with the id in the header `X-Operation`
@@ -105,12 +105,22 @@ watch) is a **long operation**, held by the engine: `uiagent/studio/operations.p
 - **Events from any point.** `GET /api/operations/<id>/events?after=N` (or the header `Last-Event-ID: N`, which a browser's
   `EventSource` sends when it reconnects): the events after the N-th so far, then live, then the stream closes when it has
   ended. A reader that goes away stops reading; the work goes on.
+- **A bounded buffer.** An operation keeps its last `MAX_EVENTS` (10,000) events and at most `MAX_BYTES` (20 MB, as JSON)
+  of them; the newest is always kept. Older ones are dropped (`dropped` in its view), their numbers stay. A reader
+  whose `after=N` is older than the oldest kept event gets one `gap` event first, `{type: gap, missed, first}` numbered
+  as the last dropped event (so a reconnect resumes after it), then the kept events from `first` on
+  (`Operation.numbered`). A tree watch's `tree` events are whole trees: a long watch of a big app is what reaches the
+  size cap. A chat's `chat/events?after=` reads the same way.
+- **A final event and the end are one step.** A turn's `done` and a watch's `done` are added by `Operation.end(..., last=)`
+  with the final state, so a reader that gets `done` finds the operation (and the chat's `answering`) ended. A cancel
+  hook given after the cancel (`on_cancel`) runs at once.
 - **A final state.** `GET /api/operations/<id>`: `state` running, then `done` (it ran to its end; whether the Script passed
   is in `result`), `failed` (it broke off: `result.error`) or `cancelled`; `result` per kind (manual, "Long operations").
 - **Cancel** is the only way to stop one: `POST /api/operations/<id>/cancel` -> `{cancelled}` (false when it had ended). It sets
   `Operation.cancelled`, which the work checks between steps, and calls the hooks the work registered (`on_cancel`: kill a
   child process, deny a waiting Approval and stop the CLI conversation).
-- **Kept** `KEEP_SECONDS` (30 minutes) after its end, at most `KEEP` (200) ended ones; then 404. A Script run's record stays
+- **Kept** `KEEP_SECONDS` (30 minutes) after its end, at most `KEEP` (200) ended ones holding at most `KEEP_BYTES`
+  (200 MB) of events, the oldest forgotten first; then 404. A Script run's record stays
   on disk (`GET .../scripts/<sid>/runs/<rid>`), a chat turn on its chat (`GET .../chat/events?chat=` rebuilds the last one).
 
 Instances (`kind`): `run` (`Handler._run_steps`), `python` (`Handler._run_script`), `file` (`studio/runfiles.py`,

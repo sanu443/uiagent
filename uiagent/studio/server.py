@@ -650,7 +650,7 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("X-Operation", op.id)
         self.end_headers()
         self.close_connection = True
-        OP.stream(self, op.follow(), started=True)
+        OP.stream_op(self, op, started=True)
 
     # ------------------------------------------------------------ connecting Copilot (studio/connect.py)
     def _copilot(self, method: str, what: str, rest: list, q: dict):
@@ -778,7 +778,7 @@ class Handler(BaseHTTPRequestHandler):
         if turn is None:
             pending = [r for r in G.requests(AP.folder(a, cid)) if r["status"] == "pending"]
             return OP.stream(self, iter(T.replay(CH.get(a, cid), pending)[after:]), after + 1)
-        OP.stream(self, turn.follow(after), after + 1)
+        OP.stream_op(self, turn, after)
 
     def _prepare(self, a: dict, b: dict) -> tuple:
         """Before a turn starts: the chat with the user's message and an empty answer saved, and its CLI conversation.
@@ -874,7 +874,7 @@ class Handler(BaseHTTPRequestHandler):
                     save()
             if kept:
                 self._condense(a, chat, prov, model, save, host)
-            turn.end(ended, m.get("stats") or {"seconds": round(time.time() - t0, 1)})
+            turn.finish(ended, m.get("stats") or {"seconds": round(time.time() - t0, 1)})
 
     def _with_script(self, a: dict, chat: dict, conv, sent: str) -> str:
         """Prefix the Script this chat is about, unless this CLI conversation already saw that version."""

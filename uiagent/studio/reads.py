@@ -29,7 +29,13 @@ from . import relay as R
 
 READ_IDLE = 30.0                # minutes a read session stays warm without a read
 PREFIX = "read-"                # the names of read sessions; `uiagent session list` shows them
-_opening = threading.Lock()     # one read session per app, also when two reads come at once
+_opening: dict = {}             # (desktop, the app as named) -> its lock: one read session per app, also when two
+_openings = threading.Lock()    # reads come at once; a hung attach holds up only the reads that name that app
+
+
+def _opening_lock(key: tuple) -> threading.Lock:
+    with _openings:
+        return _opening.setdefault(key, threading.Lock())
 
 
 def _what(what: str) -> str:
@@ -104,7 +110,7 @@ def session_for(b: dict, what: str) -> str:
     if what != "windows" and not app:
         raise ValueError("which app? window, process or pid (or read in a session: POST /api/sessions/<name>/read/"
                          f"{what})")
-    with _opening:
+    with _opening_lock((desktop, "windows" if what == "windows" else tuple(sorted(app.items())))):
         for rec in S.sessions():
             if not (rec["running"] and rec["name"].startswith(PREFIX) and rec.get("desktop") == desktop):
                 continue

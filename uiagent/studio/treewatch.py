@@ -76,5 +76,5 @@ def watch(op, name: str, seconds, interval: float, timeout) -> dict:
             time.sleep(min(0.05, max(0.0, pause - time.monotonic())))
     result = {"reason": reason or "cancelled", "trees": trees, "reads": n, "unreadable": unreadable,
               **({"why": why} if why and reason != "closed" else {})}
-    op.emit({"type": "done", **result})
+    op.end("cancelled" if op.cancelled else "done", result, last={"type": "done", **result})   # one step: see Operation.end
     return result
