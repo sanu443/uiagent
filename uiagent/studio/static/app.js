@@ -1571,30 +1571,69 @@ function openAppModal(a) {
   setTimeout(() => (isNew ? $("#aFind") : $("#aName")).focus(), 30);
 }
 
+// Connecting Copilot (studio/connect.py; the same routes as `uiagent provider connect|disconnect copilot`): personal
+// (github.com, also company seats there) or enterprise (a GHE.com host), device flow with the code shown here, or a token.
+S.copilotKind = null; S.copilotFlow = null;
+const flowFinal = f => ["connected", "failed", "expired", "cancelled", "none"].includes(f?.state);
+function flowBox(f) {
+  if (!f || f.state === "none") return "";
+  const live = !flowFinal(f);
+  return `<div class="field" id="cFlow"><span>Device flow · ${esc(f.state)}</span>
+    <div class="hint">${esc(f.do)}</div>
+    ${f.parsed && live ? `<div class="btn-row"><code style="font-size:20px;letter-spacing:2px">${esc(f.code)}</code>
+      <button class="btn" id="cCopyCode">${icon("copy")}Copy code</button>
+      <a class="btn primary" href="${esc(f.url)}" target="_blank" rel="noopener">${icon("external")}Open ${esc(f.url)}</a></div>` : ""}
+    ${live ? `<div class="btn-row"><button class="btn ghost" id="cFlowCancel">Cancel</button></div>` : ""}</div>`;
+}
+async function followFlow() {
+  while ($(".modal") && S.copilotFlow && !flowFinal(S.copilotFlow)) {
+    try { S.copilotFlow = await api.get("/api/providers/copilot/connect?wait=10"); } catch (e) { toast(e.message, "bad"); return; }
+    const box = $("#cFlow"); if (box) box.outerHTML = flowBox(S.copilotFlow) || "<div id=\"cFlow\"></div>";
+    bindFlow();
+  }
+  if (S.copilotFlow?.state === "connected") { toast(S.copilotFlow.do); $("[data-verify=copilot]")?.click(); }
+}
+function bindFlow() {
+  const cc = $("#cCopyCode"); if (cc) cc.onclick = () => navigator.clipboard.writeText(S.copilotFlow.code).then(() => toast("Code copied"));
+  const fc = $("#cFlowCancel"); if (fc) fc.onclick = async () => { S.copilotFlow = await api.post("/api/providers/copilot/connect/cancel").catch(e => (toast(e.message, "bad"), S.copilotFlow)); if ($(".modal")) openSettings(); };
+}
+
 function openSettings() {
   const host = S.settings.copilot_host || "";
+  const kind = S.copilotKind || (host ? "enterprise" : "personal");
   const card = p => {
     const st = S.providers[p] || {}, info = PROVIDERS[p];
-    const badge = st.installed === false ? `<span class="badge s-failing">not installed</span>` : st.signed_in ? `<span class="badge s-verified">${icon("check")}signed in</span>` : st.signed_in === false ? `<span class="badge s-pruned">signed out</span>` : `<span class="badge">checking…</span>`;
+    const on = p === "copilot" ? ["connected", "not connected"] : ["signed in", "signed out"];
+    const badge = st.installed === false ? `<span class="badge s-failing">not installed</span>` : st.signed_in ? `<span class="badge s-verified">${icon("check")}${on[0]}</span>` : st.signed_in === false ? `<span class="badge s-pruned">${on[1]}</span>` : `<span class="badge">checking…</span>`;
     const rows = [];
     if (st.account) rows.push(["Account", st.account]);
+    if (p === "copilot" && st.kind) rows.push(["Kind", st.kind]);
     if (p === "copilot") rows.push(["Host", st.host || "https://github.com"]);
+    if (p === "copilot" && st.source) rows.push(["Program", `${st.version || "?"} (${st.source})`]);
     if (st.plan) rows.push(["Plan", st.plan]);
-    if (st.verified) rows.push(["Checked", `session opened · ${st.models} models available`]);
+    if (st.verified) rows.push(["Checked", `session opened · ${st.models} models: ${(st.model_ids || []).join(", ")}`]);
     if (st.detail) rows.push(["Detail", st.detail]);
     return `<div class="prov-card" data-card="${p}">
       <div class="prov-top"><div class="prov-logo" style="background:${info.color}">${info.mark}</div>
         <div><h3>${info.name}</h3><div class="sub">${p === "copilot" ? "Copilot CLI · github.com, Enterprise Cloud, ghe.com" : "Claude Code CLI · Claude plan or API key"}</div></div>${badge}</div>
       ${rows.length ? `<dl class="kv">${rows.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join("")}</dl>` : ""}
-      ${p === "copilot" ? `
-        <label class="field"><span>GitHub host</span><input class="input" id="cHost" placeholder="https://github.com" value="${esc(host)}">
-          <small>Empty for github.com, including Copilot Business and Enterprise seats. GitHub Enterprise Cloud with data residency: <code>https://YOUR-ORG.ghe.com</code>.</small></label>
-        <div class="btn-row"><button class="btn primary" data-login="copilot">${icon("external")}Sign in with browser</button>
+      ${p === "copilot" && st.installed === false ? `
+        <div class="btn-row"><button class="btn primary" id="cInstall">${icon("save")}Install Copilot CLI</button></div>
+        <small>Downloads GitHub's Copilot CLI (about 150 MB) into uiagent's own folder, checked by its checksum. Same as <code>uiagent provider install copilot</code>.</small>` : ""}
+      ${p === "copilot" && st.installed !== false ? `
+        <div class="field"><span>Account</span><div class="seg" style="justify-self:start" id="cKind">
+          <button data-kind="personal" class="${kind === "personal" ? "on" : ""}">Personal or company on github.com</button><button data-kind="enterprise" class="${kind === "enterprise" ? "on" : ""}">Enterprise on GHE.com</button></div>
+          <small>${kind === "personal" ? "Free, Pro, Pro+, and company seats on github.com (Business, Enterprise, Enterprise Managed Users)." : "A company with data residency signs in on its own host. GitHub Enterprise Server: the Copilot seat is on github.com or GHE.com, so choose that."}</small></div>
+        <label class="field" ${kind === "enterprise" ? "" : "hidden"}><span>GHE.com host</span><input class="input" id="cHost" placeholder="https://YOUR-ORG.ghe.com" value="${esc(host)}"></label>
+        <div class="btn-row"><button class="btn primary" id="cConnect">${icon("key")}Connect</button>
           <button class="btn" id="cTokenToggle">${icon("key")}Use a token</button>
-          <button class="btn ghost" data-verify="copilot">${icon("refresh")}Test connection</button></div>
+          <button class="btn ghost" data-verify="copilot">${icon("refresh")}Test connection</button>
+          ${st.signed_in ? `<button class="btn ghost danger" id="cDisconnect">Disconnect</button>` : ""}</div>
+        ${flowBox(S.copilotFlow)}
         <div id="cTokenBox" hidden class="field"><span>Fine-grained personal access token</span><div class="input-row"><input class="input" id="cToken" type="password" placeholder="github_pat_…">
           <button class="btn" id="cTokenSave">Save to credential store</button></div>
-          <small>Needs the "Copilot Requests" permission; classic <code>ghp_</code> tokens are not supported. Copilot CLI stores it in the Windows credential store, never Studio.</small></div>`
+          <small>Needs the "Copilot Requests" permission; classic <code>ghp_</code> tokens are not supported. Copilot CLI stores it in the Windows credential store, never Studio.</small></div>` : ""}
+      ${p === "copilot" ? ""
       : `<div class="btn-row"><button class="btn primary" data-login="claude">${icon("external")}Sign in</button>
           <button class="btn ghost" data-verify="claude">${icon("refresh")}Refresh</button>
           ${st.signed_in ? `<button class="btn ghost danger" id="claudeLogout">Sign out</button>` : ""}</div>`}
@@ -1603,7 +1642,7 @@ function openSettings() {
   const m = modal(`${modalHead("Settings", "gear")}
     <div class="modal-body">
       <div class="hint">Studio never sees your password or API key: each CLI signs in by itself and keeps its token in the Windows credential store.
-        Sign-in opens a console window; finish there, then press <b>Test connection</b> or <b>Refresh</b>.</div>
+        Copilot: <b>Connect</b> shows a code to enter on GitHub's page. Claude: sign-in opens a console window; finish there, then press <b>Refresh</b>.</div>
       <div class="two" style="align-items:start">${card("copilot")}${card("claude")}</div>
       <label class="field"><span>Documentation folder (all apps)</span><div class="input-row"><input class="input" id="sDocs" placeholder="%LOCALAPPDATA%\\uiagent\\docs" value="${esc(S.settings.docs_root || "")}">
         <button class="btn" data-pick="folder" data-for="sDocs">${icon("folder")}Browse</button></div>
@@ -1614,19 +1653,49 @@ function openSettings() {
     </div>
     <div class="modal-foot"><span class="left" style="color:var(--faint);font-size:12px">uiagent Studio · local server on ${esc(location.host)}</span><button class="btn" data-close-modal>Done</button></div>`, "wide");
   const rerender = () => { if ($(".modal")) openSettings(); };
+  const copilotHost = () => kind === "enterprise" ? ($("#cHost")?.value.trim() || "") : "";
+  $$("#cKind [data-kind]", m).forEach(b => b.onclick = () => { S.copilotKind = b.dataset.kind; rerender(); });
+  const ci = $("#cInstall", m);
+  if (ci) ci.onclick = async () => {
+    ci.disabled = true; ci.innerHTML = `${icon("refresh", "spin")}Installing… (150 MB)`;
+    try { const r = await api.post("/api/providers/copilot/install"); S.providers.copilot = r.status; toast(`Copilot CLI ${r.version} installed`); }
+    catch (e) { toast(e.message, "bad"); }
+    renderSidebar(); rerender();
+  };
+  const cn = $("#cConnect", m);
+  if (cn) cn.onclick = async () => {
+    const body = { host: copilotHost() };
+    if (kind === "enterprise" && !body.host) { toast("Type the GHE.com host, such as https://YOUR-ORG.ghe.com", "bad"); return; }
+    cn.disabled = true;
+    try { S.copilotFlow = await api.post("/api/providers/copilot/connect", body); }
+    catch (e) {
+      if (e.status === 409 && confirm(`${e.message}\n\nConnect again?`)) {
+        try { S.copilotFlow = await api.post("/api/providers/copilot/connect", { ...body, again: true }); } catch (e2) { toast(e2.message, "bad"); }
+      } else if (e.status !== 409) toast(e.message, "bad");
+    }
+    S.settings.copilot_host = body.host; rerender(); followFlow();
+  };
+  const cd = $("#cDisconnect", m);
+  if (cd) cd.onclick = async () => {
+    try { const r = await api.post("/api/providers/copilot/disconnect"); toast(`Disconnected ${r.removed.join(", ")}`); S.copilotFlow = null; }
+    catch (e) { toast(e.message, "bad"); }
+    try { S.providers.copilot = await api.get("/api/providers/copilot/status"); } catch (e) { /* shown on the card */ }
+    renderSidebar(); rerender();
+  };
+  bindFlow();
+  if (!S.copilotFlow && S.providers.copilot?.installed !== false)      // a flow started by `provider connect copilot`
+    api.get("/api/providers/copilot/connect").then(f => { if (!flowFinal(f)) { S.copilotFlow = f; rerender(); followFlow(); } }).catch(() => {});
   $$("[data-login]", m).forEach(b => b.onclick = async () => {
     const p = b.dataset.login;
     try {
-      const body = p === "copilot" ? { host: $("#cHost").value.trim() } : {};
-      await api.post(`/api/providers/${p}/login`, body);
-      if (p === "copilot") S.settings.copilot_host = body.host;
-      toast("Finish signing in in the console window, then test the connection.");
+      await api.post(`/api/providers/${p}/login`, {});
+      toast("Finish signing in in the console window, then refresh.");
     } catch (e) { toast(e.message, "bad"); }
   });
   $$("[data-verify]", m).forEach(b => b.onclick = async () => {
     const p = b.dataset.verify; b.disabled = true; b.innerHTML = `${icon("refresh", "spin")}Checking…`;
     try {
-      if (p === "copilot" && $("#cHost").value.trim() !== (S.settings.copilot_host || "")) await saveSettings({ copilot_host: $("#cHost").value.trim() });
+      if (p === "copilot" && copilotHost() !== (S.settings.copilot_host || "")) await saveSettings({ copilot_host: copilotHost() });
       S.providers[p] = await api.get(`/api/providers/${p}/status${p === "copilot" ? "?deep=1" : ""}`);
       if (p === "copilot" && S.providers.copilot.signed_in) { S.models.copilot = []; loadModels("copilot"); }
     } catch (e) { S.providers[p] = { ...S.providers[p], signed_in: false, detail: e.message }; }
@@ -1635,7 +1704,7 @@ function openSettings() {
   const tt = $("#cTokenToggle", m); if (tt) tt.onclick = () => { $("#cTokenBox").hidden = !$("#cTokenBox").hidden; $("#cToken").focus(); };
   const ts = $("#cTokenSave", m);
   if (ts) ts.onclick = async () => {
-    try { await api.post("/api/providers/copilot/token", { token: $("#cToken").value, host: $("#cHost").value.trim() }); toast("Token stored. Testing…"); $("[data-verify=copilot]").click(); }
+    try { await api.post("/api/providers/copilot/token", { token: $("#cToken").value, host: copilotHost() }); $("#cToken").value = ""; toast("Token stored. Testing…"); $("[data-verify=copilot]").click(); }
     catch (e) { toast(e.message, "bad"); }
   };
   const lo = $("#claudeLogout", m);
@@ -1741,7 +1810,8 @@ function bindAgentWork(root) {
     try { await api.post(`/api/apps/${S.appId}/approvals/${encodeURIComponent(el.dataset.approval)}`, { chat: S.chatId, approve: yes }); }
     catch (e) { return toast(e.message, "bad"); }
     hideButtons(el);
-    const t = $("#prompt"); if (t && yes) { t.value = "Approved. Go on."; sendChat(); }
+    // while the turn runs the agent's action waits for this answer (explore/gate.py); after it, say so in a new message
+    const t = $("#prompt"); if (t && yes && !S.busy) { t.value = "Approved. Go on."; sendChat(); }
   }));
 }
 

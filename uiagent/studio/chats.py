@@ -75,7 +75,9 @@ def _file(a: dict, chat: dict) -> Path:
 
 
 def _brief(chat: dict) -> dict:
-    return {k: chat.get(k) for k in ("id", "title", "script", "provider", "model", "created", "updated")}
+    from .turns import ending, last_turn
+    return {**{k: chat.get(k) for k in ("id", "title", "script", "provider", "model", "created", "updated")},
+            "ended": ending(last_turn(chat))}
 
 
 # ---------------------------------------------------------------------------------- CRUD
@@ -138,6 +140,14 @@ def list_chats(a: dict, script: Optional[str] = None) -> list:
     folder = _scripts_root(a) / script / "chats" if script else _app_dir(a)
     out = [(_brief(_read_json(p, {})), p.stat().st_mtime_ns) for p in folder.glob("*.json")]
     out.sort(key=lambda x: (x[0].get("updated") or "", x[1]), reverse=True)      # `updated` has whole seconds only
+    return [c for c, _ in out if c.get("id")]
+
+
+def list_all(a: dict) -> list:
+    """Every chat of the app, its own and its Scripts', newest first, without their messages."""
+    out = [(_brief(_read_json(p, {})), p.stat().st_mtime_ns)
+           for p in [*_app_dir(a).glob("*.json"), *_scripts_root(a).glob("*/chats/*.json")]]
+    out.sort(key=lambda x: (x[0].get("updated") or "", x[1]), reverse=True)
     return [c for c, _ in out if c.get("id")]
 
 

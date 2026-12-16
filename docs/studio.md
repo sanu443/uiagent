@@ -79,6 +79,9 @@ py -m uiagent studio                  # server on 127.0.0.1:8770 + an Edge/Chrom
 py -m uiagent studio --no-window      # server only; open http://127.0.0.1:8770
 ```
 
+From a build, `uiagent-studio.exe` (double-click) opens Studio with no console window and ends with its last window; `uiagent.exe`
+with no arguments does the same with a console ([The two exes](release.md#the-two-exes)).
+
 Edge can install it (address bar → "Install uiagent Studio"): it is a PWA with a manifest and service
 worker, so it gets its own taskbar icon and window. The server must still be running.
 
@@ -91,6 +94,7 @@ browser (static/: index.html, app.js, md.js, app.css, sw.js, manifest)    vanill
 server.py   ThreadingHTTPServer on 127.0.0.1; routes /api/*; one warm CLI conversation per chat (LRU, at most 4)
    ├─ chats.py      chat store: chats with their full transcript on disk, history for a fresh conversation,
    │                condensing, the agent's Script hand-over block
+   ├─ turns.py      a chat turn held by the engine: its events for any reader, how it ended, a second message refused
    ├─ scripts.py    Script store: step-list Scripts, their revisions, publish pointer and Parameter files on disk
    │     └─ uiagent/script.py   Script runtime (run on a Backend → step events), typed Parameters, plain-language
    │                            steps, generated Python
@@ -114,15 +118,16 @@ docstring; that list is the reference.
 
 | File | Owns |
 |---|---|
-| `uiagent/studio/server.py` | HTTP routes (App Model export/import: `_model_export` and the `model/import` route, on `explore/exchange.py`), SSE streaming of chat and Script runs (`_run_steps`: step-list Scripts in-process; `_run_script`: Python Scripts as a subprocess), a chat turn (`_chat`, `_with_script`, `_take_script`, `_condense`), the injectable `backend_factory`, `conversation_factory` and `conversations` (else `default_factory` and the `CONVS` registry), host/header guard, `open_window` |
+| `uiagent/studio/server.py` | HTTP routes (App Model export/import: `_model_export` and the `model/import` route, on `explore/exchange.py`), SSE streaming of chat and Script runs (`_run_steps`: step-list Scripts in-process; `_run_script`: Python Scripts as a subprocess), a chat turn (`_chat` → `_prepare`, then `_turn` in its own thread; `_follow`, `_with_script`, `_take_script`, `_condense`), the injectable `backend_factory`, `conversation_factory` and `conversations` (else `default_factory` and the `CONVS` registry), host/header guard, `open_window` |
 | `uiagent/studio/engine.py`, `client.py` | The server as a process and the client of its API: [commands.md](commands.md) |
-| `uiagent/studio/chats.py` | Chat store: `create`, `get`, `save`, `patch`, `delete`, `list_chats` (the app's or one Script's), `attach` / `detach_all` (move under a Script and back), `add_event` (provider event → transcript), `history`, `condense`, `extract_script`, `SUMMARY_SYSTEM` |
+| `uiagent/studio/turns.py` | A chat turn held by the engine: `Turn` (event buffer, `follow`, `ended`), `Busy`, `ending`, `replay` (a stored turn as events) |
+| `uiagent/studio/chats.py` | Chat store: `create`, `get`, `save`, `patch`, `delete`, `list_chats` (the app's or one Script's), `list_all` (every chat of the app), `attach` / `detach_all` (move under a Script and back), `add_event` (provider event → transcript), `history`, `condense`, `extract_script`, `SUMMARY_SYSTEM` |
 | `uiagent/studio/scripts.py` | Script store: `list_scripts`, `get`, `save` (create when no id; always a new revision), `delete`, `values`, `save_values`, `code`, `revisions`, `revision`, `compare`, `rollback`, `publish`, `published`; Parameter files `sets`, `save_set`, `delete_set`, `set_values`; `local_dir` (this PC's data about a Script) |
 | `uiagent/studio/projects.py` | Projects: `list_projects`, `get`, `save` (import / rename / playground), `delete`, `playground`, `page` (`scripts_of`, `recent`); scope: `scoped` (the agent's Script → general or a Project's, with the marked Project Parameter), `project_param`, `context` (tells the agent the chat's Project); running: `run_body`, `form`, `from_values` / `by_path` (the run's target from the marked Parameter), `detect`, `shows`, `capability`, `open_in_app`, `start_command`, `restart`, `ensure_open`, `Ask` (a 409 question) |
 | `uiagent/studio/exchange.py` | Script export/import: `export_script` (the zip), `read` (zip guard, format check), `import_script` (`NeedsInput` = a 409 question for the app or Project path), `not_verified` / `view` (`not_verified_on_version`), `installed_version`, `run_zip` (`py -m uiagent run-script`) |
 | `uiagent/studio/repair.py` | Test runs and repair: `test_body` (playground or a warning), `failure` (a failed run as the agent's message), `seed` / `chat_for` / `take_pending`, `revision_extra`, `needs_run` / `view`, `run_passed`, `check_publish`, `has_model` |
 | `uiagent/studio/jobs.py` | Exploration and research jobs: `Jobs` (registry, `start`, `cancel`, `stream`), `Job`, `estimate` (A14 figures), `plan`, `run_exploration`, `run_research`, `after_add` (a new app's research job), `extract_plan` / `take_plan` (the agent's `uiagent-explore` block), `route`, `BRIEF`, `default_backend` / `default_agent` |
-| `uiagent/studio/approvals.py` | Safety per chat: `safety_mode` (playground Project or `sandbox: true` → `sandbox`, else `ask`), `mcp_env` / `for_chat`, `brief`, `announce` (approval events after a turn), `route` |
+| `uiagent/studio/approvals.py` | Safety per chat: `safety_mode` (playground Project or `sandbox: true` → `sandbox`, else `ask`), `mcp_env` / `for_chat`, `brief`, `announce` (approval events, during and after a turn), `settle` / `open_in` (each request's answer at the turn's end), `approval_wait`, `route` |
 | `uiagent/studio/runs.py` | Run controller: `form`, `resolve` (measured options, required), `prepare` (values, errors, preview, `danger`), `start_or_attach`, `launch`, `Recorder`, `list_runs`, `get_run` |
 | `uiagent/studio/providers.py` | The two CLI conversations and their event mapping; the tool list (`all_tools`: read, learn or act, from `mcp_server.TOOLS`; `READ_TOOLS`, `LEARN_TOOLS`), `mcp_server_spec` (with the chat's `mcp_env`) and the CLI flags that enforce a chat's tools; `status`, `login`, `login_with_token`, `logout` |
 | `uiagent/studio/store.py` | Studio state, App Model reading (`model_summary`, `read_page`), Script and Parameter file CRUD, `pick`, `system_prompt(app, tools)` |
@@ -138,8 +143,8 @@ Windows credential store; Studio only starts the CLI's login and reads its statu
 | | GitHub Copilot | Claude Code |
 |---|---|---|
 | Process | `copilot --acp` (Agent Client Protocol, JSON-RPC on stdio), one per chat | `claude -p --input-format stream-json --output-format stream-json` |
-| Sign in | "Sign in with browser" runs `copilot login [--host]` in a console; or a fine-grained PAT ("Copilot Requests" permission) through `copilot login --with-token` | "Sign in" runs `claude auth login` in a console |
-| Status | `~/.copilot/config.json` `lastLoggedInUser`; **Test connection** opens a real ACP session | `claude auth status` (JSON) |
+| Sign in | Settings' Copilot card: personal (github.com) or enterprise (GHE.com host), **Connect** runs the device flow in the engine and shows the code on the page; or a fine-grained PAT ("Copilot Requests") through `copilot login --with-token`; **Install** when no CLI is there ([copilot-connect.md](copilot-connect.md)) | "Sign in" runs `claude auth login` in a console |
+| Status | which CLI runs and its version ([copilot-cli.md](copilot-cli.md)); `config.json` `lastLoggedInUser` in uiagent's own `COPILOT_HOME` (the user's `~/.copilot` with `copilot_signin=shared`); **Test connection** opens a real ACP session | `claude auth status` (JSON) |
 | Enterprise | github.com seats (Business/Enterprise) need nothing. GHE.com data residency: set the host `https://<org>.ghe.com`; Studio passes it as `--host` and `COPILOT_GH_HOST`. Models and policies come from the org (session/new lists only allowed models) | Whatever Claude Code is configured with (claude.ai plan, Console API key, Bedrock/Vertex via its own settings) |
 | Models | from `session/new` (`/api/providers/copilot/models`), set with `session/set_config_option` | `sonnet`, `opus`, `haiku` aliases |
 | System prompt | none in ACP: sent once, wrapped in `<studio-instructions>`, with the first message | `--append-system-prompt` |
@@ -190,9 +195,12 @@ agent's next action does not fail with "no application attached".
   themselves) always wait for approval, and `ui_act` / `ui_batch` / `ui_recipe_run`
   refuse any action that changes state (OK, Finish, Apply, Save, Delete, Run, Flash …, such a menu entry,
   committing keys, a Screen card's dangerous control: [app-model/knowledge.md](app-model/knowledge.md#safety-in-a-chat))
-  and file an approval request. After the turn Studio sends `approval {request}` and keeps it in the transcript;
-  the chat shows "Needs your OK: …" with **Approve once** / **Don't** (`POST .../approvals/<rid> {chat,
-  approve}`), and Approve sends "Approved. Go on." so the agent tries the same action again, which then runs
+  and file an approval request. The tool call then waits for the answer (`UIAGENT_APPROVAL_WAIT`, setting
+  `approval_wait`, default 300 s; no answer in time counts as a no, status `expired`); while it waits Studio sends
+  `approval {request}` and keeps it in the transcript (`approvals.announce`, polled during the turn); the chat shows
+  "Needs your OK: …" with **Approve once** / **Don't** (`POST .../approvals/<rid> {chat, approve}`), and the agent's
+  action runs, in the same turn. A request still open when the turn ends (wait 0, or the agent gave up) is answered
+  the old way: Approve sends "Approved. Go on." so the agent tries the same action again, which then runs
   once (the approval is spent only when the action ran; one that failed before pressing anything, e.g. not attached, no such control, refused by the input policy, keeps it). In `sandbox` everything runs. The brief (`approvals.brief`) tells the agent which mode it is in.
 - **The app started on the playground** (`approvals.open_playground`): at a turn of a chat on the playground
   Project, with the app not running and a start command in the App Model profile (`open_project`, or
@@ -492,8 +500,11 @@ several. The file holds the config (`provider`, `model`, `tools`, `title`, `scri
 `messages` (user `{text}`, assistant `{parts: text | thought | tool {name, input, status, output} | error,
 stats, script?}`), plus `summary` once the chat was condensed, `project` for a "New script" on a Project, and
 `pending` / `repair` for a failed run waiting to be sent ([Test runs and repair](#test-runs-and-repair)).
-The file is written while a turn runs too (after each finished tool call, else at most every 2 s), so a turn
-killed half-way (Studio or the CLI stopped) keeps the tool calls and text it got so far.
+The file is written while a turn runs too (after each finished tool call, else within half a second), so a turn
+killed half-way (Studio or the CLI stopped) keeps the tool calls and text it got so far. Each assistant message
+stores how its turn ended, `ended` (answered, approval, failed, cancelled; none: interrupted). A turn runs in the
+engine, not in the request that sent the message: closing the page or the command doesn't stop it
+([conversations.md](conversations.md#a-turn-belongs-to-the-engine)).
 
 - **New script** creates a chat with no Script (`POST /api/apps/<id>/chats`). The brief
   (`store.system_prompt`, example `SCRIPT_EXAMPLE`) asks the agent to answer with the whole Script as JSON in
@@ -584,7 +595,7 @@ clicked or asked before the user's OK**.
 | `%LOCALAPPDATA%\uiagent\studio\engine.json`, `engine.lock`, `engine.log` | the running engine's address, its lock, the output of the last one a command started (`studio/engine.py`) |
 | `%LOCALAPPDATA%\uiagent\studio\approvals\<app>\<chat>\<rid>.json` | a chat's approval requests `{id, tool, action, label, value, text, status}` (`explore/gate.py`) |
 | `%LOCALAPPDATA%\uiagent\studio\projects\<app>.json` | the app's Projects `{projects: [{id, name, path, playground, created}]}` (`studio/projects.py`); paths are this PC's |
-| `%LOCALAPPDATA%\uiagent\studio\settings.json` | default provider and model, Copilot host, tools for new chats, sidebar side (left by default), `chat_context_chars` (when chats are condensed), `docs_root` (the one documentation folder of all apps) |
+| `%LOCALAPPDATA%\uiagent\studio\settings.json` | default provider and model, Copilot host, `copilot_path` and `copilot_signin` ([copilot-cli.md](copilot-cli.md)), tools for new chats, sidebar side (left by default), `chat_context_chars` (when chats are condensed), `docs_root` (the one documentation folder of all apps) |
 | `<App Model>/scripts/<id>/script.json` | a Script (step list, the current draft) (`studio/scripts.py`) |
 | `<App Model>/scripts/<id>/sets/<key>.json`, `sets.json` | its Author Parameter files `{name, values}` and the Author's default `{default: key}` |
 | `%LOCALAPPDATA%\uiagent\studio\scripts\<app>\<id>\sets\`, `sets.json` | this PC's Operator Parameter files and the PC's default `{default: "<scope>/<key>"}` (never touched by a republish or import) |

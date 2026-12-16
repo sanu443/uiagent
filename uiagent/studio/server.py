@@ -11,8 +11,17 @@ bar); Edge can also install it as an app (it is a PWA). API (JSON unless noted):
   POST /api/settings                      patch settings
   GET  /api/providers/<p>/status?deep=1   sign-in state; deep opens a session to prove it (Copilot)
   POST /api/providers/<p>/login           {host?} opens the CLI's sign-in in a console window
-  POST /api/providers/<p>/token           {token, host?} Copilot: store a fine-grained PAT
+  POST /api/providers/<p>/token           {token, host?} Copilot: store a fine-grained PAT (a classic ghp_ one: 400)
   POST /api/providers/<p>/logout
+  POST /api/providers/copilot/connect     {host?, again?, use_env?} start the device flow (studio/connect.py) -> its
+                                          state {state, url, code, lines, parsed, do, host, kind, expires_at, detail};
+                                          a flow that is waiting is joined; 409 {connected} when already connected and
+                                          not again; use_env: choose GH_TOKEN etc. as the sign-in instead (no flow)
+  GET  /api/providers/copilot/connect     the flow's state now (?wait=S: until it ends, at most S seconds)
+  POST /api/providers/copilot/connect/cancel
+  POST /api/providers/copilot/disconnect  remove the accounts from uiagent's own COPILOT_HOME (nothing else)
+  POST /api/providers/copilot/install     the pinned Copilot CLI into uiagent's folder (copilotcli.install; the
+                                          command `provider install copilot` does the same in its own process)
   GET  /api/providers/<p>/models          models the account may use (Copilot: from its policy)
   POST /api/apps                          create/update {id?, name, exe, process, window, model_dir, docs_dir, research?};
                                           research: true on a never-explored app starts web research + Survey -> {.., job}
@@ -88,16 +97,23 @@ bar); Edge can also install it as an app (it is a PWA). API (JSON unless noted):
   POST /api/apps/<id>/script/run          {path, params, new_instance?} Python Script -> text/event-stream of {type:
                                           line|step|exit}
   GET  /api/tools                         uiagent MCP tools {name, description, kind: read|act}
+  GET  /api/chats                         every app's chats, a Script's too, newest first: + app, answering, ended
   GET  /api/apps/<id>/chats               the app's own chats (not a Script's), newest first, without messages
   POST /api/apps/<id>/chats               {script?, project?, provider?, model?, tools?, title?, background?} a new chat on disk
                                           (studio/chats.py); project: "New script" on a Project
-  GET  /api/apps/<id>/chats/<cid>         the whole chat {.., messages, summary};  POST {title?, provider?, model?,
+  GET  /api/apps/<id>/chats/<cid>         the whole chat {.., messages, summary, answering};  POST {title?, provider?, model?,
                                           tools?} change it;  DELETE remove it
-  POST /api/apps/<id>/chat                {chat_id, message, provider?, model?, tools?} -> event stream (providers.py
-                                          events, then script {id, title, revision, created} | script_error {error},
-                                          then done). A fresh CLI conversation first gets the chat's history
+  POST /api/apps/<id>/chat                {chat_id, message, provider?, model?, tools?, wait?} -> event stream (providers.py
+                                          events, approval {request} while the agent waits for one, then script {id,
+                                          title, revision, created} | script_error {error}, then done {stats, ended});
+                                          wait false -> {ok, chat} at once. 400 while the chat is still answering.
+                                          The turn runs in the engine (studio/turns.py): a reader that goes away
+                                          doesn't stop it. A fresh CLI conversation first gets the chat's history
                                           (summary + later turns); a ```uiagent-script block becomes a Script draft
-  POST /api/apps/<id>/chat/cancel         {chat_id} -> {ok, running};  POST .../chat/reset {chat_id}
+  GET  /api/apps/<id>/chat/events?chat=   the chat's turn from its start as an event stream: the one in progress
+                                          until done, else the last one (rebuilt from disk after a restart)
+  POST /api/apps/<id>/chat/cancel         {chat_id} -> {ok, running}: stops the turn, a waiting Approval is denied;
+                                          POST .../chat/reset {chat_id}
   POST /api/apps/<id>/script/params         {path, values} save the Script's Parameter file
   POST /api/apps/<id>/reveal              open the App Model folder in Explorer
   GET  /api/apps/<id>/explore-first       {app_model, answer}: "explore this app first?" (explore/first.py);  POST {answer}
@@ -128,7 +144,6 @@ preflight, which this server never grants) and a Host of 127.0.0.1/localhost (DN
 from __future__ import annotations
 
 import argparse
-import contextlib
 import json
 import mimetypes
 import os
@@ -142,14 +157,17 @@ import traceback
 import webbrowser
 from http.server import BaseHTTPRequestHandler
 from pathlib import Path
+from types import SimpleNamespace
 from urllib.parse import parse_qs, urlparse
 
 from .. import background as B
 from .. import script as SC
 from ..explore import exchange as XC
+from ..explore import gate as G
 from ..explore.backend import file_version
 from . import approvals as AP
 from . import chats as CH
+from . import connect as K
 from . import engine as E
 from . import jobs as J
 from . import projectprofile as PP
@@ -160,6 +178,7 @@ from . import providers as P
 from . import runs as R
 from . import scripts as SS
 from . import store as S
+from . import turns as T
 from .client import ApiError
 
 STATIC = Path(__file__).resolve().parent / "static"
@@ -192,7 +211,7 @@ class Conversations:
 
     def __init__(self):
         self._items: dict = {}  # (app_id, chat_id) -> (cfg, conv), oldest first
-        self._turns: list = []  # (app_id, chat_id) of the answers in progress
+        self._turns: dict = {}  # (app_id, chat_id) -> its last Turn (studio/turns.py), running or ended
         self._lock = threading.Lock()
 
     def get(self, app: dict, chat_id: str, provider: str, model, tools, factory=None):
@@ -209,26 +228,35 @@ class Conversations:
                 conv = (factory or default_factory)(app, provider, model, tools, S.system_prompt(app, tools))
                 cur = (cfg, conv)
             self._items[key] = cur
-            while len(self._items) > self.MAX:
-                _, (_, old) = next(iter(self._items.items()))
-                self._items.pop(next(iter(self._items)))
-                old.close()
+            idle = [k for k in self._items if k != key and not self.running(*k)]    # never one that is answering
+            while len(self._items) > self.MAX and idle:
+                self._items.pop(idle.pop(0))[1].close()
             return cur[1]
 
-    @contextlib.contextmanager
-    def turn(self, app_id: str, chat_id: str):
-        """Around a chat turn: `running` is true meanwhile."""
+    def begin(self, app_id: str, chat_id: str) -> "T.Turn":
+        """A new turn of this chat, or Busy while its last one still runs: checked and registered in one step."""
         key = (app_id, chat_id)
         with self._lock:
-            self._turns.append(key)
-        try:
-            yield
-        finally:
-            with self._lock:
-                self._turns.remove(key)
+            cur = self._turns.get(key)
+            if cur and cur.running:
+                raise T.Busy(f"chat {chat_id} is still answering: wait for it (uiagent chat wait {app_id} {chat_id}) "
+                             f"or stop it (uiagent chat cancel {app_id} {chat_id})")
+            self._turns[key] = T.Turn(app_id, chat_id)
+            return self._turns[key]
+
+    def forget(self, turn) -> None:
+        """A turn that never started (its chat or message was refused)."""
+        with self._lock:
+            if self._turns.get((turn.app_id, turn.chat_id)) is turn:
+                del self._turns[(turn.app_id, turn.chat_id)]
+
+    def current(self, app_id: str, chat_id: str):
+        """The chat's turn this engine holds: the one in progress, else the last one since the engine started."""
+        return self._turns.get((app_id, chat_id))
 
     def running(self, app_id: str, chat_id: str) -> bool:
-        return (app_id, chat_id) in self._turns
+        cur = self._turns.get((app_id, chat_id))
+        return bool(cur and cur.running)
 
     def peek(self, app_id: str, chat_id: str):
         cur = self._items.get((app_id, chat_id))
@@ -353,6 +381,8 @@ class Handler(BaseHTTPRequestHandler):
             return E.route(self, method, p[1:])
         if p == ["settings"] and method == "POST":
             return self._json(S.save_settings(self._body()))
+        if p == ["chats"]:                                     # every app's chats, a Script's too (`uiagent chat list`)
+            return self._json({"chats": [self._listed(a, c) for a in S.apps() for c in CH.list_all(a)]})
         if p == ["tools"]:
             return self._json({"tools": P.all_tools()})
         if p == ["scripts", "import"] and method == "POST":     # a Script export (studio/exchange.py)
@@ -386,10 +416,14 @@ class Handler(BaseHTTPRequestHandler):
                 if prov != "copilot":
                     raise ValueError("token sign-in is for Copilot; Claude Code uses `claude auth login`")
                 if "host" in b:
-                    S.save_settings({"copilot_host": (b.get("host") or "").strip()})
-                return self._json(P.login_with_token(b["token"], b.get("host") or host))
+                    host = K.host_of(b["host"])                    # GHE Server: refused with what to do
+                    S.save_settings({"copilot_host": host or ""})
+                _models_cache.clear()
+                return self._json(P.login_with_token(b.get("token") or "", host))
             if what == "logout" and method == "POST":
                 return self._json(P.logout(prov))
+            if prov == "copilot" and what in ("connect", "disconnect", "install"):
+                return self._copilot(method, what, p[3:], q)
 
         # --- apps
         if p == ["apps"] and method == "POST":
@@ -443,10 +477,10 @@ class Handler(BaseHTTPRequestHandler):
             if sub == ["chats"]:
                 if method == "POST":
                     return self._json(self._new_chat(a, self._body()))
-                return self._json({"chats": CH.list_chats(a)})
+                return self._json({"chats": [self._listed(a, c) for c in CH.list_chats(a)]})
             if len(sub) == 2 and sub[0] == "chats":
                 if method == "GET":
-                    return self._json(CH.get(a, sub[1]))
+                    return self._json({**CH.get(a, sub[1]), "answering": self._convs().running(a["id"], sub[1])})
                 if method == "DELETE":
                     CH.get(a, sub[1])
                     self._convs().reset(a["id"], sub[1])
@@ -454,12 +488,18 @@ class Handler(BaseHTTPRequestHandler):
                     return self._json({"ok": True})
                 return self._json(CH.patch(a, sub[1], self._body()))
             if sub == ["chat"] and method == "POST":
-                b = self._body()
-                with self._convs().turn(a["id"], b.get("chat_id") or ""), E.working(self.server, "a chat turn"):
-                    return self._chat(a, b)
+                return self._chat(a, self._body())
+            if sub == ["chat", "events"] and method == "GET":
+                return self._follow(a, CH.get(a, q.get("chat") or "")["id"])
             if sub == ["chat", "cancel"] and method == "POST":
                 cid = self._body().get("chat_id", "")
-                conv, running = self._convs().peek(a["id"], cid), self._convs().running(a["id"], cid)
+                conv, turn = self._convs().peek(a["id"], cid), self._convs().current(a["id"], cid)
+                running = bool(turn and turn.running)
+                if turn and running:
+                    turn.cancelled = True
+                    for r in G.requests(AP.folder(a, cid)):          # a waiting Approval counts as a no
+                        if r["status"] == "pending":
+                            G.decide(AP.folder(a, cid), r["id"], False)
                 if conv:
                     conv.cancel()
                 return self._json({"ok": True, "running": running})
@@ -679,6 +719,54 @@ class Handler(BaseHTTPRequestHandler):
             RP.seed(a, chat, done)
             self._sse({"type": "repair", "chat": chat["id"]})
 
+    # ------------------------------------------------------------ connecting Copilot (studio/connect.py)
+    def _copilot(self, method: str, what: str, rest: list, q: dict):
+        flow = getattr(self.server, "copilot_flow", None)
+        if what == "install" and method == "POST":
+            from .. import copilotcli
+            cli = copilotcli.install(self._body().get("zip") or None)
+            return self._json({"path": cli.path, "version": cli.version, "status": P.status("copilot")})
+        if what == "disconnect" and method == "POST":
+            if flow and not flow.final():
+                flow.cancel()
+            done = K.disconnect(S.settings())
+            S.save_settings({"copilot_token_env": ""})
+            _models_cache.clear()
+            return self._json(done)
+        if rest == ["cancel"] and method == "POST":
+            if flow:
+                flow.cancel()
+            return self._json(flow.state() if flow else {"state": "none"})
+        if method == "GET":
+            if not flow:
+                return self._json({"state": "none"})
+            wait = min(float(q.get("wait") or 0), 60)
+            return self._json(flow.wait(wait) if wait else flow.state())
+        b = self._body()
+        if b.get("use_env"):
+            from .. import copilotcli
+            name = str(b["use_env"]).upper()
+            if name not in copilotcli.TOKEN_VARS:
+                raise ValueError(f"--use-env takes one of {', '.join(copilotcli.TOKEN_VARS)}")
+            S.save_settings({"copilot_token_env": name})
+            return self._json({"state": "token_env", "token_env": name, "status": P.status("copilot")})
+        host = K.host_of(b["host"]) if "host" in b else K.host_of(S.settings().get("copilot_host"))
+        if flow and flow.host == host and not b.get("again") and (
+                not flow.final() or flow.unreported_success()):
+            return self._json(flow.state())    # joined: the same code, still waiting, or approved before this command
+        st = P.status("copilot", host=host)
+        if st.get("connected") and not b.get("again"):
+            a = st.get("account") or st.get("token_env") or "an account"
+            return self._json({"error": f"uiagent is already connected to Copilot as {a} on {st['host']}. Connect "
+                                        f"again (another account or host) with --again; or first: uiagent provider "
+                                        f"disconnect copilot", "answer": "--again", "connected": st.get("account")}, 409)
+        if flow and not flow.final():
+            flow.cancel()
+        S.save_settings({"copilot_host": host or ""})
+        self.server.copilot_flow = flow = K.DeviceFlow(host, limit=getattr(self.server, "connect_limit", K.LIMIT)).start()
+        _models_cache.clear()
+        return self._json(flow.wait_for_code(float(getattr(self.server, "connect_code_wait", 20))))
+
     # ------------------------------------------------------------ long calls
     def _models(self, prov: str, host):
         if prov == "claude":
@@ -719,16 +807,57 @@ class Handler(BaseHTTPRequestHandler):
             CH.save(a, chat)
         return chat
 
+    def _listed(self, a: dict, c: dict) -> dict:
+        """A chat in a list, with its app and whether an answer is in progress."""
+        answering = self._convs().running(a["id"], c["id"])
+        return {**c, "app": a["id"], "answering": answering, "ended": None if answering else c.get("ended")}
+
     def _chat(self, a: dict, b: dict):
-        """One turn of a chat saved on disk (chats.py). A fresh CLI conversation (first message, Studio restarted,
-        model or tools changed, condensed) gets the chat's history first; a Script chat shows the agent the
-        Script whenever it changed; a ```uiagent-script block in the answer becomes a Script draft."""
+        """A message to a chat saved on disk (chats.py): refused while the chat is answering (turns.Busy), else its
+        turn starts in its own thread (`_turn`) and this request follows it, unless `wait` is false ({ok, chat}).
+        A reader that goes away stops reading; the turn goes on (studio/turns.py)."""
+        convs = self._convs()
+        turn = convs.begin(a["id"], CH.get(a, b.get("chat_id") or "")["id"])
+        try:
+            ready = self._prepare(a, b)
+        except BaseException:
+            convs.forget(turn)
+            raise
+        threading.Thread(target=self._turn, args=(a, turn, *ready), daemon=True,
+                         name=f"chat turn {turn.chat_id}").start()
+        if b.get("wait") is False:
+            return self._json({"ok": True, "chat": turn.chat_id})
+        self._sse_start()
+        for ev in turn.follow():
+            if not self._sse(ev):
+                break                                  # the reader went away: the turn goes on
+
+    def _follow(self, a: dict, cid: str):
+        """`GET .../chat/events?chat=`: the events of the chat's turn from its start, until it ends; the last turn rebuilt
+        from disk when this engine holds none (turns.replay)."""
+        turn = self._convs().current(a["id"], cid)
+        self._sse_start()
+        if turn is None:
+            pending = [r for r in G.requests(AP.folder(a, cid)) if r["status"] == "pending"]
+            for ev in T.replay(CH.get(a, cid), pending):
+                self._sse(ev)
+            return
+        for ev in turn.follow():
+            if not self._sse(ev):
+                break
+
+    def _prepare(self, a: dict, b: dict) -> tuple:
+        """Before a turn starts: the chat with the user's message and an empty answer saved, and its CLI conversation.
+        A fresh CLI conversation (first message, Studio restarted, model or tools changed, condensed) gets the chat's
+        history first. Raises before anything is saved when the message can't be sent."""
         chat = CH.get(a, b.get("chat_id") or "")
         chat.update({k: b[k] for k in ("provider", "model", "tools") if k in b})
         prov = chat.get("provider") or S.settings()["provider"]
         if prov not in P.CONVERSATIONS:
             raise KeyError(f"unknown provider {prov}")
-        message = (b.get("message") or "").strip() or RP.take_pending(chat)   # a failure to repair
+        message = b.get("message") or ""
+        if not message.strip():
+            message = RP.take_pending(chat)            # a failure to repair
         if not message:
             raise ValueError("empty message")
         tools = chat.get("tools")
@@ -736,9 +865,9 @@ class Handler(BaseHTTPRequestHandler):
         tools = [t for t in (S.settings()["tools"] if tools is None else tools) if t in known]
         chat.update(provider=prov, tools=tools)
         model = chat.get("model") or None
-        convs = self._convs()
         AP.open_playground(self, a, chat)               # a playground chat: the app started on it when it isn't running
-        conv = convs.get(AP.for_chat(a, chat, AP.shows_on(self, a)), chat["id"], prov, model, tools, self._factory())   # + safety mode
+        conv = self._convs().get(AP.for_chat(a, chat, AP.shows_on(self, a)), chat["id"], prov, model, tools,
+                                 self._factory())       # + safety mode
         earlier = CH.history(chat)
         if not chat["messages"] and chat.get("title") in (None, "", "New chat"):
             chat["title"] = CH.title_from(message)
@@ -747,39 +876,71 @@ class Handler(BaseHTTPRequestHandler):
         chat["messages"].append(m)
         chat["updated"] = CH._now()
         save = CH.turn_saver(a, chat)                  # the user may rename, change or delete the chat meanwhile
-        self._sse_start()
-        t0 = time.time()
-        sent, gone = message, False
-        try:
-            if not _alive(conv):
-                self._sse({"type": "status", "text": f"Starting {prov} with the uiagent MCP server…"})
-                conv.start()
-                self._sse({"type": "session", "model": conv.current_model, "models": conv.models})
-                if earlier:
-                    sent = ("Earlier in this chat (its transcript; the tools may have changed since):\n"
-                            f"{earlier}\n\nNow: {message}")
-            sent = PJ.context(a, chat, conv, self._with_script(a, chat, conv, sent))
-            saved = time.time()
-            for ev in conv.send(sent):
-                CH.add_event(m, ev)
-                if (ev.get("type") == "tool" and ev.get("status") != "running") or time.time() - saved > 2:
-                    save()                             # on disk as it goes: a killed turn keeps what was done
-                    saved = time.time()
-                if ev.get("type") != "done" and not gone and not self._sse(ev):
-                    gone = True
-                    conv.cancel()
-        except Exception as e:
-            convs.reset(a["id"], chat["id"])
-            CH.add_event(m, {"type": "error", "text": str(e)})
-            self._sse({"type": "error", "text": str(e)})
-        CH.finish(m)
-        if save():                                     # else the user deleted it: nothing is kept of this turn
-            self._take_script(a, chat, m)
-            J.take_plan(self, a, chat, m)              # an ```uiagent-explore block: a plan awaiting the OK
-            AP.announce(self, a, chat, m)              # actions waiting for the user's approval
-            save()
-            self._condense(a, chat, prov, model, save)
-        self._sse({"type": "done", "stats": m.get("stats") or {"seconds": round(time.time() - t0, 1)}})
+        return chat, m, conv, message, earlier, save
+
+    def _turn(self, a: dict, turn, chat: dict, m: dict, conv, message: str, earlier: str, save):
+        """One turn, in its own thread: the provider's events go into `turn` and the chat file; Approval requests are
+        announced as soon as the agent files one (the agent's tool waits for the answer: explore/gate.py); a
+        ```uiagent-script block in the answer becomes a Script draft. How it ended is stored as the message's `ended`."""
+        host = SimpleNamespace(server=self.server, _sse=turn.emit)     # what the turn's helpers write to
+        prov, model, convs = chat["provider"], m.get("model"), self._convs()
+        t0, failed = time.time(), False
+
+        dirty = [False]
+
+        def watch():                                   # requests filed while the agent's tool waits for the answer,
+            while turn.running:                        # and what was said kept on disk within half a second
+                with turn.lock:
+                    AP.announce(host, a, chat, m)
+                    if dirty[0] and time.time() - saved[0] > 0.5:
+                        save()
+                        dirty[0], saved[0] = False, time.time()
+                time.sleep(0.2)
+        saved = [time.time()]
+        with E.working(self.server, "a chat turn"):
+            threading.Thread(target=watch, daemon=True).start()
+            sent = message
+            try:
+                if not _alive(conv):
+                    turn.emit({"type": "status", "text": f"Starting {prov} with the uiagent MCP server…"})
+                    conv.start()
+                    turn.emit({"type": "session", "model": conv.current_model, "models": conv.models})
+                    if earlier:
+                        sent = ("Earlier in this chat (its transcript; the tools may have changed since):\n"
+                                f"{earlier}\n\nNow: {message}")
+                sent = PJ.context(a, chat, conv, self._with_script(a, chat, conv, sent))
+                for ev in conv.send(sent):
+                    with turn.lock:
+                        CH.add_event(m, ev)
+                        dirty[0] = True
+                        if ev.get("type") == "tool" and ev.get("status") != "running":
+                            save()                     # on disk as it goes: a killed turn keeps what was done
+                            dirty[0], saved[0] = False, time.time()
+                    failed = failed or ev.get("type") == "error"
+                    if ev.get("type") != "done":
+                        turn.emit(ev)
+            except Exception as e:
+                convs.reset(a["id"], chat["id"])
+                failed = True
+                with turn.lock:
+                    CH.add_event(m, {"type": "error", "text": str(e)})
+                turn.emit({"type": "error", "text": str(e)})
+            with turn.lock:
+                CH.finish(m)
+                kept = save()                          # else the user deleted it: nothing is kept of this turn
+                if kept:
+                    self._take_script(a, chat, m, host)
+                    J.take_plan(host, a, chat, m)      # an ```uiagent-explore block: a plan awaiting the OK
+                    AP.announce(host, a, chat, m)      # actions waiting for the user's approval
+                    AP.settle(a, chat, m)              # the final answer of each request of this turn
+                ended = ("failed" if failed else "cancelled" if turn.cancelled
+                         else "approval" if AP.open_in(a, chat, m) else "answered")
+                m["ended"] = ended
+                if kept:
+                    save()
+            if kept:
+                self._condense(a, chat, prov, model, save, host)
+            turn.end(ended, m.get("stats") or {"seconds": round(time.time() - t0, 1)})
 
     def _with_script(self, a: dict, chat: dict, conv, sent: str) -> str:
         """Prefix the Script this chat is about, unless this CLI conversation already saw that version."""
@@ -796,7 +957,7 @@ class Handler(BaseHTTPRequestHandler):
         return (f"This chat is about the Script {chat['script']!r}. It is now:\n```uiagent-script\n{text}\n```\n"
                 "If you change it, answer with the whole revised Script in one uiagent-script block.\n\n" + sent)
 
-    def _take_script(self, a: dict, chat: dict, m: dict) -> None:
+    def _take_script(self, a: dict, chat: dict, m: dict, host) -> None:
         """A ```uiagent-script block in the answer: the chat's Script gets a new draft, or a new Script is made."""
         try:
             obj = CH.extract_script(CH.text_of(m))
@@ -811,19 +972,19 @@ class Handler(BaseHTTPRequestHandler):
         except (ValueError, KeyError) as e:
             err = str(e).strip("'\"")
             m["parts"].append({"t": "error", "text": f"The Script in this answer was not saved: {err}"})
-            self._sse({"type": "script_error", "error": err})
+            host._sse({"type": "script_error", "error": err})
             return
         m["script"] = {"id": view["id"], "revision": view.get("revision")}
-        self._sse({"type": "script", "id": view["id"], "title": view["script"]["title"],
+        host._sse({"type": "script", "id": view["id"], "title": view["script"]["title"],
                    "revision": view.get("revision"), "created": created})
 
-    def _condense(self, a: dict, chat: dict, prov: str, model, save) -> None:
+    def _condense(self, a: dict, chat: dict, prov: str, model, save, host) -> None:
         """Past the context limit, fold older turns into the chat's summary (one provider call) and restart its
         CLI conversation, so the next message sends summary + recent turns."""
         limit = int(S.settings().get("chat_context_chars") or 0)
         if not limit or len(CH.history(chat)) <= limit:
             return
-        self._sse({"type": "status", "text": "Condensing older turns…"})
+        host._sse({"type": "status", "text": "Condensing older turns…"})
 
         def summarise(prompt: str) -> str:
             conv = self._factory()(a, prov, model, (), CH.SUMMARY_SYSTEM)
@@ -932,6 +1093,9 @@ def main(argv=None) -> int:
         print(f"uiagent Studio {VERSION} on {url}  (Ctrl+C to stop)", flush=True)
         if not (a.no_window or a.auto):
             print("opened in", open_window(url), flush=True)
+        from ..frozen import STUDIO_EXE
+        if STUDIO_EXE and not a.auto:               # no console to stop it with: it ends with its last window
+            threading.Thread(target=E.end_when_unused, args=(httpd,), daemon=True).start()
         try:
             httpd.serve_forever()
         except KeyboardInterrupt:
