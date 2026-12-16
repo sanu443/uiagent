@@ -1,9 +1,10 @@
-# Builds two exes from one commit, each one file with uiagent, Studio, pywinauto and the workspace's apps (their Scripts),
-# no Python needed on the target PC:
-#   dist\uiagent.exe          a console program: every command and the MCP server (what the work PC downloads)
-#   dist\uiagent-studio.exe   the same code as a window program with no console: Studio for a person (docs/release.md)
+# Builds the release from one commit: one folder with two exes that share their Python, uiagent, Studio, pywinauto and the
+# workspace's apps (their Scripts), no Python needed on the target PC (build-exe.spec):
+#   dist\uiagent\uiagent.exe          a console program: every command and the MCP server (what the work PC runs)
+#   dist\uiagent\uiagent-studio.exe   the same code as a window program with no console: Studio for a person
+#   dist\uiagent\_internal\          what both need; an exe runs only with it beside it (docs/release.md, "The build")
 # The commit they are built from is baked in (uiagent\_buildinfo.py, not committed): `--version` prints it, with `exe` or
-# `studio exe`. publish-release.ps1 builds through this script and puts the exes on GitHub.
+# `studio exe`. publish-release.ps1 builds through this script, zips the folder and puts it on GitHub.
 # PyInstaller lives only in .build-venv (a build tool, not a uiagent dependency). Usage: .\build-exe.ps1 [-Python 3.15]
 param([string]$Python = "3.15")
 $ErrorActionPreference = "Stop"
@@ -41,22 +42,14 @@ $studioEntry = Join-Path $venv "uiagent_studio_entry.py"
 "import sys`nfrom uiagent import frozen`nfrom uiagent.frozen import windowed_stdio`nfrozen.STUDIO_EXE = True`nwindowed_stdio()`nfrom uiagent.__main__ import main`nsys.exit(main())" |
     Set-Content -Encoding utf8 $studioEntry
 
-$common = @("--noconfirm", "--onefile", "--paths", $PSScriptRoot,
-    "--collect-submodules", "uiagent", "--collect-submodules", "pywinauto", "--collect-submodules", "comtypes",
-    "--add-data", "$PSScriptRoot\uiagent\studio\static;uiagent\studio\static",
-    "--add-data", "$PSScriptRoot\uiagent\studio\sample;uiagent\studio\sample",
-    "--add-data", "$PSScriptRoot\uiagent\explore\uia_bridge;uiagent\explore\uia_bridge",
-    "--add-data", "$bridge;uiagent\explore\uia_bridge",
-    "--add-data", "$PSScriptRoot\workspace\apps;workspace\apps",
-    "--specpath", "build", "--workpath", "build\pyinstaller", "--distpath", "dist")
+$out = Join-Path $PSScriptRoot "dist\uiagent"
 $failed = $false
-# Never leave a pair from two builds: a failed run leaves neither exe.
+# Never leave a pair from two builds: a failed run leaves no build folder (nor exes of the old one-file shape).
+Remove-Item $out -Recurse -Force -ErrorAction SilentlyContinue
+if (Test-Path $out) { Remove-Item uiagent\_buildinfo.py; throw "cannot remove $out (a uiagent from it still runs? uiagent engine stop)" }
 Remove-Item dist\uiagent.exe, dist\uiagent-studio.exe -ErrorAction SilentlyContinue
-foreach ($exe in @(@{ Name = "uiagent"; Mode = "--console"; Entry = $entry; Clean = @("--clean") },
-                   @{ Name = "uiagent-studio"; Mode = "--windowed"; Entry = $studioEntry; Clean = @() })) {
-    & $py -m PyInstaller @common @($exe.Clean) $exe.Mode --name $exe.Name $exe.Entry
-    if ($LASTEXITCODE) { $failed = $true; break }
-}
+& $py -m PyInstaller --noconfirm --clean --workpath build\pyinstaller --distpath dist build-exe.spec
+if ($LASTEXITCODE) { $failed = $true }
 Remove-Item uiagent\_buildinfo.py -ErrorAction SilentlyContinue      # from source, --version reads git again
-if ($failed) { throw "PyInstaller failed" }
-Write-Host "Built $(Join-Path $PSScriptRoot 'dist\uiagent.exe') and $(Join-Path $PSScriptRoot 'dist\uiagent-studio.exe')"
+if ($failed) { Remove-Item $out -Recurse -Force -ErrorAction SilentlyContinue; throw "PyInstaller failed" }
+Write-Host "Built $out\uiagent.exe and uiagent-studio.exe (one folder, with _internal\)"

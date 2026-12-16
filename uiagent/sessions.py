@@ -38,7 +38,7 @@ from .runlog import OFF
 
 IDLE = 120.0                # minutes without a command after which a session ends
 TICK = 1.0                  # seconds between looks at the app while no command comes
-START_TIMEOUT = 60          # the one-file exe unpacks itself first
+START_TIMEOUT = 60          # a new install's first start is scanned by antivirus (docs/release.md, "Start time")
 
 _adv = ctypes.WinDLL("advapi32", use_last_error=True)
 

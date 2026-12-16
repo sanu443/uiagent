@@ -400,3 +400,26 @@ def test_the_bundled_eclipse_has_no_second_instance_so_a_job_asks(tmp_path, monk
     a = _bundled("eclipse", tmp_path, monkeypatch)
     assert R.own_settings(a) is None and R.new_instance_command(a) is None
     assert PJ.start_command(a, {"path": r"D:\play"}) == [a["exe"], "-data", r"D:\play", "-nosplash"]
+
+
+# ---- the exe's shape (docs/release.md, "The build"): a folder build is one process and unpacks nothing
+
+def test_only_a_one_file_exe_unpacks_itself_to_a_temporary_folder():
+    from uiagent.frozen import unpacks_to_temp
+    assert unpacks_to_temp(r"C:\Users\me\AppData\Local\Temp\_MEI41322", r"C:\bin\uiagent.exe")
+    assert not unpacks_to_temp(r"C:\bin\_internal", r"C:\bin\uiagent.exe")
+    assert not unpacks_to_temp(r"C:\BIN\_internal", r"c:\bin\uiagent-studio.exe")
+
+
+def test_from_a_folder_build_a_process_is_neither_tied_to_its_parent_nor_told_to_unpack(monkeypatch):
+    from uiagent import frozen
+    monkeypatch.setattr(frozen, "FROZEN", True)
+    monkeypatch.setattr(frozen, "ONEFILE", False)
+
+    def no(*a):
+        raise AssertionError("a folder build has no unpacker to end with")
+    monkeypatch.setattr(B, "_process", no)
+    B.end_with_unpacker()
+    assert "PYINSTALLER_RESET_ENVIRONMENT" not in B._detached_env(None)
+    monkeypatch.setattr(frozen, "ONEFILE", True)
+    assert B._detached_env(None)["PYINSTALLER_RESET_ENVIRONMENT"] == "1"
