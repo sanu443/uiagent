@@ -4,7 +4,8 @@ Notepad++ 8.9.8.1 at `C:\Program Files\Notepad++\notepad++.exe`. Verified 2026-1
 the hidden desktop (`--background`).
 
 - **It opens with the user's own session**: their files and unsaved notes. Work only in a new tab. Single instance: a
-  second start goes to the open one; `-multiInst -nosession` (`profile.json` `new_instance`) starts a separate, empty one.
+  second start goes to the open one; `-multiInst -nosession -settingsDir=${own_settings}` (`profile.json` `new_instance`) starts a separate, empty one with
+  uiagent's own settings folder (without `-settingsDir` it would read and write the user's).
 - The text area is a `pane` of class `Scintilla` with no UIA actions; its whole text is the pane's **name**. `type` into
   it works (posted `WM_CHAR`), `set_value` doesn't. One pane serves all tabs: it holds the selected tab's text.
 - A nameless "Input Indicator overlay window" `pane` can come first in the tree: never use a bare `pane:nth(0)`.

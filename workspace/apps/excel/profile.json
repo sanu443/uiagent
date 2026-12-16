@@ -1,6 +1,7 @@
 {
- "_note": "Exploration profile for Excel (uiagent docs/app-model/real-apps.md#profile). Excel has no native menu bar: the Survey's main-window Frontier is `main_controls` (ribbon paths: select the tab, press the button). The Sandbox restarts Excel on a fresh copy of excel-template (salaries.xlsx: Name/Department/Salary and 6 rows, plain cells, made by the table-and-sort steps up to the table); /p names the workspace on the command line so only that instance is ever stopped. new_instance: Studio starts a new Excel (Start screen) for the scratch-workbooks playground, and that instance counts as showing it (titles name only the workbook).",
+ "_note": "Exploration profile for Excel (uiagent docs/app-model/real-apps.md#profile). Excel has no native menu bar: the Survey's main-window Frontier is `main_controls` (ribbon paths: select the tab, press the button). The Sandbox restarts Excel on a fresh copy of excel-template (salaries.xlsx: Name/Department/Salary and 6 rows, plain cells, made by the table-and-sort steps up to the table); /p names the workspace on the command line so only that instance is ever stopped. new_instance: Studio starts a new Excel (Start screen) for the scratch-workbooks playground, and that instance counts as showing it (titles name only the workbook). shares_user_settings: Excel has no switch for another settings place, so an Exploration without a playground asks (--real) instead of starting it.",
  "new_instance": ["${app_exe}", "/x"],
+ "shares_user_settings": true,
  "main_controls": [
   "Insert",
   "Insert > Table",

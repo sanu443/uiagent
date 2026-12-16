@@ -199,14 +199,47 @@ def running_here(a: dict) -> bool:
     return B.here() in B.open_on(a)
 
 
+OWN_SETTINGS = "app-settings"        # <data folder>/app-settings/<app id>: `${own_settings}` in a profile
+
+
+def own_settings_dir(a: dict, prof: Optional[dict] = None) -> Path:
+    """The settings folder of uiagent's own copies of `a` (`${own_settings}` in profile.json), made on first use; then the
+    profile's `own_settings_files` ({name: text}) are written into it (Notepad++: a config.xml without the update check)."""
+    from .store import slug, studio_dir
+    d = studio_dir() / OWN_SETTINGS / slug(str(a.get("id") or a.get("name") or "app"))
+    if not d.is_dir():
+        d.mkdir(parents=True)
+        for name, text in ((prof or {}).get("own_settings_files") or {}).items():
+            if re.fullmatch(r"[\w.-]+", name):
+                (d / name).write_text(str(text), encoding="utf-8")
+    return d
+
+
+def _profile(a: dict) -> dict:
+    prof = _read_json(Path(a["model_dir"]) / "profile.json", {}) if a.get("model_dir") else {}
+    return prof if isinstance(prof, dict) else {}
+
+
+def expand(a: dict, cmd: list, prof: dict, project: Optional[str] = None) -> list:
+    """A profile command line with `${app_exe}`, `${project}` and `${own_settings}` filled in."""
+    vals = {"app_exe": a.get("exe") or "", **({"project": project} if project is not None else {})}
+    if any("${own_settings}" in str(x) for x in cmd):
+        vals["own_settings"] = str(own_settings_dir(a, prof))
+    return [re.sub(r"\$\{(\w+)\}", lambda m: str(vals.get(m.group(1), m.group(0))), str(x)) for x in cmd]
+
+
+def new_instance_command(a: dict) -> Optional[list]:
+    """The command line of the App Model profile's `new_instance` (profile.json): a second, separate copy, for
+    `--new-instance`; None when the profile has none."""
+    prof = _profile(a)
+    cmd = prof.get("new_instance")
+    return expand(a, cmd, prof) if isinstance(cmd, list) and cmd else None
+
+
 def own_settings(a: dict) -> Optional[list]:
-    """The command line of the App Model profile's `new_instance` (profile.json), which starts the app beside any other
-    copy with settings of its own; None when the profile has none."""
-    prof = _read_json(Path(a.get("model_dir") or ".") / "profile.json", {}) if a.get("model_dir") else {}
-    cmd = prof.get("new_instance") if isinstance(prof, dict) else None
-    if not isinstance(cmd, list) or not cmd:
-        return None
-    return [str(x).replace("${app_exe}", a.get("exe") or "") for x in cmd]
+    """`new_instance_command`, when it starts the app with settings of its own; None when there is none, or the profile
+    says `"shares_user_settings": true` (an app with no switch for another settings place: Excel's `/x`)."""
+    return None if _profile(a).get("shares_user_settings") is True else new_instance_command(a)
 
 
 def start_or_attach(a: dict, script: dict, attach: Callable, start: Callable = launch,

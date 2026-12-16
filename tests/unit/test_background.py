@@ -360,3 +360,43 @@ def test_an_app_started_through_a_wrapper_that_stays_is_closed_with_it(record, d
     monkeypatch.setattr(B, "kill", record.pop)
     closed, still = B.close(force=True, timeout=0)
     assert asked == [120] and [a["pid"] for a in closed] == [11] and still == [] and B.started() == []
+
+
+# ------------------------------------------------------------------ the bundled profiles never use the user's settings (ticket 18)
+
+def _bundled(app: str, tmp_path, monkeypatch) -> dict:
+    """The workspace's bundled app, its App Model folder being the bundled one, with this test's data folder."""
+    import json
+    from pathlib import Path
+    monkeypatch.setenv("UIAGENT_STUDIO_DIR", str(tmp_path / "studio"))
+    folder = Path(__file__).resolve().parents[2] / "workspace" / "apps" / app
+    info = json.loads((folder / "app.json").read_text(encoding="utf-8-sig"))
+    return {"id": app, "exe": rf"C:\{app}\{app}.exe", **{k: v for k, v in info.items() if k != "exe"},
+            "model_dir": str(folder)}
+
+
+def test_the_bundled_notepad_plus_plus_starts_with_a_settings_folder_of_uiagents_own(tmp_path, monkeypatch):
+    from uiagent.studio import runs as R
+    a = _bundled("notepad-plus-plus", tmp_path, monkeypatch)
+    own = tmp_path / "studio" / "app-settings" / "notepad-plus-plus"
+    assert R.own_settings(a) == [a["exe"], "-multiInst", "-nosession", f"-settingsDir={own}"]
+    assert R.new_instance_command(a) == R.own_settings(a)
+    assert '"noUpdate">yes' in (own / "config.xml").read_text(encoding="utf-8")     # made on first use, no update check
+    (own / "config.xml").write_text("kept", encoding="utf-8")
+    R.own_settings(a)
+    assert (own / "config.xml").read_text(encoding="utf-8") == "kept"                # and left alone afterwards
+
+
+def test_the_bundled_excel_shares_the_users_settings_so_a_job_asks(tmp_path, monkeypatch):
+    from uiagent.studio import runs as R
+    a = _bundled("excel", tmp_path, monkeypatch)
+    assert R.own_settings(a) is None                                  # Excel has no switch for another settings place
+    assert R.new_instance_command(a) == [a["exe"], "/x"]              # --new-instance and the playground still use it
+
+
+def test_the_bundled_eclipse_has_no_second_instance_so_a_job_asks(tmp_path, monkeypatch):
+    from uiagent.studio import projects as PJ
+    from uiagent.studio import runs as R
+    a = _bundled("eclipse", tmp_path, monkeypatch)
+    assert R.own_settings(a) is None and R.new_instance_command(a) is None
+    assert PJ.start_command(a, {"path": r"D:\play"}) == [a["exe"], "-data", r"D:\play", "-nosplash"]

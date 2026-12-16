@@ -27,6 +27,13 @@ def _windows(box) -> dict:
     return out
 
 
+def command_line(pid: int) -> str:
+    """A process's command line, as Windows has it (CIM through Windows PowerShell)."""
+    return subprocess.run(["powershell.exe", "-NoProfile", "-Command",
+                           f"(Get-CimInstance Win32_Process -Filter 'ProcessId={int(pid)}').CommandLine"],
+                          capture_output=True, text=True, timeout=60).stdout.strip()
+
+
 def _files(folder) -> dict:
     return {str(f.relative_to(folder)): f.read_bytes() for f in sorted(folder.rglob("*")) if f.is_file()}
 
@@ -93,16 +100,20 @@ def test_a_survey_leaves_the_users_notepad_plus_plus_alone(box):
     assert asked["answer"] == "--real" and f"uiagent project import {app} FOLDER --playground" in asked["question"], asked
     assert box.background() == []
 
-    # 4. with profile.json's new_instance (a settings folder of the Survey's own) it runs, in its own copy on the hidden desktop
-    survey_settings = box.dir / "survey-settings"
-    survey_settings.mkdir()
-    (survey_settings / "config.xml").write_text(NPP_CONFIG, encoding="utf-8")
-    (model / "profile.json").write_text(json.dumps({"new_instance": [
-        "${app_exe}", "-multiInst", "-nosession", f"-settingsDir={survey_settings}"]}), encoding="utf-8")
+    # 4. with profile.json's new_instance as the bundled Notepad++ profile has it (`${own_settings}`: a settings folder of
+    #    uiagent's own, in its data folder) it runs, in its own copy on the hidden desktop, never with the stand-in's settings
+    (model / "profile.json").write_text(json.dumps({
+        "new_instance": ["${app_exe}", "-multiInst", "-nosession", "-settingsDir=${own_settings}"],
+        "own_settings_files": {"config.xml": NPP_CONFIG}}), encoding="utf-8")
     done = box.run(*survey, "--background", "--new-instance", timeout=600).json()["job"]
     assert done["status"] == "done" and done["report"]["actions"] >= 1, done
     ran = [x for x in box.background() if x["process"].lower() == "notepad++.exe"]
     assert ran and pid not in {x["pid"] for x in ran}, ran
+    own = box.data / "studio" / "app-settings" / app
+    assert (own / "config.xml").is_file(), "uiagent's own settings folder was not made"
+    for x in ran:                                               # its command line names that folder, not the stand-in's
+        line = command_line(x["pid"])
+        assert f"-settingsDir={own}".lower() in line.lower() and str(user_settings).lower() not in line.lower(), line
     assert set(_windows(box)) <= others                         # nothing new on the user's desktop
     assert not changed(before, _look(box, user_settings), pid), changed(before, _look(box, user_settings), pid)
     box.run("background", "close")

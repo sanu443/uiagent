@@ -1,1 +1,12 @@
-{"new_instance": ["${app_exe}", "-multiInst", "-nosession"]}
+{
+ "_note": "new_instance: a second copy beside the user's, with uiagent's own settings folder (${own_settings}: <data folder>\\app-settings\\notepad-plus-plus, made on first use with own_settings_files), so it never reads or writes the user's settings or session (uiagent docs/background.md#jobs-never-take-the-users-app).",
+ "new_instance": [
+  "${app_exe}",
+  "-multiInst",
+  "-nosession",
+  "-settingsDir=${own_settings}"
+ ],
+ "own_settings_files": {
+  "config.xml": "<?xml version=\"1.0\" encoding=\"UTF-8\" ?>\n<NotepadPlus><GUIConfigs><GUIConfig name=\"noUpdate\">yes</GUIConfig></GUIConfigs></NotepadPlus>\n"
+ }
+}

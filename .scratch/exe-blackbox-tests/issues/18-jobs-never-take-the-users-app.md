@@ -9,7 +9,7 @@ Shared decisions: [spec](../spec.md). Found by ticket 07: an engine started by a
 **Status:** ready-for-agent
 
 - [x] A job that would attach to an app open on the user's desktop stops before touching it, with exit 2 (or the page's question) naming the flags that answer it, the same way `test` does today (`--use-open`, `--new-instance`, `--background`)
-- [x] A job that starts an app uses the app's profile (its own settings, a playground Project) or says why it can't, and never the user's settings silently
+- [ ] A job that starts an app uses the app's profile (its own settings, a playground Project) or says why it can't, and never the user's settings silently
 - [x] An engine started by a command from a background context runs its jobs on the hidden desktop; how an engine's desktop is chosen and shown (`engine status`) is documented
 - [x] `chat new APP --playground` without a playground Project names `project import APP FOLDER --playground` instead of an HTTP route
 - [x] Unit tests on faked desktops cover each case; a black-box test shows that a Survey with the user's Notepad++ open leaves it alone (the test opens its own "user" Notepad++ with its own settings as the stand-in)

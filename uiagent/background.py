@@ -454,7 +454,7 @@ def start(app: dict, new_instance: bool = False, command: Optional[list] = None)
     check_open(app, new_instance)
 
     if not command and new_instance:
-        command = runs.own_settings(app)
+        command = runs.new_instance_command(app)
     runs.launch(app, command)
     save()
 

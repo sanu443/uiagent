@@ -40,7 +40,7 @@ none on this one, nothing is started: `AlreadyOpen`, exit 2, printed as `::quest
 
 - `--use-open`: the run happens in the open app, on its desktop. It never starts one there.
 - `--new-instance`: start another one in the background, with the command line `new_instance` of the app's
-  `profile.json` when it has one (Notepad++: `-multiInst -nosession`).
+  `profile.json` when it has one (Notepad++: `-multiInst -nosession -settingsDir=${own_settings}`, see below).
 
 The app is recognised by its process or exe name; by window title only when neither is known. An app already running on
 the hidden desktop is attached to, as without `--background`. An app started through a URI (`ms-settings:`) is refused:
@@ -73,11 +73,18 @@ Code: `studio/runs.py` `guard`, `own_settings`, `running_here`; `studio/jobs.py`
 | the hidden desktop | the already-open rule above: 409 `{already_open}`, exit 2 naming `--new-instance` | `new_instance` |
 
 An Exploration also asks before it starts an app that isn't running (`_asks`): it starts it on the playground Project when
-the profile has a start command, else with the profile's `new_instance` command line (`runs.own_settings`); with neither it is
+the profile has a start command, else with the profile's `new_instance` command line (`runs.own_settings`), unless the
+profile says `"shares_user_settings": true` (Excel's `/x`); with neither it is
 409 `{no_playground: {warning}}`, exit 2 naming `--real` and `project import APP FOLDER --playground`. `default_backend` applies
 the same checks again inside the job (a research job that `app add --research` starts has no route to ask in: it fails with
 the reason on its line). A Script run that starts a closed app still starts it plainly or on its Project, as the Operator
 asked (a Test run has its own playground question, studio/repair.py).
+
+`${own_settings}` in a profile command line (`runs.expand`, also for `open_project` and `--new-instance`) is a settings
+folder of uiagent's own, `<data folder>\app-settings\<app id>` (`runs.own_settings_dir`), made on first use with the
+profile's `own_settings_files`. The bundled profiles (`workspace/apps/*/profile.json`): Notepad++ uses it (`-settingsDir`,
+`config.xml` without the update check); Excel is `shares_user_settings`; Eclipse, Windows Notepad and Settings have no
+`new_instance`, so an Exploration without a playground asks. Tests: `tests/unit/test_background.py` `test_the_bundled_*`.
 
 Who counts as asking: a command's `--use-open`, `--new-instance`, `--real`; the page's Explore Start asks with a confirm and
 sends the same fields (app.js `startJob`); the page's Run and Test buttons always send `use_open`: the user pressed Run in

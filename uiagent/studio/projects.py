@@ -375,8 +375,7 @@ def start_command(a: dict, project: dict) -> Optional[list]:
         cmd = prof.get("new_instance")
     if not isinstance(cmd, list) or not cmd:
         return None
-    vals = {"app_exe": a.get("exe") or "", "project": project["path"]}
-    return [re.sub(r"\$\{(\w+)\}", lambda m: str(vals.get(m.group(1), m.group(0))), str(x)) for x in cmd]
+    return R.expand(a, cmd, prof, project["path"])
 
 
 def restart(a: dict, project: dict, new_instance: bool = False) -> None:

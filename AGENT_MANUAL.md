@@ -1368,8 +1368,13 @@ launcher. To start it on data of its own, write `profile.json` (UTF-8) into the 
 - `open_project`: the command line that opens the app on a Project; `${project}` is the Project's path. Chats, Test runs and
   Explorations on the playground start a closed app with it.
 - `new_instance`: the command line of a second, separate instance, for `--new-instance`. Also used for the playground when
-  there is no `open_project`.
+  there is no `open_project`, and by an Exploration that has no playground.
 - Both are lists: the program and each argument as its own string. `${app_exe}` is the registered program.
+- `${own_settings}`: a settings folder of uiagent's own for this app (`<data folder>\app-settings\<app id>`), made on first
+  use; `own_settings_files` (`{"config.xml": "..."}`) are written into it then. The bundled Notepad++ profile starts its
+  second copy with `-settingsDir=${own_settings}`, so it never touches the user's settings or session.
+- `"shares_user_settings": true`: the `new_instance` command line still uses the user's settings (Excel's `/x`: Excel has no
+  switch for another settings place). An Exploration without a playground then asks (`--real`) instead of starting it.
 - Eclipse: the example above; the workspace is the Project. Its first start on a new workspace shows a Welcome page.
 - Notepad++: `["${app_exe}", "-multiInst", "-nosession", "-settingsDir=D:\\work\\npp-settings"]` as `new_instance`. The folder must
   exist. A new one looks for updates: `<NotepadPlus><GUIConfigs><GUIConfig name="noUpdate">yes</GUIConfig></GUIConfigs></NotepadPlus>` in

@@ -166,8 +166,10 @@ Found by the end-to-end Eclipse runs (2026-12-11, `.scratch/semantic-exploration
   the user's copy (the safe side); a copy the user opens *while* a job runs is not checked again; Studio's Run and Test
   buttons count as the user's own request (`use_open`); a chat's agent is not stopped by the rule: it reads the user's copy
   freely and each change there waits for the user's Approval (`ask`), as before; `test` without `--background` runs in what
-  is open, as asked. The settings an app's `new_instance` command line uses are whatever `profile.json` says: the bundled
-  Notepad++ profile has `-multiInst -nosession` but no `-settingsDir`, so it still shares the user's settings folder.
+  is open, as asked. Whether an app's `new_instance` command line keeps off the user's settings is what `profile.json` says, not
+  checked: a hand-written profile without a settings switch and without `"shares_user_settings": true` is trusted. Eclipse
+  started on a playground (`open_project`, `-data`) still writes to its install's `configuration` folder (recent
+  workspaces): the bundled profile does not move it, since real Projects start the same way.
 - UI text goes straight into the model's context: document contents, web pages in embedded browsers,
   and file names are all read by the model. Text written to look like instructions (prompt
   injection) can reach it this way.
