@@ -164,7 +164,8 @@ tools, chosen in the composer's **Tools** menu:
   `ui_batch`, `ui_goto`, `ui_explore` …);
 - presets None / Read only / Read and act, or one checkbox per tool. "Use for new chats" saves the set
   as `settings.tools` (default: Read only). A **Script chat** (New script, or a chat about a Script) starts
-  with every tool, act tools included: the safety mode, not the tool list, keeps a real Project safe;
+  with every tool, act tools included (through the API: a new chat with `script`, `project` or `for_script` and no
+  `tools`): the safety mode, not the tool list, keeps a real Project safe;
 - enforced by the CLI, not by the prompt. Claude: `--allowedTools` lists `Read,Glob,Grep` plus the chosen
   `mcp__uiagent__<tool>`, `--disallowedTools` the rest. Copilot: `--allow-tool uiagent(<tool>)` or
   `--deny-tool uiagent(<tool>)` for every tool (deny wins), and the ACP permission handler answers the

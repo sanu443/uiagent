@@ -708,9 +708,12 @@ GET /api/chats
 GET /api/apps/APP/chats
     The app's own chats (not a Script's), newest first, without messages.
     api GET /api/apps/notepad/chats
-POST /api/apps/APP/chats   {script?, project?, provider?, model?, tools?, title?, background?}
-    A new chat (with `script`: that Script's; with `project`: "New script" on that Project): the chat.
-    api POST /api/apps/notepad/chats @{provider = "claude"; title = "New tab"}
+POST /api/apps/APP/chats   {script?, project?, for_script?, provider?, model?, tools?, title?, background?}
+    A new chat (with `script`: that Script's; with `project`: "New script" on that Project): the chat. `tools`: the
+    MCP tool names it may use (`GET /api/tools`). Left out, a Script chat (`script`, `project` or `for_script: true`)
+    gets every tool, the ones that act included, so it can try the steps; any other chat the settings' `tools`
+    (reading only, unless changed). `background: true`: it works on the engine's hidden desktop.
+    api POST /api/apps/notepad/chats @{provider = "claude"; project = "play"; background = $true}
 GET /api/apps/APP/chats/CHAT
     The whole chat {id, title, messages, summary, answering, ...}.
     api GET /api/apps/notepad/chats/3f9a1c2b7d10

@@ -303,3 +303,20 @@ def test_chats_of_the_same_second_are_listed_last_saved_first(studio, monkeypatc
         ids.append(studio("POST", f"/api/apps/{a['id']}/chats", {"provider": "claude"})[1]["id"])
         time.sleep(0.02)
     assert [c["id"] for c in studio("GET", f"/api/apps/{a['id']}/chats")[1]["chats"]] == ids[::-1]
+
+
+def test_a_new_script_chat_on_a_project_may_act_like_the_commands_one(studio, tmp_path):
+    """`POST .../chats` with `project` ("New script" on a Project) and no `tools` gets the tools that act, as `chat new
+    --project/--playground` does; a plain chat keeps the settings' reading tools, and `tools` given always wins. Found by
+    the black-box LLM group (http-api 08): an API client's playground chat could not try a single step."""
+    a = new_app(studio)
+    (tmp_path / "play").mkdir()
+    proj = studio("POST", f"/api/apps/{a['id']}/projects", {"path": str(tmp_path / "play"), "playground": True})[1]
+    acting = {t["name"] for t in studio("GET", "/api/tools")[1]["tools"] if t["kind"] == "act"}
+    on_project = studio("POST", f"/api/apps/{a['id']}/chats", {"provider": "claude", "project": proj["id"]})[1]
+    plain = studio("POST", f"/api/apps/{a['id']}/chats", {"provider": "claude"})[1]
+    chosen = studio("POST", f"/api/apps/{a['id']}/chats", {"provider": "claude", "project": proj["id"],
+                                                           "tools": ["ui_snapshot"]})[1]
+    assert acting and acting <= set(on_project["tools"])
+    assert not acting & set(plain["tools"])
+    assert chosen["tools"] == ["ui_snapshot"]
