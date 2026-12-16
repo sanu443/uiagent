@@ -73,7 +73,7 @@ if (-not $SkipGate) {
         $hash, $name = $line -split "\s+", 2
         if ((Get-FileHash (Join-Path $check $name) -Algorithm SHA256).Hash.ToLower() -ne $hash) { throw "$name differs from SHA256SUMS.txt" }
     }
-    & tar.exe -xf (Join-Path $check "uiagent.zip") -C $check
+    & "$env:SystemRoot\System32\tar.exe" -xf (Join-Path $check "uiagent.zip") -C $check     # Windows' tar (Git's can't read a zip)
     Expand-Archive -Force (Join-Path $check "uiagent-tests.zip") $check
     $tested = Join-Path $check "uiagent.exe"
     $testedVersion = (& $tested --version) -join ""
