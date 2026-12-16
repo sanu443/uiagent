@@ -6,7 +6,7 @@ Shared decisions: [spec](../spec.md).
 
 **Blocked by:** 01 (One baseline)
 
-**Status:** ready-for-agent
+**Status:** done
 
 - [x] Every captured element appears once, in order, with the fields the spec names; nothing is shortened, merged, guessed or limited
 - [x] A minimized window's elements keep the off-screen state UIA reports
