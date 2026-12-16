@@ -38,11 +38,11 @@ def pc(tmp_path, monkeypatch):
 
     def elements():
         p = it.pid
-        return [E("window", "Main",
-                  E("edit", "Name", patterns=("Value",), value="Ada", pid=p),
-                  E("edit", "Password", patterns=("Value",), value=SECRET, password=True, pid=p),
-                  E("button", "OK", patterns=("Invoke",), pid=p),
-                  pid=p)]
+        return [E("window", "Main",                    # runtime ids stay, as UIA's do: refs follow them
+                  E("edit", "Name", patterns=("Value",), value="Ada", pid=p, rid=(42, 2)),
+                  E("edit", "Password", patterns=("Value",), value=SECRET, password=True, pid=p, rid=(42, 3)),
+                  E("button", "OK", patterns=("Invoke",), pid=p, rid=(42, 4)),
+                  pid=p, rid=(42, 1))]
     it.elements = elements
     install(monkeypatch, lambda: it.elements())
 
@@ -171,3 +171,16 @@ def test_windows_with_no_read_session_starts_one_for_the_desktop_and_keeps_it(se
     assert read(server, "windows", {"background": True})[1]["ok"] and len(pc.starts) == 1
     [rec] = S.sessions()
     assert rec["running"] and "app_pid" not in rec
+
+
+# ------------------------------------------------------------------ an app that doesn't answer
+
+def test_a_read_of_an_app_that_does_not_answer_fails_with_the_documented_error(server, pc, monkeypatch):  # noqa: F811
+    from uiagent import _uia
+    assert read(server, "tree", {"window": "Main"})[1]["ok"]
+    monkeypatch.setattr(_uia, "not_answering", lambda pid: [0x1234] if pid == pc.pid else [])
+    for what, args in (("tree", {}), ("snapshot", {}), ("find", {"selector": "button"})):
+        code, out = read(server, what, {"window": "Main", "args": args})
+        assert code == 200 and out["ok"] is False and "does not answer" in out["error"] and "0x1234" in out["error"]
+    monkeypatch.setattr(_uia, "not_answering", lambda pid: [])
+    assert read(server, "tree", {"window": "Main"})[1]["ok"]       # it answers again: so does the read

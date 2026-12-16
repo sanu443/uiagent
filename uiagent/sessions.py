@@ -465,7 +465,8 @@ def _data(get) -> dict:
         value = get()
     except (LookupError, ValueError, comtypes.COMError, OSError) as e:
         unreadable = isinstance(e, (comtypes.COMError, OSError)) or type(e) is ValueError and "NULL" in str(e)
-        text = str(e) if isinstance(e, (LookupError, ValueError)) and not unreadable else f"{type(e).__name__}: {e}"
+        plain = isinstance(e, (LookupError, ValueError, TimeoutError)) and not isinstance(e, comtypes.COMError)
+        text = str(e) if plain and (not unreadable or isinstance(e, TimeoutError)) else f"{type(e).__name__}: {e}"
         return {"isError": True, "content": [{"type": "text", "text": text.strip("'\"")}],
                 **({"unreadable": True} if unreadable else {})}
     return {"isError": False, "content": [{"type": "text", "text": json.dumps(value, ensure_ascii=False)}]}

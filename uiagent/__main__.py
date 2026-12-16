@@ -168,7 +168,7 @@ def main(argv=None):
         return 0 if rep["ok"] else 1
     try:
         return _read(s, a)
-    except (LookupError, ValueError) as e:              # no such window or control, a selector that can't be read
+    except (LookupError, ValueError, TimeoutError) as e:    # no such window or control, a bad selector, a hung app
         print(e, file=sys.stderr)
         return 1
 

@@ -23,15 +23,31 @@ WHAT = ("windows", "snapshot", "find", "describe", "menu", "tree")
 
 
 def read(s, what: str, args: Optional[dict] = None) -> object:
+    """Raises `_uia.NotAnswering` when the app doesn't answer, before or after the read (a read of a hung app gives
+    a shortened tree with no error, after UI Automation's transaction timeout)."""
     a = args or {}
     if what == "windows":
         return s.windows(a.get("filter"))
+    if what not in WHAT:
+        raise KeyError(f"no read {what!r} (reads: {', '.join(WHAT)})")
+    s._require()
+    _answering(s)
+    data = _read(s, what, a)
+    _answering(s)
+    return data
+
+
+def _answering(s) -> None:
+    from . import _uia
+    from .snapshot import process_name
+    _uia.check_answering(s.pid, process_name(s.pid))
+
+
+def _read(s, what: str, a: dict) -> object:
     if what == "tree":
         from . import tree
         from .snapshot import process_name
-        s._require()
         return tree._settled(s.pid, process_name(s.pid))
-    s._require()
     if what == "snapshot":
         return {"snapshot": s.snapshot(root=a.get("root"), interactive_only=bool(a.get("interactive")),
                                        include_offscreen=bool(a.get("offscreen")),
@@ -42,7 +58,7 @@ def read(s, what: str, args: Optional[dict] = None) -> object:
         return s.describe(_needed(a, "selector"))
     if what == "menu":
         return s.menu(a.get("path") or None)
-    raise KeyError(f"no read {what!r} (reads: {', '.join(WHAT)})")
+    raise KeyError(what)
 
 
 def _needed(a: dict, key: str) -> str:
@@ -62,7 +78,9 @@ def tree_if_changed(s, seen: str = "") -> dict:
     from . import tree
     from .snapshot import process_name
     s._require()
+    _answering(s)
     line = tree.line(s.pid, process_name(s.pid))
+    _answering(s)
     d = digest(line)
     return {"changed": False, "digest": d, "windows": len(line["windows"])} if d == seen else \
         {"changed": True, "digest": d, "tree": line}
