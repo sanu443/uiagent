@@ -6,44 +6,38 @@ import sys
 
 from ..studio.author import Author, test_run_options
 from ..studio.client import ApiError
-from . import Failed, read_json
+from . import Failed, read_json, script_args
 from .chat import PROVIDERS
 
 
 def register(group) -> None:
     c = group.command("list", list_scripts, "the app's Scripts")
     c.add_argument("app")
-    c = _script(group.command("show", show, "steps in plain words, Parameters, revision, published"))
+    c = script_args(group.command("show", show, "steps in plain words, Parameters, revision, published"))
     c.add_argument("--revision", type=int, metavar="N", help="this revision (default: the current draft)")
     c.add_argument("--out", metavar="FILE", help="write the Script's JSON there, to edit and `save` again")
-    c = _script(group.command("code", code, "the Script as Python"))
+    c = script_args(group.command("code", code, "the Script as Python"))
     c.add_argument("--out", metavar="FILE", help="write it there instead")
     c = group.command("save", save, "a new Script, or the next revision of one, from a JSON file (no LLM)")
     c.add_argument("app")
     c.add_argument("file", help="the Script's JSON: title, params, steps, postcondition (- for stdin)")
     c.add_argument("--id", metavar="SCRIPT", help="save it as this Script's next revision")
-    _script(group.command("delete", delete, "delete a Script with its revisions; its chats move to the app's chats"))
-    _script(group.command("revisions", revisions, "every saved version, newest first"))
-    c = _script(group.command("compare", compare, "what changed from revision A to B"))
+    script_args(group.command("delete", delete, "delete a Script with its revisions; its chats move to the app's chats"))
+    script_args(group.command("revisions", revisions, "every saved version, newest first"))
+    c = script_args(group.command("compare", compare, "what changed from revision A to B"))
     c.add_argument("a", type=int, metavar="A")
     c.add_argument("b", type=int, nargs="?", metavar="B", help="default: the current draft")
-    c = _script(group.command("rollback", rollback, "save an old revision's content again as the newest revision"))
+    c = script_args(group.command("rollback", rollback, "save an old revision's content again as the newest revision"))
     c.add_argument("revision", type=int, metavar="N")
-    c = _script(group.command("publish", publish, "make a revision the one Operators run"))
+    c = script_args(group.command("publish", publish, "make a revision the one Operators run"))
     c.add_argument("--revision", type=int, metavar="N", help="default: the current draft")
-    c = _script(group.command("test-run", test_run, "run the draft on the playground Project, step by step"))
+    c = script_args(group.command("test-run", test_run, "run the draft on the playground Project, step by step"))
     c.add_argument("--project", metavar="PROJECT", help="run on this Project (a real one asks first)")
     test_run_options(c)
-    c = _script(group.command("repair", repair, "put a failed run into a new chat, for the agent to repair the Script"))
+    c = script_args(group.command("repair", repair, "put a failed run into a new chat, for the agent to repair the Script"))
     c.add_argument("run_id", metavar="RUN", help="the run's id, as the run printed it")
     c.add_argument("--provider", choices=PROVIDERS,
                    help="who repairs it (default: the provider of the Script's last chat, else the setting)")
-
-
-def _script(c):
-    c.add_argument("app")
-    c.add_argument("script", help="the Script's id")
-    return c
 
 
 def _author(ctx, a, **state) -> Author:

@@ -40,8 +40,8 @@ def test_an_export_is_imported_and_says_what_was_added_upgraded_and_kept(cli, di
     code, data = cli.json("model", "export", "fake")
     assert code == 0 and data["file"] == str(dirs / "fake-app-model.zip") and data["manifest"]["app"] == "Fake"
     code, data = cli.json("model", "export", "fake")
-    assert code == 2 and data["answer"] == "--force"                      # the file is there
-    code, out, _ = cli("model", "export", "fake", "--out", str(dirs / "fake-app-model.zip"), "--force")
+    assert code == 2 and data["answer"] == "--overwrite"                      # the file is there
+    code, out, _ = cli("model", "export", "fake", "--out", str(dirs / "fake-app-model.zip"), "--overwrite")
     assert code == 0 and "app version" in out
 
     code, first = cli.json("model", "import", "copy", "fake-app-model.zip")

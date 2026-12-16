@@ -4,7 +4,8 @@ from __future__ import annotations
 from pathlib import Path
 
 from ..studio.client import ApiError
-from . import Failed, Question, background_options, pairs, read_json, run_in_background
+from . import Failed, Question, background_options, pairs, read_json, script_args
+from ._runs import invalid, run_script, say_step
 from .params import typed
 
 
@@ -40,8 +41,7 @@ def register(group) -> None:
 
 
 def _script(c, draft: bool = True):
-    c.add_argument("app")
-    c.add_argument("script", help="the Script's id")
+    script_args(c)
     if draft:
         c.add_argument("--draft", action="store_true", help="the current draft instead of the published revision")
     return c
@@ -128,18 +128,10 @@ def _request(ctx, a) -> dict:
     return {"published": not a.draft, "set": a.set, "project": a.project, "values": values}
 
 
-def _invalid(errors: dict) -> Failed:
-    return Failed("these values can't run:\n" + "\n".join(f"  {k}: {v}" for k, v in errors.items()), errors=errors)
-
-
-def _dangers(steps: list) -> str:
-    return "\n".join(f"  step {x['index'] + 1}: {x['text']}: {x['why']}" for x in steps)
-
-
 def preview(ctx, a) -> dict:
     pre = ctx.api.post("/api/apps/{}/scripts/{}/preview", a.app, a.script, body=_request(ctx, a))
     if pre["errors"]:
-        raise _invalid(pre["errors"])
+        raise invalid(pre["errors"])
     for i, s in enumerate(pre["steps"], 1):
         ctx.say(f"{i:>4}. {s['text']}" + (f"  DANGEROUS: {s['danger']}" if s.get("danger") else ""))
     if pre["danger"]:
@@ -147,61 +139,8 @@ def preview(ctx, a) -> dict:
     return {"preview": pre}
 
 
-def _step(ctx, s: dict) -> None:
-    ctx.say(f"{'ok  ' if s['ok'] else 'FAIL'} {s['index'] + 1:>3}. {s['text']}  ({s.get('seconds') or 0:.2f} s)")
-    if not s["ok"]:
-        ctx.say(f"          expected: {s.get('expected')}")
-        ctx.say(f"          found:    {s.get('found')}")
-
-
 def run(ctx, a) -> dict:
-    data: dict = {"steps": [], "done": {}}
-    with run_in_background(ctx, a, data):
-        return _run(ctx, a, data)
-
-
-def _run(ctx, a, data: dict) -> dict:
-    body = {**_request(ctx, a), "confirm": a.confirm, "switch": a.switch, "new_instance": a.new_instance}
-
-    def on(ev: dict) -> None:
-        if ev["type"] == "status":
-            ctx.say(ev["text"])
-        elif ev["type"] == "step":
-            data["steps"].append(ev)
-            _step(ctx, ev)
-        elif ev["type"] == "done":
-            data["done"] = ev
-
-    try:
-        ctx.api.stream("/api/apps/{}/scripts/{}/run", a.app, a.script, body=body, on_event=on)
-    except ApiError as e:
-        raise _asked(e) from None
-    done = data["done"]
-    if not done["ok"]:
-        where = done.get("error") or f"step {done['failed_step'] + 1}"
-        raise Failed(f"FAILED at {where}  (run {done.get('run')})", **data)
-    ctx.say(f"PASSED in {done['seconds']:.1f} s  (run {done['run']})")
-    return data
-
-
-def _asked(e: ApiError) -> Exception:
-    """A run that Studio refused before anything happened: what to decide and the flag for it, or what to fix."""
-    d = e.data if isinstance(e.data, dict) else {}
-    if d.get("errors"):
-        return _invalid(d["errors"])
-    if d.get("danger"):
-        return Question(f"this run has dangerous steps:\n{_dangers(d['danger'])}", "--confirm", danger=d["danger"])
-    p = d.get("project_open")
-    if not p:
-        return e
-    here = "--switch here runs it as it is, if that Project is open after all"
-    if p.get("started"):
-        return Question(d["error"], "--switch here", project_open=p)
-    if p["can_open"]:
-        return Question(f"{d['error']}\nThis run is for {p['target']}. --switch open opens it in the running app; {here}.",
-                        "--switch open", project_open=p)
-    return Question(f"{d['error']}\nThis run is for {p['target']}. --switch restart starts the app again on it. "
-                    f"{p['warning']} Or {here}.", "--switch restart", project_open=p)
+    return run_script(ctx, a, a.app, a.script, lambda: _request(ctx, a))
 
 
 # ------------------------------------------------------------------------------------------- history
@@ -219,7 +158,7 @@ def history(ctx, a) -> dict:
         for k, v in r["values"].items():
             ctx.say(f"  {k} = {_shown(v)}")
         for s in r["steps"]:
-            _step(ctx, s)
+            say_step(ctx, s)
         return {"run": r}
     runs = ctx.api.get("/api/apps/{}/scripts/{}/runs", a.app, a.script)["runs"]
     for r in runs:

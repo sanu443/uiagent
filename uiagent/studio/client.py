@@ -53,6 +53,13 @@ class Client:
             raise EngineError(f"the Studio engine is not reachable at {self._url}")
         self._url = on_hidden(info)["url"]
 
+    def hidden(self) -> bool:
+        """Whether the engine used so far is on the hidden desktop. Starts none and never fails."""
+        from ..background import name
+        from .engine import ask
+        info = ask(self._url) if self._url else None
+        return bool(info) and info.get("desktop") == name()
+
     def _open(self, method: str, route: str, args: tuple, query: Optional[dict], data: Optional[bytes],
               content_type: str = "application/json"):
         path = route.format(*(quote(str(a), safe="") for a in args))

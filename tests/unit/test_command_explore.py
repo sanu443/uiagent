@@ -205,6 +205,15 @@ def test_a_background_exploration_starts_the_app_there(cli, hidden):
     assert hidden.launched == [None]
 
 
+def test_an_exploration_in_the_background_says_what_stays_open(cli, studio, hidden, monkeypatch):
+    from uiagent import background as B
+    studio.httpd.engine = {"desktop": B.name()}
+    monkeypatch.setattr(B, "started", lambda: [{"pid": 9, "process": "notepad++.exe", "windows": []}])
+    code, out, _ = cli("explore", "plan", "npp", "--mode", "survey", "--yes", "--follow")
+    assert code == 0 and "notepad++.exe (pid 9)" in out
+    assert cli.json("explore", "plan", "npp", "--mode", "survey", "--yes", "--follow")[1]["still_open"][0]["pid"] == 9
+
+
 def test_an_app_open_on_the_users_desktop_is_a_question_before_anything_runs(cli, hidden):
     hidden.add("Default")
     code, data = cli.json("explore", "plan", "npp", "--mode", "survey", "--yes")

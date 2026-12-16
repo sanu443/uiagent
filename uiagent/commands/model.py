@@ -19,7 +19,7 @@ def register(group) -> None:
     c = group.command("export", export, "the whole App Model as one zip, with the app version")
     c.add_argument("app")
     c.add_argument("--out", metavar="FILE", help="default: APP-app-model.zip in the current folder")
-    c.add_argument("--force", action="store_true", help="replace the file when it exists")
+    c.add_argument("--overwrite", action="store_true", help="replace the file if it exists")
     c = group.command("import", import_model, "merge an exported App Model into this one; the better-known item wins")
     c.add_argument("app")
     c.add_argument("file")
@@ -53,8 +53,8 @@ def page(ctx, a) -> dict:
 
 def export(ctx, a) -> dict:
     out = Path(os.path.abspath(a.out or f"{a.app}-app-model.zip"))
-    if out.exists() and not a.force:
-        raise Question(f"{out} exists already", "--force", file=str(out))
+    if out.exists() and not a.overwrite:
+        raise Question(f"{out} exists", "--overwrite", file=str(out))
     data = ctx.api.download("/api/apps/{}/model/export", a.app)
     with zipfile.ZipFile(io.BytesIO(data)) as z:
         manifest = json.loads(z.read("manifest.json").decode("utf-8"))

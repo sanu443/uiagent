@@ -574,7 +574,7 @@ explore cancel APP JOB
 
 ### `model`
 
-Exit 1: no such page, or the file to write exists (--force).
+Exit 1: no such page, or the file to write exists (--overwrite).
 
 ```
 model show APP
@@ -583,7 +583,7 @@ model show APP
 model page APP PATH
   One page; index.md leads to the others.
   uiagent.exe model page notepad index.md
-model export APP [--out FILE] [--force]
+model export APP [--out FILE] [--overwrite]
   The App Model as one zip.
   uiagent.exe model export notepad --out notepad-model.zip
 model import APP FILE
@@ -682,7 +682,7 @@ chat delete APP CHAT
 ### `script`
 
 Exit 1 from `test-run`: the run failed. Exit 2 from `test-run`: dangerous steps (--confirm), no playground or a real Project
-(--real), another Project is open (--switch). `publish` is refused (1) until a run of an agent's repair has passed.
+(--real), another Project is open (--switch), with --background the app is open on the user's desktop (--new-instance). `publish` is refused (1) until a run of an agent's repair has passed.
 
 ```
 script list APP
@@ -713,7 +713,7 @@ script publish APP SCRIPT [--revision N]
   Make the draft, or revision N, the one `operator` runs.
   uiagent.exe script publish notepad new-tab
 script test-run APP SCRIPT [--param NAME=VALUE]... [--set SCOPE/ID] [--project PROJECT] [--confirm] [--real]
-     [--switch open|restart|here]
+     [--switch open|restart|here] [--background [--new-instance]]
   Run the draft on the playground Project, step by step; prints the run's id.
   uiagent.exe script test-run notepad new-tab --param text=Hello
 script repair APP SCRIPT RUN [--provider claude|copilot]
@@ -831,6 +831,7 @@ author script [--code]
   The current Script in plain words, or as Python.
   uiagent.exe author script
 author test-run [--param NAME=VALUE]... [--set SCOPE/ID] [--confirm] [--real] [--switch open|restart|here]
+     [--background [--new-instance]]
   Run its draft, as `script test-run`.
   uiagent.exe author test-run --param text=Hi
 author publish [--revision N]

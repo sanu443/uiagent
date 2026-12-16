@@ -306,6 +306,22 @@ def test_an_app_open_on_the_users_desktop_is_a_question_and_nothing_is_started(c
     assert cli("operator", "run", a, sid, "--background", "--new-instance")[0] == 0 and hidden.opened == [True]
 
 
+def test_a_run_on_a_hidden_engine_says_what_stays_open_without_the_flag_too(cli, studio, hidden):
+    a, sid = published(studio, TWO)
+    code, out, _ = cli("operator", "run", a, sid)
+    assert code == 0 and "fake.exe (pid 7)" in out and "uiagent background close" in out
+
+
+def test_a_test_run_in_the_background_asks_and_says_what_stays_open(cli, studio, hidden):
+    a, sid = published(studio, TWO)
+    hidden.windows.append({"desktop": "Default", "hwnd": 1, "pid": 5, "process": "fake.exe", "title": "Main",
+                           "visible": True, "enabled": True})
+    code, data = cli.json("script", "test-run", a, sid, "--real", "--background")
+    assert code == 2 and data["answer"] == "--background --new-instance" and hidden.opened == []
+    code, data = cli.json("script", "test-run", a, sid, "--real", "--background", "--new-instance")
+    assert code == 0 and hidden.opened == [True] and data["still_open"][0]["pid"] == 7
+
+
 def test_switching_by_a_restart_asks_when_the_user_has_the_app_open(dirs, capsys, monkeypatch):  # noqa: F811
     studio = Proj(FakeProvider(), ProjectPC())
     try:

@@ -41,8 +41,10 @@ from pathlib import Path
 from types import SimpleNamespace
 from typing import Optional, TextIO
 
-from ..commands import Failed, Parser, Question, finish, pairs
-from .client import ApiError, Client
+from ..commands import Failed, Parser, background_options, finish, pairs
+from ..commands._runs import run_script
+from ..commands.params import typed
+from .client import Client
 
 
 # ------------------------------------------------------------------------------------------------- state
@@ -85,6 +87,7 @@ class Author:
 
     def __init__(self, client: Client, st: dict, out: TextIO, as_json: bool = False):
         self.c, self.st, self.out, self.json = client, st, out, as_json
+        self.ctx = SimpleNamespace(api=client, say=self.p, json=as_json)        # as a `commands.Context`, printing to `out`
 
     def p(self, *parts) -> None:
         if not self.json:
@@ -120,8 +123,7 @@ class Author:
     # -- chats
     def new(self, a) -> dict:
         from ..commands.explore import ask_first
-        ctx = SimpleNamespace(api=self.c, say=self.p, json=self.json)
-        if not a.script and (shown := ask_first(ctx, a.app, a.explore)):
+        if not a.script and (shown := ask_first(self.ctx, a.app, a.explore)):
             return shown
         project = a.project
         if a.playground:
@@ -259,70 +261,24 @@ class Author:
 
     def test_run(self, a) -> dict:
         self.need("app", "script")
-        body = {"test": True, "values": pairs(a.param)}
-        if a.set:
-            body["set"] = a.set
-        if self.st.get("project"):
-            body["project"] = self.st["project"]
-        if a.confirm:
-            body["confirm"] = True
-        if a.real:
-            body["confirm_real"] = True
-        if a.switch:
-            body["switch"] = a.switch
-        data: dict = {"steps": [], "done": {}, "repair_chat": None}
+        app, script = self.st["app"], self.st["script"]
+        chat = {"repair_chat": None}
 
-        def on(ev: dict) -> None:
-            t = ev.get("type")
-            if t == "status":
-                self.p(f"   {ev.get('text')}")
-            elif t == "start":
-                self.p(f"Test run: {ev.get('total')} steps")
-            elif t == "step":
-                data["steps"].append(ev)
-                mark = "ok  " if ev.get("ok") else "FAIL"
-                self.p(f"{mark} {ev['index'] + 1:>3}. {ev.get('text')}  ({ev.get('seconds', 0):.2f} s)")
-                if not ev.get("ok"):
-                    self.p(f"        expected: {ev.get('expected')}")
-                    self.p(f"        found:    {ev.get('found')}")
-            elif t == "repair":
-                self.p(f"-- the failure was put into Script chat {ev['chat']}: `say \"\"` sends it to the agent")
-                self.st["chat"] = data["repair_chat"] = ev["chat"]
-            elif t == "done":
-                data["done"] = ev
-                if ev.get("error"):
-                    self.p(f"FAILED: could not run: {ev['error']}")
-                else:
-                    secs = f" in {ev['seconds']:.1f} s" if ev.get("seconds") is not None else ""
-                    self.p(("PASSED" if ev.get("ok") else f"FAILED at step {ev['failed_step'] + 1}") + secs
-                           + (f"  (run {ev['run']})" if ev.get("run") else ""))
+        def request() -> dict:
+            given = pairs(a.param)
+            if given:
+                given = typed(given, self.c.get("/api/apps/{}/scripts/{}", app, script)["script"]["params"])
+            return {"test": True, "values": given, "set": a.set, "project": self.st.get("project"), "confirm_real": a.real}
+
+        def on_repair(cid: str) -> None:
+            self.p(f'-- the failure was put into Script chat {cid}: `say ""` sends it to the agent')
+            self.st["chat"] = chat["repair_chat"] = cid
 
         try:
-            self.c.stream("/api/apps/{}/scripts/{}/run", self.st["app"], self.st["script"], body=body, on_event=on)
-        except ApiError as e:
-            self._asked(e)
-        if not data["done"].get("ok"):
-            raise Failed("the Test run failed", **data)
-        return data
-
-    def _asked(self, e: ApiError) -> None:
-        """A refused Test run: Studio's question with the flag that answers it, or what is wrong."""
-        d = e.data if isinstance(e.data, dict) else {}
-        if e.status == 409:
-            if d.get("danger"):
-                steps = "\n".join(f"  step {x['index'] + 1}: {x.get('text')}: {x.get('why')}" for x in d["danger"])
-                raise Question(f"Studio asks first: dangerous steps:\n{steps}", "--confirm", **d)
-            for key in ("no_playground", "real_project"):
-                if d.get(key):
-                    raise Question(f"Studio asks first: {d[key].get('warning')}", "--real", **d)
-            if d.get("project_open"):
-                po = d["project_open"]
-                raise Question(f"Studio asks first: {po.get('warning') or 'another Project is open'} "
-                               f"(open: {po.get('open')}, target: {po.get('target')})",
-                               "--switch open|restart|here", **d)
-        if e.status == 400 and d.get("errors"):
-            raise Failed("\n".join(f"{k}: {v}" for k, v in d["errors"].items()), errors=d["errors"])
-        raise e
+            return {**run_script(self.ctx, a, app, script, request, on_repair), **chat}
+        except Failed as e:
+            e.data.update(chat)
+            raise
 
     def publish(self, a) -> dict:
         self.need("app", "script")
@@ -344,6 +300,7 @@ def test_run_options(p: argparse.ArgumentParser) -> None:
     p.add_argument("--real", action="store_true", help="run on a real Project, after Studio's warning")
     p.add_argument("--switch", choices=("open", "restart", "here"),
                    help="another Project is open: open the target in the app, restart the app on it, or run here")
+    background_options(p)
 
 
 def parser() -> argparse.ArgumentParser:
