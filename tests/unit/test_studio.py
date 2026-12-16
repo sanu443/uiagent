@@ -4,6 +4,7 @@ No GUI and no LLM: the server runs on a free port against temp folders, the prov
 recorded CLI lines.
 """
 import json
+import re
 import queue
 import sys
 import threading
@@ -80,6 +81,16 @@ def test_a_program_that_was_only_unpacked_somewhere_is_found_on_disk(dirs, monke
     assert {p["exe"] for p in found} == {str(tmp_path / "tools" / "fancyide" / "fancyide.exe"),
                                          str(tmp_path / "fancyide" / "java-2026" / "fancyide" / "fancyide.exe")}
     assert found[0]["source"] == "on disk" and found[0]["process"] == "fancyide.exe"
+
+
+def test_a_found_programs_window_pattern_matches_its_name(dirs, monkeypatch, tmp_path):
+    """The window is a regular expression: "Notepad++" as it is would also match Notepad."""
+    from uiagent.studio import store as S
+    exe = tmp_path / "fancy++.exe"
+    exe.write_bytes(b"MZ")
+    monkeypatch.setenv("PATH", str(tmp_path))
+    [found] = S.find_programs("fancy++")
+    assert re.search(found["window"], "a.txt - Fancy++", re.I) and not re.search(found["window"], "a.txt - Fancy", re.I)
 
 
 def test_find_programs_by_name(dirs, monkeypatch, tmp_path):
@@ -344,3 +355,15 @@ def test_conversations_one_per_chat_and_capped(dirs, monkeypatch):
     for i in range(2, 7):
         reg.get(a, f"chat{i}", "claude", None, [])
     assert len(reg._items) == reg.MAX and reg.peek(a["id"], "chat1") is None and Conv.closed == 3
+
+
+def test_a_file_that_is_being_read_is_written_a_moment_later(tmp_path):
+    """Windows refuses to replace an open file: an engine died of it when the command waiting for it read its record."""
+    import threading
+    from uiagent.studio import store as S
+    f = tmp_path / "engine.json"
+    f.write_text("{}")
+    reader = open(f, encoding="utf-8")
+    threading.Timer(0.3, reader.close).start()
+    S._write_json(f, {"pid": 1})
+    assert json.loads(f.read_text()) == {"pid": 1} and list(tmp_path.iterdir()) == [f]
