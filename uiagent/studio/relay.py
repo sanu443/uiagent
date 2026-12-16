@@ -51,7 +51,10 @@ def route(h, method: str, rest: list, q: dict):
         rec = S.kill(name)
         return h._json({"killed": name, "was_running": rec["running"]})
     if sub in (["attach"], ["start"]) and method == "POST":
-        return _open(h, name, "ui_" + sub[0], h._body())
+        b = _answers_in_args(h._body())
+        if sub == ["start"] and (asked := ask_before_start(name, b)):
+            return h._json(asked, 409)
+        return _open(h, name, "ui_" + sub[0], b)
     if len(sub) == 2 and sub[0] == "read" and method == "POST":   # the reading commands' JSON (studio/reads.py)
         from . import reads
         return reads.in_session(h, name, sub[1], h._body())
@@ -63,6 +66,66 @@ def route(h, method: str, rest: list, q: dict):
             return
         return relay(h, name, sub[1], b, lambda caller, timeout: S.call(name, sub[1], args_of(b), False, caller, timeout))
     raise KeyError(f"no such API: {method} /api/sessions/{'/'.join(rest)}")
+
+
+ANSWERS = ("new_instance", "explore", "confirm_real")      # also taken at the top level of attach and start
+
+
+def _answers_in_args(b: dict) -> dict:
+    """The answers to the questions of attach and start belong to the tool (`args`); the top level of the body is
+    taken too, where a 409's `answer_with` points. `confirm_real` is the engine's, not the tool's."""
+    args = dict(args_of(b))
+    for k in ANSWERS:
+        if k in b and k not in args:
+            args[k] = b[k]
+    return {**b, "args": args}
+
+
+def ask_before_start(name: str, b: dict) -> Optional[dict]:
+    """What the engine asks before a session's `ui_start` may start the app (docs/sessions-api.md "Starting an app"),
+    as a 409 body; None: go on. As at the commands: "explore this app first?" when the app has no App Model and nobody
+    answered (`explore_first`). Then, when the app is not running on the session's desktop, it is started with settings
+    of its own: an app that runs nowhere gets `new_instance` (the profile's own-settings command line, `runs.own_settings`);
+    with no such command line it is `no_playground` until `confirm_real` (the user's own settings, only on their yes).
+    An app open on another desktop is left to `ui_start` (`already_open`). `b["args"]` may be changed."""
+    from .. import background as B
+    from .. import registered as RG
+    from ..explore import first as EF
+    from . import runs as R
+    args = b["args"]
+    try:
+        app = RG.find(str(args.get("app") or ""))
+    except KeyError:
+        return None                                     # ui_start says which apps there are
+    state = EF.state(app)
+    if not state["app_model"] and state["answer"] is None and args.get("explore") is None:
+        return {"error": f"{app.get('name') or app['id']} has no App Model: uiagent has not explored it. Ask the user "
+                         "whether to explore it first, then send explore: true (starts nothing; plan an Exploration) "
+                         "or false (go on without). The answer is remembered for the app.",
+                "explore_first": {"app": app["id"], "app_model": False}}
+    if args.get("explore") is True or b.get("confirm_real"):
+        return None
+    rec = S.record(name)
+    desktop = rec["desktop"] if rec and rec["running"] else (B.name() if b.get("background") else B.USER_DESKTOP)
+    found = B.open_on(app)
+    if desktop in found:
+        return None                                     # attaches to it
+    own = R.own_settings(app)
+    if found:
+        return None if own or not args.get("new_instance") else _no_own(app)
+    if own:
+        args["new_instance"] = True
+        return None
+    return _no_own(app)
+
+
+def _no_own(app: dict) -> dict:
+    name = app.get("name") or app["id"]
+    warning = (f"{name}'s profile.json has no new_instance command line with settings of its own (or it says "
+               "shares_user_settings), so starting it would use the user's own settings, and its exit may rewrite them. "
+               f"Give <model_dir>\\profile.json a new_instance command line (POST /api/apps/{app['id']}/profile), or, "
+               "only when the user says so, send confirm_real: true to start it as it is")
+    return {"error": warning, "no_playground": {"warning": warning}}
 
 
 def known(name: str) -> dict:
