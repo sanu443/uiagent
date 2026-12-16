@@ -9,7 +9,7 @@ Shared decisions: [spec](../spec.md). Found by ticket 07: an engine started by a
 **Status:** ready-for-agent
 
 - [x] A job that would attach to an app open on the user's desktop stops before touching it, with exit 2 (or the page's question) naming the flags that answer it, the same way `test` does today (`--use-open`, `--new-instance`, `--background`)
-- [ ] A job that starts an app uses the app's profile (its own settings, a playground Project) or says why it can't, and never the user's settings silently
+- [x] A job that starts an app uses the app's profile (its own settings, a playground Project) or says why it can't, and never the user's settings silently
 - [x] An engine started by a command from a background context runs its jobs on the hidden desktop; how an engine's desktop is chosen and shown (`engine status`) is documented
 - [x] `chat new APP --playground` without a playground Project names `project import APP FOLDER --playground` instead of an HTTP route
 - [x] Unit tests on faked desktops cover each case; a black-box test shows that a Survey with the user's Notepad++ open leaves it alone (the test opens its own "user" Notepad++ with its own settings as the stand-in)
@@ -46,3 +46,18 @@ Seen: unit suite `973 passed`; black-box group `users_app` on the committed buil
 (stand-in on the user's desktop: question with the engine there, question with the engine hidden, `--real` question without
 own settings, then a 2-action Survey in its own copy on the hidden desktop; stand-in's title and settings unchanged). The
 user's own Notepad++ (pid 20936) was open throughout and is still open with the same title.
+
+**Bundled profiles** (after the orchestrator's review: box 2 was unticked until this held). The bundled Notepad++ profile's
+`new_instance` had no `-settingsDir`, so a new instance shared the user's settings. Now:
+- `${own_settings}` in a profile command line (`runs.expand`, used by `new_instance`, `open_project`, `--new-instance`) is
+  `<data folder>\app-settings\<app id>`, made on first use with the profile's `own_settings_files`.
+- Notepad++: `-multiInst -nosession -settingsDir=${own_settings}`, `config.xml` without the update check.
+- Excel: `"shares_user_settings": true` (no switch for another settings place): an Exploration without a playground asks
+  (`--real`); `--new-instance` and its playground still use `/x`.
+- Eclipse, Windows Notepad, Settings: no `new_instance`, so an Exploration without a playground asks. Eclipse on a playground
+  (`-data`) still writes to its install's `configuration` folder; not moved, since real Projects start the same way
+  (limitations guide).
+- Unit tests `test_the_bundled_*` in `tests/unit/test_background.py`; the `users_app` group now checks the Survey's own
+  Notepad++ command line names `-settingsDir=<Box data>\studio\app-settings\notepad` and not the stand-in's folder.
+- Seen on the build f53ad4e: unit suite `976 passed`; `users_app` `2 passed in 116.14s`. The user's Notepad++ (pid 20936) is
+  still open, unchanged.
