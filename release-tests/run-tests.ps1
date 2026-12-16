@@ -1,7 +1,8 @@
 <#
 The release tests: test a downloaded uiagent.exe on the apps of this PC (Notepad++, Windows Notepad, Eclipse) and write one
-report. Black box: only the exe's commands and its MCP server, no Python, no repo, no admin rights. Windows PowerShell 5.1 and
-PowerShell 7. The agent that runs it reads GUIDE.md next to this file; the developer reads docs/release-tests.md in the repo.
+report. Black box, through the interfaces AGENT_MANUAL.md documents: the engine's HTTP API (Invoke-WebRequest) for Studio's
+functions and the apps, the MCP server, and a few commands (--version, engine start, the witness `tree --watch`, cleanup). No
+Python, no repo, no admin rights. Windows PowerShell 5.1 and PowerShell 7. The agent that runs it reads GUIDE.md next to this file; the developer reads docs/release-tests.md in the repo.
 
   powershell -NoProfile -ExecutionPolicy Bypass -File .\uiagent-tests\run-tests.ps1 [-App all|notepad++|notepad|eclipse]
       [-Exe PATH] [-NotepadPlusPlus PATH] [-Notepad PATH] [-Eclipse PATH] [-Out DIR] [-Commit HASH] [-Break] [-Keep]
@@ -10,7 +11,7 @@ Exit 0: every test of every app found passed. 1: a test failed, or no app could 
 a wrong option). The report: <Out>\report.md and report.json.
 
 Isolation: everything runs on a hidden desktop of its own, from a copy of the exe, with uiagent's data, logs and maps in
-<Out>\work; Notepad++ gets its own settings folder, Eclipse a new workspace and configuration folder. An app the user has
+<Out>\work, and an engine of its own (its data folder, a free port); Notepad++ gets its own settings folder, Eclipse a new workspace and configuration folder. An app the user has
 open is not touched (skipped). Settings folders that an app writes to whatever its options say are copied first and put
 back after it closed. At the end every process this run started is ended, also after a failure.
 #>
@@ -232,6 +233,120 @@ function Stop-Witness($w, [int]$seconds = 20) {
     if (-not $w.WaitForExit($seconds * 1000)) { Stop-Tree $w.Id }
 }
 
+# ---------------------------------------------------------------- the engine's HTTP API (AGENT_MANUAL.md: THE CONTRACT)
+
+$script:Url = $null         # the engine's url, once `engine start` answered
+if ($PSVersionTable.PSVersion.Major -lt 6) {
+    # Windows PowerShell: this process talks to 127.0.0.1 directly, never through a proxy the PC may set.
+    [System.Net.WebRequest]::DefaultWebProxy = New-Object System.Net.WebProxy
+}
+
+function Api([string]$method, [string]$path, $body = $null, [int]$timeout = 300) {
+    # One request: @{ status; data (the JSON answer as dictionaries, or $null); text }. A change carries X-Studio: 1
+    # (the contract). Invoke-WebRequest, not Invoke-RestMethod: Windows PowerShell's JSON reader stops at 2 MB (a tree of
+    # Eclipse is bigger), so Parse-Json reads the text. An error status is an answer too (its JSON body); no engine throws.
+    $a = @{ Method = $method; Uri = $script:Url + $path; Headers = @{ "X-Studio" = "1" }; UseBasicParsing = $true
+            TimeoutSec = $timeout }
+    if ($null -ne $body) {
+        $a.ContentType = "application/json; charset=utf-8"
+        $a.Body = $Utf8.GetBytes((ConvertTo-Json $body -Depth 20 -Compress))
+    }
+    if ($PSVersionTable.PSVersion.Major -ge 6) { $a.NoProxy = $true }
+    $t0 = Get-Date
+    try {
+        $resp = Invoke-WebRequest @a
+        $status = [int]$resp.StatusCode
+        $text = [string]$resp.Content
+    } catch {
+        $r = $_.Exception.Response
+        if ($null -eq $r) { throw }
+        $status = [int]$r.StatusCode
+        $text = [string]$_.ErrorDetails.Message
+    }
+    $data = $null
+    if ($text -and $text.TrimStart().StartsWith("{")) { try { $data = Parse-Json $text } catch { } }
+    $shown = $text; if ($shown.Length -gt 2000) { $shown = $shown.Substring(0, 2000) + " ..." }
+    $script:Transcript.Add("> $method $path" + $(if ($null -ne $body) { " " + (ConvertTo-Json $body -Depth 20 -Compress) } else { "" }) +
+                           "`n" + "status $status in $([math]::Round(((Get-Date) - $t0).TotalSeconds, 2)) s`n" + $shown)
+    return @{ status = $status; data = $data; text = $text }
+}
+
+function Api-Ok([string]$method, [string]$path, $body = $null, [int]$timeout = 300) {
+    # A request that must answer 200: its JSON, else the test fails with the answer.
+    $r = Api $method $path $body $timeout
+    Check ($r.status -eq 200) "$method $path answers 200" "status $($r.status): $(Hide-Private $r.text)"
+    return $r.data
+}
+
+function Read-Events([string]$text) {
+    # An event stream's events (frames `data: {JSON}`), as dictionaries.
+    $list = New-Object System.Collections.Generic.List[object]
+    foreach ($line in ($text -split "`r?`n")) {
+        if ($line.StartsWith("data: ")) { try { $list.Add((Parse-Json $line.Substring(6))) } catch { } }
+    }
+    return , $list
+}
+
+function Start-Operation([string]$path, $body) {
+    # A long operation (THE CONTRACT): started with wait = false, its id at once.
+    $body["wait"] = $false
+    $o = Api-Ok "POST" $path $body 600
+    Check ([bool](Get-Field $o "id")) "$path answers the operation's id" (Hide-Private (ConvertTo-Json $o -Compress -Depth 5))
+    return [string](Get-Field $o "id")
+}
+
+function Wait-Operation([string]$id, [int]$timeout = 900) {
+    # Its events from the first, read once it ended (the request stays open until then), and its final state.
+    $r = Api "GET" "/api/operations/$id/events?after=0" $null $timeout
+    Check ($r.status -eq 200) "the events of operation $id" "status $($r.status): $(Hide-Private $r.text)"
+    $op = Api-Ok "GET" "/api/operations/$id"
+    return @{ events = (Read-Events $r.text); op = $op; state = (Get-Field $op "state"); result = (Get-Field $op "result") }
+}
+
+function Start-Engine {
+    # The engine of this run's data folder, on this run's hidden desktop (THE ENGINE: FIND OR START IT).
+    $r = Invoke-U @("engine", "start", "--background", "--json") 180
+    Check ($r.code -eq 0) "engine start --background --json exits 0" "exit $($r.code): $($r.err.Trim()) $($r.out.Trim())"
+    $at = $r.out.IndexOf("{")
+    Check ($at -ge 0) "it prints the engine as JSON" (Hide-Private $r.out)
+    $info = Parse-Json $r.out.Substring($at)
+    Check ([string](Get-Field $info "url") -match '^http://127\.0\.0\.1:\d+$') "it names its url on 127.0.0.1" (Hide-Private $r.out)
+    Check ((Get-Field $info "desktop") -eq $env:UIAGENT_DESKTOP) "it runs on this run's hidden desktop ($env:UIAGENT_DESKTOP)" "desktop $(Get-Field $info 'desktop')"
+    Remember-Pid ([int](Get-Field $info "pid"))
+    $script:Url = [string](Get-Field $info "url")
+    $e = Api-Ok "GET" "/api/engine"
+    Check ((Get-Field $e "api") -eq 1) "GET /api/engine says api 1 (the contract's version)" "api $(Get-Field $e 'api')"
+    return "pid $(Get-Field $info 'pid'), api $(Get-Field $e 'api')"
+}
+
+function Stop-Engine {
+    if (-not $script:Url) { return }
+    try { Api "POST" "/api/engine/stop" @{ force = $true } 60 | Out-Null } catch { }
+    $script:Url = $null
+}
+
+function Start-Watch($which) {
+    # The witness through the engine (Reads and the tree): POST /api/read/tree/watch, a long operation that has a `tree`
+    # event each time the app's tree changes and ends with `done {reason}` when the app closes.
+    $b = @{ background = $true; seconds = 900 }
+    foreach ($k in $which.Keys) { $b[$k] = $which[$k] }
+    return Start-Operation "/api/read/tree/watch" $b
+}
+
+function Read-Watch([string]$id, [string]$file) {
+    # The watch's trees, in the shape of Read-Witness; its events are written to $file (they stay on this PC).
+    $w = Wait-Operation $id 120
+    $trees = New-Object System.Collections.Generic.List[object]
+    $end = $null; $lines = New-Object System.Collections.Generic.List[string]
+    foreach ($ev in $w.events) {
+        $t = Get-Field $ev "type"
+        if ($t -eq "tree") { $trees.Add($ev) } elseif ($t -eq "done") { $end = $ev }
+        $lines.Add((ConvertTo-Json $ev -Depth 100 -Compress))
+    }
+    [IO.File]::WriteAllLines($file, $lines, $Utf8)
+    return @{ trees = $trees; end = $end; bad = 0 }
+}
+
 # ---------------------------------------------------------------- processes: only ours, all of ours
 
 $script:Ours = @{}          # pids this run started or was told about (the apps' pids from uiagent)
@@ -306,7 +421,7 @@ function Wait-Gone([string]$processName, [int]$seconds = 30) {
 
 function Close-App($a, [string]$session = "") {
     # Close what this run started of one app: the session, then the app (asked first, ended when it asks something).
-    if ($session) { Invoke-U @("session", "detach", $session) 30 | Out-Null }
+    if ($session -and $script:Url) { Api "DELETE" "/api/sessions/$session" $null 60 | Out-Null }
     Invoke-U @("background", "close", "--force", "--timeout", "$($a.closeSeconds)") ($a.closeSeconds + 30) | Out-Null
     if (-not (Wait-Gone $a.process 5)) { Stop-Ours $a.process }
     Wait-Gone $a.process 20 | Out-Null
@@ -484,6 +599,19 @@ function Write-AppFiles($a) {
     $a.files = "$own\files"
 }
 
+function Register-App($a) {
+    # Studio's "add an app" through the API, with this folder as its App Model folder (profile.json and the Scripts live
+    # there), and "explore this app first?" answered no.
+    Run-Test $a.id "$($a.id)/register" "$($a.title): registered through the API, with its profile and no Exploration" {
+        if (-not $script:Url) { Start-Engine | Out-Null }    # each app gets an engine of its own (ended with the app's processes)
+        $dir = Join-Path $script:Ws "apps\$($a.id)"
+        $got = Api-Ok "POST" "/api/apps" ([ordered]@{ id = $a.id; name = $a.title; exe = $a.exe; process = $a.process
+                                                      window = $a.window; model_dir = $dir })
+        Api-Ok "POST" "/api/apps/$($a.id)/explore-first" @{ answer = "no" } | Out-Null
+        "app $(Get-Field $got 'id')"
+    } | Out-Null
+}
+
 function Write-Script($a, [string]$name, $script) {
     $dir = Join-Path $script:Ws "apps\$($a.id)\scripts\$name"
     New-Item -ItemType Directory -Force $dir | Out-Null
@@ -562,8 +690,19 @@ function Check-File([string]$path, [string]$text) {
 
 # ---------------------------------------------------------------- the editor tests (Notepad++, Notepad)
 
+function Call-Tool([string]$session, [string]$tool, $arguments, [int]$timeout = 90) {
+    # One MCP tool in a session through the engine (Sessions): it must work, and a check in it must hold.
+    $r = Api "POST" "/api/sessions/$session/call/$tool" @{ args = $arguments; timeout = $timeout } ($timeout + 30)
+    $d = $r.data
+    $res = Get-Field $d "result"
+    $okRes = -not ($res -is [System.Collections.IDictionary] -and @($res.Keys) -contains "ok" -and -not $res["ok"])
+    Check ($r.status -eq 200 -and (Get-Field $d "ok") -eq $true -and $okRes) `
+        "POST /api/sessions/$session/call/$tool $(ConvertTo-Json $arguments -Compress -Depth 5) works" "status $($r.status): $(Hide-Private $r.text)"
+    return $res
+}
+
 function Call-Steps($a, [string]$session, [string]$text, [string]$file) {
-    # Type and save by `call`, one command per step, in one session.
+    # Type and save, one tool call per step, in one session.
     $steps = @($a.newTab) + @(@{ action = "type"; target = $a.editor; value = $text }) + @($a.saveOpen) + @(
         @{ wait = "window `"$($a.dialog)`"" },
         @{ action = "set_value"; target = "window `"$($a.dialog)`" >> combobox `"File name:`" >> edit"; value = "" },
@@ -573,16 +712,41 @@ function Call-Steps($a, [string]$session, [string]$text, [string]$file) {
     foreach ($s in $steps) {
         if ($s.ContainsKey("pause")) { Start-Sleep -Seconds $s.pause; continue }
         if ($s.ContainsKey("wait")) {
-            $argv = @("call", "ui_wait", "--session", $session, "--target", $s.wait, "--timeout", "20")
-            if ($s.ContainsKey("state")) { $argv += @("--state", $s.state) }
+            $w = [ordered]@{ target = $s.wait; timeout = 20 }
+            if ($s.ContainsKey("state")) { $w.state = $s.state }
+            Call-Tool $session "ui_wait" $w | Out-Null
         } else {
-            $argv = @("call", "ui_act", "--session", $session, "--action", $s.action)
-            if ($s.ContainsKey("target")) { $argv += @("--target", $s.target) }
-            if ($s.ContainsKey("value")) { $argv += @("--value", $s.value) }
+            $x = [ordered]@{ action = $s.action }
+            if ($s.ContainsKey("target")) { $x.target = $s.target }
+            if ($s.ContainsKey("value")) { $x.value = $s.value }
+            Call-Tool $session "ui_act" $x | Out-Null
         }
-        $r = Invoke-U $argv 90
-        Check ($r.code -eq 0) ("uiagent.exe " + ($argv[1..($argv.Count - 1)] -join " ") + " exits 0") "exit $($r.code): $($r.err.Trim()) $($r.out.Trim())"
     }
+}
+
+function Read-App([string]$what, $app, $arguments = $null, [int]$timeout = 90) {
+    # A read through the engine (Reads and the tree), answered by a warm read session on the hidden desktop: its result.
+    $b = @{ background = $true; timeout = $timeout }
+    foreach ($k in $app.Keys) { $b[$k] = $app[$k] }
+    if ($null -ne $arguments) { $b.args = $arguments }
+    $r = Api "POST" "/api/read/$what" $b ($timeout + 30)
+    Check ($r.status -eq 200 -and (Get-Field $r.data "ok") -eq $true) "POST /api/read/$what answers ok" "status $($r.status): $(Hide-Private $r.text)"
+    return (Get-Field $r.data "result")
+}
+
+function Run-Steps($a, [string]$sid, $values) {
+    # The Studio Script's published revision run as an Operator runs it (Parameters and runs), in a second copy of the
+    # app on the hidden desktop: its events and final state.
+    $op = Start-Operation "/api/apps/$($a.id)/scripts/$sid/run" ([ordered]@{ published = $true; values = $values; new_instance = $true })
+    return (Wait-Operation $op 900)
+}
+
+function Step-Lines($w) {
+    # The step events of a run, as text for a failure: "ok Name" / "FAILED Name (expected ..., found ...)".
+    return ((@($w.events | Where-Object { (Get-Field $_ "type") -eq "step" }) | ForEach-Object {
+        $n = [string](Get-Field $_ "text"); if (-not $n) { $n = [string](Get-Field $_ "name") }
+        if (Get-Field $_ "ok") { "ok $n" } else { "FAILED $n (expected $(Get-Field $_ 'expected'), found $(Show-Text (Get-Field $_ 'found')))" }
+    }) -join " | ")
 }
 
 function Script-Steps($a, [bool]$broken) {
@@ -627,21 +791,19 @@ function Test-Editor($a) {
     $text = "uiagent release test $($id) $(Get-Random -Minimum 1000 -Maximum 9999)"
     $script:Known.Add($text)
 
-    # 1. Start it in a session, read it with every read command. 2. Type and save by `call`, watched by the witness.
-    $pidOf = 0
-    $logStart = Join-Path $script:Logs "$id-start.txt"
-    $started = Run-Test $id "$id/read" "$($a.title): start in the background, then windows, snapshot, find, describe, menu, tree" {
-        $r = Invoke-U @("call", "ui_start", "--app", $a.id, "--new-instance", "--no-explore", "--background", "--session", $session) 120
-        [IO.File]::WriteAllText($logStart, $r.out + $r.err, $Utf8)
-        Check ($r.code -eq 0) "call ui_start exits 0" "exit $($r.code): $($r.err.Trim())"
-        $m = [regex]::Match($r.out, '"pid":\s*(\d+)')
-        Check $m.Success "ui_start names the app's pid" $r.out
-        $script:pidOf = [int]$m.Groups[1].Value
-        Remember-Pid $script:pidOf
-        $p = "$($script:pidOf)"
-        $t = Invoke-U @("tree", "--pid", $p, "--background", "--wait", "20") 90
-        Check ($t.code -eq 0) "tree --pid exits 0" "exit $($t.code): $($t.err.Trim())"
-        $tree = Parse-Json ($t.out.Trim() -split "`r?`n")[0]
+    # 1. Start it in a session, read it with every read. 2. Type and save by tool calls, watched by the engine's tree watch.
+    $script:pidOf = 0
+    $started = Run-Test $id "$id/read" "$($a.title): started in a session; windows, snapshot, find, describe, menu, tree through the API" {
+        $r = Api "POST" "/api/sessions/$session/start" @{ args = [ordered]@{ app = $a.id; new_instance = $true; explore = $false }
+                                                         background = $true; timeout = 120 } 180
+        Check ($r.status -eq 200 -and (Get-Field $r.data "ok") -eq $true) "POST /api/sessions/$session/start answers ok" "status $($r.status): $(Hide-Private $r.text)"
+        $appPid = [int](Get-Field (Get-Field $r.data "session") "app_pid")
+        if (-not $appPid) { $appPid = [int](Get-Field (Get-Field $r.data "result") "pid") }
+        Check ($appPid -gt 0) "the session names the app's pid" (Hide-Private $r.text)
+        $script:pidOf = $appPid
+        Remember-Pid $appPid
+        $p = "$appPid"
+        $tree = Read-App "tree" @{ pid = $appPid; wait_window = 20 }
         $els = Get-Elements $tree
         if ($a.id -eq "notepad") {           # which Notepad this is, from what it shows
             $modern = @($els | Where-Object { (Get-Field $_ "class") -eq "RichEditD2DPT" }).Count -gt 0
@@ -649,51 +811,51 @@ function Test-Editor($a) {
         }
         Check ((Get-Field $tree "elements") -gt 0 -and $els.Count -eq (Get-Field $tree "elements")) "tree: one element per count in 'elements'" "elements=$(Get-Field $tree 'elements'), listed $($els.Count)"
         Check ($null -ne (Editor-Content $a $els)) "tree shows the editor (class $($a.editorClass))" (Describe-Last $a @{ trees = @($tree); end = $null })
-        $w = Invoke-U @("windows", "--background") 60
-        Check ($w.code -eq 0 -and $w.out -match ("pid=" + $p + "\b")) "windows --background lists pid $p" "exit $($w.code)"
-        $s = Invoke-U @("snapshot", "--process", $a.process, "--background") 60
-        Check ($s.code -eq 0 -and $s.out.Contains($a.editorClass) -or $s.out.Contains("document")) "snapshot shows the editor" "exit $($s.code): $(Hide-Private $s.err)"
-        $f = Invoke-U @("find", $a.editor, "--process", $a.process, "--background") 60
-        Check ($f.code -eq 0) "find '$($a.editor)' exits 0" "exit $($f.code): $($f.err.Trim())"
-        $d = Invoke-U @("describe", $a.editor, "--process", $a.process, "--background") 60
-        Check ($d.code -eq 0 -and $d.out.Contains("selector")) "describe '$($a.editor)' gives its selector" "exit $($d.code): $($d.err.Trim())"
+        $w = Read-App "windows" @{}
+        $listed = @(@($w) | Where-Object { [int](Get-Field $_ "pid") -eq $appPid }).Count -gt 0 -or (ConvertTo-Json $w -Compress -Depth 5) -match ('"pid":\s*' + $p + '\b')
+        Check $listed "windows lists pid $p" (Hide-Private (ConvertTo-Json $w -Compress -Depth 4))
+        $proc = @{ process = $a.process }
+        $s = [string](Get-Field (Read-App "snapshot" $proc @{ interactive = $false }) "snapshot")
+        Check ($s.Contains($a.editorClass) -or $s.Contains("document")) "snapshot shows the editor" "$($s.Length) characters without it"
+        Read-App "find" $proc @{ selector = $a.editor } | Out-Null
+        $d = Read-App "describe" $proc @{ selector = $a.editor }
+        Check ((ConvertTo-Json $d -Compress -Depth 5).Contains("selector")) "describe '$($a.editor)' gives its selector" "it doesn't"
         if ($a.menu) {
-            $mn = Invoke-U @("menu", "--process", $a.process, "--background", $a.menu) 60
-            Check ($mn.code -eq 0 -and $mn.out.Contains($a.menuHas)) "menu $($a.menu) lists '$($a.menuHas)'" "exit $($mn.code)"
+            $mn = ConvertTo-Json (Read-App "menu" $proc @{ path = $a.menu }) -Compress -Depth 8
+            Check ($mn.Contains($a.menuHas)) "menu $($a.menu) lists '$($a.menuHas)'" "it doesn't"
         }
         "pid $p; $($els.Count) elements; Notepad flavor: $(if ($a.id -eq 'notepad') { if ($a.modern) { 'Windows 11' } else { 'classic' } } else { 'n/a' })"
-    } (Rel $logStart)
+    } ""
 
     if ($started) {
         $file = Join-Path $a.files "by-call.txt"
         $wf = Join-Path $script:Witness "$id-call.jsonl"
-        $wit = Start-Witness @("--pid", "$($script:pidOf)") $wf 30
-        Start-Sleep -Seconds 4                                      # its first tree: the state before the first step
-        Run-Test $id "$id/call" "$($a.title): type and save by 'call' in a session; the witness and the file confirm it" {
+        Run-Test $id "$id/call" "$($a.title): type and save by tool calls in the session; the tree watch and the file confirm it" {
+            $watch = Start-Watch @{ pid = $script:pidOf }
+            Start-Sleep -Seconds 2                                  # its first tree: the state before the first step
             Call-Steps $a $session $text $file
             Close-App $a $session
-            Stop-Witness $wit
-            $w = Read-Witness $wf
+            $w = Read-Watch $watch $wf
             $seen = Assert-Seen $a $w @((Stage-Editor $a "the editor holds the typed text" $text), (Stage-Saved $a $file))
-            Check ($w.end -and (Get-Field $w.end "reason") -eq "closed") "the witness ends with reason 'closed' when the app is closed" ("end line: " + $(if ($w.end) { ConvertTo-Json $w.end -Compress } else { "none" }))
+            Check ($w.end -and (Get-Field $w.end "reason") -eq "closed") "the watch ends with reason 'closed' when the app is closed" ("its end: " + $(if ($w.end) { ConvertTo-Json $w.end -Compress } else { "none" }))
             Check-File $file $text
             $seen
         } (Rel $wf) | Out-Null
     }
     Close-App $a $session
 
-    # 3. A Script types and saves; the witness started before the app.
+    # 3. Studio's Script: saved and published through the API, run as an Operator runs it; the witness started before the app.
     $file = Join-Path $a.files "by-script.txt"
-    Write-Script $a "write-and-save" (Script-Steps $a $false)
     $wf = Join-Path $script:Witness "$id-script.jsonl"
-    $log = Join-Path $script:Logs "$id-script.log"
-    Run-Test $id "$id/script" "$($a.title): a Script types and saves; the witness and the file confirm each step" {
+    Run-Test $id "$id/script" "$($a.title): a Studio Script saved, published and run through the API types and saves; the witness and the file confirm each step" {
+        $made = Api-Ok "POST" "/api/apps/$($a.id)/scripts" @{ script = (Script-Steps $a $false) }
+        $sid = [string](Get-Field $made "id")
+        Api-Ok "POST" "/api/apps/$($a.id)/scripts/$sid/publish" @{} | Out-Null
         $wit = Start-Witness @("--process", $a.process) $wf 90
-        $r = Invoke-U @("test", "$($a.id)/write-and-save", "--workspace", $script:Ws, "--start", "--new-instance", "--background",
-                        "--param", "text=$text", "--param", "path=$file", "--log", $log, "--goal", "release test") 300
-        [IO.File]::WriteAllText("$log.out.txt", $r.out + $r.err, $Utf8)
         try {
-            Check ($r.code -eq 0 -and $r.out -match '::done PASSED') "test exits 0 with ::done PASSED" ("exit $($r.code): " + (($r.out -split "`r?`n" | Where-Object { $_ -match '^::(step fail|expected|found|done|error)' }) -join " | "))
+            $run = Run-Steps $a $sid ([ordered]@{ text = $text; path = $file })
+            $done = @($run.events | Where-Object { (Get-Field $_ "type") -eq "done" })
+            Check ($run.state -eq "done" -and $done.Count -eq 1 -and (Get-Field $done[0] "ok") -eq $true) "the run ends with done, ok" ("state $($run.state); steps: " + (Step-Lines $run))
         } finally { Close-App $a; Stop-Witness $wit }
         $w = Read-Witness $wf
         $want = $text; if ($Break) { $want = "$text (broken on purpose by -Break)" }
@@ -703,24 +865,29 @@ function Test-Editor($a) {
             (Stage-Saved $a $file))
         Check-File $file $text
         $seen
-    } (Rel $log) | Out-Null
+    } (Rel $wf) | Out-Null
     Close-App $a
 
-    # 4. A Script with a wrong check must fail at that step, and nothing after it may run.
+    # 4. A Script file with a wrong check, run by the engine (Script files: POST /api/runs, `test`): it must fail at that
+    # step, and nothing after it may run.
     $file2 = Join-Path $a.files "never-saved.txt"
     Write-Script $a "broken" (Script-Steps $a $true)
     $wf = Join-Path $script:Witness "$id-broken.jsonl"
     $log = Join-Path $script:Logs "$id-broken.log"
-    Run-Test $id "$id/must-fail" "$($a.title): a Script with a wrong check fails at that step, and stops there" {
+    Run-Test $id "$id/must-fail" "$($a.title): a Script file with a wrong check fails at that step, and stops there" {
         $wit = Start-Witness @("--process", $a.process) $wf 90
-        $r = Invoke-U @("test", "$($a.id)/broken", "--workspace", $script:Ws, "--start", "--new-instance", "--background",
-                        "--param", "text=$text", "--param", "path=$file2", "--log", $log, "--goal", "release test, must fail") 300
-        [IO.File]::WriteAllText("$log.out.txt", $r.out + $r.err, $Utf8)
         try {
-            $fail = @($r.out -split "`r?`n" | Where-Object { $_ -match '^::step fail' })
-            Check ($r.code -eq 1) "test exits 1 (a step failed)" "exit $($r.code)"
-            Check ($fail.Count -eq 1 -and $fail[0].Contains("deliberately wrong")) "the one failed step is 'Check the text (deliberately wrong)'" ("failed steps: " + ($fail -join " | "))
-            Check ($r.out -notmatch '::step ok [0-9.]+ Save') "no step after it ran" "a later step ran"
+            $op = Start-Operation "/api/runs" ([ordered]@{ command = "test"; target = "$($a.id)/broken"; start = $true
+                new_instance = $true; background = $true; params = [ordered]@{ text = $text; path = $file2 }; log = $log
+                goal = "release test, must fail" })
+            $run = Wait-Operation $op 600
+            $lines = (@($run.events | Where-Object { (Get-Field $_ "type") -eq "line" }) | ForEach-Object { [string](Get-Field $_ "text") }) -join "`n"
+            [IO.File]::WriteAllText("$log.out.txt", $lines, $Utf8)
+            $steps = @($run.events | Where-Object { (Get-Field $_ "type") -eq "step" })
+            $fail = @($steps | Where-Object { -not (Get-Field $_ "ok") })
+            Check ((Get-Field $run.result "code") -eq 1) "the run's code is 1 (a step failed)" "code $(Get-Field $run.result 'code'), state $($run.state)"
+            Check ($fail.Count -eq 1 -and ([string](Get-Field $fail[0] "name")).Contains("deliberately wrong")) "the one failed step is 'Check the text (deliberately wrong)'" ("failed steps: " + (($fail | ForEach-Object { Get-Field $_ "name" }) -join " | "))
+            Check ($steps.Count -and (Get-Field $steps[$steps.Count - 1] "index") -eq (Get-Field $fail[0] "index") -and $lines -notmatch '::step ok [0-9.]+ Save') "no step after it ran" "a later step ran"
         } finally { Close-App $a; Stop-Witness $wit }
         $w = Read-Witness $wf
         $seen = Assert-Seen $a $w @((Stage-Editor $a "the editor holds the typed text (what the app really shows)" $text))
@@ -731,7 +898,7 @@ function Test-Editor($a) {
 
     # 5. The MCP server: an agent's way in.
     $log = Join-Path $script:Logs "$id-mcp.jsonl"
-    Run-Test $id "$id/mcp" "$($a.title): the MCP server starts the app, types, reads it back; the witness confirms" {
+    Run-Test $id "$id/mcp" "$($a.title): the MCP server starts the app, types, reads it back; the engine's tree read confirms" {
         Test-Mcp $a $text $log
     } (Rel $log) | Out-Null
     Close-App $a
@@ -802,9 +969,7 @@ function Test-Mcp($a, [string]$text, [string]$log) {
         & $tool "ui_act" ([ordered]@{ action = "type"; target = $a.editor; value = $text }) | Out-Null
         $snap = & $tool "ui_snapshot" ([ordered]@{})
         Check ($snap.Contains($text)) "ui_snapshot shows the typed text" "it doesn't"
-        $t = Invoke-U @("tree", "--pid", "$appPid", "--background") 90
-        Check ($t.code -eq 0) "the witness reads the tree" "exit $($t.code): $($t.err.Trim())"
-        $w = @{ trees = @(Parse-Json ($t.out.Trim() -split "`r?`n")[0]); end = $null }
+        $w = @{ trees = @(Read-App "tree" @{ pid = $appPid }); end = $null }
         $seen = Assert-Seen $a $w @((Stage-Editor $a "the editor holds the text typed over MCP" $text))
         $in.Close()
         Check ($p.WaitForExit(20000)) "the MCP server ends when its input closes" "it still runs after 20 s"
@@ -848,15 +1013,16 @@ function Test-Eclipse($a) {
     Write-Script $a "new-project" $scr
     $wf = Join-Path $script:Witness "$id-project.jsonl"
     $log = Join-Path $script:Logs "$id-project.log"
-    $ok = Run-Test $id "$id/project" "Eclipse: a Script creates a project in a new workspace; the witness and the files confirm it" {
+    $ok = Run-Test $id "$id/project" "Eclipse: a Script file run by the engine creates a project in a new workspace; the witness and the files confirm it" {
         $wit = Start-Witness @("--process", $a.process) $wf 300 1800
-        $r = Invoke-U @("test", "eclipse/new-project", "--workspace", $script:Ws, "--start", "--new-instance", "--background",
-                        "--param", "name=$name", "--log", $log, "--goal", "release test") 900
-        [IO.File]::WriteAllText("$log.out.txt", $r.out + $r.err, $Utf8)
-        Check ($r.code -eq 0 -and $r.out -match '::done PASSED') "test exits 0 with ::done PASSED" ("exit $($r.code): " + (($r.out -split "`r?`n" | Where-Object { $_ -match '^::(step fail|expected|found|done|error)' }) -join " | "))
-        # Read it while it still runs: the read commands on a big app.
-        $f = Invoke-U @("find", "treeitem `"$name`"", "--process", $a.process, "--background") 120
-        Check ($f.code -eq 0) "find treeitem '$name' exits 0" "exit $($f.code): $($f.err.Trim())"
+        $op = Start-Operation "/api/runs" ([ordered]@{ command = "test"; target = "eclipse/new-project"; start = $true
+            new_instance = $true; background = $true; params = [ordered]@{ name = $name }; log = $log; goal = "release test" })
+        $run = Wait-Operation $op 900
+        $lines = (@($run.events | Where-Object { (Get-Field $_ "type") -eq "line" }) | ForEach-Object { [string](Get-Field $_ "text") }) -join "`n"
+        [IO.File]::WriteAllText("$log.out.txt", $lines, $Utf8)
+        Check ((Get-Field $run.result "code") -eq 0 -and $lines -match '::done PASSED') "the run's code is 0, with ::done PASSED" ("code $(Get-Field $run.result 'code'): " + (($lines -split "`n" | Where-Object { $_ -match '^::(step fail|expected|found|done|error)' }) -join " | "))
+        # Read the app the run left open: a read through the engine on a big app.
+        Read-App "find" @{ process = $a.process } @{ selector = "treeitem `"$name`"" } 120 | Out-Null
         Close-App $a
         Stop-Witness $wit 30
         $w = Read-Witness $wf
@@ -1007,14 +1173,19 @@ try {
         }
         $tested++
         [void]$script:Apps.Add([ordered]@{ app = $a.id; status = "tested"; reason = "" })
+        if ($tested -eq 1) {
+            Run-Test "uiagent" "engine" "the engine starts from the copy on this run's hidden desktop and answers its API (api 1)" { Start-Engine } | Out-Null
+        }
         Write-AppFiles $a
         Save-Guards $a
         try {
+            Register-App $a
             if ($a.kind -eq "editor") { Test-Editor $a } else { Test-Eclipse $a }
         } catch {
             Add-Result $a.id "$($a.id)/run" "$($a.title): the tests run to their end" "failed" 0 "no error" "$($_.Exception.Message) (line $($_.InvocationInfo.ScriptLineNumber))"
         } finally {
             Close-App $a
+            Stop-Engine
             Stop-Ours
             $g = Restore-Guards $a
             Run-Test $a.id "$($a.id)/user-files" "$($a.title): the user's settings and documents are as before" {
@@ -1032,6 +1203,7 @@ try {
 } finally {
     # Whatever happened: end every process of this run, then check that none is left.
     try { Invoke-U @("background", "close", "--force", "--timeout", "20") 60 | Out-Null } catch { }
+    Stop-Engine
     Stop-Ours
     Start-Sleep -Seconds 1
     $left = @(Find-Ours)

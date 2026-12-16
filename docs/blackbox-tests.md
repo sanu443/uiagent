@@ -16,7 +16,14 @@ py -3 -m pytest tests/blackbox --group reading          # one group; repeat --gr
 py -3 -m pytest tests/blackbox --exe D:\x\uiagent.exe   # another build (its _internal\ beside it); --keep keeps folders
 py -3 -m pytest tests/blackbox --group llm --llm-fake   # the LLM group on a fake user and provider: no LLM
 py -3 -m pytest tests/blackbox --group llm --llm        # the tests that call an LLM: only when asked (they cost the plan)
+py -3 -m pytest tests/blackbox --report suite.json      # also a JSON report (what the release gate reads)
 ```
+
+- **The report** (`--report FILE`, `conftest.py` `pytest_sessionfinish`): `{exe, version, exit, tests: [{test, group, outcome:
+  passed|failed|skipped, reason, seconds, llm}], passed, failed, skipped, llm: {mode, tries}}`. `version` is the build's
+  `--version` line; `llm.mode` is `real` (`--llm`) or `fake` (`--llm-fake`) when a test of the LLM group ran, else `not run`;
+  `tries` are the LLM group's tries with their real calls. `publish-release.ps1` runs the suite with it on the staged build and
+  `release-gate.ps1` decides from it ([release.md](release.md#the-gate)). `test_suite.py` checks it.
 
 - **Which build:** `--exe` names the build's `uiagent.exe` (default `dist\uiagent\uiagent.exe`, the folder build of
   [release.md](release.md#the-build)). `exe_problem(exe, head)` in `box.py` is the one check, before any test: None, or the reason

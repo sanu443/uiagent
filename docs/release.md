@@ -8,8 +8,10 @@ a failure gets back. Replaces the earlier loop in which the work PC cloned the r
 
 ```
 home: Claude Code fixes code + AGENT_MANUAL.md, commits, pushes
-      .\publish-release.ps1  ──► GitHub release `test-latest` (uiagent.zip, AGENT_MANUAL.md, SHA256SUMS.txt)
-work: Copilot: curl.exe the two files, tar -xf the zip ──► uiagent.exe --version ──► reads the manual ──► runs the test
+      .\publish-release.ps1  ──► builds, stages, the gate on the staged files (suite + release tests)
+                             ──► GitHub release `test-latest` (uiagent.zip, uiagent-tests.zip, AGENT_MANUAL.md, SHA256SUMS.txt)
+work: Copilot: curl.exe the files, check SHA256SUMS, tar -xf the zip ──► uiagent.exe --version ──► the release tests
+      (once per commit) ──► reads the manual ──► runs the test
       ──► "PASSED, commit <hash>" or a failure report (names-only: only project names hidden)
 home ◄── the person reads it and pastes it into Claude Code with the fix prompt
 ```
@@ -97,7 +99,7 @@ The folder build is 6x faster warm and 15x cold than the one-file exe, and close
 |---|---|---|---|
 | `uiagent.zip` | The build folder, its files at the top of the zip: `uiagent.exe` (the headless exe: commands, MCP server, `test`; what the work PC runs), `uiagent-studio.exe` (Studio as a window, for a person; the work PC leaves it alone) and `_internal\`. Unpacked into a folder of its own (`tar -xf uiagent.zip -C <folder>`) | about 23 MB (40 MB unpacked) | `build-exe.ps1` ([The build](#the-build)): uiagent, Studio, pywinauto, the UIA bridge, and `workspace/apps` (so `uiagent.exe test <app>/<script>` finds the Scripts of that commit). The commit is baked in (`uiagent/_buildinfo.py`, generated and deleted by the build, never committed; `frozen.build_info`), and `--version` prints it. Zipped by `publish-release.ps1` |
 | `AGENT_MANUAL.md` | The only documentation the work PC's agent has | about 0.1 MB | hand-written, committed at the repo root; changes in the same commit as the behavior it describes. Its reader has only this file and the exe, so it never points into the repo, and it names no app that only the work PC has (`tests/unit/test_manual.py`) |
-| `uiagent-tests.zip` | The release tests: a PowerShell runner and its guide for the agent; the work PC runs it on the downloaded exe and sends back its report ([release-tests.md](release-tests.md)) | under 0.1 MB | `build-release-tests.ps1`; published by the release script (ticket 11 of exe-blackbox-tests) |
+| `uiagent-tests.zip` | The release tests: a PowerShell runner and its guide for the agent; the work PC runs it on the downloaded exe and sends back its report ([release-tests.md](release-tests.md)). They passed on these exact files at home first ([The gate](#the-gate)) | under 0.1 MB | `build-release-tests.ps1`, called by `publish-release.ps1` step 4 |
 | `SHA256SUMS.txt` | SHA-256 of every other asset, to check a download | under 1 KB | `publish-release.ps1` |
 
 Copilot CLI is not an asset: the release stays the same size, and `uiagent.exe provider install copilot` puts GitHub's pinned
@@ -108,22 +110,54 @@ version: [copilot-cli.md](copilot-cli.md). Why it is not embedded: [research/cop
 
 ## `publish-release.ps1`
 
-`.\publish-release.ps1 [-Tag test-latest] [-SkipTests] [-AllowUnpushed] [-StageOnly]`, in order:
+`.\publish-release.ps1 [-Tag test-latest] [-SkipTests] [-AllowUnpushed] [-StageOnly] [-SkipGate] [-Llm] [-RequiredApps A,B]`, in order:
 
 1. Refuses a dirty tree or a HEAD that is not on `origin/<branch>` (the release must be a commit anyone can
    see), unless `-AllowUnpushed`.
-2. `py -3 -m pytest tests/unit` (without the stdio handshake test, which needs visible windows).
+2. `py -3 -m pytest tests/unit` (without the stdio handshake test, which needs visible windows); `-SkipTests` skips it.
 3. `build-exe.ps1`, then `dist\uiagent\uiagent.exe --version` must show HEAD's short hash, and `dist\uiagent\uiagent-studio.exe --version`
    the same line with `studio exe`.
-4. Zips `dist\uiagent\` as `uiagent.zip` (its files at the top) and stages it, the manual and their checksums in `.release\`
-   (ignored by git). The release tests (`uiagent-tests.zip`) join the
-   assets here, at the marked place in the script (exe-blackbox-tests tickets 11 and 12). `-StageOnly` stops after this step, lists the
-   staged files with their sizes and publishes nothing; it implies `-AllowUnpushed`.
-5. `gh release delete test-latest --cleanup-tag`, `gh release create test-latest --target <sha> --prerelease`.
-6. Downloads `uiagent.zip` back through its public URL and compares hashes.
+4. Stages in `.release\` (ignored by git): `dist\uiagent\` zipped as `uiagent.zip` (its files at the top), `uiagent-tests.zip`
+   (`build-release-tests.ps1`), the manual and `SHA256SUMS.txt` of all three.
+5. **The gate** ([below](#the-gate)): the staged files pass the release tests and the black-box suite, or `.release\` is removed
+   and the script stops. `-StageOnly` stops after it, lists the staged files and the LLM group's line, and publishes nothing; it
+   implies `-AllowUnpushed`. `-SkipGate` (only with `-StageOnly`) stages without the gate and says the files must never be published.
+6. `gh release delete test-latest --cleanup-tag`, `gh release create test-latest --target <sha> --prerelease`, with all staged
+   files; the release notes carry the gate's LLM line.
+7. Downloads `uiagent.zip` back through its public URL and compares hashes.
 
 Needs `gh` signed in with push rights (`gh auth status`). The URLs give 404 for the few seconds between
-delete and create.
+delete and create. **Publishing waits for the user's OK**: an agent runs `-StageOnly` and reports; the user publishes.
+
+## The gate
+
+What decides that a build may be published: tests of **the exact files staged**, not of `dist\`.
+
+- `publish-release.ps1` copies `.release\` into a clean folder `dist\release-check\<time>\`, checks every file against
+  `SHA256SUMS.txt`, unpacks `uiagent.zip` and `uiagent-tests.zip` there as the work PC does (AGENT_MANUAL.md, RELEASE TESTS), and
+  checks that the unpacked `uiagent.exe --version` is the build's line.
+- **The release tests** run from that folder with Windows PowerShell 5.1 (`uiagent-tests\run-tests.ps1`, results in
+  `release-tests\`), then **the black-box suite** on the unpacked exe: `py -3 -m pytest tests/blackbox --exe <it> --report suite.json`
+  with `--llm-fake` (the LLM group on fakes, no LLM), or `--llm` with `-Llm` (a real LLM on both sides: it costs the plan; ticket 08
+  of http-api counts the calls).
+- **`release-gate.ps1`** reads both reports and prints `GATE: OPEN` or `GATE: CLOSED` with every reason. Open only when both
+  reports name this build's `--version` line, no suite test failed, no suite test outside the LLM group was skipped (a skip there
+  means an app or a tool was missing), and the release tests PASSED with every required app tested (`-RequiredApps`, default
+  Notepad++ and Eclipse; Windows Notepad is tested when it is free, but a Notepad the user has open does not close the gate). It
+  also prints one line on the LLM group: `with a real LLM on this build: N passed, M failed; K real LLM calls`, `on fakes (no LLM)
+  ...`, or `not run on this build`. A skip in the LLM group (no `claude`, signed out) never closes it; the line says so.
+- Closed: `.release\` is removed, so nothing can be published by mistake; the check folder keeps the reports and logs. Open: the
+  copy of the build in the check folder is removed, the reports stay.
+- Close Notepad++, Notepad and Eclipse first: the release tests skip an app the user has open.
+- Times on this PC (2026-12-16): the release tests 4.6 minutes, the suite 23 minutes with the LLM group on fakes (105 tests; 19 minutes
+  without it; [blackbox-tests.md](blackbox-tests.md#times-http-api-ticket-05-2026-12-16-this-pc)).
+
+**Which tests when.** Unit tests (`py -3 -m pytest tests/unit -q`, about 6 minutes): every change. A black-box group
+(`--group X`, 0.2 to 6 minutes): a change in what it covers. The release tests alone (`run-tests.ps1 -Exe dist\uiagent\uiagent.exe`,
+5 minutes): a change in them or in what the work PC runs. The gate (`publish-release.ps1 -StageOnly`, about 35 minutes): before
+every publish, which reruns it anyway. The LLM group with a real LLM (`-Llm`, or `--group llm --llm`, 10 to 20 minutes and about 10
+to 30 real calls): when chats, the manual's API sections or the agent's tools changed, and only with the user's OK. The acceptance
+test ([below](#acceptance-test)): when commands, the manual or packaging changed, with the user's OK (real LLM calls).
 
 ## Release tests
 
@@ -140,16 +174,21 @@ Before a release whose commands, manual or packaging changed: a new agent has to
 ```
 
 `acceptance-test.ps1` puts the build (`dist\uiagent\`: `uiagent.exe` with `_internal\`) and `AGENT_MANUAL.md` into that folder and starts a new `claude -p` there with the prompt in
-[prompts/acceptance-test.md](prompts/acceptance-test.md): Notepad++ and Eclipse, each registered, driven by commands, given a
-Script by a Claude chat, tested, published, run, and driven over MCP, all in the background.
+[prompts/acceptance-test.md](prompts/acceptance-test.md): Notepad++ and Eclipse, each registered, driven in a session, given a
+Script by a Claude chat, tested, published, run, a second Script written by hand, and driven over MCP, all in the background and
+through the engine's HTTP API as the API-first manual describes (one read also from the command line).
 
 - **What it can reach:** an environment built from nothing (PATH: Windows, PowerShell, the folder of `claude`; no Python, no
   repo), its own Studio, App Model, map and log folders, its own hidden desktop and port. `--restricted` keeps the user's settings,
-  skills and memory out and the file tools inside the folder; the allow list is `.\uiagent.exe`, its MCP server and those files.
+  skills and memory out and the file tools inside the folder; the allow list is PowerShell (the API is called from it, with the
+  manual's helper `api` kept in `api.ps1` in the folder), the build's MCP server and those files. The prompt forbids every other
+  program and starting or closing an app outside uiagent; the transcript shows whether it kept to that.
 - **Judging it:** exit 0 is the agent's own claim. Read `<folder>.report.md` (its STUCK list) and `<folder>.transcript.jsonl` (every call and
   answer), and check that Notepad++'s settings in `%APPDATA%` and the user's Eclipse workspaces are unchanged.
 - **When it got stuck:** fix the manual or the exe, build, start a new agent in another folder. Never help the one that runs.
-- Notepad++ and Eclipse must be closed and `claude` signed in. The test uses the Claude account (its own turns and the chats').
+- Notepad++ and Eclipse must be closed and `claude` signed in. The test uses the Claude account (its own turns and the chats'):
+  **one run is one agent session** (one `claude -p`, sonnet, 30 to 60 minutes, typically 150 to 300 model calls inside it) **plus
+  Studio's chat turns** (task 3, two apps: about 2 to 6 turns each, each a `claude -p` message). Run it only with the user's OK.
 - It leaves its folder (an Eclipse workspace, settings, data). Eclipse also writes outside it: [limitations.md](limitations.md).
 
 `tests/unit/test_manual.py` keeps the manual complete between such tests: [manual.md](manual.md).
@@ -170,5 +209,6 @@ release. The standard and strict modes remain for other uses ([run-log.md](run-l
 `tests/unit/test_engine.py`: the Studio exe's engine ending after its last window. `tests/integration/test_studio_exe.py`
 (`UIAGENT_EXE` = the built `dist\uiagent\uiagent.exe`, the Studio exe next to it): one build, a window program and a console program, the same
 data and engine both ways, MCP over stdio from the Studio exe. The build and publish themselves are checked by
-`publish-release.ps1` steps 3 and 6; `.\publish-release.ps1 -StageOnly` checks them up to staging. `tests/unit/test_background.py`:
+`publish-release.ps1` steps 3, 5 and 7; `.\publish-release.ps1 -StageOnly` checks them up to the gate.
+`tests/unit/test_release_gate.py`: the gate's decision on made-up reports; `tests/blackbox/test_suite.py`: the suite's `--report`. `tests/unit/test_background.py`:
 only a one-file build unpacks itself (`frozen.unpacks_to_temp`), and a folder build is neither tied to its parent nor told to unpack.

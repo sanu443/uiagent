@@ -5,6 +5,7 @@
     py -3 -m pytest tests/blackbox --exe D:\\x\\uiagent.exe --keep
     py -3 -m pytest tests/blackbox --group llm --llm-fake   # the LLM group on fakes: no LLM
     py -3 -m pytest tests/blackbox --group llm --llm        # the LLM group's real LLM tests (cost the plan): only when asked
+    py -3 -m pytest tests/blackbox --report suite.json      # also a JSON report: the build, each test, the LLM group's mode
 """
 import json
 import os
@@ -24,6 +25,7 @@ from .llm import Sides, messages_sent
 HERE = Path(__file__).resolve().parent
 _kept = []
 _tries = []         # the LLM group's tries: (test, try, passed, reason, folder, calls)
+_outcomes = {}      # nodeid -> {test, group, outcome, reason, seconds, llm}: for --report
 
 
 def pytest_addoption(parser):
@@ -37,6 +39,8 @@ def pytest_addoption(parser):
     g.addoption("--llm", action="store_true", help="also run the tests that call an LLM (group llm; they cost the plan)")
     g.addoption("--llm-fake", action="store_true", help="run the LLM tests with a fake user and provider (no LLM)")
     g.addoption("--llm-model", default="sonnet", help="the Claude model of both sides (default sonnet)")
+    g.addoption("--report", default=None, help="write a JSON report here: the build's --version, every test's outcome "
+                                                "(with the reason of a skip or failure), the LLM group's mode and tries")
 
 
 def groups() -> list:
@@ -78,6 +82,8 @@ def pytest_collection_finish(session):
     problem = exe_problem(Path(session.config.getoption("--exe")), head)
     if problem:
         pytest.exit("uiagent black-box suite: " + problem, returncode=1)
+    session.config._bb_version = subprocess.run([session.config.getoption("--exe"), "--version"], capture_output=True,
+                                                text=True, timeout=120).stdout.strip()
     root = Path(session.config.getoption("--runs-root"))
     left = sweep(root)                                     # boxes of an earlier run that was killed or stopped
     if left:
@@ -92,10 +98,42 @@ def pytest_collection_finish(session):
 def pytest_runtest_makereport(item, call):
     rep = yield
     setattr(item, "rep_" + rep.when, rep)
+    if _ours(item):
+        _note(item, rep)
     folder = getattr(item, "_bb_folder", None)
     if folder and rep.failed:
         rep.sections.append(("uiagent black-box", f"kept: {folder}"))
     return rep
+
+
+def _note(item, rep):
+    """One phase's outcome into the report: a test is failed when any phase failed, skipped when its setup skipped."""
+    o = _outcomes.setdefault(item.nodeid, {"test": item.nodeid, "group": item.path.stem[5:], "outcome": "passed",
+                                           "reason": "", "seconds": 0.0, "llm": bool(item.get_closest_marker("llm"))})
+    o["seconds"] = round(o["seconds"] + rep.duration, 1)
+    if rep.skipped and o["outcome"] == "passed":
+        o["outcome"] = "skipped"
+        o["reason"] = str(rep.longrepr[2] if isinstance(rep.longrepr, tuple) else rep.longrepr).removeprefix("Skipped: ")
+    elif rep.failed:
+        crash = getattr(getattr(rep.longrepr, "reprcrash", None), "message", None)
+        said = (crash or (rep.longreprtext.strip().splitlines() or [""])[-1])[:500]
+        o["reason"] = f"{o['reason']}\n{rep.when}: {said}" if o["outcome"] == "failed" else f"{rep.when}: {said}"
+        o["outcome"] = "failed"
+
+
+def pytest_sessionfinish(session, exitstatus):
+    path = session.config.getoption("--report")
+    if not path:
+        return
+    c = session.config
+    tests = list(_outcomes.values())
+    ran_llm = any(t["llm"] and t["outcome"] != "skipped" for t in tests)
+    mode = "not run" if not ran_llm else "fake" if c.getoption("--llm-fake") else "real"
+    report = {"exe": c.getoption("--exe"), "version": getattr(c, "_bb_version", None), "exit": int(exitstatus),
+              "tests": tests, **{k: sum(t["outcome"] == k for t in tests) for k in ("passed", "failed", "skipped")},
+              "llm": {"mode": mode, "tries": [{"test": t, "try": n, "passed": ok, "reason": reason, "calls": calls}
+                                              for t, n, ok, reason, _, calls in _tries]}}
+    Path(path).write_text(json.dumps(report, indent=1), encoding="utf-8")
 
 
 @pytest.fixture

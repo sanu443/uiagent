@@ -34,8 +34,8 @@ powershell -NoProfile -Command "& ([scriptblock]::Create((Get-Content -Raw .\uia
 
 ## How long
 
-About 4 minutes per editor (Notepad++, Notepad) and 2 minutes for Eclipse: about 10 minutes for all three; up to 30 on a slow
-PC. Give the command a timeout of at least 40 minutes, or start it in the background and wait for `report.md`. It prints one
+About 1.5 minutes per editor (Notepad++, Notepad) and 1 minute for Eclipse: about 5 minutes for all three (measured at home,
+2026-12-16); up to 30 on a slow PC. Give the command a timeout of at least 40 minutes, or start it in the background and wait for `report.md`. It prints one
 line per test while it runs.
 
 ## Exit codes
@@ -70,9 +70,11 @@ today"), and nothing else.
 ## What it does (for your report, if asked)
 
 For each of Notepad++, Windows Notepad and Eclipse found on this PC, on a hidden desktop that is never on screen, with uiagent's
-data, logs and the apps' own settings in the results folder: it starts a separate copy of the app, reads it with every read
-command, types and saves a file by `call` in a session, by a Script, and by the MCP server, runs a Script that must fail at a known
-step, and for Eclipse creates a project in a new workspace. A second uiagent process (the witness, `uiagent.exe tree --watch`)
-records what the app showed; the witness's trees and the files on disk decide each test, not uiagent's own "passed". The settings
+data, logs and the apps' own settings in the results folder: it starts uiagent's engine and drives it through its HTTP API, as
+AGENT_MANUAL.md describes. It registers the app, starts a separate copy of it in a session, reads it with every read, types and
+saves a file by tool calls in the session (watched by the engine's tree watch), saves, publishes and runs a Studio Script that
+does the same, runs a Script file that must fail at a known step, drives the app through the MCP server, and for Eclipse creates
+a project in a new workspace by a Script file. A second uiagent process (the witness, `uiagent.exe tree --watch`) records what
+the app showed; the trees and the files on disk decide each test, not uiagent's own "passed". The settings
 folders an app writes to regardless of its options (Windows Notepad's open tabs, Eclipse's `~\.eclipse`) are copied first and put
 back after it closed; the report says when that happened.

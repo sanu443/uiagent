@@ -1,5 +1,7 @@
 # The acceptance test before a release (docs/release.md): a new Claude agent gets only uiagent.exe (with its _internal folder)
-# and AGENT_MANUAL.md in an empty folder and does the whole flow on Notepad++ and Eclipse, in the background. Prompt: docs/prompts/acceptance-test.md.
+# and AGENT_MANUAL.md in an empty folder and does the whole flow on Notepad++ and Eclipse, in the background, through the
+# engine's HTTP API as the manual describes (PowerShell), with one task on the command line and one over MCP.
+# Prompt: docs/prompts/acceptance-test.md. It makes real LLM calls (the agent, and Studio's chats): only with the user's OK.
 # Usage: .\acceptance-test.ps1 -Folder <new folder> [-Model sonnet] [-Port 8790]. Build first (build-exe.ps1). Exit 0: its report
 # ends with ACCEPTANCE: PASSED. Next to the folder: <folder>.transcript.jsonl (everything it did) and <folder>.report.md.
 param([Parameter(Mandatory)][string]$Folder, [string]$Model = "sonnet", [int]$Port = 8790,
@@ -44,10 +46,12 @@ $p.RedirectStandardInput = $p.RedirectStandardOutput = $true
 $p.StandardOutputEncoding = $p.StandardInputEncoding = [Text.UTF8Encoding]::new($false)
 $p.Environment.Clear()
 foreach ($k in $envs.Keys) { $p.Environment[$k] = $envs[$k] }
-# An explicit allow list: this exe, its MCP server, and files in this folder. Whatever else would ask is refused.
+# An explicit allow list: PowerShell (the API is called from it, with the manual's helper in a file it writes), its MCP
+# server, and files in this folder. Whatever else would ask is refused. The prompt forbids other programs; the transcript
+# shows every command.
 foreach ($a in "-p", "--model", $Model, "--restricted", "--permission-prompts", "none",
          "--tools", "PowerShell,Read,Write,Edit,Glob", "--strict-mcp-config", "--mcp-config", $config,
-         "--allowedTools", "PowerShell(.\uiagent.exe *),Read(./**),Write(./**),Edit(./**),mcp__uiagent",
+         "--allowedTools", "PowerShell,Read(./**),Write(./**),Edit(./**),mcp__uiagent",
          "--output-format", "stream-json", "--verbose") { $p.ArgumentList.Add($a) }
 $run = [Diagnostics.Process]::Start($p)
 $run.StandardInput.Write($prompt)
