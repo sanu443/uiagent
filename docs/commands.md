@@ -1,7 +1,8 @@
 # The commands and the engine behind them
 
-Read this before changing or adding a command group of `uiagent/commands/`, or `uiagent/studio/engine.py` and `client.py`. Why
-commands are the public interface and Studio's HTTP API is not: [adr/0004](adr/0004-command-line-is-the-public-interface.md).
+Read this before changing or adding a command group of `uiagent/commands/`, or `uiagent/studio/engine.py` and `client.py`. The
+commands are a convenience over the engine's HTTP API, which is the public interface ([adr/0005](adr/0005-http-api-is-the-public-interface.md));
+its contract (errors, questions, streams, adding a route) is in [api.md](api.md).
 `uiagent call` and `session` need no engine: [terminal.md](terminal.md). `test`, `report` and `mcp-config`: [run-log.md](run-log.md).
 
 ## The engine
@@ -23,7 +24,7 @@ and exit codes is in [AGENT_MANUAL.md](../AGENT_MANUAL.md) (COMMAND REFERENCE, c
 `tests/unit/test_manual.py`); this guide says how they work.
 
 All of them (and `author`) take `--json` and exit with 0 done, 1 failed (also wrong usage), 2 a question to answer,
-naming the flag that answers it. A token comes from stdin, a hidden prompt or a named environment variable, never an
+naming the flag that answers it (every 409 question of the API, [api.md](api.md#questions)). A token comes from stdin, a hidden prompt or a named environment variable, never an
 argument. The sign-in console opens on the user's desktop (`providers.start_console`) wherever the engine runs. Copilot is
 connected with `provider connect copilot` (a device flow held by the engine): [copilot-connect.md](copilot-connect.md).
 

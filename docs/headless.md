@@ -1,6 +1,6 @@
 # Headless: uiagent without Studio's page
 
-**Headless** means using uiagent through its commands or another programmatic interface instead of clicking in Studio. It says
+**Headless** means using uiagent through the engine's HTTP API, the command line or MCP instead of clicking in Studio. It says
 nothing about two other things, which have their own words ([GLOSSARY.md](../GLOSSARY.md)):
 
 - **Background run** (`--background`): the app is on a hidden desktop, so its windows never appear on the user's screen.
@@ -9,12 +9,13 @@ nothing about two other things, which have their own words ([GLOSSARY.md](../GLO
 
 A headless run can be in the background or on the user's desktop, under any input policy; Studio's page has both too.
 
-The command line is the public interface, MCP the second one, for agents that drive an app; Studio's HTTP API is internal
-([adr/0004](adr/0004-command-line-is-the-public-interface.md)). How to *use* all of it is in [AGENT_MANUAL.md](../AGENT_MANUAL.md),
+The engine's HTTP API is the public interface; the command line is a convenience over it, and MCP is for agents that drive an
+app ([adr/0005](adr/0005-http-api-is-the-public-interface.md)). How to *use* all of it is in [AGENT_MANUAL.md](../AGENT_MANUAL.md),
 which ships with the exe. To work on it, read the guide of your topic:
 
 | Topic | Read |
 |---|---|
+| The API: its contract (version, errors, questions, `X-Studio` and Host, event streams), finding the engine, adding a route | [api.md](api.md) |
 | Commands: the groups, the engine behind them, `--json`, exit codes, adding one, the parity test | [commands.md](commands.md) |
 | Sessions: `uiagent call <tool>`, one command per step with the attachment kept | [terminal.md](terminal.md) |
 | Background runs: the hidden desktop, an app that is already open, closing what a run started | [background.md](background.md) |
