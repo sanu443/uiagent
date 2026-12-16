@@ -93,6 +93,19 @@ def _build(el, parent: Optional[Node], depth: int, max_depth: int) -> Node:
     return n
 
 
+def refresh(node: Node, max_depth: int = 200) -> Optional[Node]:
+    """`node`'s element and its subtree read again without the rest of the app (labels inferred inside it, not for the
+    element itself); None when it is gone."""
+    if node.element is None:
+        return None
+    try:
+        root = _build(node.element.BuildUpdatedCache(_uia.cache_request(subtree=True)), None, 0, max_depth)
+    except (comtypes.COMError, OSError, ValueError):            # ValueError: a NULL element
+        return None
+    infer_labels(root)
+    return root
+
+
 def capture(element, max_depth: int = 200, raw: bool = False) -> Node:
     """Snapshot the subtree under a live element."""
     cr = _uia.cache_request(subtree=True, raw=raw)

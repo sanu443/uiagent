@@ -293,6 +293,40 @@ class Session:
                 return self._find_one(tree, target)     # raises, with candidates (slow to compute: only once)
             time.sleep(0.25)
 
+    def _locate(self, target: str, timeout: float) -> Node:
+        """`resolve` with the smallest read that gives the same answer: a ref whose element is known by a runtime id
+        is read alone with what is inside it (`_ref_alone`); anything else is resolved from a whole read."""
+        if REF_RE.match(target.strip()):
+            n = self._ref_alone(target.strip())
+            if n is not None:
+                return n
+        return self.resolve(target, timeout=timeout)
+
+    def _ref_alone(self, ref: str) -> Optional[Node]:
+        """The element of `ref` and its subtree read again without the rest of the app, or None when only a whole read
+        can tell. A whole read would give the ref to the same element: refs follow a runtime id that is unique in the
+        app (RefRegistry), so this holds while the element still answers with that id in this process. Not taken for
+        an element without a unique runtime id, or inside a minimized window (a whole read shows its controls on
+        screen). The node keeps its place (parent, label) from the last whole read; it is not added to that tree."""
+        if self.last is None:
+            return None
+        old = next((n for n in self.last.walk() if n.ref == ref), None)
+        if old is None or not old.runtime_id or any(a.minimized for a in [old, *old.ancestors()]):
+            return None
+        if sum(1 for n in self.last.walk() if n.runtime_id == old.runtime_id) != 1:
+            return None
+        n = S.refresh(old)
+        if n is None or n.runtime_id != old.runtime_id or (n.pid and n.pid != self.pid):
+            return None
+        n.ref, n.label, n.title, n.parent = old.ref, old.label, old.title, old.parent
+        return n
+
+    def _in_last(self, node: Node) -> Node:
+        """`node` as the last whole read has it (a ref read alone is not part of that tree)."""
+        if node.parent is None or any(c is node for c in node.parent.children):
+            return node
+        return next(n for n in self.last.walk() if n.ref == node.ref)
+
     def find(self, selector: str, limit: int = 20) -> list:
         tree = self.snap()
         found = self._find(tree, selector)[:limit]
@@ -359,25 +393,27 @@ class Session:
 
     def act(self, action: str, target: Optional[str] = None, value=None, *,
             timeout: float = 5.0, policy: Optional[str] = None, expect: Optional[list] = None,
-            window: Optional[str] = None) -> dict:
+            window: Optional[str] = None, changes: bool = True) -> dict:
         """Perform `action` on `target` (ref or selector) and report what changed.
 
         action "menu" takes `value` = "File > New > Java Project" and fires the item through
         the window's native menu (no focus, no mouse).
+        changes=False: no change report and no `opened` (the app is not read again after the action, nor before it
+        for the report), so the target is found with the smallest read that gives the same answer (`_locate`).
         """
         policy = A.check_cap(policy or self.policy)
         t_start = time.time()
         menu_hwnd = None
         node = None
         if target:
-            node = self.resolve(target, timeout=timeout)
+            node = self.resolve(target, timeout=timeout) if changes else self._locate(target, timeout)
             before = self.last
-            sel = stable_selector(node, before)
+            sel = stable_selector(self._in_last(node), before)
             line = node.line()
             if not node.enabled and action not in ("focus", "close"):
                 raise A.ActionError(f"{line} is disabled")
         else:
-            before = self.snap()
+            before = self.snap() if changes else None
             sel, line = None, None
         extra = {}
 
@@ -450,11 +486,13 @@ class Session:
             raise ValueError(f"unknown action {action!r}; one of {sorted(ACTIONS)}")
 
         A.settle(self.settle)
-        after, unreadable = self._after_snap()
-        gone = [f"the app's UI could not be read after the action ({unreadable}); look again"] if unreadable \
-            else ["application closed"]
-        result = {"ok": True, "action": action, "method": method, "target": line, "selector": sel, **extra,
-                  "changes": diff(before, after) if after is not None else gone}
+        result = {"ok": True, "action": action, "method": method, "target": line, "selector": sel, **extra}
+        after = None
+        if changes:
+            after, unreadable = self._after_snap()
+            gone = [f"the app's UI could not be read after the action ({unreadable}); look again"] if unreadable \
+                else ["application closed"]
+            result["changes"] = diff(before, after) if after is not None else gone
         if after is not None:
             opened = self._after_action(before, after, node, menu_hwnd, action, sel, value, time.time() - t_start)
             if opened:
