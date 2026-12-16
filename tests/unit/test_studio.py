@@ -321,6 +321,7 @@ def test_cli_flags_follow_the_selected_tools(monkeypatch):
             started["args"] = args
     monkeypatch.setattr(P, "_Proc", Grab)
     monkeypatch.setattr(P, "exe", lambda name: name)
+    monkeypatch.setenv("UIAGENT_COPILOT", sys.executable)          # any program that exists
     P.ClaudeConversation("C:/m", "s", "haiku", ["ui_snapshot"]).start()
     a = started["args"]
     allowed, hidden = a[a.index("--allowedTools") + 1], a[a.index("--disallowedTools") + 1]

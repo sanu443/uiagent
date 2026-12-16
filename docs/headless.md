@@ -18,7 +18,7 @@ which ships with the exe. To work on it, read the guide of your topic:
 | Commands: the groups, the engine behind them, `--json`, exit codes, adding one, the parity test | [commands.md](commands.md) |
 | Sessions: `uiagent call <tool>`, one command per step with the attachment kept | [terminal.md](terminal.md) |
 | Background runs: the hidden desktop, an app that is already open, closing what a run started | [background.md](background.md) |
-| Conversations: a Script chat with Studio's agent by commands | [conversations.md](conversations.md) |
+| Conversations: a Script chat with Studio's agent by commands, by its id: send with or without waiting, wait, answer Approvals | [conversations.md](conversations.md) |
 | MCP: how a request flows from the agent to the app | [workflow.md](workflow.md); tools and client setup in [README.md](../README.md#tools) |
 | The whole tree and the Witness: `uiagent tree`, `--watch` | [tree.md](tree.md) |
 | The manual: what it holds, its structure, the test that it names every command, option and MCP tool | [manual.md](manual.md) |

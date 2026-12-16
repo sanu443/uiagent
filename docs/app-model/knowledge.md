@@ -65,7 +65,10 @@ actions `goto` / `learn`). `ui_menu`, `ui_map`, `ui_park` (moves windows only) a
   (`used`) only after the call ran. A call that failed before pressing anything (`LookupError`: not attached, no
   such control; `PermissionError`, which includes `actions.PolicyRefused`: refused by the input policy or this PC's
   cap; a malformed selector, `SelectorError`) keeps it, and a `ui_batch` checks every step first, so a batch with one step
-  still waiting spends none. A denied one is refused with "the user said no".
+  still waiting spends none. A denied one is refused with "the user said no". With `UIAGENT_APPROVAL_WAIT` (a
+  Studio chat sets it: [conversations.md](../conversations.md#a-turn-belongs-to-the-engine)) `check` doesn't refuse
+  at once but waits that many seconds for the answer (`Gate._await`): approved runs, denied refuses, no answer marks
+  the request `expired` and refuses. `decide` refuses a request that is already `used` or `expired`.
 - Changes state: a menu entry or a pressed control (click, toggle, check …) whose name matches the Survey's deny
   or never-press lists (`crawler.DENY`, `NEVER_IN_SURVEY`: OK, Finish, Apply, Save, Delete, Run …) or `gate.EXTRA`
   (flash, erase, download, write, deploy …); a control a Screen card lists under `danger`; `keys` with Enter,

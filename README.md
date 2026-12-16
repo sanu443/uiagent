@@ -56,8 +56,11 @@ No admin rights are needed. Python 3.10+ is required; it was tested on 3.15.
 ### Or as one exe
 
 ```powershell
-.\build-exe.ps1          # once, on a PC with Python and internet: makes dist\uiagent.exe (~16 MB)
+.\build-exe.ps1          # once, on a PC with Python and internet: makes dist\uiagent.exe and dist\uiagent-studio.exe (~16 MB each)
 ```
+
+`uiagent-studio.exe` is the same build as a window program: a double-click opens Studio with no console
+([docs/release.md](docs/release.md#the-two-exes)). The rest of this section is about `uiagent.exe`.
 
 Copy `dist\uiagent.exe` anywhere; the target PC needs no Python. It takes the same subcommands as
 `py -m uiagent`; with no arguments (or a double-click) it opens Studio (`uiagent.exe studio`, `uiagent.exe run recipe.json`, `uiagent.exe mcp`, …). For an MCP client

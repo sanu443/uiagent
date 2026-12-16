@@ -36,6 +36,7 @@ import time
 from pathlib import Path
 from typing import Iterator, Optional
 
+from .. import copilotcli
 from ..background import outside
 
 _DONE = object()
@@ -278,10 +279,9 @@ class CopilotConversation:
 
     # ---- lifecycle
     def start(self):
-        path = exe("copilot")
-        if not path:
-            raise RuntimeError("Copilot CLI is not installed (copilot not on PATH)")
-        env = {"COPILOT_GH_HOST": self.host} if self.host else {}
+        cli = copilotcli.find()                         # raises Missing / Refused with the fix in its text
+        path = cli.path
+        env = {**cli.env, **({"COPILOT_GH_HOST": self.host} if self.host else {})}
         # Rules are enforced by the CLI (deny wins over allow). The model never sees a shell, reads
         # files without asking, may call the selected uiagent tools without asking and is refused the
         # others. _answer_permission only handles what no rule covers.
@@ -459,8 +459,8 @@ CONVERSATIONS = {"copilot": CopilotConversation, "claude": ClaudeConversation}
 
 # =========================================================================== sign-in
 
-def _copilot_config() -> dict:
-    home = Path(os.environ.get("COPILOT_HOME") or Path.home() / ".copilot")
+def _copilot_config(home: str) -> dict:
+    home = Path(home)
     try:
         text = (home / "config.json").read_text(encoding="utf-8")
         return json.loads(re.sub(r"^\s*//.*$", "", text, flags=re.M))
@@ -486,14 +486,13 @@ def status(provider: str, deep: bool = False, host: Optional[str] = None) -> dic
                 "plan": d.get("subscriptionType") or ("API key" if "api" in method.lower() else method),
                 "detail": f"{method} via {d.get('apiProvider', '')}".strip(),
                 "expires": d.get("loginExpiresAt")}
-    path = exe("copilot")
-    if not path:
-        return {"installed": False, "signed_in": False,
-                "detail": "Install GitHub Copilot CLI: winget install GitHub.Copilot"}
-    cfg = _copilot_config()
+    found = copilotcli.status()                       # which program (source, path, version), or what is missing
+    if not found["installed"]:
+        return {**found, "signed_in": False}
+    cfg = _copilot_config(found["copilot_home"])
     last = cfg.get("lastLoggedInUser") or {}
     env_token = next((k for k in ("COPILOT_GITHUB_TOKEN", "GH_TOKEN", "GITHUB_TOKEN") if os.environ.get(k)), None)
-    res = {"installed": True, "signed_in": bool(last or env_token), "account": last.get("login"),
+    res = {**found, "signed_in": bool(last or env_token), "account": last.get("login"),
            "host": host or last.get("host") or "https://github.com",
            "users": [{"login": u.get("login"), "host": u.get("host")} for u in cfg.get("loggedInUsers", [])],
            "detail": f"token from {env_token}" if env_token else ""}
@@ -509,14 +508,16 @@ def status(provider: str, deep: bool = False, host: Optional[str] = None) -> dic
     return res
 
 
-def start_console(args: list) -> None:
+def start_console(args: list, env: Optional[dict] = None) -> None:
     """Start a program in its own console on the user's desktop. A child inherits its parent's Win32 desktop, and
-    the engine may run on a hidden one, where nobody could finish the sign-in. (subprocess can't name a desktop.)"""
+    the engine may run on a hidden one, where nobody could finish the sign-in. (subprocess can't name a desktop.)
+    `env`: variables on top of this process's own."""
     import win32process
     si = win32process.STARTUPINFO()
     si.lpDesktop = r"WinSta0\Default"
     with outside() as flags:
-        win32process.CreateProcess(None, subprocess.list2cmdline(args), None, None, False, NEW_CONSOLE | flags, None, None, si)
+        win32process.CreateProcess(None, subprocess.list2cmdline(args), None, None, False, NEW_CONSOLE | flags,
+                                   {**os.environ, **env} if env else None, None, si)
 
 
 def login(provider: str, host: Optional[str] = None) -> dict:
@@ -524,12 +525,13 @@ def login(provider: str, host: Optional[str] = None) -> dict:
     if provider == "claude":
         path = exe("claude")
         args = [path, "auth", "login"]
+        if not path:
+            raise RuntimeError("claude CLI is not installed")
+        start_console(args)
     else:
-        path = exe("copilot")
-        args = [path, "login"] + (["--host", host] if host else [])
-    if not path:
-        raise RuntimeError(f"{provider} CLI is not installed")
-    start_console(args)
+        cli = copilotcli.find()
+        args = [cli.path, "login"] + (["--host", host] if host else [])
+        start_console(args, cli.env)
     return {"started": " ".join(Path(args[0]).stem if i == 0 else a for i, a in enumerate(args))}
 
 
@@ -537,12 +539,10 @@ def login_with_token(token: str, host: Optional[str] = None) -> dict:
     """Copilot only: `copilot login --with-token` stores a fine-grained PAT (Copilot Requests permission)."""
     if not token.strip():
         raise ValueError("no token given")
-    path = exe("copilot")
-    if not path:
-        raise RuntimeError("copilot CLI is not installed")
-    args = [path, "login", "--with-token"] + (["--host", host] if host else [])
+    cli = copilotcli.find()
+    args = [cli.path, "login", "--with-token"] + (["--host", host] if host else [])
     p = subprocess.run(args, input=token.strip() + "\n", capture_output=True, text=True, encoding="utf-8",
-                       timeout=60, creationflags=NO_WINDOW)
+                       timeout=60, creationflags=NO_WINDOW, env={**os.environ, **cli.env})
     if p.returncode != 0:
         said = (p.stderr or p.stdout or "copilot login failed").replace(token.strip(), "<SECRET>")
         raise RuntimeError(said.strip()[-400:])
