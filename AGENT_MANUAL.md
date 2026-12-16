@@ -28,7 +28,8 @@ of your task, not the whole file. Where the prompt you were given and this manua
 | get the exe, or check which build it is | `--version` | GET IT, CHECK THE VERSION |
 | look up a command, its options and exit codes | `COMMAND --help` | COMMAND REFERENCE |
 | look up an MCP tool and its arguments | `call TOOL --help` | COPILOT, COMMAND REFERENCE |
-| sign Claude or Copilot CLI in for Studio's chats | `provider` | COPILOT |
+| connect Copilot to the person's account, personal or company (you start it, the person enters a code) | `provider connect copilot`, `provider status`, `provider disconnect` | CONNECT TO COPILOT |
+| sign Claude CLI in for Studio's chats | `provider login claude` | COMMAND REFERENCE |
 | name a control | | SELECTORS |
 | keep names and data of this PC out of the logs | `redact.txt` | LOCAL CONFIGURATION, WHAT GETS HIDDEN |
 | say what went wrong | `report` | RUN LOGS, FAILURE REPORT, COMMON FAILURES |
@@ -565,9 +566,9 @@ uiagent.exe model page editor index.md
 uiagent.exe model export editor --out editor.zip
 uiagent.exe model import editor editor.zip            # says what was added, upgraded and kept
 uiagent.exe settings set provider=claude models.claude=opus
-uiagent.exe provider status                           # installed? signed in?
+uiagent.exe provider status                           # installed? signed in / connected?
 uiagent.exe provider login claude                     # opens a console on the user's desktop; the user finishes there
-uiagent.exe provider token copilot --env MY_TOKEN     # or pipe it in; never as an argument. It is not shown or logged
+uiagent.exe provider connect copilot --no-wait        # prints the URL and code for the person (CONNECT TO COPILOT)
 uiagent.exe engine status
 uiagent.exe engine start --background                 # on the hidden desktop, with every app it starts
 uiagent.exe engine stop                               # exit 2 while a Studio window uses it, or the user started it
@@ -1006,24 +1007,42 @@ engine stop [--force]
 
 The LLM CLIs that Studio's chats use (Claude, Copilot): installed and signed in?, sign in or out, a token, the models.
 
-PROVIDER is `claude` or `copilot`. `status` is exit 0 also for `not installed` and `signed out`: read what it says. Exit 1: the CLI
-could not do it, there is no Copilot CLI, or `install` failed (no download, a wrong checksum: the message says what to do).
+PROVIDER is `claude` or `copilot`. `status` is exit 0 also for `not installed`, `signed out` and `not connected`: read what it
+says. Exit 1: the CLI could not do it, there is no Copilot CLI, `install` failed (no download, a wrong checksum), or `connect`
+did not end connected (refused, a policy, not approved in time): the message says what to do. Exit 2 (`connect`): uiagent is
+connected already; `--again` answers it.
 
 ```
 provider status [PROVIDER] [--deep]
-  Installed? Signed in? Copilot: which program runs (source UIAGENT_COPILOT, setting, uiagent or PATH), its path and
-  version; when missing, how to get it. --deep (Copilot): prove the sign-in by opening a session.
+  Installed? Signed in? Copilot: connected or not, the account, its kind (personal: github.com; enterprise: a GHE.com
+  host), the host, which program runs (source UIAGENT_COPILOT, setting, uiagent or PATH), its path and version, and a
+  GH_TOKEN/GITHUB_TOKEN/COPILOT_GITHUB_TOKEN set in the environment (by name; uiagent leaves it out); when missing, how to
+  get it. --deep (Copilot): prove the sign-in by opening a session, and list the models.
   uiagent.exe provider status claude
-  uiagent.exe provider status copilot --json
+  uiagent.exe provider status copilot --deep --json
+provider connect copilot [--host URL] [--token-file FILE] [--use-env NAME] [--again] [--no-wait] [--timeout S] [--cancel]
+  Connect uiagent's Copilot to a personal or company account (CONNECT TO COPILOT). Without --token-file: the device flow;
+  the first line says what the person must do (URL and code), then it waits for the approval (--timeout, default 900 s)
+  and proves it with a session. --no-wait: print the URL and code and return; running it again waits for that code.
+  --host: a company's https://ORG.ghe.com (default: the saved one; '' for github.com). --token-file FILE (- for stdin):
+  a fine-grained token instead. --use-env NAME: sign in with the token in GH_TOKEN, GITHUB_TOKEN or COPILOT_GITHUB_TOKEN.
+  --cancel: stop a waiting device flow.
+  uiagent.exe provider connect copilot --no-wait --json
+  uiagent.exe provider connect copilot --host https://acme.ghe.com
+  uiagent.exe provider connect copilot --token-file C:\Users\me\pat.txt
+provider disconnect copilot
+  Remove uiagent's own Copilot sign-in. The person's own Copilot CLI and the Windows credential store stay as they are.
+  uiagent.exe provider disconnect copilot
 provider login PROVIDER [--host URL]
-  Open the CLI's sign-in in a console on the user's desktop; the user finishes it.
-  uiagent.exe provider login copilot --host https://ORG.ghe.com
+  Open the CLI's sign-in in a console on the user's desktop; the user finishes it. For Copilot prefer `connect`.
+  uiagent.exe provider login claude
 provider token copilot [--env NAME] [--host URL]
-  Sign in with a token from an environment variable or stdin, never as an argument.
+  Sign in with a token from an environment variable or stdin, never as an argument (`connect --token-file` does the same).
   uiagent.exe provider token copilot --env MY_TOKEN
 provider logout PROVIDER
-  Sign the CLI out on this PC, also for other programs that use it. Only when the user asks.
-  uiagent.exe provider logout copilot
+  Claude: sign the CLI out on this PC, also for other programs that use it. Only when the user asks. Copilot: exit 1,
+  use `provider disconnect copilot`.
+  uiagent.exe provider logout claude
 provider models PROVIDER
   The models the account may use.
   uiagent.exe provider models claude
@@ -1046,7 +1065,8 @@ settings show
   uiagent.exe settings show
 settings set KEY=VALUE...
   Change some: provider, models.claude, models.copilot, tools, docs_root, copilot_path (a copilot.exe to run),
-  copilot_signin (own: uiagent's own Copilot sign-in, the default; shared: the person's own), ...
+  copilot_signin (own: uiagent's own Copilot sign-in, the default; shared: the person's own), copilot_host
+  (the GHE.com host `connect` uses), copilot_token_env (set by `connect --use-env`), ...
   uiagent.exe settings set provider=claude models.claude=sonnet
 settings tools
   The tools a chat can have: which read, learn or act.
@@ -1635,6 +1655,65 @@ Some text areas have no name of their own (Notepad++'s editor is `pane [class="S
 name. `type` into them works, `set_value` does not. To check the text: `pane[class="Scintilla"][name="..."]`. Windows leaves a single
 `&` out of that name (`a&b` shows as `ab`), though the app holds it: test with a text without `&`.
 
+## CONNECT TO COPILOT
+
+Studio's chats, `chat say` with Copilot and web research need uiagent's Copilot CLI connected to a GitHub account that has a
+Copilot seat. One command does it, for the person or for you on the person's behalf; Studio's Settings show the same steps.
+It never touches the person's own Copilot CLI: the account list is in uiagent's own `COPILOT_HOME`.
+
+**Which account, which host** (nothing to ask when the setting `copilot_host` is already right):
+
+| The person's Copilot | Run |
+|---|---|
+| personal (Free, Pro, Pro+), or a company seat on github.com (Business, Enterprise, also Enterprise Managed Users) | `provider connect copilot` |
+| a company on GHE.com (data residency, `https://ORG.ghe.com`) | `provider connect copilot --host https://ORG.ghe.com` |
+| a company on GitHub Enterprise Server (its own host) | the seat is on github.com or ORG.ghe.com: connect that account as above. A server host is refused with this advice (exit 1); GHE Server's air-gapped mode is not supported |
+
+**Way 1: device flow** (the default; no token handled by anyone):
+
+```
+uiagent.exe provider connect copilot --no-wait --json   # {"flow": {"state": "waiting", "url": ..., "code": "WDJB-MJHT", "do": ...}}
+#   tell the person the "do" line: open the URL, sign in, enter the code (valid 15 minutes)
+uiagent.exe provider connect copilot                    # waits for that same code; ends with the account and its models
+```
+
+The first line of the text output (on stderr with `--json`) is the one thing the person must do, for example:
+`Open https://github.com/login/device in a browser, sign in to the personal account on https://github.com, and enter the code
+WDJB-MJHT (valid until 14:05).` Copilot CLI's own wording is read by pattern; if it changes so that no URL and code are found,
+`parsed` is false and the line passes on Copilot CLI's own words instead. Without `--no-wait` the command waits up to
+`--timeout` seconds (default 900); stopped earlier, run it again to keep waiting for the same code. `--cancel` ends the flow.
+
+**Way 2: a token**, when no browser can reach github.com from the person: a fine-grained personal access token whose owner is
+the person, with the permission "Copilot Requests" (made on github.com, or on the GHE.com host with `--host`). Classic tokens
+(`ghp_...`) are refused before they reach Copilot.
+
+```
+uiagent.exe provider connect copilot --token-file C:\Users\me\pat.txt     # or --token-file - and the token on stdin
+uiagent.exe provider connect copilot --use-env GH_TOKEN                    # a token already in this variable
+```
+
+The token goes to Copilot CLI on its stdin and into the Windows credential store; it is never an argument, never printed,
+logged or saved by uiagent. `GH_TOKEN`, `GITHUB_TOKEN` and `COPILOT_GITHUB_TOKEN` in the environment would silently win over any
+sign-in, so uiagent leaves them out of Copilot's environment unless `--use-env` chose one; `provider status` names any that are
+set. `--use-env` needs the variable in the engine's environment too (`engine stop` first, if the engine was started without it).
+
+**After connecting**: `provider connect` proves it by opening a Copilot session (no prompt, no premium request) and lists the
+models. `provider status copilot` shows connected or not, the account, `kind` (personal or enterprise), host; `--deep` the
+models. Connecting again while connected is exit 2 (`--again`). `provider disconnect copilot` removes the accounts from
+uiagent's `COPILOT_HOME` only (refused with `copilot_signin=shared`, where it would sign out the person's own Copilot).
+
+**Errors an enterprise policy can give** (exit 1; the message adds what to do):
+
+| Message has | Meaning, and what to do |
+|---|---|
+| disabled ... by your organization's / enterprise's policy | an owner or administrator turned Copilot CLI off; only they can turn it on. Connecting again does not help |
+| no Copilot access / seat / subscription | the signed-in account has no seat on that host: connect the account the company assigned it to (`--host` for GHE.com) |
+| SAML, SSO | authorize the sign-in or the token for the organization in the browser, then connect again |
+| IP allow list | the organization allows only some addresses; connect from the company network or ask its administrator |
+| fine-grained tokens not allowed / pending approval | the organization restricts tokens: wait for approval or use the device flow |
+| bad credentials, 401 | the token expired, was revoked, lacks "Copilot Requests", or belongs to another host |
+| `signed in, but Copilot refused a session` | the sign-in worked and Copilot itself said no: read the rest of the message (often one of the rows above) |
+
 ## COPILOT: AN LLM DRIVES THE APP OVER MCP
 
 uiagent has no API key of its own: GitHub Copilot (or Claude Code, see `mcp-config`) runs the model and calls uiagent's tools over MCP.
@@ -1668,22 +1747,8 @@ even where the person signed in to their own `copilot`. To use that sign-in inst
 
 ### Sign in (once per PC)
 
-GitHub Copilot CLI keeps its own sign-in in the Windows credential store; the list of accounts is in its `COPILOT_HOME`.
-
-```
-copilot --version                       # installed?
-copilot login                           # browser / device-code sign-in with the user's GitHub account
-copilot login --host https://ORG.ghe.com   # only for a GitHub data-residency (ghe.com) enterprise
-```
-
-No browser possible: `copilot login --with-token` reads a fine-grained personal access token with the
-"Copilot Requests" permission from stdin; or set `COPILOT_GITHUB_TOKEN` for one session. Never paste a
-token into a report, a prompt or a file in a repo. `uiagent.exe studio` shows the sign-in state
-(Settings) and can start the same login; from the terminal: `uiagent.exe provider status` and `provider login copilot`.
-
-If Copilot CLI is not installed and winget is blocked, ask the person; do not install software on your
-own. (Copilot CLI's install options and flags change; check `copilot --help` and GitHub's Copilot CLI
-documentation on the PC rather than guessing.) The organisation must allow "MCP servers in Copilot".
+`uiagent.exe provider connect copilot`: CONNECT TO COPILOT. Never paste a token into a report, a prompt or a file in a repo.
+For Way 1 below the organisation must also allow "MCP servers in Copilot".
 
 ### Way 1: Copilot CLI drives the app
 

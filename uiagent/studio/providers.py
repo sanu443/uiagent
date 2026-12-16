@@ -90,9 +90,9 @@ def mcp_server_spec(extra_env: Optional[dict] = None) -> dict:
 class _Proc:
     """A child process whose stdout lines are parsed as JSON on a reader thread."""
 
-    def __init__(self, args: list, cwd: str, on_line, env: Optional[dict] = None):
-        full_env = dict(os.environ)
-        full_env.update(env or {})
+    def __init__(self, args: list, cwd: str, on_line, env: Optional[dict] = None, whole: bool = False):
+        """env: variables on top of this process's own, or with whole=True the whole environment."""
+        full_env = dict(env or {}) if whole else {**os.environ, **(env or {})}
         with outside() as flags:
             self.p = subprocess.Popen(args, cwd=cwd, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                                       stderr=subprocess.PIPE, text=True, encoding="utf-8", errors="replace",
@@ -281,7 +281,7 @@ class CopilotConversation:
     def start(self):
         cli = copilotcli.find()                         # raises Missing / Refused with the fix in its text
         path = cli.path
-        env = {**cli.env, **({"COPILOT_GH_HOST": self.host} if self.host else {})}
+        env = {**cli.environ(), **({"COPILOT_GH_HOST": self.host} if self.host else {})}
         # Rules are enforced by the CLI (deny wins over allow). The model never sees a shell, reads
         # files without asking, may call the selected uiagent tools without asking and is refused the
         # others. _answer_permission only handles what no rule covers.
@@ -292,7 +292,7 @@ class CopilotConversation:
             args += ["--allow-tool" if name in self.tools else "--deny-tool", f"uiagent({name})"]
         for d in self.dirs:
             args += ["--add-dir", d]
-        self.proc = _Proc(args, self.cwd, self._on_line, env)
+        self.proc = _Proc(args, self.cwd, self._on_line, env, whole=True)
         self._call("initialize", {
             "protocolVersion": 1,
             "clientInfo": {"name": "uiagent-studio", "version": "0.1"},
@@ -459,15 +459,6 @@ CONVERSATIONS = {"copilot": CopilotConversation, "claude": ClaudeConversation}
 
 # =========================================================================== sign-in
 
-def _copilot_config(home: str) -> dict:
-    home = Path(home)
-    try:
-        text = (home / "config.json").read_text(encoding="utf-8")
-        return json.loads(re.sub(r"^\s*//.*$", "", text, flags=re.M))
-    except (OSError, ValueError):
-        return {}
-
-
 def status(provider: str, deep: bool = False, host: Optional[str] = None) -> dict:
     """Sign-in state. Copilot: from its config; deep=True also opens an ACP session to prove it works."""
     if provider == "claude":
@@ -489,20 +480,35 @@ def status(provider: str, deep: bool = False, host: Optional[str] = None) -> dic
     found = copilotcli.status()                       # which program (source, path, version), or what is missing
     if not found["installed"]:
         return {**found, "signed_in": False}
-    cfg = _copilot_config(found["copilot_home"])
+    from . import connect as K
+    cfg = K.config(found["copilot_home"])
     last = cfg.get("lastLoggedInUser") or {}
-    env_token = next((k for k in ("COPILOT_GITHUB_TOKEN", "GH_TOKEN", "GITHUB_TOKEN") if os.environ.get(k)), None)
-    res = {**found, "signed_in": bool(last or env_token), "account": last.get("login"),
-           "host": host or last.get("host") or "https://github.com",
+    chosen = copilotcli.token_env()
+    chosen = chosen if os.environ.get(chosen or "-") else ""
+    ignored = [k for k in copilotcli.env_tokens() if k != chosen]   # names only, never a value
+    host = host or last.get("host") or None
+    try:
+        host = K.host_of(host)                         # None for github.com
+    except ValueError:
+        pass                                           # a host saved before it was checked: shown as it is
+    notes = [f"signed in with the token in {chosen} (setting copilot_token_env)"] if chosen else []
+    if ignored:
+        notes.append(f"{', '.join(ignored)} {'is' if len(ignored) == 1 else 'are'} set in your environment; uiagent does "
+                     f"not pass {'it' if len(ignored) == 1 else 'them'} to Copilot (to sign in with one: uiagent provider "
+                     f"connect copilot --use-env {ignored[0]})")
+    res = {**found, "signed_in": bool(last or chosen), "connected": bool(last or chosen), "account": last.get("login"),
+           "host": host or "https://github.com", "kind": K.kind(host), "token_env": chosen or None,
+           "env_tokens": copilotcli.env_tokens(),
            "users": [{"login": u.get("login"), "host": u.get("host")} for u in cfg.get("loggedInUsers", [])],
-           "detail": f"token from {env_token}" if env_token else ""}
+           "detail": "; ".join(notes)}
     if deep:
         conv = CopilotConversation(str(Path.home()), "", None, (), host=host)
         try:
             conv.start()
-            res.update(signed_in=True, verified=True, models=len(conv.models))
+            res.update(signed_in=True, connected=True, verified=True, models=len(conv.models),
+                       model_ids=[m["id"] for m in conv.models])
         except RuntimeError as e:
-            res.update(signed_in=False, verified=False, detail=str(e))
+            res.update(signed_in=False, connected=False, verified=False, detail=K.explain(str(e)))
         finally:
             conv.close()
     return res
@@ -511,13 +517,13 @@ def status(provider: str, deep: bool = False, host: Optional[str] = None) -> dic
 def start_console(args: list, env: Optional[dict] = None) -> None:
     """Start a program in its own console on the user's desktop. A child inherits its parent's Win32 desktop, and
     the engine may run on a hidden one, where nobody could finish the sign-in. (subprocess can't name a desktop.)
-    `env`: variables on top of this process's own."""
+    `env`: its whole environment (default: this process's)."""
     import win32process
     si = win32process.STARTUPINFO()
     si.lpDesktop = r"WinSta0\Default"
     with outside() as flags:
         win32process.CreateProcess(None, subprocess.list2cmdline(args), None, None, False, NEW_CONSOLE | flags,
-                                   {**os.environ, **env} if env else None, None, si)
+                                   env, None, si)
 
 
 def login(provider: str, host: Optional[str] = None) -> dict:
@@ -531,26 +537,28 @@ def login(provider: str, host: Optional[str] = None) -> dict:
     else:
         cli = copilotcli.find()
         args = [cli.path, "login"] + (["--host", host] if host else [])
-        start_console(args, cli.env)
+        start_console(args, cli.environ())
     return {"started": " ".join(Path(args[0]).stem if i == 0 else a for i, a in enumerate(args))}
 
 
 def login_with_token(token: str, host: Optional[str] = None) -> dict:
     """Copilot only: `copilot login --with-token` stores a fine-grained PAT (Copilot Requests permission)."""
-    if not token.strip():
-        raise ValueError("no token given")
+    from . import connect as K
+    from ..runlog import hide_secrets
+    token = K.check_token(token)                                 # ValueError: none, or a classic ghp_ token
     cli = copilotcli.find()
     args = [cli.path, "login", "--with-token"] + (["--host", host] if host else [])
-    p = subprocess.run(args, input=token.strip() + "\n", capture_output=True, text=True, encoding="utf-8",
-                       timeout=60, creationflags=NO_WINDOW, env={**os.environ, **cli.env})
+    p = subprocess.run(args, input=token + "\n", capture_output=True, text=True, encoding="utf-8",
+                       timeout=60, creationflags=NO_WINDOW, env=cli.environ())
     if p.returncode != 0:
-        said = (p.stderr or p.stdout or "copilot login failed").replace(token.strip(), "<SECRET>")
-        raise RuntimeError(said.strip()[-400:])
-    return {"ok": True}
+        said = hide_secrets((p.stderr or p.stdout or "copilot login failed").replace(token, "<SECRET>"))
+        raise RuntimeError(K.explain(said.strip()[-400:]))
+    return {"ok": True, "account": K.account(cli.env["COPILOT_HOME"])}
 
 
 def logout(provider: str) -> dict:
     if provider != "claude":
-        raise RuntimeError("Copilot CLI has no logout command: run `copilot` and type /logout")
+        raise RuntimeError("Copilot CLI has no logout command (only /logout inside `copilot`). To remove uiagent's own "
+                           "sign-in: uiagent provider disconnect copilot")
     subprocess.run([exe("claude"), "auth", "logout"], capture_output=True, timeout=30, creationflags=NO_WINDOW)
     return {"ok": True}

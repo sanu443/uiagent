@@ -6,7 +6,9 @@ import pytest
 from . import routes as R
 
 # The page's own business: native dialogs and an Explorer window. Commands take and print paths.
-EXCEPTIONS = {"POST /api/pick", "POST /api/apps/{}/reveal"}
+# Installing Copilot CLI: `provider install copilot` runs the same code (copilotcli.install) in the command's own process,
+# so the download needs no engine and shows its progress in the terminal (docs/copilot-cli.md).
+EXCEPTIONS = {"POST /api/pick", "POST /api/apps/{}/reveal", "POST /api/providers/{}/install"}
 
 
 def problems(page, commands) -> list:

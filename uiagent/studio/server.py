@@ -11,8 +11,17 @@ bar); Edge can also install it as an app (it is a PWA). API (JSON unless noted):
   POST /api/settings                      patch settings
   GET  /api/providers/<p>/status?deep=1   sign-in state; deep opens a session to prove it (Copilot)
   POST /api/providers/<p>/login           {host?} opens the CLI's sign-in in a console window
-  POST /api/providers/<p>/token           {token, host?} Copilot: store a fine-grained PAT
+  POST /api/providers/<p>/token           {token, host?} Copilot: store a fine-grained PAT (a classic ghp_ one: 400)
   POST /api/providers/<p>/logout
+  POST /api/providers/copilot/connect     {host?, again?, use_env?} start the device flow (studio/connect.py) -> its
+                                          state {state, url, code, lines, parsed, do, host, kind, expires_at, detail};
+                                          a flow that is waiting is joined; 409 {connected} when already connected and
+                                          not again; use_env: choose GH_TOKEN etc. as the sign-in instead (no flow)
+  GET  /api/providers/copilot/connect     the flow's state now (?wait=S: until it ends, at most S seconds)
+  POST /api/providers/copilot/connect/cancel
+  POST /api/providers/copilot/disconnect  remove the accounts from uiagent's own COPILOT_HOME (nothing else)
+  POST /api/providers/copilot/install     the pinned Copilot CLI into uiagent's folder (copilotcli.install; the
+                                          command `provider install copilot` does the same in its own process)
   GET  /api/providers/<p>/models          models the account may use (Copilot: from its policy)
   POST /api/apps                          create/update {id?, name, exe, process, window, model_dir, docs_dir, research?};
                                           research: true on a never-explored app starts web research + Survey -> {.., job}
@@ -158,6 +167,7 @@ from ..explore import gate as G
 from ..explore.backend import file_version
 from . import approvals as AP
 from . import chats as CH
+from . import connect as K
 from . import engine as E
 from . import jobs as J
 from . import projectprofile as PP
@@ -406,10 +416,14 @@ class Handler(BaseHTTPRequestHandler):
                 if prov != "copilot":
                     raise ValueError("token sign-in is for Copilot; Claude Code uses `claude auth login`")
                 if "host" in b:
-                    S.save_settings({"copilot_host": (b.get("host") or "").strip()})
-                return self._json(P.login_with_token(b["token"], b.get("host") or host))
+                    host = K.host_of(b["host"])                    # GHE Server: refused with what to do
+                    S.save_settings({"copilot_host": host or ""})
+                _models_cache.clear()
+                return self._json(P.login_with_token(b.get("token") or "", host))
             if what == "logout" and method == "POST":
                 return self._json(P.logout(prov))
+            if prov == "copilot" and what in ("connect", "disconnect", "install"):
+                return self._copilot(method, what, p[3:], q)
 
         # --- apps
         if p == ["apps"] and method == "POST":
@@ -704,6 +718,54 @@ class Handler(BaseHTTPRequestHandler):
             chat = RP.chat_for(a, sid) or self._new_chat(a, {"script": sid, "title": f"Repair: {done['title']}"})
             RP.seed(a, chat, done)
             self._sse({"type": "repair", "chat": chat["id"]})
+
+    # ------------------------------------------------------------ connecting Copilot (studio/connect.py)
+    def _copilot(self, method: str, what: str, rest: list, q: dict):
+        flow = getattr(self.server, "copilot_flow", None)
+        if what == "install" and method == "POST":
+            from .. import copilotcli
+            cli = copilotcli.install(self._body().get("zip") or None)
+            return self._json({"path": cli.path, "version": cli.version, "status": P.status("copilot")})
+        if what == "disconnect" and method == "POST":
+            if flow and not flow.final():
+                flow.cancel()
+            done = K.disconnect(S.settings())
+            S.save_settings({"copilot_token_env": ""})
+            _models_cache.clear()
+            return self._json(done)
+        if rest == ["cancel"] and method == "POST":
+            if flow:
+                flow.cancel()
+            return self._json(flow.state() if flow else {"state": "none"})
+        if method == "GET":
+            if not flow:
+                return self._json({"state": "none"})
+            wait = min(float(q.get("wait") or 0), 60)
+            return self._json(flow.wait(wait) if wait else flow.state())
+        b = self._body()
+        if b.get("use_env"):
+            from .. import copilotcli
+            name = str(b["use_env"]).upper()
+            if name not in copilotcli.TOKEN_VARS:
+                raise ValueError(f"--use-env takes one of {', '.join(copilotcli.TOKEN_VARS)}")
+            S.save_settings({"copilot_token_env": name})
+            return self._json({"state": "token_env", "token_env": name, "status": P.status("copilot")})
+        host = K.host_of(b["host"]) if "host" in b else K.host_of(S.settings().get("copilot_host"))
+        if flow and flow.host == host and not b.get("again") and (
+                not flow.final() or flow.unreported_success()):
+            return self._json(flow.state())    # joined: the same code, still waiting, or approved before this command
+        st = P.status("copilot", host=host)
+        if st.get("connected") and not b.get("again"):
+            a = st.get("account") or st.get("token_env") or "an account"
+            return self._json({"error": f"uiagent is already connected to Copilot as {a} on {st['host']}. Connect "
+                                        f"again (another account or host) with --again; or first: uiagent provider "
+                                        f"disconnect copilot", "answer": "--again", "connected": st.get("account")}, 409)
+        if flow and not flow.final():
+            flow.cancel()
+        S.save_settings({"copilot_host": host or ""})
+        self.server.copilot_flow = flow = K.DeviceFlow(host, limit=getattr(self.server, "connect_limit", K.LIMIT)).start()
+        _models_cache.clear()
+        return self._json(flow.wait_for_code(float(getattr(self.server, "connect_code_wait", 20))))
 
     # ------------------------------------------------------------ long calls
     def _models(self, prov: str, host):

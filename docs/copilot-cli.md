@@ -3,8 +3,8 @@
 How uiagent finds the GitHub Copilot CLI it runs for Studio's chats, sign-in and web research, the pinned copy that it
 keeps in its own data folder, and the environment that program gets. Read this before changing how Copilot is started,
 upgrading the pinned version, or adding a command that runs Copilot. Why it is downloaded and not embedded in the exe:
-[research/copilot-cli-bundling.md](research/copilot-cli-bundling.md) (ticket 14, dated context). Signing in is the next
-step (ticket 16 of `exe-blackbox-tests`); the agent-facing description is in [AGENT_MANUAL.md](../AGENT_MANUAL.md#copilot-an-llm-drives-the-app-over-mcp).
+[research/copilot-cli-bundling.md](research/copilot-cli-bundling.md) (ticket 14, dated context). Connecting it to an account
+(device flow, token, host, disconnect): [copilot-connect.md](copilot-connect.md). The agent-facing description is in [AGENT_MANUAL.md](../AGENT_MANUAL.md#copilot-an-llm-drives-the-app-over-mcp).
 
 ## Owner and entry points
 
@@ -16,8 +16,8 @@ step (ticket 16 of `exe-blackbox-tests`); the agent-facing description is in [AG
 | Callers of `find()` | `studio/providers.py` (`CopilotConversation.start`, `status`, `login`, `login_with_token`), `explore/research.py` (`cli_search`) |
 | Settings | `copilot_path`, `copilot_signin` (`own` / `shared`) in `studio/store.py` `DEFAULT_SETTINGS` |
 
-Every new place that starts Copilot CLI calls `copilotcli.find()` and runs `cli.path` with `{**os.environ, **cli.env}`;
-never `shutil.which("copilot")`.
+Every new place that starts Copilot CLI calls `copilotcli.find()` and runs `cli.path` with `cli.environ()` (the whole
+environment, see below); never `shutil.which("copilot")` and never `{**os.environ, **cli.env}`.
 
 ## Which program runs
 
@@ -64,9 +64,13 @@ and asset list, and `exe_sha256` measured from `copilot.exe` in that zip. Copy `
 | `COPILOT_HOME` | `<data>\copilot\home`; with `copilot_signin=shared` the user's (`COPILOT_HOME`, else `~\.copilot`) | sign-in list and settings of uiagent's own, so the user's Copilot config is never changed |
 | `COPILOT_CACHE_HOME` | `<data>\copilot\cache` | the CLI unpacks itself and keeps downloaded versions there; the user's `%LOCALAPPDATA%\copilot` stays untouched and a newer version found there is not run |
 | `COPILOT_AUTO_UPDATE` | `false` | the pinned version stays the one that runs |
+| `COPILOT_GITHUB_TOKEN`, `GH_TOKEN`, `GITHUB_TOKEN` | left out (`TOKEN_VARS`), but the one the setting `copilot_token_env` names | they would override the sign-in made through uiagent ([copilot-connect.md](copilot-connect.md)) |
+
+`child_env()` gives the variables added; `Cli.environ()` the whole environment: this process's without `TOKEN_VARS` (but
+the chosen one), plus those.
 
 With uiagent's own `COPILOT_HOME`, a PC where the user signed in to their own Copilot CLI starts as "signed out" for
-uiagent: sign in through uiagent (`provider login`, `provider token`), or share the user's sign-in
+uiagent: connect it through uiagent (`provider connect copilot`), or share the user's sign-in
 with `uiagent settings set copilot_signin=shared`. The OAuth token itself lives in the Windows credential store, which
 every `COPILOT_HOME` shares (research §3).
 

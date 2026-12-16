@@ -317,7 +317,7 @@ def test_cli_flags_follow_the_selected_tools(monkeypatch):
     started = {}
 
     class Grab:
-        def __init__(self, args, cwd, on_line, env=None):
+        def __init__(self, args, cwd, on_line, env=None, **kw):
             started["args"] = args
     monkeypatch.setattr(P, "_Proc", Grab)
     monkeypatch.setattr(P, "exe", lambda name: name)

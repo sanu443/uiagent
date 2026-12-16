@@ -42,7 +42,7 @@ def prompt(app: dict) -> str:
 def _run(argv, stdin: str, timeout: float = 900, env: dict = None) -> str:
     p = subprocess.run(argv, input=stdin, capture_output=True, text=True, encoding="utf-8", errors="replace",
                        timeout=timeout, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
-                       env={**os.environ, **env} if env else None)
+                       env=env)                         # env: the whole environment, or None for this process's
     if p.returncode and not p.stdout.strip():
         raise RuntimeError(f"{argv[0]} exited {p.returncode}: {p.stderr.strip()[:300]}")
     return p.stdout
@@ -67,7 +67,7 @@ def cli_search(app: dict, run=_run) -> dict:
     if copilot:
         argv = [copilot.path, "-p", SYSTEM + "\n\n" + prompt(app), "--no-color", "--allow-tool", "web_fetch",
                 "--deny-tool", "shell", "--deny-tool", "write"]
-        return extract_json(run(argv, "", env=copilot.env))
+        return extract_json(run(argv, "", env=copilot.environ()))
     raise RuntimeError("no provider CLI for web research: install Claude Code (claude), or get Copilot CLI with "
                        "`uiagent provider install copilot`")
 

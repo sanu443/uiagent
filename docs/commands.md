@@ -24,7 +24,8 @@ and exit codes is in [AGENT_MANUAL.md](../AGENT_MANUAL.md) (COMMAND REFERENCE, c
 
 All of them (and `author`) take `--json` and exit with 0 done, 1 failed (also wrong usage), 2 a question to answer,
 naming the flag that answers it. A token comes from stdin, a hidden prompt or a named environment variable, never an
-argument. The sign-in console opens on the user's desktop (`providers.start_console`) wherever the engine runs.
+argument. The sign-in console opens on the user's desktop (`providers.start_console`) wherever the engine runs. Copilot is
+connected with `provider connect copilot` (a device flow held by the engine): [copilot-connect.md](copilot-connect.md).
 
 `script` and `params` name the app and the Script in every call, as `chat` does ([conversations.md](conversations.md)).
 `script save` needs no LLM: the JSON is the step list that `script show --out` writes, and each save is a revision. `params`

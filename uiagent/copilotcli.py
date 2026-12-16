@@ -2,7 +2,7 @@
 environment it runs in. Every place that starts Copilot CLI asks `find()` (docs/copilot-cli.md).
 
     cli = find()                     # Cli(path, source, version, env); raises Missing / Refused (exit 1 in a command)
-    subprocess.run([cli.path, ...], env={**os.environ, **cli.env})
+    subprocess.run([cli.path, ...], env=cli.environ())
 
 Order: `UIAGENT_COPILOT`, the setting `copilot_path`, uiagent's own copy, then `copilot` on PATH (never VS Code's
 `copilot-shim` launcher). uiagent's copy is GitHub's official `copilot-win32-x64.zip` of the version in PIN, put there only
@@ -14,7 +14,9 @@ UIAGENT_STUDIO_DIR when that is set, else %LOCALAPPDATA%\\uiagent. Never %TEMP%.
 Whichever program runs, it gets uiagent's own COPILOT_CACHE_HOME (the CLI unpacks itself there on its first start, and
 would otherwise run a newer version found in the user's cache), COPILOT_AUTO_UPDATE=false, and uiagent's own COPILOT_HOME
 (sign-in, settings) unless the setting `copilot_signin` is `shared`: then the user's own (their COPILOT_HOME, else
-~/.copilot). Nothing here writes to the user's Copilot folders.
+~/.copilot). Nothing here writes to the user's Copilot folders. The GitHub tokens Copilot reads from the environment
+(TOKEN_VARS) are left out of the child's environment, so a `GH_TOKEN` of the user's never overrides the sign-in made through
+uiagent, unless the setting `copilot_token_env` names that variable (`provider connect copilot --use-env NAME`).
 """
 from __future__ import annotations
 
@@ -39,6 +41,8 @@ PIN = {
     "exe_sha256": "9540b66d6b1c0a0d1eb0ffbc94341f5619fe35e4979246c714930f0d7d826aa5",
 }
 NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+# Copilot CLI takes a token from these, in this order, over any stored sign-in (`copilot login --help`).
+TOKEN_VARS = ("COPILOT_GITHUB_TOKEN", "GH_TOKEN", "GITHUB_TOKEN")
 
 
 class Missing(RuntimeError):
@@ -56,6 +60,12 @@ class Cli:
     version: Optional[str] = None       # known without running it only for uiagent's copy
     env: dict = field(default_factory=dict)
     first_start: Optional[float] = None  # seconds of its first start, after install()
+    token_env: str = ""                 # the one of TOKEN_VARS the user chose as the sign-in (setting copilot_token_env)
+
+    def environ(self) -> dict:
+        """The whole environment to run it with: this process's, without TOKEN_VARS (but the chosen one), plus env."""
+        return {**{k: v for k, v in os.environ.items() if k.upper() not in TOKEN_VARS or k.upper() == self.token_env},
+                **self.env}
 
 
 def data_dir() -> Path:
@@ -86,6 +96,17 @@ def child_env(settings: Optional[dict] = None) -> dict:
     else:
         home = str(data_dir() / "home")
     return {"COPILOT_HOME": home, "COPILOT_CACHE_HOME": str(data_dir() / "cache"), "COPILOT_AUTO_UPDATE": "false"}
+
+
+def env_tokens() -> list:
+    """Which of TOKEN_VARS are set in this process's environment (names only)."""
+    return [k for k in TOKEN_VARS if os.environ.get(k)]
+
+
+def token_env(settings: Optional[dict] = None) -> str:
+    s = _settings() if settings is None else settings
+    name = (s.get("copilot_token_env") or "").upper()
+    return name if name in TOKEN_VARS else ""
 
 
 def missing_text() -> str:
@@ -144,14 +165,14 @@ def find(settings: Optional[dict] = None) -> Cli:
                 where = "UIAGENT_COPILOT" if source == "UIAGENT_COPILOT" else "the setting copilot_path"
                 raise Missing(f"{where} names {given}, which does not exist. Fix it, or clear it to use the copy that "
                               f"comes with uiagent.")
-            return Cli(str(given), source, None, env)
+            return Cli(str(given), source, None, env, token_env=token_env(s))
     own = bundled()
     if own.is_file():
         _verify(own)
-        return Cli(str(own), "uiagent", PIN["version"], env)
+        return Cli(str(own), "uiagent", PIN["version"], env, token_env=token_env(s))
     found = on_path()
     if found:
-        return Cli(str(found), "PATH", None, env)
+        return Cli(str(found), "PATH", None, env, token_env=token_env(s))
     raise Missing(missing_text())
 
 
@@ -161,7 +182,7 @@ def version_of(cli: Cli) -> Optional[str]:
         return cli.version
     try:
         p = subprocess.run([cli.path, "--version"], capture_output=True, text=True, encoding="utf-8", errors="replace",
-                           timeout=60, env={**os.environ, **cli.env}, creationflags=NO_WINDOW)
+                           timeout=60, env=cli.environ(), creationflags=NO_WINDOW)
     except (OSError, subprocess.SubprocessError):
         return None
     m = re.search(r"\d+\.\d+\.\d+[^\s.,;]*", p.stdout + p.stderr)
@@ -195,7 +216,7 @@ def _fetch(url: str, dest: Path, progress: Optional[Callable[[int, int], None]] 
 def _warm_up(cli: Cli) -> float:
     """Start the new copy once (`--version`): it unpacks itself into its cache on the first start. Returns the seconds."""
     t = time.monotonic()
-    subprocess.run([cli.path, "--version"], capture_output=True, timeout=300, env={**os.environ, **cli.env},
+    subprocess.run([cli.path, "--version"], capture_output=True, timeout=300, env=cli.environ(),
                    creationflags=NO_WINDOW)
     return time.monotonic() - t
 
@@ -251,4 +272,4 @@ def install(from_zip=None, progress: Optional[Callable[[int, int], None]] = None
 
 
 def _cli(target: Path) -> Cli:
-    return Cli(str(target), "uiagent", PIN["version"], child_env())
+    return Cli(str(target), "uiagent", PIN["version"], child_env(), token_env=token_env())

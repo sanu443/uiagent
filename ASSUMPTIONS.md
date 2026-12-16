@@ -98,6 +98,11 @@ What this project is betting on. Updated whenever evidence changes.
 - Evidence (2026-12-11, Copilot CLI 1.0.125, Claude Code 2.1.345): both attached the uiagent MCP server per session (Claude reported it `connected`), answered read-only questions from the sample App Model, ran `ui_windows`, and refused `ui_policy` when only the read tools were allowed (Claude via `--allowedTools`, Copilot via `--deny-tool uiagent(...)`). Copilot's `session/new` returned the 17 models the account allows. Claude Haiku wrote a correct Flow from the `delete_project` Capability in 13 s.
 - Not yet tested: a GHE.com (data residency) account; a github.com account whose org disables MCP in Copilot ("MCP servers in Copilot" policy), where uiagent tools would be missing.
 - Also leaning on it (2026-12-11, script-authoring ticket 12): web research when an app is added runs the CLI's own web search (`claude -p --tools WebSearch,WebFetch`, else `copilot -p --allow-tool web_fetch`) and parses its JSON answer (`explore/research.py`). Tested only with a fake search; the flags and the quality of the answer are not yet checked live.
+- Also leaning on it (2026-12-16, exe-blackbox-tests ticket 16): connecting runs `copilot login --device-code [--host]` and reads
+  the URL and the `XXXX-XXXX` code from its output by pattern (`studio/connect.py`). That output was never seen (it would mean
+  starting a real sign-in); unparsed output is passed on as it is. Also inferred: removing the account from uiagent's
+  `COPILOT_HOME\config.json` signs uiagent's Copilot out while the credential store keeps the token. Check both on the first
+  real connect ([docs/copilot-connect.md](docs/copilot-connect.md)).
 - Implication if broken: a CLI update changes its event format or flags; fix in `studio/providers.py` (tests feed recorded lines).
 - Last checked: 2026-12-11
 

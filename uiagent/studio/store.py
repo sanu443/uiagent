@@ -98,11 +98,13 @@ def slug(s: str) -> str:
 # tools: uiagent MCP tools a new chat starts with (read-only ones). sidebar: "left" (default) or "right".
 # chat_context_chars: past this many characters of history a chat's older turns are condensed (chats.condense).
 # copilot_path: a copilot.exe to run instead of the one that comes with uiagent; copilot_signin: "own" (uiagent's own
-# COPILOT_HOME) or "shared" (the user's own Copilot sign-in and settings). See uiagent/copilotcli.py.
+# COPILOT_HOME) or "shared" (the user's own Copilot sign-in and settings); copilot_token_env: the token variable
+# (GH_TOKEN, ...) the user chose as Copilot's sign-in, else none reaches Copilot. See uiagent/copilotcli.py.
 # approval_wait: seconds an agent's action waits for the user's Approval before it counts as a no (studio/approvals.py).
 # docs_root: the one folder holding every app's documentation (`<docs_root>/<app id>`); see docs_root().
 DEFAULT_SETTINGS = {"provider": "copilot", "models": {"copilot": None, "claude": "sonnet"},
-                    "copilot_host": "", "copilot_path": "", "copilot_signin": "own", "tools": None, "sidebar": "left", "chat_context_chars": 200000,
+                    "copilot_host": "", "copilot_path": "", "copilot_signin": "own", "copilot_token_env": "",
+                    "tools": None, "sidebar": "left", "chat_context_chars": 200000,
                     "approval_wait": 300, "docs_root": ""}
 
 

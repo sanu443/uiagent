@@ -143,7 +143,7 @@ Windows credential store; Studio only starts the CLI's login and reads its statu
 | | GitHub Copilot | Claude Code |
 |---|---|---|
 | Process | `copilot --acp` (Agent Client Protocol, JSON-RPC on stdio), one per chat | `claude -p --input-format stream-json --output-format stream-json` |
-| Sign in | "Sign in with browser" runs `copilot login [--host]` in a console; or a fine-grained PAT ("Copilot Requests" permission) through `copilot login --with-token` | "Sign in" runs `claude auth login` in a console |
+| Sign in | Settings' Copilot card: personal (github.com) or enterprise (GHE.com host), **Connect** runs the device flow in the engine and shows the code on the page; or a fine-grained PAT ("Copilot Requests") through `copilot login --with-token`; **Install** when no CLI is there ([copilot-connect.md](copilot-connect.md)) | "Sign in" runs `claude auth login` in a console |
 | Status | which CLI runs and its version ([copilot-cli.md](copilot-cli.md)); `config.json` `lastLoggedInUser` in uiagent's own `COPILOT_HOME` (the user's `~/.copilot` with `copilot_signin=shared`); **Test connection** opens a real ACP session | `claude auth status` (JSON) |
 | Enterprise | github.com seats (Business/Enterprise) need nothing. GHE.com data residency: set the host `https://<org>.ghe.com`; Studio passes it as `--host` and `COPILOT_GH_HOST`. Models and policies come from the org (session/new lists only allowed models) | Whatever Claude Code is configured with (claude.ai plan, Console API key, Bedrock/Vertex via its own settings) |
 | Models | from `session/new` (`/api/providers/copilot/models`), set with `session/set_config_option` | `sonnet`, `opus`, `haiku` aliases |
