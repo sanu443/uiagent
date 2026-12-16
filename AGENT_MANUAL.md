@@ -891,9 +891,14 @@ app that isn't registered: `call ui_attach --launch "\"C:\...\app.exe\" ARGUMENT
 
 ## WITHOUT CLAUDE OR COPILOT CLI
 
-Only these need an LLM: `chat say`, `author say`, `explore` in the modes `general` and `research`, `app add --research`, `call ui_learn`. Without the
-CLI they exit 1 and say which one is missing; `provider status` says it too. Everything else works, also Surveys (`explore plan APP --mode
-survey`), making a Script from JSON, running, Publish, and the MCP server.
+Only these need an LLM. Without the CLI each says which one is missing, as does `provider status`:
+
+- `chat say`, `author say`: exit 1.
+- `explore plan APP` (mode `general`): becomes a Survey, and the plan says so. `--mode research` and `app add --research`: the web
+  research is reported as failed, then the Survey runs.
+- `call ui_learn`.
+
+Everything else works: Surveys, making a Script from JSON, Test runs, Publish, `operator`, `call` and the MCP server.
 
 ## CALL (drive an app step by step, without MCP)
 

@@ -123,6 +123,8 @@ class Job:
         self.budget = {**BUDGETS.get(kind, BUDGETS["survey"]), **(budget or {})}
         self.agent = agent
         self.estimate = estimate(self.budget, agent is not None)
+        if agent is None and kind in ("general", "focused"):
+            self.estimate["text"] += " Only the Survey: describing what it finds needs an LLM, and the claude CLI is not on PATH."
         if kind == "research":
             self.estimate["text"] = ("A web search by the provider CLI (a few minutes, uses LLM tokens), then a Survey. "
                                      + self.estimate["text"].replace(", no LLM tokens (Survey only)", ""))
