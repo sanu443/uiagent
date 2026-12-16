@@ -93,6 +93,12 @@ def _build(el, parent: Optional[Node], depth: int, max_depth: int) -> Node:
     return n
 
 
+def check_answering(pid: int) -> None:
+    """`_uia.NotAnswering` when a window of `pid` handles no message (a hung or busy app): checked before a Session or
+    Script step reads or acts, since UI Automation would otherwise wait out its timeouts or answer from less."""
+    _uia.check_answering(pid, process_name(pid))
+
+
 def refresh(node: Node, max_depth: int = 200) -> Optional[Node]:
     """`node`'s element and its subtree read again without the rest of the app (labels inferred inside it, not for the
     element itself); None when it is gone."""

@@ -29,3 +29,21 @@ def test_the_client_every_read_uses_has_the_documented_timeouts():
 def test_the_timeouts_can_be_set_by_environment_and_a_bad_value_keeps_the_default():
     assert settings(UIAGENT_UIA_CONNECTION_TIMEOUT="0.5", UIAGENT_UIA_TRANSACTION_TIMEOUT="30")[:2] == (500, 30000)
     assert settings(UIAGENT_UIA_TRANSACTION_TIMEOUT="soon", UIAGENT_UIA_CONNECTION_TIMEOUT="-1")[:2] == (2000, 10000)
+
+
+FOCUS = "from uiagent import _uia; print(_uia.IUIA().iuia.QueryInterface(_uia.U.IUIAutomation2).AutoSetFocus)"
+
+
+def auto_set_focus(**env):
+    e = {k: v for k, v in os.environ.items() if not k.startswith("UIAGENT_UIA_")}
+    out = subprocess.run([sys.executable, "-c", FOCUS], env={**e, **env}, capture_output=True, text=True, timeout=60,
+                         cwd=os.path.dirname(os.path.dirname(os.path.dirname(__file__))))
+    assert out.returncode == 0, out.stderr
+    return out.stdout.strip()
+
+
+def test_pattern_calls_do_not_set_the_focus_first_unless_asked():
+    """AutoSetFocus off (ticket 10 of http-api): each pattern call 0.3 s instead of 1.8-2.3 s, and fewer focus moves."""
+    assert not _uia.IUIA().iuia.QueryInterface(_uia.U.IUIAutomation2).AutoSetFocus
+    assert auto_set_focus() in ("0", "False")
+    assert auto_set_focus(UIAGENT_UIA_AUTO_SET_FOCUS="1") in ("1", "True")

@@ -199,6 +199,7 @@ class Session:
     # ---------------------------------------------------------------- snapshot
     def snap(self) -> Node:
         self._require()
+        S.check_answering(self.pid)
         root = S.app_root(self.pid)
         end = time.time() + NO_WINDOW_SECONDS
         while not root.children and time.time() < end and S.process_name(self.pid):     # Eclipse between two screens
@@ -315,6 +316,7 @@ class Session:
             return None
         if sum(1 for n in self.last.walk() if n.runtime_id == old.runtime_id) != 1:
             return None
+        S.check_answering(self.pid)
         n = S.refresh(old)
         if n is None or n.runtime_id != old.runtime_id or (n.pid and n.pid != self.pid):
             return None
@@ -402,6 +404,8 @@ class Session:
         for the report), so the target is found with the smallest read that gives the same answer (`_locate`).
         """
         policy = A.check_cap(policy or self.policy)
+        self._require()
+        S.check_answering(self.pid)                 # a hung app: refused before anything is read or done
         t_start = time.time()
         menu_hwnd = None
         node = None

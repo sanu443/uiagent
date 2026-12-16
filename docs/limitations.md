@@ -163,11 +163,19 @@ returned **a shortened tree with no error** (2 of 13 elements); later reads came
   answer: its window 0x... handled no message within 2 s"). Measured: 2.0 s for the first read after the hang began, 0.0 s
   once Windows counts the window as hung; a hang that starts within a read costs up to the transaction timeout plus 2 s.
   `tests/integration/test_hung_app.py` (`UIAGENT_BACKGROUND=1`) measures it on the hidden desktop.
-- **Not covered.** Actions, `ui_*` tools and Script steps don't check yet (ticket 10 of http-api owns the read path of an
-  action); they rely on the transaction timeout, and a call that still hangs is ended by killing its session
-  ([sessions-api.md](sessions-api.md#when-a-call-hangs)). An app with no window at all (a console) is never "not answering".
-- `IUIAutomation2.AutoSetFocus` is left at Windows' default (true), as with the old client: whether turning it off keeps
-  pattern calls from moving the focus was not measured.
+- **Actions and Script steps check too.** `Session.act` checks before it reads or acts (also with `changes: false` and a
+  ref read alone), and so does every whole read of a Session (`ui_*` tools) and of a Script step
+  (`PywinautoBackend.snapshot`, `snapshot_scope`), through `snapshot.check_answering`. A Session refuses with
+  `NotAnswering` once its resolve timeout is over; a Script step fails with "the app's UI could not be read: ... does not
+  answer". A call that still hangs is ended by killing its session ([sessions-api.md](sessions-api.md#when-a-call-hangs)).
+  An app with no window at all (a console) is never "not answering".
+- **`IUIAutomation2.AutoSetFocus` is off** (`UIAGENT_UIA_AUTO_SET_FOCUS=1` turns Windows' default back on). Measured
+  2026-12-16 on the hidden desktop (Toggle, SetValue, SelectionItem.Select through `ui_act` under `no-input`, 3-5
+  controls per app): with it on, every pattern call took 1.8-2.3 s, with it off 0.3 s, on the WinForms demo, Notepad++'s
+  Find dialog and Eclipse's Preferences alike. Eclipse's Win32 focus moved in 3 of 3 calls with it on and 2 of 3 with
+  it off (the toggle and the radio button: SWT moves the focus itself when a button is selected). The demo and
+  Notepad++ had no focused window on the hidden desktop either way, so a focus move could not show there. Not
+  measured on the user's desktop.
 
 ## GUI map (button tree)
 

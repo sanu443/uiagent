@@ -169,7 +169,8 @@ class PywinautoBackend:
         self._whole, self._sizes = 0, {}
 
     def snapshot(self) -> Node:
-        from ..snapshot import app_root
+        from ..snapshot import app_root, check_answering
+        check_answering(self.pid)                   # a hung app: NotAnswering, waited out like an unreadable moment
         root = app_root(self.pid)
         self._whole, self._sizes = _window_sizes(root)
         return flatten(root)
@@ -179,8 +180,10 @@ class PywinautoBackend:
         whole read can tell, or when it would not be cheaper: the last whole read had fewer than SCOPE_FROM elements
         (finding the windows costs most of a whole read there), or those windows held half of it."""
         from .. import scope
+        from ..snapshot import check_answering
         if self._whole < SCOPE_FROM:
             return None
+        check_answering(self.pid)
 
         def worth(windows) -> bool:
             return 2 * sum(self._sizes.get(w.runtime_id, 0) for w in windows) <= self._whole

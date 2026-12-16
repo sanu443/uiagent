@@ -64,6 +64,10 @@ def _with_timeouts() -> None:
         TIMEOUTS[key] = _seconds(var, TIMEOUTS[key])
     client.ConnectionTimeout = round(TIMEOUTS["connection"] * 1000)
     client.TransactionTimeout = round(TIMEOUTS["transaction"] * 1000)
+    # Windows' default makes UIA set the focus to the element before a pattern call: measured 2026-12-16 on the hidden
+    # desktop, each Toggle/SetValue/Select then took 1.8-2.3 s instead of 0.3 s (WinForms, Notepad++, Eclipse) and moved
+    # Eclipse's focus more often. Off, unless UIAGENT_UIA_AUTO_SET_FOCUS=1 (docs/limitations.md, "A hung app").
+    client.AutoSetFocus = os.environ.get("UIAGENT_UIA_AUTO_SET_FOCUS", "") == "1"
     ia.iuia = client
     ia.true_condition = client.CreateTrueCondition()
     ia.root = client.GetRootElement()

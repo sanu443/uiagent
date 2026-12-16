@@ -269,3 +269,35 @@ def test_ui_act_takes_changes_false(monkeypatch):
         "name": "ui_act", "arguments": {"action": "click", "target": 'button "Save"', "changes": False}}})
     text = r["result"]["content"][0]["text"]
     assert not r["result"]["isError"] and "changes" not in text and app.whole == 1
+
+
+# ------------------------------------------------------------------ a hung app fails fast in actions too (ticket 03)
+from uiagent import _uia  # noqa: E402
+
+
+def hung(monkeypatch):
+    def check(pid):
+        raise _uia.NotAnswering(f"the app (pid {pid}) does not answer")
+    monkeypatch.setattr(SM.S, "check_answering", check)
+
+
+def test_an_action_on_an_app_that_does_not_answer_is_refused_before_it_runs(monkeypatch):
+    app = App(monkeypatch, main_window())
+    s = session()
+    s.snapshot()
+    ref = s.resolve('button "Open"').ref
+    hung(monkeypatch)
+    for target, changes in ((ref, False), ('button "Save"', True), (ref, True)):
+        with pytest.raises(_uia.NotAnswering):
+            s.act("click", target, changes=changes, timeout=0)
+    with pytest.raises(_uia.NotAnswering):
+        s.act("menu", None, "File > New", changes=False)
+    assert app.clicked == []
+
+
+def test_a_script_step_on_an_app_that_does_not_answer_fails_in_words(monkeypatch):
+    app = WindowsApp(monkeypatch, big_app())
+    hung(monkeypatch)
+    evs = list(script.run({"title": "t", "steps": [{"do": "click", "target": 'window "Main" >> button "OK"'}]}, {},
+                          BK.PywinautoBackend(7), timeout=0.2, poll=0))
+    assert not evs[1]["ok"] and "does not answer" in evs[1]["found"] and app.clicked == []
