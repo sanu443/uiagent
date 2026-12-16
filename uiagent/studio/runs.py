@@ -166,7 +166,8 @@ def launch(a: dict, command: Optional[list] = None) -> None:
 def open_app(a: dict, command: Optional[list] = None, new_instance: bool = False) -> None:
     """`launch`, and on the hidden desktop (the engine runs there) under the rules of a background run: an app open on the
     user's desktop raises `background.AlreadyOpen` unless `new_instance`, and what starts is remembered, so that
-    `uiagent background close` closes it."""
+    `uiagent background close` closes it. There, with no command line, it starts with the profile's own settings
+    (`background.start`)."""
     from .. import background as B
     if B.hidden():
         return B.start(a, new_instance, command=command)
