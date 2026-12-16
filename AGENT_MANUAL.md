@@ -26,6 +26,7 @@ of your task, not the whole file. Where the prompt you were given and this manua
 | keep all of it off the user's screen | `--background`, `background` | BACKGROUND |
 | know what it can't do | | LIMITATIONS |
 | get the exe, or check which build it is | `--version` | GET IT, CHECK THE VERSION |
+| test a release's exe on this PC's apps and report, with no person and no LLM | `uiagent-tests.zip` | RELEASE TESTS |
 | look up a command, its options and exit codes | `COMMAND --help` | COMMAND REFERENCE |
 | look up an MCP tool and its arguments | `call TOOL --help` | COPILOT, COMMAND REFERENCE |
 | connect Copilot to the person's account, personal or company (you start it, the person enters a code) | `provider connect copilot`, `provider status`, `provider disconnect` | CONNECT TO COPILOT |
@@ -1817,6 +1818,36 @@ Never press a control that writes to a device or deletes data (Flash, Program, D
 Delete, Erase and the like) unless the goal asks for exactly that. Give up after 40 tool calls without
 progress and log the result as ok=false.
 ```
+
+## RELEASE TESTS
+
+Only when your task is to test a release on this PC. Every release holds `uiagent-tests.zip`: a PowerShell script that tests
+`uiagent.exe` on the programs installed here (Notepad++, Windows Notepad, Eclipse), in the background, and writes one report. The
+script decides pass or fail; you start it, wait, and send its report. It needs no Python, no admin rights, no sign-in and no
+changed execution policy, and runs on Windows PowerShell 5.1 and PowerShell 7.
+
+Download the release into a new folder, unpack the tests, run them (PowerShell, one block):
+
+```powershell
+$d = "$env:LOCALAPPDATA\uiagent\release-test"
+foreach ($f in 'uiagent.exe','AGENT_MANUAL.md','uiagent-tests.zip','SHA256SUMS.txt') {
+  curl.exe -fL --retry 3 --create-dirs -o "$d\$f" "https://github.com/sanu443/uiagent/releases/download/test-latest/$f"
+}
+Expand-Archive -Force "$d\uiagent-tests.zip" $d
+Set-Location $d
+powershell -NoProfile -ExecutionPolicy Bypass -File .\uiagent-tests\run-tests.ps1
+"exit=$LASTEXITCODE"
+```
+
+Then read `uiagent-tests\GUIDE.md`: it is short and says the rest (options such as `-App notepad`, a form for PCs that refuse
+script files, how long it takes: about 10 minutes, exit codes, what to send back, what never to do). In short:
+
+- Exit 0: every test of every app found passed. 1: a test failed, or no app could be tested. 2: it could not start.
+- Send back the whole `report.md` (its path is the last line printed) and the exit code, nothing else. It holds no user name,
+  home path or document text.
+- A program that the user has open is skipped and never touched; a program that isn't installed is skipped. Neither counts as passed.
+- Each program runs as a separate copy on a hidden desktop with settings and data of its own; everything the run started is ended at
+  the end, also after a failure.
 
 ## TEST LOOP WITH A RELEASE
 
