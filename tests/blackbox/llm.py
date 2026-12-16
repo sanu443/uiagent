@@ -483,9 +483,9 @@ def runs_twice(box, app, sid, wanted, values, judge, deadline, process):
     witness checks, never the run's own "passed"."""
     param = param_of(box, app, sid, wanted)
     for value in values:
-        box.run("background", "close", "--force", ok=None, timeout=120)
-        with box.witness("--process", process, "--wait", 300, name=f"run-{value}") as w:
+        box.api.post("/api/background/close", {"force": True}, ok=None, timeout=120)
+        with box.witness(process=process, wait=300, name=f"run-{value}") as w:
             ran = box.api.run_script(app, sid, published=True, values={param: value}, new_instance=True, confirm=True)
             assert ran.done.get("ok"), f"the run of {value!r} failed: {ran.events[-6:]}"
             judge(w, value)
-    box.run("background", "close", "--force", ok=None, timeout=120)
+    box.api.post("/api/background/close", {"force": True}, ok=None, timeout=120)

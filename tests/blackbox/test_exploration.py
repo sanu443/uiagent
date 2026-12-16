@@ -1,8 +1,8 @@
 """Group "exploration": "explore this app first?", an Exploration (a Survey, no LLM) of Notepad++ on the hidden desktop and
 the App Model it leaves, App Model export and import, and what needs an LLM says when there is none (the Box hides every
 provider). As AGENT_MANUAL.md promises: EXPLORATION AND THE APP MODEL, WITHOUT CLAUDE OR COPILOT CLI, API REFERENCE (the routes of
-`explore`, `model`). Studio is reached through the engine's API; the commands are used where their own behaviour is
-tested (the question "explore it first?" as exit 2 with both flags, the Author client). Exit codes: 0 done, 2 a question."""
+`explore`, `model`), all through the engine's API. The commands' side of the same (the question "explore it first?" as
+exit 2 with both flags, the Author client without a provider): group "cli"."""
 import difflib
 import json
 import threading
@@ -20,20 +20,22 @@ def register(box, model=None) -> str:
     return box.add_app("Notepad++", NOTEPAD_PP, window=r" - Notepad\+\+", model_dir=model or box.dir / "model")
 
 
-def test_without_an_app_model_starting_work_is_a_question_naming_both_flags(box):
+def test_without_an_app_model_the_question_comes_before_any_work(box):
+    """"Explore this app first?" is a standing question (`GET .../explore-first`); an agent's tool refuses to start the
+    app until it is answered, and the answer is remembered."""
+    api = box.api
     app = register(box)
     assert app == APP
-    for command in (("chat", "new", app), ("author", "new", app), ("call", "ui_start", "--app", app, "--background")):
-        asked = box.run(*command, ok=2)
-        said = asked.out + asked.err
-        assert "no App Model" in said and "--explore" in said and "--no-explore" in said, command
-    assert box.api.get(f"/api/apps/{app}/explore-first") == {"app_model": False, "answer": None}
-    assert box.background() == [] and box.api.get("/api/chats")["chats"] == []   # asked before anything started
-    chat = box.run("chat", "new", app, "--no-explore", "--json").json()["chat"]["id"]
-    assert box.api.get(f"/api/apps/{app}/explore-first")["answer"] == "no"
-    again = box.run("chat", "new", app, "--json").json()["chat"]["id"]   # remembered: no question any more
-    assert again != chat
-    assert {chat, again} <= {c["id"] for c in box.api.get(f"/api/apps/{app}/chats")["chats"]}
+    assert api.get(f"/api/apps/{app}/explore-first") == {"app_model": False, "answer": None}
+    refused = api.post("/api/sessions/s/start", {"args": {"app": app}, "background": True})
+    said = refused.get("error") or json.dumps(refused.get("result"))
+    assert "no App Model" in said and "explore" in said, refused
+    assert box.background() == [] and api.get("/api/chats")["chats"] == []           # asked before anything started
+    api.post(f"/api/apps/{app}/explore-first", {"answer": "no"})
+    assert api.get(f"/api/apps/{app}/explore-first")["answer"] == "no"
+    chat = api.post(f"/api/apps/{app}/chats", {})["id"]
+    again = api.post(f"/api/apps/{app}/chats", {})["id"]
+    assert again != chat and {chat, again} <= {c["id"] for c in api.get(f"/api/apps/{app}/chats")["chats"]}
 
 
 def test_without_an_llm_provider_what_needs_one_says_what_is_missing(box):
@@ -50,9 +52,6 @@ def test_without_an_llm_provider_what_needs_one_says_what_is_missing(box):
         said = api.call("POST", f"/api/apps/{app}/chat", {"chat_id": chat, "message": "Make a Script that opens a new tab"},
                         ok=None, raw=True)
         assert what in (said.decode("utf-8") if isinstance(said, bytes) else json.dumps(said)), said
-    box.run("author", "new", app, "--provider", "claude")
-    said = box.run("author", "say", "Make a Script that opens a new tab", ok=1)
-    assert missing["claude"] in said.out + said.err, said
     # an Exploration's Describe phase needs the LLM: the plan becomes a Survey and says why; nothing runs without a yes
     job = api.post(f"/api/apps/{app}/explore", {"mode": "general"})["job"]
     assert job["status"] == "awaiting_ok" and job["estimate"]["tokens"] == 0 and job["estimate"]["agent"] is False
@@ -132,7 +131,7 @@ def test_a_survey_of_notepad_plus_plus_and_its_app_model(box):
     # Notepad++ with a settings folder of its own, as the Survey will start it; its settings after one start and close
     settings = box.notepad_pp_app()
     npp = box.launch(f'"{NOTEPAD_PP}" -multiInst -nosession -settingsDir="{settings}"', r"Notepad\+\+$", "npp", "notepad++.exe")
-    box.run("background", "close", npp.pid)
+    box.api.post("/api/background/close", {"pids": [npp.pid]})
     before = _settings(settings)
     model = box.dir / "model"
     model.mkdir()
@@ -151,7 +150,7 @@ def test_a_survey_of_notepad_plus_plus_and_its_app_model(box):
     job = api.get(f"/api/apps/{app}/jobs")["jobs"][0]
     assert job["id"] == planned["id"] and job["status"] == "awaiting_ok" and box.background() == []
 
-    with box.witness("--process", "notepad++.exe", "--wait", 120, name="survey") as w:
+    with box.witness(process="notepad++.exe", wait=120, name="survey") as w:
         api.post(f"/api/apps/{app}/jobs/{job['id']}/start", {"new_instance": True})
         events = api.stream("GET", f"/api/apps/{app}/jobs/{job['id']}/events")
         assert events[-1]["type"] == "done" and events[-1]["ok"], events[-3:]
@@ -200,7 +199,7 @@ def test_a_survey_of_notepad_plus_plus_and_its_app_model(box):
     there.post("/api/engine/stop", {"force": True})
 
     # the Surveys changed no setting
-    box.run("background", "close")
+    api.post("/api/background/close")
     assert box.background() == []
     assert not _changes(before, _settings(settings)), "\n".join(_changes(before, _settings(settings)))
 

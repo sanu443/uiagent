@@ -19,7 +19,7 @@ from pathlib import Path
 import pytest
 
 from . import procs
-from .box import ROOT, Box, exe_problem, sweep
+from .box import ROOT, Box, cli_starts_problem, exe_problem, sweep
 from .llm import Sides, messages_sent
 
 HERE = Path(__file__).resolve().parent
@@ -160,13 +160,18 @@ def box(request):
     b = _new_box(config, request.node.name)
     folder = request.node._bb_folder = b.dir
     yield b
+    file = request.node.path.name
+    if os.environ.get("UIAGENT_BB_SELFCHECK") and os.environ.get("BB_AS_FILE"):    # the suite's check of this rule
+        file = os.environ["BB_AS_FILE"]
+    cli = cli_starts_problem(file, request.node.originalname, b.starts)
     problems = b.close()
     failed = any(getattr(request.node, "rep_" + w, None) and getattr(request.node, "rep_" + w).failed for w in ("setup", "call"))
-    if failed or problems or config.getoption("--keep"):
+    if failed or problems or cli or config.getoption("--keep"):
         _kept.append(folder)
     else:
         remove(folder)
     assert not problems, f"the Box did not close cleanly ({folder}): {problems}"
+    assert not cli, cli
 
 
 @pytest.fixture

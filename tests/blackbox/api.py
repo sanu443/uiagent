@@ -83,6 +83,27 @@ class Api:
         assert any(e.get("type") in ENDS for e in events), f"{method} {path}: the stream ended without done/exit: {events[-5:]}"
         return events
 
+    def events(self, method, path, body=None, query=None, timeout=None):
+        """A route's event stream, one event at a time as it comes (the Witness reads a watch live with it); ends when
+        the server closes the stream. A 4xx fails."""
+        t = time.monotonic()
+        req = self._request(method, path, body if body is not None or method == "GET" else {}, query, None,
+                            {"Accept": "text/event-stream"})
+        n = 0
+        try:
+            resp = _open(req, timeout=timeout or self.timeout)
+        except urllib.error.HTTPError as e:
+            out = self._parse(e.read())
+            self._write(method, path, e.code, t, out)
+            self._check(method, path, e.code, 200, out)
+        with resp:
+            for raw in resp:
+                line = raw.decode("utf-8").rstrip("\r\n")
+                if line.startswith("data: "):
+                    n += 1
+                    yield json.loads(line[6:])
+        self._write(method, path, resp.status, t, f"{n} events")
+
     # -- Script runs: one place, so that a change of how a run is started stays here -------------------------------
     # A run is a long operation of the engine: started with `wait: false` ({id} at once, or the 4xx that stopped it before
     # anything ran), then its events read by id from `GET /api/operations/<id>/events`, live until it ends.

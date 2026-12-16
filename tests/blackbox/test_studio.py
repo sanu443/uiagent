@@ -6,6 +6,7 @@ route. Statuses: 200 done, 400 refused, 404 no such thing, 409 a question."""
 import time
 from pathlib import Path
 
+from . import procs
 from .box import NOTEPAD_PP
 
 
@@ -104,8 +105,8 @@ def test_the_engine_is_reused_and_stops_only_after_asking_while_busy(box):
     fake = box.fake_claude("Slow answer.")
     api = box.api
     first = api.get("/api/engine")
-    again = box.run("engine", "start", "--background", "--json").json()          # the command finds the same one
-    assert again["started"] is False and again["pid"] == first["pid"] and first["busy"] == []
+    assert first["busy"] == []
+    engine = procs.record(first["pid"])
     app = box.add_app("Slow", box.dir / "bb-nothing.exe")
     cid = api.post(f"/api/apps/{app}/chats", {"provider": "claude"})["id"]
     (fake / "delay.txt").write_text("90")
@@ -116,7 +117,10 @@ def test_the_engine_is_reused_and_stops_only_after_asking_while_busy(box):
     assert (asked["asks"], asked["answer_with"]) == ("in_use", "force") and "working" in asked["error"], asked
     assert api.get("/api/engine")["pid"] == first["pid"]                        # still running
     assert api.post("/api/engine/stop", {"force": True})["stopping"] is True
-    assert box.run("engine", "status", "--json").json()["running"] is False
+    end = time.monotonic() + 30
+    while (procs.alive(engine) or (box.data / "studio" / "engine.json").exists()) and time.monotonic() < end:
+        time.sleep(0.2)
+    assert not procs.alive(engine) and not (box.data / "studio" / "engine.json").exists()
 
 
 def test_provider_state_is_read_without_signing_anyone_in_or_out(box):

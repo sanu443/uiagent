@@ -1,11 +1,13 @@
-"""Group "Scripts": one exe process runs a Script (`test`, `run-script`) while a second one, the Witness (`tree --watch`),
-watches the app, so a run is judged by what the app showed and by the files on disk, not by the Script's own "passed".
-Notepad++ and Eclipse, each started anew in the Box's background (`--start --new-instance --background`) with its own
-settings or workspace. Exit codes of `test` (AGENT_MANUAL.md, COMMAND REFERENCE): 0 passed, 1 a step failed, 2 nothing ran
-(the app is open on another desktop: a question naming the flags). The Scripts are in tests/blackbox/scripts/; the
-witness checks in checks.py."""
+"""Group "Scripts": the engine runs a Script file as `test` or `run-script` would (`POST /api/runs`) while the Witness (the
+engine's tree watch) watches the app, so a run is judged by what the app showed and by the files on disk, not by the
+Script's own "passed". Notepad++ and Eclipse, each started anew in the Box's background (`start`, `new_instance`,
+`background`) with its own settings or workspace. As AGENT_MANUAL.md promises (API REFERENCE, "Script files"): the run's
+`code` is `test`'s exit code, 0 passed, 1 a step failed; the app open on another desktop is the 409 `already_open` and
+nothing runs; `POST /api/report` gives a log's report. The Scripts are in tests/blackbox/scripts/; the witness checks in
+checks.py."""
 import json
 import uuid
+from dataclasses import dataclass
 from pathlib import Path
 
 import pytest
@@ -25,13 +27,23 @@ def untouched():
     assert user_files() == before, "the user's Notepad++ settings or Eclipse workspaces changed"
 
 
-def run_test(box, app, script, *more, ok=0, timeout=300):
-    """`test APP/SCRIPT --start --new-instance --background` from the Box's workspace, with a log in the Box."""
+@dataclass
+class Ran:
+    code: int
+    out: str        # the lines `test` printed, as the command prints them
+    log: Path
+    result: dict
+
+
+def run_test(box, app, script, params=None, ok=0):
+    """`test APP/SCRIPT` of the Box's workspace run by the engine (`POST /api/runs`: start, new_instance, background), with
+    a log in the Box; asserts its exit code `ok`."""
     log = box.logs / f"{script}-{uuid.uuid4().hex[:4]}.jsonl"
-    r = box.run("test", f"{app}/{script}", "--workspace", box.workspace, "--start", "--new-instance", "--background",
-                "--log", log, *more, ok=ok, timeout=timeout)
-    r.log = log
-    return r
+    ran = box.api.run_file("test", f"{app}/{script}", start=True, new_instance=True, background=True, log=str(log),
+                           params=params or {})
+    out = "\n".join(e["text"] for e in ran.of("line"))
+    assert ran.done["code"] == ok, f"code {ran.done['code']}, wanted {ok}:\n{out}"
+    return Ran(ran.done["code"], out, log, ran.operation["result"])
 
 
 def npp_with(box, *scripts):
@@ -41,14 +53,14 @@ def npp_with(box, *scripts):
 
 
 def npp_witness(box):
-    return box.witness("--process", "notepad++.exe", "--wait", 120, name="npp")
+    return box.witness(process="notepad++.exe", wait=120, name="npp")
 
 
 @pytest.mark.parametrize("text", ["Hello from the first run", "a second text, 42"])
 def test_notepad_pp_new_tab_then_text(box, untouched, text):
     npp_with(box, "new-tab")
     with npp_witness(box) as w:
-        r = run_test(box, NPP, "new-tab", "--param", f"text={text}")
+        r = run_test(box, NPP, "new-tab", {"text": text})
         assert "::done PASSED" in r.out and "::step fail" not in r.out
         npp_new_tab_with_text(w, text)
 
@@ -58,8 +70,8 @@ def test_eclipse_new_project_in_its_workspace(box, untouched, name):
     name = f"{name}{uuid.uuid4().hex[:4]}"
     ws = box.eclipse_app()
     box.add_script("eclipse", "new-project", SCRIPTS / "eclipse" / "new-project" / "script.json")
-    with box.witness("--process", "eclipse.exe", "--wait", 300, name="eclipse") as w:
-        r = run_test(box, "eclipse", "new-project", "--param", f"name={name}", timeout=900)
+    with box.witness(process="eclipse.exe", wait=300, name="eclipse") as w:
+        r = run_test(box, "eclipse", "new-project", {"name": name})
         assert "::done PASSED" in r.out and "::step fail" not in r.out
         eclipse_new_project(w, ws, name)
     eclipse_project_on_disk(ws, name)
@@ -69,7 +81,7 @@ def test_eclipse_new_project_in_its_workspace(box, untouched, name):
                                           ("wrong-value", "Check the text (deliberately wrong)")])
 def test_a_broken_script_fails_at_that_step(box, script, step):
     npp_with(box, script)
-    r = run_test(box, NPP, script, "--param", "text=x7", ok=1)
+    r = run_test(box, NPP, script, {"text": "x7"}, ok=1)
     lines = r.out.splitlines()
     fails = [i for i, x in enumerate(lines) if x.startswith("::step fail")]
     assert len(fails) == 1 and lines[fails[0]].endswith(step), r.out
@@ -77,9 +89,9 @@ def test_a_broken_script_fails_at_that_step(box, script, step):
     assert not [x for x in lines[fails[0] + 1:] if x.startswith("::step ")], "a step ran after the failed one"
     assert any(x.startswith("::done FAILED") for x in lines)
     report = r.out[r.out.index("# Failure report"):]
-    assert step in report
-    again = box.run("report", r.log)                    # the report from the log alone names it too
-    assert step in again.out
+    assert step in report and step in r.result["report"]
+    again = box.api.post("/api/report", {"log": str(r.log)})     # the report from the log alone names it too
+    assert step in again["report"] and again["log"] == str(r.log)
 
 
 def test_a_script_that_passes_but_does_something_else_is_caught(box):
@@ -87,7 +99,7 @@ def test_a_script_that_passes_but_does_something_else_is_caught(box):
     own checks; the witness, asked whether a new tab got the text, says no."""
     npp_with(box, "first-tab")
     with npp_witness(box) as w:
-        r = run_test(box, NPP, "first-tab", "--param", "text=typed elsewhere")
+        r = run_test(box, NPP, "first-tab", {"text": "typed elsewhere"})
         assert "::done PASSED" in r.out
         with pytest.raises(AssertionError, match="never saw: a new tab 'new 2'"):
             npp_new_tab_with_text(w, "typed elsewhere", seconds=5)
@@ -96,15 +108,16 @@ def test_a_script_that_passes_but_does_something_else_is_caught(box):
 def test_an_app_open_on_another_desktop_is_a_question(box):
     npp = box.notepad_pp()                                  # open on the Box's hidden desktop
     box.add_script(NPP, "new-tab", SCRIPTS / NPP / "new-tab" / "script.json")
-    other = box.env(UIAGENT_DESKTOP=f"{box.desktop}-other")
-    r = box.run("test", f"{NPP}/new-tab", "--workspace", box.workspace, "--start", "--background", "--param", "text=x",
-                ok=2, env=other)
-    assert r.out.startswith("::question ") and "--use-open" in r.out and "--new-instance" in r.out, r.out
-    assert "is already open" in r.out and "::step" not in r.out
-    started = box.run("background", "list", "--json", env=other).json()
-    for x in started:                                       # (closed by the Box if the rule broke)
+    other = box.engine(env=box.env(UIAGENT_DESKTOP=f"{box.desktop}-other", UIAGENT_STUDIO_DIR=box.dir / "other" / "studio"))
+    asked = other.post("/api/runs", {"command": "test", "target": f"{NPP}/new-tab", "start": True, "background": True,
+                                     "params": {"text": "x"}, "wait": False}, ok=409)
+    assert asked["asks"] == "already_open" and asked["answer_with"] == "new_instance", asked
+    assert "is already open" in asked["error"] and "use_open" in asked["error"] and "new_instance" in asked["error"]
+    started = other.get("/api/background")
+    for x in started["apps"]:                               # (closed by the Box if the rule broke)
         box.own(x["pid"])
-    assert started == []
+    assert started["desktop"] == f"{box.desktop}-other" and started["apps"] == []
+    other.post("/api/engine/stop", {"force": True})
     assert [x["pid"] for x in box.background()] == [npp.pid]
 
 
@@ -119,7 +132,7 @@ def test_an_exported_script_runs_from_its_zip(box):
     zip_file = box.dir / "new-tab.zip"
     zip_file.write_bytes(api.get(f"/api/apps/{app}/scripts/{sid}/export", raw=True))
     npp = box.notepad_pp()
-    with box.witness("--process", "notepad++.exe", "--pid", npp.pid, name="zip") as w:
+    with box.witness(process="notepad++.exe", pid=npp.pid, name="zip") as w:
         ran = api.run_file("run-script", zip_file, params={"text": "from the zip"}, background=True)
         assert ran.done["code"] == 0 and ran.operation["result"]["ok"], ran.events
         assert all(e["ok"] for e in ran.of("step")) and ran.of("step"), ran.events

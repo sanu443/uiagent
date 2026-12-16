@@ -2,8 +2,9 @@
 release is a folder build) and `AGENT_MANUAL.md`, its own data,
 log, map and workspace folders, its own hidden desktop, port 0 (a free one) and its own LOCALAPPDATA (sessions and
 background records), in an environment without Python or the repo. Every process it starts is recorded by pid and creation
-time and ended at `close`, and only those. Tests drive Studio's functions through the engine's API (`box.api`, an engine
-started once per Box from its copy of the build) and the target app through the exe's commands (`box.run`).
+time and ended at `close`, and only those. Tests drive everything through the engine's API (`box.api`, an engine started
+once per Box from its copy of the build: the Box's only start of the exe); the exe's commands (`box.run`) are for the
+groups that test the command line (`CLI_GROUPS`), which `cli_starts_problem` enforces.
 Guide: docs/blackbox-tests.md. Never imports uiagent."""
 import itertools
 import json
@@ -34,6 +35,18 @@ KEEP = ["SystemRoot", "windir", "SystemDrive", "ComSpec", "PATHEXT", "TEMP", "TM
         "CommonProgramFiles", "CommonProgramFiles(x86)", "CommonProgramW6432", "USERNAME", "USERDOMAIN", "COMPUTERNAME", "OS",
         "NUMBER_OF_PROCESSORS", "PROCESSOR_ARCHITECTURE"]
 _count = itertools.count(1)
+
+# The groups that test the command line itself, and so start the exe for a command; every other test starts it only for
+# the Box's engine (`BOOTSTRAP`) and does the rest through the API (`cli_starts_problem`, applied by the `box` fixture).
+CLI_GROUPS = {
+    "test_cli.py": "the command line's contract: --json, exit codes 0/1/2, usage",
+    "test_mcp.py": "the MCP server over stdio (`mcp`) and `call` / `session`, which are commands",
+    "test_suite.py": "the suite's own promises: `--version` and the stale-exe check, the Box's clean-up after a killed run",
+}
+BOOTSTRAP = ("engine", "start", "--background", "--json")
+USER_BOOTSTRAP = ("engine", "start", "--json")                  # an engine on the user's desktop (`engine(background=False)`)
+# A test outside CLI_GROUPS that starts the exe for a command anyway, and why. Keep this short.
+CLI_EXCEPTIONS = {}
 
 
 def plain_path() -> str:
@@ -68,7 +81,7 @@ class Box:
         b = cls.__new__(cls)
         b.dir = Path(folder)
         b.exe, b.data, b.logs, b.workspace, b.trees = (b.dir / x for x in (EXE, "data", "logs", "workspace", "trees"))
-        b.path, b._api = [], None
+        b.path, b._api, b.starts = [], None, []
         b._mark = b.dir / "running.json"
         mark = json.loads(b._mark.read_text(encoding="utf-8"))
         b.desktop, b.started = mark["desktop"], [tuple(x) for x in mark["started"]]
@@ -87,6 +100,7 @@ class Box:
         self.started = []                       # (pid, creation time) of every process this Box started
         self.path = []                          # folders put before PATH (a fake provider CLI: `fake_claude`)
         self._api = None                        # the engine's API, once started (`api`)
+        self.starts = []                        # the arguments of every start of the exe (`cli_starts_problem`)
         self._mark = self.dir / "running.json"  # what a later run's sweep needs if this one is killed
         self._save()
 
@@ -109,13 +123,15 @@ class Box:
             self._api = self.engine()
         return self._api
 
-    def engine(self, env: dict = None) -> Api:
+    def engine(self, env: dict = None, background: bool = True) -> Api:
         """Start the build's engine (`engine start --background`: `studio --auto` on this Box's hidden desktop, port 0)
         for this Box's data folder, or for the data folder of `env` (a clean one, for an import), and return its API.
-        Its pid is recorded, so it ends at `close` even if a test does not stop it. Set `path` (`fake_claude`) before:
-        the engine keeps the PATH it started with."""
-        info = self.run("engine", "start", "--background", "--json", env=env).json()
-        assert info["desktop"] == self.desktop and info["started_by"] == "command", info
+        `background=False`: on the user's desktop (`engine start`; a test of which desktop the engine is on). Its pid is
+        recorded, so it ends at `close` even if a test does not stop it. Set `path` (`fake_claude`) before: the engine
+        keeps the PATH it started with."""
+        info = self.run(*(BOOTSTRAP if background else USER_BOOTSTRAP), env=env).json()
+        desktop = (env or {}).get("UIAGENT_DESKTOP", self.desktop) if background else "Default"
+        assert info["desktop"] == desktop and info["started_by"] == "command", info
         self.own(info["pid"])
         return Api(info["url"], self.dir / "commands.log")
 
@@ -179,6 +195,7 @@ class Box:
         """The exe as a process of this Box (recorded, ended at `close`). Text pipes, UTF-8."""
         kw.setdefault("stdout", subprocess.PIPE)
         kw.setdefault("stderr", subprocess.PIPE)
+        self.starts.append(tuple(map(str, args)))
         p = subprocess.Popen([str(self.exe), *map(str, args)], cwd=self.dir, env=env or self.env(), text=True,
                              encoding="utf-8", errors="replace", creationflags=subprocess.CREATE_NO_WINDOW, **kw)
         self.own(p.pid)
@@ -194,12 +211,15 @@ class Box:
 
     # -- apps ----------------------------------------------------------------------------------------------------
     def launch(self, command: str, window: str, name: str, process: str, timeout=60) -> App:
-        """Start a program on this Box's hidden desktop through the exe (`call ui_attach --launch --new-instance`) and wait
-        for its window; the session used for that is ended again. The app is recorded for `close`."""
+        """Start a program on this Box's hidden desktop through the API (a session's `ui_attach` with `launch` and
+        `new_instance`) and wait for its window; the session used for that is closed again. The app is recorded for
+        `close`."""
         session = "start-" + uuid.uuid4().hex[:6]
-        self.run("call", "ui_attach", "--session", session, "--window", window, "--launch", command, "--new-instance",
-                 "--no-explore", "--timeout", timeout, "--background", timeout=timeout + 60)
-        self.run("session", "detach", session)
+        out = self.api.post(f"/api/sessions/{session}/attach", {
+            "args": {"window": window, "launch": command, "new_instance": True, "explore": False, "timeout": timeout},
+            "background": True, "timeout": timeout + 60}, timeout=timeout + 90)
+        assert out["ok"], f"{name} did not start: {out}"
+        self.api.delete(f"/api/sessions/{session}")
         known = {r[0] for r in self.started}             # a second app of the same program is not the first one
         ours = [x for x in self.background() if x["process"].lower() == process.lower() and x["pid"] not in known]
         assert ours, f"a new {process} not in `background list`: {self.background()}"
@@ -208,8 +228,8 @@ class Box:
         return App(name, window, process, pid)
 
     def background(self) -> list:
-        """`background list --json`: the apps the exe started on this Box's desktop."""
-        return self.run("background", "list", "--json").json()
+        """`GET /api/background`: the apps uiagent started on this Box's desktop."""
+        return self.api.get("/api/background")["apps"]
 
     def demo(self, title: str = None) -> App:
         """The WinForms demo app (tests/fixtures/demo_app.ps1, copied into the Box). Its process is powershell.exe."""
@@ -280,31 +300,27 @@ class Box:
         return self.launch(f'"{ECLIPSE}" -data "{ws}" -nosplash', "Eclipse IDE", "eclipse", "eclipse.exe", timeout=240)
 
     # -- the witness -------------------------------------------------------------------------------------------
-    def witness(self, *args, name: str = None) -> "Witness":
-        """`uiagent tree --watch --background ARGS` as a context manager; see `Witness`."""
-        return Witness(self, args, self.trees / f"{name or 'witness'}-{next(_count)}.jsonl")
+    def witness(self, window: str = None, process: str = None, pid: int = None, wait: float = 5, seconds: float = None,
+                name: str = None) -> "Witness":
+        """The tree watch of an app on this Box's hidden desktop (`POST /api/read/tree/watch`), as a context manager; see
+        `Witness`. The app by `window` (a title regex), `process` or `pid`; `wait`: seconds for its window to appear."""
+        app = {k: v for k, v in (("window", window), ("process", process), ("pid", pid)) if v is not None}
+        return Witness(self, {**app, "background": True, "wait_window": wait, "seconds": seconds},
+                       self.trees / f"{name or 'witness'}-{next(_count)}.jsonl")
 
     # -- cleaning up ---------------------------------------------------------------------------------------------
     def close(self) -> list:
-        """Close what this Box started: the background apps (`background close --force`), the `call` sessions, the engine,
-        then every recorded process and its children by pid. Returns what is left (should be nothing)."""
+        """Close what this Box started: the background apps, the sessions and the engine through the engine's API (an
+        engine that runs for the Box's data folder, also one of a killed run), else through the exe's commands (a test
+        of the command line that never started the engine); then every recorded process and its children by pid.
+        Returns what is left (should be nothing)."""
         problems = []
         try:
-            apps = self.background()
-            for x in apps:
-                self.own(x["pid"])
-            if apps:
-                self.run("background", "close", "--force", "--timeout", 20, ok=None, timeout=120)
-            for s in self.sessions():
-                self.run("session", "detach", s, ok=None, timeout=60)
-            if self._api is not None and (self.data / "studio" / "engine.json").exists():
-                self._api, api = None, self._api
-                api.post("/api/engine/stop", {"force": True}, ok=None, timeout=30)
-                end = time.monotonic() + 30
-                while (self.data / "studio" / "engine.json").exists() and time.monotonic() < end:
-                    time.sleep(0.2)
-            if (self.data / "studio" / "engine.json").exists():
-                self.run("engine", "stop", "--force", ok=None, timeout=120)
+            api = self._api or self._running_engine()
+            if api is not None:
+                self._close_through(api)
+            elif self.starts:                   # (a Box that never ran the exe has nothing of it to close)
+                self._close_through_commands()
         except Exception as e:                  # the exe misbehaving must not stop the pid clean-up below
             problems.append(f"closing through the exe: {e!r}")
         left = procs.end_all(self.started)
@@ -314,11 +330,57 @@ class Box:
             self._mark.unlink(missing_ok=True)
         return problems
 
-    def sessions(self) -> list:
+    def _running_engine(self):
+        """The API of the engine that runs for this Box's data folder (`engine.json`), or None."""
+        try:
+            info = json.loads((self.data / "studio" / "engine.json").read_text(encoding="utf-8"))
+            api = Api(info["url"], self.dir / "commands.log", timeout=30)
+            api.get("/api/engine")
+            return api
+        except Exception:                       # no record, or a stale one: no engine
+            return None
+
+    def _close_through(self, api: Api):
+        apps = api.get("/api/background", ok=None) or {}
+        for x in apps.get("apps", []):
+            self.own(x["pid"])
+        if apps.get("apps"):
+            api.post("/api/background/close", {"force": True, "timeout": 20}, ok=None, timeout=120)
+        for s in (api.get("/api/sessions", ok=None) or {}).get("sessions", []):
+            if s.get("running"):
+                api.delete(f"/api/sessions/{s['name']}", ok=None, timeout=60)
+        self._api = None
+        api.post("/api/engine/stop", {"force": True}, ok=None, timeout=30)
+        end = time.monotonic() + 30
+        while (self.data / "studio" / "engine.json").exists() and time.monotonic() < end:
+            time.sleep(0.2)
+
+    def _close_through_commands(self):
+        """The same by the exe's commands, for a Box whose engine never ran (the command-line groups)."""
+        apps = self.run("background", "list", "--json", ok=None).json()
+        for x in apps:
+            self.own(x["pid"])
+        if apps:
+            self.run("background", "close", "--force", "--timeout", 20, ok=None, timeout=120)
         r = self.run("session", "list", "--json", ok=None)
-        if r.code:
-            return []
-        return [s["name"] for s in r.json().get("sessions", []) if s.get("running", s.get("alive", True))]
+        for s in ([] if r.code else r.json().get("sessions", [])):
+            if s.get("running", s.get("alive", True)):
+                self.run("session", "detach", s["name"], ok=None, timeout=60)
+        if (self.data / "studio" / "engine.json").exists():
+            self.run("engine", "stop", "--force", ok=None, timeout=120)
+
+
+def cli_starts_problem(file: str, test: str, starts) -> str:
+    """Why a test broke the rule "the command line only to test the command line": the exe's starts (`Box.starts`) of a
+    test in `file` other than the engine's `BOOTSTRAP`, unless `file` is a CLI group or the test an exception. None when
+    it kept it."""
+    if file in CLI_GROUPS or (file, test) in CLI_EXCEPTIONS:
+        return None
+    other = [" ".join(s) for s in starts if tuple(s) not in (BOOTSTRAP, USER_BOOTSTRAP)]
+    if not other:
+        return None
+    return (f"{file}::{test} started the exe for {len(other)} command(s) ({'; '.join(other[:5])}): use the engine's API "
+            "(AGENT_MANUAL.md, API REFERENCE); only the command-line groups start the exe (box.CLI_GROUPS)")
 
 
 EXE = "uiagent.exe"
@@ -378,28 +440,45 @@ def exe_problem(exe: Path, head: str):
 
 
 class Witness:
-    """A second exe process that watches an app's tree (`tree --watch --background`). Each tree line is parsed into
-    `lines` and written raw to a file in the Box's `trees/` (kept when the test fails). Use as a context manager: on exit
-    the process is ended (no end line then); `stop()` instead waits for the end line when the app closes."""
+    """The engine's tree watch of an app (`POST /api/read/tree/watch`, a long operation of kind `watch`), read in a thread
+    from its event stream: each `tree` event is parsed into `lines` and written raw to a file in the Box's `trees/` (kept
+    when the test fails); the last line is the `done` event. Use as a context manager: the watch starts at once and waits
+    for its app's window (`wait`); on exit it is cancelled; `ended()` instead waits for it to end by itself (the app
+    closed, `seconds` over)."""
 
-    def __init__(self, box: Box, args, file: Path):
-        self.box, self.file, self.lines, self.args = box, file, [], ["tree", "--watch", "--background", *args]
+    def __init__(self, box: Box, body: dict, file: Path):
+        self.box, self.file, self.lines, self.body = box, file, [], {k: v for k, v in body.items() if v is not None}
+        self.id, self.error = None, None
         self._new = threading.Condition()
 
     def __enter__(self):
-        self.p = self.box.popen(*self.args)
-        self.thread = threading.Thread(target=self._read, daemon=True)
+        api = self.box.api
+        self.thread = threading.Thread(target=self._read, args=(api,), daemon=True)
         self.thread.start()
         return self
 
-    def _read(self):
-        with open(self.file, "w", encoding="utf-8") as f:
-            for raw in self.p.stdout:
-                f.write(raw)
-                f.flush()
-                with self._new:
-                    self.lines.append(json.loads(raw))
-                    self._new.notify_all()
+    def _read(self, api):
+        try:
+            started = api.post("/api/read/tree/watch", {**self.body, "wait": False},
+                               timeout=self.body.get("wait_window", 5) + 120)
+            if not started.get("id"):
+                raise AssertionError(f"the watch did not start: {started}")
+            self.id = started["id"]
+            with open(self.file, "w", encoding="utf-8") as f:
+                for event in api.events("GET", f"/api/operations/{self.id}/events", timeout=3600):
+                    f.write(json.dumps(event) + "\n")
+                    f.flush()
+                    with self._new:
+                        self.lines.append(event)
+                        self._new.notify_all()
+        except Exception as e:                  # noqa: BLE001 - said by `until` / `ended`
+            self.error = e
+        finally:
+            with self._new:
+                self._new.notify_all()
+
+    def running(self) -> bool:
+        return self.thread.is_alive()
 
     def until(self, check, seconds=60, after=-1):
         """Wait for a tree line for which `check(line)` is true; returns its index in `lines`. `after`: only lines
@@ -409,28 +488,32 @@ class Witness:
         with self._new:
             while True:
                 for i in range(seen, len(self.lines)):
-                    if self.lines[i].get("event") == "tree" and check(self.lines[i]):
+                    if self.lines[i].get("type") == "tree" and check(self.lines[i]):
                         return i
                 seen = len(self.lines)
                 left = end - time.monotonic()
-                assert left > 0 and self.p.poll() is None or seen < len(self.lines), (
-                    f"the witness saw no such tree in {seconds} s ({len(self.lines)} lines, exit {self.p.poll()}): {self.file}")
+                assert left > 0 and self.thread.is_alive() or seen < len(self.lines), (
+                    f"the witness saw no such tree in {seconds} s ({len(self.lines)} lines, "
+                    f"{'running' if self.thread.is_alive() else f'ended: {self.error or self.lines[-1:]}'}): {self.file}")
                 self._new.wait(min(left, 0.5) if left > 0 else 0.1)
 
     def ended(self, seconds=60) -> dict:
-        """Wait until the watch ends by itself (the app closed, `--seconds` over); the end line."""
+        """Wait until the watch ends by itself (the app closed, `seconds` over); its `done` event."""
         self.thread.join(seconds)
         assert not self.thread.is_alive(), "the witness is still running"
-        self.p.wait(10)
+        assert not self.error, f"the witness failed: {self.error!r}"
         return self.lines[-1]
 
     def trees(self):
-        return [x for x in self.lines if x.get("event") == "tree"]
+        return [x for x in self.lines if x.get("type") == "tree"]
 
     def __exit__(self, *_):
-        if self.p.poll() is None:
-            procs.end_all([procs.record(self.p.pid)])
-        self.thread.join(10)
+        if self.thread.is_alive() and self.id:
+            try:
+                self.box.api.post(f"/api/operations/{self.id}/cancel", ok=None, timeout=30)
+            except Exception:                   # noqa: BLE001 - the engine gone: the thread ends with its stream
+                pass
+        self.thread.join(30)
 
 
 def walk(elements):

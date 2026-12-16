@@ -28,7 +28,7 @@ def test_the_published_revision_runs_not_the_newer_draft_and_moves_to_a_clean_da
     assert "Type Published" in steps(api.post(f"{base}/preview", {"published": True}))
     assert "Wait for the empty first tab" in steps(api.post(f"{base}/preview", {}))
 
-    with box.witness("--process", "notepad++.exe", "--wait", 120) as w:
+    with box.witness(process="notepad++.exe", wait=120) as w:
         ran = api.run_script(app, sid, published=True, new_instance=True)
         assert ran.done["ok"], ran.events
         npp_new_tab_with_text(w, "Published")
@@ -38,7 +38,7 @@ def test_the_published_revision_runs_not_the_newer_draft_and_moves_to_a_clean_da
     assert [(r["values"]["text"], r["revision"], r["ok"]) for r in runs] == [("Published", 1, True)], runs
     one = api.get(f"{base}/runs/{runs[0]['id']}")
     assert [s["ok"] for s in one["steps"]] == [True] * 5 and "Type Published" in [s["text"] for s in one["steps"]], one
-    box.run("background", "close", "--force")
+    box.api.post("/api/background/close", {"force": True})
 
     zipped = api.get(f"{base}/export", raw=True)
     assert zipped[:2] == b"PK"
