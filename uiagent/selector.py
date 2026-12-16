@@ -212,15 +212,61 @@ def parse(text: str) -> Selector:
     return Selector(steps, text)
 
 
-def select(scope: Node, selector, include_scope: bool = False) -> List[Node]:
-    """All nodes under `scope` matching `selector`, in document order."""
+class Index:
+    """The nodes under `scope` by id, name and role, so many selects on one unchanged tree don't each walk it.
+    Valid only while the tree is not modified."""
+
+    def __init__(self, scope: Node):
+        self.scope = scope
+        self.nodes = list(scope.descendants())
+        self.by_id, self.by_name, self.by_role = {}, {}, {}
+        for n in self.nodes:
+            self.by_role.setdefault(n.role, []).append(n)
+            if n.aid:
+                self.by_id.setdefault(n.aid, []).append(n)
+            if n.name:
+                self.by_name.setdefault(_norm(n.name), []).append(n)
+
+    def pool(self, comp: Compound) -> list:
+        """A superset of the nodes `comp` matches, in document order: the smallest list that has them all."""
+        pools = [self.by_role.get(comp.role, [])] if comp.role else [self.nodes]
+        for a in comp.attrs:
+            if a.op == "=" and a.value:
+                if a.key == "id":
+                    pools.append(self.by_id.get(a.value, []))
+                elif a.key == "name" and _norm(a.value):
+                    pools.append(self.by_name.get(_norm(a.value), []))
+        return min(pools, key=len)
+
+    def select(self, sel: Selector) -> List[Node]:
+        ctx = None                                  # None: the scope itself, every indexed node is inside it
+        for _, comp in sel.steps:
+            found = [n for n in self.pool(comp) if comp.match(n)
+                     and (ctx is None or any(id(a) in ctx for a in n.ancestors()))]
+            found = comp.pick(found)
+            if not found:
+                return []
+            ctx = {id(n) for n in found}
+        return found
+
+
+def select(scope: Node, selector, include_scope: bool = False, index: Optional[Index] = None) -> List[Node]:
+    """All nodes under `scope` matching `selector`, in document order. `index` (an `Index` of `scope`) only makes
+    it faster."""
     sel = parse(selector) if isinstance(selector, str) else selector
+    if index is not None and index.scope is scope and not include_scope and all(c == ">>" for c, _ in sel.steps):
+        return index.select(sel)
     ctx = [scope]
     first = True
     for comb, comp in sel.steps:
         seen = set()
         found = []
+        walked = set()                              # contexts whose whole subtree was searched in this step
         for c in ctx:
+            if comb == ">>" and len(ctx) > 1:
+                if any(id(a) in walked for a in c.ancestors()):
+                    continue                        # nested in one of them: nothing new in there
+                walked.add(id(c))
             if comb == ">":
                 pool = c.children
             else:

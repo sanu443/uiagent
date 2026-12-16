@@ -261,6 +261,12 @@ py -m uiagent report
 py -m uiagent mcp-config --strict --out uiagent-mcp.json   # copilot -p "..." --additional-mcp-config @uiagent-mcp.json
 ```
 
+`snapshot` prints an app's accessibility tree in the terminal as an indented outline, one element per line
+(role, name, `#AutomationId`, value, states): headless, it only reads, never moves focus or input. Options:
+`--interactive` (only controls that act), `--root SELECTOR` (one subtree, e.g. `tab "Package Explorer"`),
+`--offscreen` (also elements outside the screen, such as an open menu's flyout), `--max-nodes N` (default 400;
+what is cut is announced). Every line without its `[ref]` is a selector for `find` and Scripts.
+
 With `--background` the app runs on a hidden desktop, out of your way ([docs/background.md](docs/background.md)).
 
 Every MCP tool is also a command, `uiagent call <tool>`, with the same arguments. The attachment and the refs stay
@@ -313,6 +319,8 @@ The integration tests assert that the mouse never moves and no step falls back t
   `recipes/eclipse_run_java_class.json` writes code, runs it and reads the output headlessly.
 - Headless menus need a native Win32 menu bar (Win32, MFC, WinForms `MainMenu`, SWT/Eclipse).
   Ribbon and owner-drawn menus are reached through their UIA elements instead.
+- A snapshot costs about 1 ms per element of the whole app: a window with 5,000 elements takes about 5 s per read
+  ([docs/limitations.md](docs/limitations.md)).
 - Physical input (keyboard/mouse policy) needs an unlocked session. Headless pattern calls do not depend on the screen, and `--background` runs work with the session locked (on your own desktop that is untested).
 - A non-elevated process cannot automate an elevated (administrator) app.
 - Full list of blocking points and GUI-map limits: [docs/limitations.md](docs/limitations.md).

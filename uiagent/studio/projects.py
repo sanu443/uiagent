@@ -355,7 +355,7 @@ def open_in_app(a: dict, backend, project: dict) -> bool:
     cap = capability(a)
     if cap is None:
         return False
-    cap = SC.normalize(cap)
+    cap = SC.opened(cap)
     if not cap["params"]:
         return False
     name = project_param(cap) or cap["params"][0]["name"]

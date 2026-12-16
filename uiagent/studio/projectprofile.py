@@ -52,7 +52,7 @@ def source_of(p: dict) -> str:
 
 def sources(script: dict) -> dict:
     """{Parameter name: selector} of the choice / checklist Parameters that declare a source."""
-    return {p["name"]: source_of(p) for p in SC.normalize(script)["params"]
+    return {p["name"]: source_of(p) for p in SC.opened(script)["params"]
             if p["kind"] in ("choice", "checklist") and source_of(p)}
 
 
@@ -174,7 +174,7 @@ def live(h, a: dict, script: dict, project: Optional[dict], read_app: bool = Tru
                          "note": f"{reason}: items from the Project profile of {project['name']}"
                                  + (f" (read {when})" if when else "")}
         else:
-            own = next((p.get("options") for p in SC.normalize(script)["params"] if p["name"] == name), None)
+            own = next((p.get("options") for p in SC.opened(script)["params"] if p["name"] == name), None)
             out[name] = {"from": "script", "note": f"{reason}, and "
                          + (f"the Project profile of {project['name']} doesn't list it" if project
                             else "no Project is chosen")

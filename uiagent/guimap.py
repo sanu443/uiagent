@@ -27,6 +27,7 @@ from pathlib import Path
 from typing import Optional
 
 from .model import Node, stable_selector
+from .selector import Index
 
 # Rows of data (tree/list items, cells) change between runs: not part of a screen's layout.
 DATA_ROLES = {"treeitem", "listitem", "dataitem", "row", "cell", "text", "titlebar", "image"}
@@ -72,22 +73,22 @@ def window_of(n: Node) -> Optional[Node]:
 
 
 def controls_of(window: Node, root: Node) -> list:
+    """The window's own controls with their selectors: not those of dialogs nested in it, nor of its title bar
+    (minimize / maximize / close: every window has them)."""
     out = []
-    nested = {id(d) for d in window.descendants() if is_toplevel(d)}
-
-    def inside_nested(n):
-        return any(id(a) in nested for a in n.ancestors() if a is not window)
-    for n in window.descendants():
-        if id(n) in nested or inside_nested(n):
+    index = Index(root)
+    stack = list(reversed(window.children))
+    while stack:
+        n = stack.pop()
+        if n.role == "titlebar" or is_toplevel(n):
             continue
+        stack.extend(reversed(n.children))
         if n.offscreen or n.role in DATA_ROLES or not n.is_interactive():
             continue
-        if any(a.role == "titlebar" for a in n.ancestors()):
-            continue   # minimize / maximize / close: every window has them
         if not (n.name or n.stable_aid or n.label):
             continue
         try:
-            sel = stable_selector(n, root)
+            sel = stable_selector(n, root, index)
         except Exception:  # noqa: BLE001 - a control we cannot address is not worth storing
             continue
         entry = {"selector": sel, "actions": list(n.actions)}

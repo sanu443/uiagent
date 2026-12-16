@@ -66,3 +66,10 @@ def test_a_check_nobody_knows_is_refused_when_saved_and_fails_in_a_script_saved_
     ok, failed = run(*[s for s in steps if s["do"] != "click"] or [{"do": "select", "target": FINISH}],
                      postcondition=post or steps[-1].get("expect") or [])
     assert not ok and "not a check" in failed["found"]
+
+
+def test_a_saved_script_with_an_unknown_wait_state_opens_but_is_refused_when_taken_in():
+    saved = {"title": "t", "steps": [{"do": "wait", "target": NAME, "state": "visble"}]}
+    assert len(SC.steps_text(saved)) == 1 and SC.opened(saved)["steps"] == saved["steps"]
+    with pytest.raises(ValueError, match="unknown state 'visble'"):
+        SC.normalize(saved)

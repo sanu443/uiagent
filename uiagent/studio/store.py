@@ -601,7 +601,7 @@ context_menu (a "target" and "value" = the item path, e.g. "New > Folder": the t
 set_value, type (a "target" and "value" = text typed into it as keystrokes posted to its window, headless: "\\n" is \
 Enter, "\\t" Tab, "{{F12}}" a named key; use it where set_value is ignored, as in grid cells and file dialogs, and \
 follow it with an expect that reads the value back), keys (a "target" and "value" = single keys such as "f12" or \
-"down enter", no Ctrl/Alt chords), select, toggle, check, uncheck, expand, close, wait (state exists or gone) or expect (a condition, or \
+"down enter", no Ctrl/Alt chords), select, toggle, check, uncheck, expand, close, wait (a state) or expect (a condition, or \
 "checks": [...]); an action may carry "expect" conditions; states are exists, gone, enabled, disabled, checked, \
 unchecked, selected, expanded, collapsed, and a condition may also have "count" (how many match), "name", \
 "name_contains", "value", "value_contains", "value_matches" (a regex) or "text_contains"; no other keys. Give a step a "say" (plain-language text the user reads) when the generated one would be unclear. \

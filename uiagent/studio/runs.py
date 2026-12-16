@@ -67,7 +67,7 @@ def resolve(a: dict, script: dict, live: Optional[dict] = None) -> list:
     options in the Script) gets `unchecked` (the reason): `script.problems` refuses a value it can't check."""
     graph, _ = _model(a)
     out = []
-    for p in SC.normalize(script)["params"]:
+    for p in SC.opened(script)["params"]:
         q = dict(p)
         m = _measured(graph, p)
         got = (live or {}).get(p["name"]) or {}

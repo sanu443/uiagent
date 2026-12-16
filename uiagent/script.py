@@ -17,7 +17,8 @@ Step kinds (`STEPS`): click/invoke, set_value, type (text posted as keystrokes t
 headless: `\\n` Enter, `\\t` Tab, `{F12}`; uiagent/keymsg.py), keys (single named keys: "f12", "down enter"),
 select, toggle, check/uncheck, expand, close, menu, context_menu, wait, expect.
 
-- `normalize(script)` validates and fills defaults (a Capability's `{name: {example}}` params are accepted).
+- `normalize(script)` validates and fills defaults (a Capability's `{name: {example}}` params are accepted);
+  `opened(script)` is the same for one saved earlier, which may hold a wait state `normalize` refuses.
 - `say(step)` / `steps_text(script, values)`: the plain-language step list Studio shows.
 - Typed Parameters (kind, target, screen, options, group): `coerce`, `problems` (validation), `concrete` (the
   steps with values filled in, `each` steps repeated per ticked item); see "typed Parameters" below.
@@ -187,7 +188,22 @@ def check_conditions(script: dict) -> None:
 
 
 def normalize(script: dict) -> dict:
-    """A valid Script with defaults filled in; ValueError says what is wrong."""
+    """A valid Script with defaults filled in; ValueError says what is wrong. For a Script that is taken in (saved,
+    imported); one already saved goes through `opened`."""
+    script = opened(script)
+    _known_states(c for s in script["steps"] if s["do"] == "wait" for c in _conditions(s))
+    return script
+
+
+def _known_states(conds) -> None:
+    for c in conds:
+        if c.get("state", "exists") not in STATES:
+            raise ValueError(f"unknown state {c.get('state')!r} (use {', '.join(STATES)})")
+
+
+def opened(script: dict) -> dict:
+    """`normalize` for a Script saved earlier: a wait for a state nobody knows is let through, so the Script can still
+    be opened and repaired; its run fails at that step (_state_of)."""
     if not isinstance(script, dict):
         raise ValueError("a Script is a JSON object")
     params = script.get("params") or []
@@ -219,9 +235,7 @@ def normalize(script: dict) -> dict:
             raise ValueError(f"step {i}: a {s['do']} step needs a `target` selector")
     post = script.get("postcondition") or []
     post = [post] if isinstance(post, dict) else list(post)
-    for c in post + [c for s in steps if s["do"] == "expect" for c in _conditions(s)]:
-        if c.get("state", "exists") not in STATES:
-            raise ValueError(f"unknown state {c.get('state')!r} (use {', '.join(STATES)})")
+    _known_states(post + [c for s in steps if s["do"] == "expect" for c in _conditions(s)])
     unknown = placeholders(steps) | placeholders(post) | {s["each"] for s in steps if s.get("each")}
     unknown -= {p["name"] for p in out_params}
     if unknown:
@@ -235,7 +249,7 @@ def normalize(script: dict) -> dict:
 
 
 def defaults(script: dict) -> dict:
-    return {p["name"]: p["default"] for p in normalize(script)["params"]}
+    return {p["name"]: p["default"] for p in opened(script)["params"]}
 
 
 # ------------------------------------------------------------- typed Parameters
@@ -308,7 +322,7 @@ def coerce_value(kind: str, v):
 
 def coerce(script: dict, values: Optional[dict]) -> dict:
     """The Script's values: defaults < `values`, each as its kind holds it (unknown names dropped)."""
-    script = normalize(script)
+    script = opened(script)
     vals = values or {}
     return {p["name"]: coerce_value(p["kind"], vals[p["name"]] if p["name"] in vals else p["default"])
             for p in script["params"]}
@@ -359,7 +373,7 @@ def _text(v) -> str:
 def concrete(script: dict, values: Optional[dict] = None) -> list:
     """The steps a run executes with `values` (postcondition last): placeholders filled, an `each` step once per
     ticked item, a check step with a value set to tick or untick."""
-    script = normalize(script)
+    script = opened(script)
     vals = coerce(script, values)
     out = []
     for s in script["steps"] + _post_steps(script):
@@ -424,7 +438,7 @@ def _post_steps(script: dict) -> list:
 
 def steps_text(script: dict, values: Optional[dict] = None) -> list:
     """The Script as plain-language lines, postcondition last; with `values` filled in when given."""
-    script = normalize(script)
+    script = opened(script)
     if values is not None:
         return [say(s) for s in concrete(script, values)]
     return [say(s) for s in script["steps"] + _post_steps(script)]
@@ -479,9 +493,8 @@ def _await(runner, cond: dict, timeout: Optional[float]) -> None:
     from .selector import select
     b = runner.b
     end = b.now() + (runner.timeout if timeout is None else float(timeout))
-    before = runner.snap()
+    before = root = runner.snap()
     while True:
-        root = runner.snap()
         found = _state_of(select(root, cond["target"]), cond)
         if found is None:
             return
@@ -489,6 +502,7 @@ def _await(runner, cond: dict, timeout: Optional[float]) -> None:
             want = cond.get("state", "exists") + "".join(f" with {k} {cond[k]!r}" for k in CHECK_KEYS if k in cond)
             raise _Mismatch(f"{cond['target']} {want}", found, report(before, root))
         b.sleep(runner.poll)
+        root = runner.snap()
 
 
 def _windows(change: list) -> str:
@@ -509,7 +523,7 @@ def _expected(step: dict) -> str:
 
 def _do(runner, step: dict) -> None:
     from .explore.practice import StepFailed
-    # A plain wait (exists, gone) is the Runner's; it knows no other state, so those are waited for as a check.
+    # A plain wait (exists, gone) is the Runner's; any other is waited for as a check, whose failure says what was found.
     if step["do"] == "expect" or step["do"] == "wait" and (
             step.get("state", "exists") not in ("exists", "gone") or set(_conditions(step)[0]) - {"target", "state", "timeout"}):
         for c in _conditions(step):
@@ -529,7 +543,7 @@ def run(script: dict, values: Optional[dict], backend, *, timeout: float = 10.0,
     `diagnose`: a failed step also carries `screen`, the app's controls at that moment (runlog.screen_of), for
     the headless test's log and failure report (`uiagent test`, docs/headless.md)."""
     from .explore.practice import Runner
-    script = normalize(script)
+    script = opened(script)
     vals = coerce(script, values)
     steps = concrete(script, vals)
     t0 = time.perf_counter()
@@ -583,7 +597,7 @@ def backend_for(script: dict):
 
 def generate(script: dict) -> str:
     """The Python file for a Script: runs on its own (`py <file> --param k=v`), through `run`."""
-    script = normalize(script)
+    script = opened(script)
     meta = {"title": script["title"], "group": script["group"], "params": defaults(script),
             "status": script["status"], "kind": "steps"}
     lines = "\n".join(f"  {i}. {t}" for i, t in enumerate(steps_text(script), 1))

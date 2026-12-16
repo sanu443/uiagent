@@ -92,4 +92,4 @@ a recipe captures a whole task, which then runs without any model calls.
 | New action or fallback | `actions.py`, dispatch in `Session.act`, `ACTIONS` set |
 | Change report noise | `session.diff`, `_sig`, `_nm` |
 | What a snapshot shows | `model.render`, `Node.is_interactive` / `is_interesting` |
-| Ref stability | `session.RefRegistry`, `_structural_key` |
+| Ref stability | `session.RefRegistry` (runtime id first, else position among look-alike siblings) |

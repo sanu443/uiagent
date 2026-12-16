@@ -19,8 +19,8 @@ from . import actions as A
 from . import nativemenu
 from . import snapshot as S
 from .guimap import GuiMap, screen_name, toplevels, window_of
-from .model import Node, render, stable_selector
-from .selector import SelectorError, parse, select
+from .model import Node, quote, render, stable_selector
+from .selector import Index, SelectorError, parse, select
 
 REF_RE = re.compile(r"^e\d+$")
 ACTIONS = {"click", "double_click", "right_click", "set_value", "toggle", "check", "uncheck",
@@ -47,17 +47,16 @@ class TargetError(LookupError):
     pass
 
 
-def _structural_key(n: Node) -> tuple:
-    """Parent ref + role/name/id + position among same-looking siblings."""
-    p = n.parent
-    nth = 0
-    if p is not None:
-        for sib in p.children:
-            if sib is n:
-                break
-            if sib.role == n.role and sib.name == n.name and sib.aid == n.aid:
-                nth += 1
-    return ("s", p.ref if p is not None else "", n.role, n.name, n.stable_aid, nth)
+def _twin_positions(root: Node) -> dict:
+    """{id(node): its position among the siblings that look the same (role, name, id)}, in one pass."""
+    out = {}
+    for p in root.walk():
+        seen: dict = {}
+        for c in p.children:
+            k = (c.role, c.name, c.aid)
+            out[id(c)] = seen.get(k, 0)
+            seen[k] = out[id(c)] + 1
+    return out
 
 
 class RefRegistry:
@@ -67,7 +66,14 @@ class RefRegistry:
     toolbars, SWT split buttons) reuse one runtime id for several children or mint
     a new one on every query. So a runtime id is only trusted when it is unique in
     the snapshot, and a structural key (parent ref, role, name, id, nth) backs it up.
+    The structural key never takes a ref whose own element (by runtime id) is in the same
+    snapshot: a look-alike row inserted above must not inherit the ref of the row it pushed down.
+
+    Virtualized lists mint new ids on every scroll, so the map is cut back to the current
+    snapshot when it outgrows it; refs are never given out twice.
     """
+
+    KEEP = 50_000                # entries kept at least before the map is cut back
 
     def __init__(self):
         self._map: dict = {}
@@ -82,29 +88,30 @@ class RefRegistry:
         for n in root.walk():
             if n.runtime_id:
                 counts[n.runtime_id] = counts.get(n.runtime_id, 0) + 1
+        claimed = {self._map.get(("r",) + tuple(r)) for r, k in counts.items() if k == 1}
         root.ref = "app"
         used: set = set()
-
-        def by_id(n):
-            return ("r",) + tuple(n.runtime_id) if n.runtime_id and counts[n.runtime_id] == 1 else None
-        # refs of elements that are still here: one that merely looks like such an element did must not take its ref
-        here = {self._map.get(by_id(n)) for n in root.descendants()}
+        now: dict = {}
+        nth = _twin_positions(root)
         for n in root.descendants():  # parents are visited before children
-            rk = by_id(n)
-            sk = _structural_key(n)
+            rk = ("r",) + tuple(n.runtime_id) if n.runtime_id and counts[n.runtime_id] == 1 else None
+            sk = ("s", n.parent.ref, n.role, n.name, n.stable_aid, nth[id(n)])
             ref = self._map.get(rk) if rk else None
             if ref is None or ref in used:
                 ref = self._map.get(sk)
-                if ref in here:
+                if ref in claimed:
                     ref = None
             if ref is None or ref in used:
                 ref = f"e{self._next}"
                 self._next += 1
             if rk:
-                self._map[rk] = ref
-            self._map[sk] = ref
+                now[rk] = ref
+            now[sk] = ref
             used.add(ref)
             n.ref = ref
+        self._map.update(now)
+        if len(self._map) > max(self.KEEP, 4 * len(now)):
+            self._map = now
 
 
 class Session:
@@ -139,7 +146,13 @@ class Session:
                process: Optional[str] = None, timeout: float = 0.0) -> dict:
         deadline = time.time() + timeout
         while True:
-            there = S.top_windows(pid)
+            try:
+                there = S.top_windows(pid)
+            except Exception as e:  # noqa: BLE001 - only an unreadable moment is retried
+                if not _unreadable(e) or time.time() >= deadline:
+                    raise
+                time.sleep(0.25)
+                continue
             for w in there:
                 pname = S.process_name(w.pid)
                 if process and pname.lower() != process.lower():
@@ -225,11 +238,11 @@ class Session:
             return found[0]
         if not found:
             raise TargetError(f"nothing matches {target!r}." + self._suggest(tree, target))
-        # Prefer the single visible match before calling it ambiguous.
-        vis = [n for n in found if not n.offscreen]
-        if len(vis) == 1:
-            return vis[0]
-        lines = "\n".join("  " + n.line() + "   selector: " + stable_selector(n, tree) for n in found[:8])
+        one = _single(found)
+        if one is not None:
+            return one
+        index = Index(tree)
+        lines = "\n".join("  " + n.line() + "   selector: " + stable_selector(n, tree, index) for n in found[:8])
         raise TargetError(f"{len(found)} elements match {target!r}; refine with a parent (`… >> …`), "
                           f"an attribute, or :nth(k). Candidates:\n{lines}")
 
@@ -263,18 +276,28 @@ class Session:
     def resolve(self, target: str, timeout: float = 0.0) -> Node:
         deadline = time.time() + timeout
         while True:
-            tree = self.snap()
             try:
-                return self._find_one(tree, target)
-            except TargetError:
-                if time.time() >= deadline:
+                tree = self.snap()
+            except Exception as e:  # noqa: BLE001 - only an unreadable moment is retried
+                if not _unreadable(e) or time.time() >= deadline:
                     raise
+                time.sleep(0.25)
+                continue
+            try:
+                one = _single(self._find(tree, target))
+            except SelectorError as e:          # waiting can't repair it
+                raise TargetError(f"bad selector {target!r}: {e}")
+            if one is not None:
+                return one
+            if time.time() >= deadline:
+                return self._find_one(tree, target)     # raises, with candidates (slow to compute: only once)
             time.sleep(0.25)
 
     def find(self, selector: str, limit: int = 20) -> list:
         tree = self.snap()
-        found = self._find(tree, selector)
-        return [dict(line=n.line(), selector=stable_selector(n, tree), **n.to_dict()) for n in found[:limit]]
+        found = self._find(tree, selector)[:limit]
+        index = Index(tree) if found else None
+        return [dict(line=n.line(), selector=stable_selector(n, tree, index), **n.to_dict()) for n in found]
 
     def describe(self, target: str) -> dict:
         tree = self.snap()
@@ -313,6 +336,14 @@ class Session:
         if not cands:
             raise TargetError("no window of this application has a native menu bar")
         return cands[0].hwnd
+
+    def _native_menu_of(self, node: Node) -> int:
+        """hwnd whose native menu bar `node` (a menu-bar item) belongs to; 0 when the app draws its own menus
+        (WPF, WinForms MenuStrip, Electron), which only their UIA elements open."""
+        try:
+            return self._menu_window(node, None)
+        except TargetError:
+            return 0
 
     def menu(self, path: Optional[str] = None, window: Optional[str] = None) -> dict:
         """List a native menu (or the whole bar) without opening anything on screen."""
@@ -360,9 +391,12 @@ class Session:
             line = line or f"menu {value!r}"
             extra["menu_item"] = item.line()
         elif action in ("click", "expand") and node is not None and A.is_menubar_item(node) \
-                and nativemenu.has_menu(self._menu_window(node, None)) and not A.allows(policy, "keyboard"):
+                and not self._native_menu_of(node):
+            method = A.open_drawn_menu(node, policy)
+        elif action in ("click", "expand") and node is not None and A.is_menubar_item(node) \
+                and not A.allows(policy, "keyboard") and self._native_menu_of(node):
             # Headless: do not pop the menu on screen; show its items instead.
-            hwnd = self._menu_window(node, None)
+            hwnd = self._native_menu_of(node)
             it = nativemenu.resolve(hwnd, node.name)
             method = "native_menu:listed"
             extra["menu_items"] = nativemenu.render(it.children)
@@ -510,10 +544,10 @@ class Session:
         for tr in path:
             st = tr["step"]
             self.act(st["do"], st.get("target"), st.get("value"), timeout=timeout)
-            self.wait_for(f'window "{tr["to"]}"', "exists", timeout)
+            self.wait_for(f'window {quote(tr["to"])}', "exists", timeout)
             done.append(f'{st["do"]} {st.get("value") or st.get("target")} -> "{tr["to"]}"')
         key = self.map.find_screen(screen) or screen
-        win = self._find_one(self.snap(), f'window "{key}"')
+        win = self._find_one(self.snap(), f'window {quote(key)}')
         return {"screen": key, "steps": done or ["already open"],
                 "snapshot": render(win, interactive_only=True, max_nodes=120)}
 
@@ -751,6 +785,12 @@ class Session:
         """All conditions must hold; polls until `timeout` because trees lag behind actions. A read that fails while a
         window closes proves nothing, not even `gone`: read again."""
         deadline = time.time() + float(timeout)
+        for c in conds:
+            if c.get("target") and not REF_RE.match(c["target"].strip()):
+                try:
+                    parse(c["target"])
+                except SelectorError as e:          # waiting can't repair it
+                    return {"ok": False, "results": [f"bad selector {c['target']!r}: {e}"]}
         while True:
             try:
                 tree = self._safe_snap()
@@ -795,6 +835,12 @@ class Session:
         return rec or {}
 
 
+def _single(found: list) -> Optional[Node]:
+    """The one match, or the only visible one of several; None when there is none or it is ambiguous."""
+    vis = found if len(found) == 1 else [n for n in found if not n.offscreen]
+    return vis[0] if len(vis) == 1 else None
+
+
 def _title(w: Node) -> str:
     """Real Win32 caption (SWT reports a product name as the UIA Name of the shell)."""
     return w.title or S.window_text(w.hwnd) or w.name
@@ -836,7 +882,8 @@ def diff(before: Node, after: Node, limit: int = 25) -> list:
     for n in rebuilt:
         k = (n.role, _nm(n.name), n.stable_aid, tuple(n.states()))
         rebuilt_keys[k] = rebuilt_keys.get(k, 0) + 1
-    added = [n for n in added if n not in rebuilt]
+    same = {id(n) for n in rebuilt}
+    added = [n for n in added if id(n) not in same]
     keep_removed = []
     for n in removed:
         k = (n.role, _nm(n.name), n.stable_aid, tuple(n.states()))

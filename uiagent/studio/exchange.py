@@ -111,7 +111,7 @@ def export_script(a: dict, sid: str, revision=None, chats: bool = False, install
         rev = {"revision": view["revision"], "script": view["script"]}
     else:
         rev = SS.revision(a, sid, revision)
-    script = SC.normalize(rev["script"])
+    script = SC.opened(rev["script"])
     script["app"] = {"window": a.get("window") or "", "process": a.get("process") or "",
                      **{k: v for k, v in script["app"].items() if v}}
     sets = [x for x in SS.sets(a, sid) if x["scope"] == "author"]

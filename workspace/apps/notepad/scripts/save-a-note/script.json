@@ -1,0 +1,102 @@
+{
+ "title": "Write a note and save it",
+ "group": "Notes",
+ "status": "verified",
+ "app": {
+  "process": "Notepad.exe",
+  "window": " - Notepad$"
+ },
+ "description": "Opens a new Notepad tab, writes the text, and saves it as a .txt file through File > Save as. UIA and posted window messages only (no physical keyboard or mouse). The file must not exist yet.",
+ "params": [
+  {
+   "name": "text",
+   "label": "Text of the note",
+   "kind": "text",
+   "required": true,
+   "default": "uiagent live test\nWritten through UI Automation, no keyboard or mouse."
+  },
+  {
+   "name": "path",
+   "label": "Save as (full path of the .txt)",
+   "kind": "text",
+   "required": true,
+   "default": "C:\\Users\\Administrator\\AppData\\Local\\uiagent\\sandbox\\notepad-playground\\uiagent-test-note.txt",
+   "target": "window \"Save as\" >> combobox \"File name:\" >> edit",
+   "screen": "Save as"
+  }
+ ],
+ "steps": [
+  {
+   "do": "click",
+   "target": "button#AddButton",
+   "say": "Open a new tab"
+  },
+  {
+   "do": "wait",
+   "target": "tabitem[name^=\"Untitled\"]"
+  },
+  {
+   "do": "set_value",
+   "target": "document \"Text editor\"",
+   "value": "${text}",
+   "say": "Write the note"
+  },
+  {
+   "do": "expect",
+   "target": "tabitem[name$=\". Modified.\"]:selected",
+   "say": "Check that the tab shows the note, not saved yet"
+  },
+  {
+   "do": "click",
+   "target": "menuitem#File",
+   "say": "Open the File menu"
+  },
+  {
+   "do": "click",
+   "target": "menuitem \"Save as\"",
+   "say": "Choose Save as"
+  },
+  {
+   "do": "wait",
+   "target": "window \"Save as\"",
+   "timeout": 15
+  },
+  {
+   "do": "set_value",
+   "target": "window \"Save as\" >> combobox \"File name:\" >> edit",
+   "value": "",
+   "say": "Clear the file name"
+  },
+  {
+   "do": "type",
+   "target": "window \"Save as\" >> combobox \"File name:\" >> edit",
+   "value": "${path}",
+   "say": "Type the file name ${path}"
+  },
+  {
+   "do": "expect",
+   "target": "window \"Save as\" >> combobox \"File name:\" >> edit",
+   "value": "${path}"
+  },
+  {
+   "do": "click",
+   "target": "window \"Save as\" >> button \"Save\""
+  },
+  {
+   "do": "wait",
+   "target": "window \"Save as\"",
+   "state": "gone",
+   "timeout": 15
+  }
+ ],
+ "postcondition": [
+  {
+   "target": "window \"Save as\"",
+   "state": "gone"
+  },
+  {
+   "target": "tabitem[name$=\". Unmodified.\"]:selected",
+   "state": "exists"
+  }
+ ]
+}

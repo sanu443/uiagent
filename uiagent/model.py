@@ -232,11 +232,10 @@ def infer_labels(root: Node) -> None:
     leaves the input's own name empty (or drops it once the field has a value), so
     the label is what keeps a selector like edit[label="Project name"] stable.
     """
-    for n in root.walk():
-        if n.label or n.role not in LABELLED_ROLES or n.parent is None:
+    for i, n in ((i, n) for p in root.walk() for i, n in enumerate(p.children)):
+        if n.label or n.role not in LABELLED_ROLES:
             continue
         sibs = n.parent.children
-        i = sibs.index(n)
         for j in range(i - 1, max(-1, i - 3), -1):
             s = sibs[j]
             if s.role in TEXTLIKE_ROLES and s.name.strip():
@@ -324,13 +323,18 @@ def _compound(n: Node, use_name: bool = True) -> str:
     return s
 
 
-def stable_selector(n: Node, scope: Node) -> str:
+def stable_selector(n: Node, scope: Node, index=None) -> str:
     """Shortest selector (in our grammar) that uniquely finds `n` under `scope`.
 
     Preference: role#id > role "name" > ancestor-anchored chain > :nth().
     Values that change at runtime (value text, refs, coordinates) are never used.
+    `index`: a `selector.Index` of `scope`, for a caller that asks for many selectors of one tree (each one
+    tries several candidates, and without it every try walks the whole tree).
     """
-    from .selector import select  # local import to avoid cycle
+    from .selector import select as _select  # local import to avoid cycle
+
+    def select(scope, sel):
+        return _select(scope, sel, index=index)
 
     def unique(sel: str) -> bool:
         try:
@@ -356,7 +360,7 @@ def stable_selector(n: Node, scope: Node) -> str:
             continue
         a_sel = None
         for ac in ([_compound(anc, False)] if anc.aid and not anc.aid.isdigit() else []) + [_compound(anc)]:
-            if unique_in(scope, ac, anc):
+            if unique_in(scope, ac, anc, index):
                 a_sel = ac
                 break
         if a_sel is None:
@@ -374,10 +378,10 @@ def stable_selector(n: Node, scope: Node) -> str:
     return own
 
 
-def unique_in(scope: Node, sel: str, target: Node) -> bool:
+def unique_in(scope: Node, sel: str, target: Node, index=None) -> bool:
     from .selector import select
     try:
-        r = select(scope, sel)
+        r = select(scope, sel, index=index)
     except Exception:
         return False
     return len(r) == 1 and r[0] is target

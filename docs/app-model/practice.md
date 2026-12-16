@@ -41,7 +41,7 @@ Report: `capabilities_verified`, `attempts`, `tokens`, `capability`, `status`, `
 
 `name`, `goal`, `area`, `params` (`{name: {example, description}}`), `preconditions` (text),
 `steps` (recipe step format: `menu` with `value`, `click`, `set_value`, `select`, `toggle`, `check`,
-`uncheck`, `expand`, `close`, `wait` with `state` exists/gone and `timeout`; targets are uiagent
+`uncheck`, `expand`, `close`, `wait` with `state`, `timeout` and the other keys of a check (`script.STATES`, `script.CHECK_KEYS`; an unknown one fails); targets are uiagent
 selectors), `postcondition` (`[{target, state}]`), `status`, `verified_on`, `screens`, `attempts`,
 `last_failure`. `agent.check_capability` validates the shape before anything runs.
 

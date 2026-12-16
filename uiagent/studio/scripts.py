@@ -64,7 +64,7 @@ def _view(a: dict, sid: str) -> dict:
     d = _dir(a, sid)
     if not (d / FILE).is_file():
         raise KeyError(f"no Script {sid!r}")
-    script = SC.normalize(_read_json(d / FILE, {}))
+    script = SC.opened(_read_json(d / FILE, {}))
     return {"id": sid, "kind": "steps", "script": script, "steps_text": SC.steps_text(script),
             "values": values(a, sid),
             "revision": _head(d), "published": _published(d),
@@ -246,7 +246,7 @@ def delete_set(a: dict, sid: str, scope: str, key: str) -> None:
 def code(a: dict, sid: str) -> str:
     """The generated Python. It names the app's window and process (the Script's own win), as a run and an
     export do, so it attaches when run from a terminal."""
-    script = SC.normalize(_view(a, sid)["script"])
+    script = SC.opened(_view(a, sid)["script"])
     script["app"] = {"window": a.get("window") or "", "process": a.get("process") or "",
                      **{k: v for k, v in script["app"].items() if v}}
     return SC.generate(script)
@@ -299,7 +299,7 @@ def revisions(a: dict, sid: str) -> list:
 
 def revision(a: dict, sid: str, n) -> dict:
     rec = _rev(a, sid, n)
-    script = SC.normalize(rec["script"])
+    script = SC.opened(rec["script"])
     return {**rec, "script": script, "steps_text": SC.steps_text(script)}
 
 
@@ -342,7 +342,7 @@ def compare(a: dict, sid: str, x, y) -> dict:
 
 def content(script: dict) -> str:
     """The same for two Scripts with the same content: what a run record proves something about (repair.py)."""
-    return hashlib.sha256(json.dumps(SC.normalize(script), sort_keys=True).encode()).hexdigest()
+    return hashlib.sha256(json.dumps(SC.opened(script), sort_keys=True).encode()).hexdigest()
 
 
 def rollback(a: dict, sid: str, n) -> dict:
