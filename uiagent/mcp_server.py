@@ -566,7 +566,10 @@ def serve(stdin=None, stdout=None):
     sys.stdout = sys.stderr  # stray prints must never corrupt the protocol stream
     srv = Server(log=default_log())
     try:
+        first = True
         for line in stdin:
+            if first:                   # Windows PowerShell starts redirected stdin with a UTF-8 BOM (code page 65001)
+                line, first = line.lstrip("﻿"), False
             line = line.strip()
             if not line:
                 continue

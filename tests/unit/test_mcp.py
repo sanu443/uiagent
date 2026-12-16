@@ -94,3 +94,17 @@ def test_stdio_server_process_handshake():
     windows = json.loads(lines[2]["result"]["content"][0]["text"])
     assert lines[2]["result"]["isError"] is False
     assert isinstance(windows, list) and all("title" in w for w in windows)     # none on a desktop without windows
+
+
+def test_a_leading_byte_order_mark_is_skipped(monkeypatch):
+    """Windows PowerShell sends a UTF-8 BOM first on redirected stdin (code page 65001): the first message still counts."""
+    import io
+
+    from uiagent import mcp_server
+    monkeypatch.setenv("UIAGENT_LOG", "off")
+    monkeypatch.setattr(mcp_server.sys, "stdout", mcp_server.sys.stdout)       # serve() points sys.stdout at stderr
+    msgs = [{"jsonrpc": "2.0", "id": 1, "method": "ping"}, {"jsonrpc": "2.0", "id": 2, "method": "ping"}]
+    out = io.StringIO()
+    mcp_server.serve(io.StringIO("\ufeff" + "\n".join(json.dumps(m) for m in msgs) + "\n"), out)
+    assert [json.loads(x) for x in out.getvalue().splitlines()] == [{"jsonrpc": "2.0", "id": 1, "result": {}},
+                                                                     {"jsonrpc": "2.0", "id": 2, "result": {}}]

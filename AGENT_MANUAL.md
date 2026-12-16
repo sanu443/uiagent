@@ -537,7 +537,8 @@ same file: `claude -p "<TASK>" --mcp-config FILE --strict-mcp-config --allowedTo
 
 ### `mcp [--background]`
 The MCP server on stdin/stdout (JSON-RPC). An LLM client starts it; a person never runs it by hand.
-It writes one run log per server process (`UIAGENT_LOG=off` switches that off).
+It writes one run log per server process (`UIAGENT_LOG=off` switches that off). One JSON message per line, UTF-8; a byte
+order mark before the first one (Windows PowerShell's piped input) is skipped.
 
 ### `run RECIPE.json`, `run-script X.zip`
 Replay a recorded recipe, or a Script exported from Studio. Exit 0 passed, 1 failed, 2 no app.
