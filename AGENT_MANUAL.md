@@ -448,7 +448,7 @@ GET /api/sessions/NAME
     api GET /api/sessions/npp
 DELETE /api/sessions/NAME
     Ends the session (by force when it doesn't answer within about 13 s): {closed, app_open}. Then it is gone: 404
-    (a killed or ended session stays listed with why, until it is closed).
+    (a killed or ended session stays listed, with `ended` saying why).
     api DELETE /api/sessions/npp
 POST /api/sessions/NAME/kill
     Ends the session's process at once, also in the middle of a call (after a 504): {killed, was_running}; its record
