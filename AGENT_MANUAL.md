@@ -1,9 +1,13 @@
 # UIAGENT(1): agent manual
 
-`uiagent.exe` lets an agent (GitHub Copilot, Claude, a script) use Windows desktop apps for a person: read an app's controls, press,
+uiagent lets an agent (GitHub Copilot, Claude, a program) use Windows desktop apps for a person: read an app's controls, press,
 type and choose in it without showing it, turn the work into a Script that runs with no LLM, and report what went wrong. It finds
 controls by role, name, AutomationId or label in the app's UI Automation (accessibility) tree. It does not use screenshots or screen
 coordinates, and by default it never moves the mouse, presses keys or takes the focus. One folder, no Python, no install.
+
+Its interface is the HTTP API of its **engine**, a local background process: every step costs milliseconds plus the app's own
+time. The command line (`uiagent.exe COMMAND`) and the MCP server are clients of the same engine, for a few steps by hand or
+for an LLM client.
 
 **This file and the exe are all you need.** There is nothing else to read: no source code, no other documentation. Read the section
 of your task, not the whole file. Where the prompt you were given and this manual disagree, the prompt wins.
@@ -12,26 +16,27 @@ of your task, not the whole file. Where the prompt you were given and this manua
 
 | To | Use | Read |
 |---|---|---|
-| see the whole way once, with real output | | WORKED EXAMPLE: NOTEPAD++ |
-| read an app's accessibility tree | `windows`, `snapshot`, `find`, `describe`, `menu` | COMMANDS |
-| check what an app shows while something else drives it: the whole tree as JSON | `tree`, `tree --watch` | COMMANDS |
-| start an app and drive it, one command per step | `call`, `session` | CALL |
-| run a Script that exists, with no LLM | `test`, `operator run` | COMMANDS |
-| write a Script yourself | `call`, `script save`, `script test-run`, `script publish` | WORKED EXAMPLE, SCRIPTS |
-| have an LLM chat write it | `app`, `project`, `chat`, `script`, `params`, `author` | THE WHOLE FLOW |
-| hold that chat by its id: send, wait, answer its Approvals | `chat` | A CONVERSATION BY ID |
-| let uiagent learn the app's screens first | `explore`, `model` | EXPLORATION AND THE APP MODEL |
-| let an LLM client drive the app over MCP | `mcp-config`, `mcp` | COPILOT |
-| get Copilot CLI onto this PC, or see which one runs | `provider install copilot`, `provider status` | COPILOT |
-| keep all of it off the user's screen | `--background`, `background` | BACKGROUND |
-| know what it can't do | | LIMITATIONS |
 | get the exe, or check which build it is | `--version` | GET IT, CHECK THE VERSION |
+| find or start the engine, and call it from PowerShell or Python | `engine.json`, `engine start` | THE ENGINE, THE CONTRACT |
+| understand an error, answer a question (409), read an event stream, pick a long run up again by its id | | THE CONTRACT |
+| look up a route: its body, answer, questions and an example | `/api/...` | API REFERENCE |
+| start an app and drive it tool by tool, several apps at once; end a call that hangs | `/api/sessions` | API REFERENCE, Sessions |
+| read an app's accessibility tree, or watch it change while something else drives the app | `/api/read`; `windows`, `snapshot`, `find`, `describe`, `menu`, `tree` | API REFERENCE, Reads and the tree, COMMANDS |
+| run a Script that exists, with no LLM | `/api/runs`, `.../scripts/SCRIPT/run`; `test`, `operator run` | API REFERENCE, Script files, COMMANDS |
+| write a Script yourself | sessions, `.../scripts`; `call`, `script save`, `script test-run`, `script publish` | WORKED EXAMPLE, SCRIPTS |
+| have an LLM chat write it | `.../chats`, `.../chat`; `chat`, `script`, `params`, `author` | API REFERENCE, Chats, THE WHOLE FLOW |
+| hold that chat by its id: send, wait, answer its Approvals | `chat` | A CONVERSATION BY ID |
+| let uiagent learn the app's screens first | `.../explore`, `.../jobs`; `explore`, `model` | EXPLORATION AND THE APP MODEL |
+| know which MCP tools there are | | MCP TOOLS |
+| let an LLM client drive the app over MCP | `mcp-config`, `mcp` | COPILOT |
+| do a few steps by hand, one command per step | `uiagent.exe COMMAND` | THE COMMAND LINE, CALL |
+| see the whole way once on the command line, with real output | | WORKED EXAMPLE: NOTEPAD++ |
+| get Copilot CLI onto this PC, or see which one runs | `provider install copilot`, `provider status` | COPILOT |
+| keep all of it off the user's screen | `background`, `--background` | BACKGROUND |
+| know what it can't do | | LIMITATIONS |
 | test a release's exe on this PC's apps and report, with no person and no LLM | `uiagent-tests.zip` | RELEASE TESTS |
-| call the engine's HTTP API from a program: find it, errors, questions, event streams | HTTP, `engine start` | THE API |
-| drive apps tool by tool over HTTP, several at once, and end a call that hangs | `/api/sessions` | THE API, Sessions |
-| read an app's tree over HTTP, or watch it change, with no process started per read | `/api/read`, `/api/sessions/NAME/read` | THE API, Reads and the tree |
 | look up a command, its options and exit codes | `COMMAND --help` | COMMAND REFERENCE |
-| look up an MCP tool and its arguments | `call TOOL --help` | COPILOT, COMMAND REFERENCE |
+| look up an MCP tool's arguments | `call TOOL --help` | COMMAND REFERENCE |
 | connect Copilot to the person's account, personal or company (you start it, the person enters a code) | `provider connect copilot`, `provider status`, `provider disconnect` | CONNECT TO COPILOT |
 | sign Claude CLI in for Studio's chats | `provider login claude` | COMMAND REFERENCE |
 | name a control | | SELECTORS |
@@ -41,30 +46,16 @@ of your task, not the whole file. Where the prompt you were given and this manua
 
 Before your first action on an app read RULES FOR THE AGENT; the words used here are explained in HOW IT WORKS.
 
-## SYNOPSIS
-
-```
-uiagent.exe --version
-uiagent.exe COMMAND [ARGUMENTS]            # every command, option, example and exit code: COMMAND REFERENCE
-uiagent.exe COMMAND --help
-```
-
-With no arguments the exe opens its GUI (Studio) in a window. An agent always gives a command.
-
-`--window` takes a regular expression matched against window titles (`--process NAME.exe` also works). In a regular expression
-`+`, `(`, `)`, `.` and `[` need a backslash: `Notepad\+\+`.
-
-In this manual `$u` is the exe: `$u = "$env:LOCALAPPDATA\uiagent\bin\uiagent.exe"`, then `& $u windows`.
-
 ## RULES FOR THE AGENT
 
 1. **Look, act, check.** Read the tree before you act, and use the names and refs you saw there. After every action read what
    changed. "ok" means that the app took the action, not that it had the effect you wanted.
 2. **Never guess a selector in a Script.** Do the step by hand with `call` first, then copy the selector that worked.
 3. **Stay in the background** (`--background`), so that the user can go on working. Close what you started: `background close`.
-4. **Exit code 2 is usually a question for the user**, and nothing was done. Ask, then repeat the command with the flag it names.
-   Don't add `--confirm`, `--force`, `--new-instance`, `--use-open` or `--real` on your own unless your task already answers
-   the question. `--use-open` works in the copy of the app the user has open on their screen: only when they said so.
+4. **A 409 (a command's exit code 2) is a question for the user**, and nothing was done. Ask, then repeat the request with
+   the field its `answer_with` names (the command with the flag it names). Answer `confirm`, `force`, `new_instance`,
+   `use_open` or `confirm_real` (`--confirm`, `--force`, `--new-instance`, `--use-open`, `--real`) yourself only when your
+   task already answers the question. `--use-open` works in the copy of the app the user has open on their screen: only when they said so.
 5. **The user's data is theirs.** Give the app a project, workspace or settings folder of its own (`profile.json`). Never close an
    app or a dialog that you didn't open.
 6. **Ask before anything that can't be undone** or that reaches a device, another person or a server: writing to hardware,
@@ -74,10 +65,13 @@ In this manual `$u` is the exe: `$u = "$env:LOCALAPPDATA\uiagent\bin\uiagent.exe
 ## HOW IT WORKS
 
 ```
-you -- command line or MCP --> uiagent.exe -- UI Automation, window messages --> the app
-                                   |                                (on the user's desktop or a hidden one)
-                                   +-- engine: a background process that keeps apps, chats, Scripts and runs
+you -- HTTP --------------> engine (uiagent.exe, no window) -- a session process per app -- UI Automation --> the app
+you -- command line ------>    (apps, Scripts, chats, runs,                                   window messages   (on the user's
+LLM -- MCP -> uiagent.exe mcp   sessions; 127.0.0.1 only)                                                         desktop or a hidden one)
 ```
+
+The engine keeps everything and starts one session process per app you drive, so a hung app can't stop the engine or the
+other apps. A command is a short-lived client of the engine; `uiagent.exe mcp` drives an app in its own process.
 
 **The accessibility tree.** Windows apps publish their controls for screen readers through Microsoft UI Automation (UIA): a tree
 of windows, buttons, fields, lists and menus with a role, a name, a value and states. uiagent reads that tree and prints it as text:
@@ -106,7 +100,7 @@ After the action it reads the tree again and prints the difference: `+` appeared
 
 **Three words that are easily mixed up:**
 
-- **Headless**: using uiagent through its commands or MCP, without clicking in its GUI (Studio). All of this manual is about that.
+- **Headless**: using uiagent through its API, its commands or MCP, without clicking in its GUI (Studio). All of this manual is about that.
 - **Background run** (`--background`): uiagent and the app are on a second, hidden Windows desktop, so the app's windows never
   appear on the user's screen. Windows gives mouse, keyboard and focus only to the desktop on screen, so an app there can't disturb
   the user.
@@ -138,11 +132,751 @@ sign-in. Copilot CLI comes with uiagent: `provider install copilot` puts GitHub'
 | Parameter | a value of a Script that changes from run to run. A Parameter file is a named set of values |
 | Test run | a run of the newest revision on the playground. An operator run uses the published one |
 | Exploration | uiagent opens the app's menus and dialogs by itself and writes down what it finds: the **App Model** |
-| Engine | the background process behind `app`, `script`, `chat` and the rest. It starts by itself |
+| Engine | the background process whose HTTP API is the interface; also behind `app`, `script`, `chat` and the rest. A command starts it by itself (THE ENGINE) |
 
 **Where things are**, all under `%LOCALAPPDATA%\uiagent\` (ENVIRONMENT says how to move them): `studio\` apps, settings, chats, run
 history; `models\APP\` the App Model, `profile.json` and `scripts\`; `docs\APP\` documents for the LLM about the app; `maps\` the screens
 that `call` and MCP saw; `logs\` run logs; `local\` values of this PC only.
+
+## GET IT
+
+Every release has fixed download URLs. The release `test-latest` always holds the newest test build.
+
+| File | URL |
+|---|---|
+| uiagent, one zip (about 23 MB): `uiagent.exe` (every command and the MCP server), `uiagent-studio.exe` (not for an agent) and `_internal\` | `https://github.com/sanu443/uiagent/releases/download/test-latest/uiagent.zip` |
+| This manual | `https://github.com/sanu443/uiagent/releases/download/test-latest/AGENT_MANUAL.md` |
+| SHA-256 of every file of the release | `https://github.com/sanu443/uiagent/releases/download/test-latest/SHA256SUMS.txt` |
+
+**`uiagent.exe` runs only with the `_internal\` folder beside it**: unpack the whole zip into one folder and move or copy that
+folder, never the exe alone. Everything in this manual is done with `uiagent.exe`. `uiagent-studio.exe` in the same folder is the
+same build as a window program with no console: a person double-clicks it to open Studio. It shares the data and the engine with
+`uiagent.exe` (what one makes, the other sees), and its `--version` is the same line with `studio exe`. On the work PC leave it alone.
+
+The repository is public: no sign-in, no `gh`, no git. `curl.exe` and `tar.exe` are built into Windows 10 and 11.
+
+Download and unpack into `%LOCALAPPDATA%\uiagent\bin`, with the manual (PowerShell, one block):
+
+```powershell
+$b = "$env:LOCALAPPDATA\uiagent\bin"; $r = "https://github.com/sanu443/uiagent/releases/download/test-latest"
+foreach ($f in 'uiagent.zip','AGENT_MANUAL.md') { curl.exe -fL --retry 3 --create-dirs -o "$b\$f" "$r/$f" }
+Remove-Item "$b\_internal" -Recurse -Force -ErrorAction SilentlyContinue      # the old version's files
+tar.exe -xf "$b\uiagent.zip" -C $b
+& "$b\uiagent.exe" --version
+```
+
+If `curl.exe` is blocked, the same with PowerShell: `Invoke-WebRequest -UseBasicParsing -OutFile "$b\uiagent.zip" <URL>`; if
+`tar.exe` is, `Expand-Archive -Force "$b\uiagent.zip" $b`. With GitHub CLI:
+`gh release download test-latest -R sanu443/uiagent -p uiagent.zip -p AGENT_MANUAL.md -D "$env:LOCALAPPDATA\uiagent\bin" --clobber`, then unpack.
+
+Unpacking overwrites the old version. It fails if the old one is still running (an MCP server that an LLM
+client started, a Studio window, the engine: `uiagent.exe engine stop`, a session: `uiagent.exe session detach`): close that first (`Get-Process uiagent | Stop-Process` only if you
+started it).
+
+**Python on this PC instead?** With Python 3.12 or newer and pywinauto installed, a checkout of the uiagent repository runs the
+same commands as `py -m uiagent <command>` (from its folder), as fast as the exe. Only when your task says so: the release is the
+build above.
+
+## CHECK THE VERSION
+
+```
+uiagent.exe --version
+uiagent 3f2a9c1 Release loop: names-only log mode (exe, built 2026-12-15 14:02 UTC)
+```
+
+The short hash is the git commit the exe was built from. Put it in every report. `(+ local changes)`
+after the subject means the developer built from uncommitted code (not a normal release). `(exe, …)` is `uiagent.exe`;
+`(studio exe, …)` is `uiagent-studio.exe` of the same build (GET IT).
+
+## THE ENGINE: FIND OR START IT
+
+The **engine** is a uiagent process with no window that holds everything: apps, Scripts, chats, runs, jobs and the
+sessions on target apps. There is one per data folder. Its HTTP API is the interface; the commands, Studio's page and the
+release tests are its clients. A request costs a few milliseconds plus the app's own time; a command costs a process start
+(about 0.3 s, 0.7 s with the engine) on top.
+
+**Find it.** While it runs, `engine.json` in the data folder (`UIAGENT_STUDIO_DIR`, default `%LOCALAPPDATA%\uiagent\studio`)
+says `{url, pid, data_dir, started_by, version, desktop}`. The file may be left from an engine that ended: `GET /api/engine`
+at that `url` tells.
+
+**Start it.** `uiagent.exe engine start` starts one when none answers and prints where it is (`--json`: the same fields;
+`--background`: on the hidden desktop, so the apps it starts never show). Any command that needs the engine starts it too.
+It listens on `127.0.0.1` only, port 8770 (`UIAGENT_STUDIO_PORT`) or a free one when that is taken; it is never reachable
+from another PC. `uiagent.exe engine stop` (or `POST /api/engine/stop`) ends it.
+
+```powershell
+$u = "$env:LOCALAPPDATA\uiagent\bin\uiagent.exe"
+& $u engine start --background --json                     # {"url": "http://127.0.0.1:8770", "desktop": "uiagent-...", ...}
+$e = Get-Content "$env:LOCALAPPDATA\uiagent\studio\engine.json" | ConvertFrom-Json
+Invoke-RestMethod "$($e.url)/api/engine"                   # .api: the contract's version (1), .pid, .desktop, .busy
+```
+
+A first session on an app, in four calls (the helper `api` is in THE CONTRACT; every route is in API REFERENCE):
+
+```powershell
+api POST /api/sessions/npp/attach @{args = @{process = "notepad++.exe"}; background = $true}  # .ok, .result.window
+api POST /api/sessions/npp/call/ui_snapshot @{args = @{interactive_only = $true}}           # .result: the outline with [eN]
+api POST /api/sessions/npp/call/ui_act @{args = @{action = "click"; target = "e12"}}        # .result: method, the change
+api DELETE /api/sessions/npp                                                                # the app stays open
+```
+
+## THE CONTRACT
+
+What every route promises. A route, its fields and its questions keep their meaning while `api` (in `GET /api/state` and
+`GET /api/engine`) stays 1; a later build may add routes, fields, event types and questions. Ignore fields you don't know.
+
+**Requests.** JSON bodies (UTF-8). Every request that is not a GET carries the header `X-Studio: 1`, and every request names
+the host `127.0.0.1` or `localhost`; else 403. A GET never changes anything. Values in a path are the ids the engine gave
+(`notepad-plus-plus`, `new-tab`, `20261216-140233-123`); in this manual they are written in CAPITALS: `APP`, `SCRIPT`, `RUN`.
+
+**Answers and errors.** 200 with JSON, or an event stream (below), or a zip for the export routes. An error is JSON with
+`error`, a sentence:
+
+| Status | Meaning |
+|---|---|
+| 400 | refused: a wrong value, a turn already running, a run that could not start. A step-list run with invalid Parameter values also has `errors: {NAME: message}` |
+| 403 | the `X-Studio` or Host check |
+| 404 | no such route, app, Script, chat, job, session or operation |
+| 409 | a **question** (below): nothing was done |
+| 500 | a bug in uiagent; report it with the build's `--version` |
+| 504 | a session's tool call did not answer within the request's `timeout` (Sessions) |
+
+A tool call that failed in the app is no error: 200 with `{ok: false, error}`, as over MCP.
+
+**Questions.** A 409 asks something first and did nothing. Its body has `error` (the question in words), `asks` (the key
+naming it, also present with its data) and `answer_with` (the request field that answers it; null when none does). Ask the
+user, then send the same request again with that field. Never answer a question on your own unless your task already does.
+
+| `asks` | `answer_with` | Asked when |
+|---|---|---|
+| `danger` | `confirm` | a run has steps the App Model marks dangerous. Data: `[{index, text, why}]` |
+| `project_open` | `switch` (`open`, `restart`, `here`) | the app shows another or an unknown Project. Data: `{open, target, can_open, warning}` |
+| `no_playground`, `real_project` | `confirm_real` | a Test run would act on a real Project. Data: `{warning}` |
+| `already_open` | `new_instance`, or `use_open` when the body has `user_desktop` | the app is open on the user's desktop; `new_instance: true` starts a second copy on the hidden desktop, `use_open: true` works in the user's copy (only when the user said so) |
+| `needs_app`, `needs_project` | `app_path`, `project_path` (query) | an imported Script's app or Project is not known here |
+| `needs_app_model` | none | repair needs the App Model: explore or import it first |
+| `connected` | `again` | Copilot is already connected |
+| `in_use` | `force` | stopping an engine that a window or work is using |
+
+"Explore this app first?" is no 409 but a standing question of its own: `GET /api/apps/APP/explore-first` says
+`{app_model, answer}`; it is asked when `app_model` is false and `answer` null. Ask the user before a chat, a run or a
+session on that app, and `POST` the answer (`yes` or `no`) to the same route.
+
+**Event streams.** A route that streams answers `text/event-stream`: frames `data: {JSON}` and a blank line, the event's name
+in its `type`. A stream ends with `done` (or `exit` for a Python Script or a Script file; a failed Test run adds `repair`
+after its `done`), then the connection closes. A stream cut before that means the engine went away.
+
+**Long operations.** A Script run, a Python Script run, a Script file run, a chat turn, the tree watch and a job belong to
+the engine, not to the request that started them. Start one with `"wait": false` and get `{id}` at once (without it the
+answer is the event stream itself, with the id in the header `X-Operation`). Then read its events from any point
+(`GET /api/operations/ID/events?after=N`; each frame has `id: N`), its state (`running`, then `done`, `failed` or
+`cancelled`; `done` means it ran to its end, whether a Script passed is `result.ok`) and cancel it. A reader that goes
+away stops reading; only cancel stops the work. An ended operation is kept 30 minutes. A job has the same shape under
+its own routes (Exploration).
+
+**The helper `api`.** Every example in API REFERENCE is a call of this function. PowerShell 7 and Windows PowerShell 5.1:
+
+```powershell
+$e = Get-Content "$env:LOCALAPPDATA\uiagent\studio\engine.json" | ConvertFrom-Json
+function api($method, $path, $body, $out) {
+    $a = @{ Method = $method; Uri = "$($e.url)$path"; Headers = @{ "X-Studio" = "1" }; UseBasicParsing = $true }
+    if ($body -is [IO.FileInfo]) { $a.ContentType = "application/zip"; $a.InFile = $body.FullName }
+    elseif ($null -ne $body) { $a.ContentType = "application/json; charset=utf-8"
+                               $a.Body = [Text.Encoding]::UTF8.GetBytes((ConvertTo-Json $body -Depth 20 -Compress)) }
+    if ($out) { $a.OutFile = $out }
+    try { Invoke-RestMethod @a }
+    catch { $m = $_.ErrorDetails.Message; if (-not $m) { throw }; try { $m | ConvertFrom-Json } catch { @{ error = $m } } }
+}
+api GET /api/state                                          # .api, .apps, .settings
+api POST /api/apps @{ name = "Notepad++"; exe = "C:\Program Files\Notepad++\notepad++.exe" }
+$r = api POST /api/apps/notepad/scripts/new-tab/run @{ values = @{ text = "Hi" }; wait = $false }
+if ($r.asks) { "question: $($r.error) - answer with $($r.answer_with)" }
+```
+
+An error comes back as its JSON body (`error`, and `asks` for a question); no engine at that `url` throws. A stream comes back as its text once it ended. A
+zip goes to the file `$out` names: `api GET /api/apps/notepad/model/export $null model.zip`; a zip to send is a file:
+`api POST /api/apps/notepad/model/import (Get-Item model.zip)`.
+
+The same in Python 3, standard library only (`api("POST", "/api/apps", {"name": ...})` for `api POST /api/apps @{name = ...}`):
+
+```python
+import json, os, urllib.error, urllib.request
+
+E = json.load(open(os.path.expandvars(r"%LOCALAPPDATA%\uiagent\studio\engine.json"), encoding="utf-8"))
+_open = urllib.request.build_opener(urllib.request.ProxyHandler({})).open          # local: never through a proxy
+
+def api(method, path, body=None):
+    """JSON in, JSON out (bytes for a zip); an error or a question is returned as its body, like the answer."""
+    zip_ = isinstance(body, bytes)
+    data = body if zip_ else None if body is None else json.dumps(body).encode("utf-8")
+    req = urllib.request.Request(E["url"] + path, data, method=method, headers={
+        "X-Studio": "1", "Content-Type": "application/zip" if zip_ else "application/json"})
+    try:
+        with _open(req, timeout=3600) as r:
+            raw, kind = r.read(), r.headers.get_content_type()
+    except urllib.error.HTTPError as e:
+        raw, kind = e.read(), "application/json"
+    if kind == "application/zip":
+        return raw
+    try:
+        return json.loads(raw) if kind == "application/json" else raw.decode("utf-8")
+    except ValueError:
+        return {"error": raw.decode("utf-8", "replace")}
+
+def events(path):
+    """A stream's events as they come: for ev in events(f"/api/operations/{op}/events?after=0"): ..."""
+    req = urllib.request.Request(E["url"] + path, headers={"Accept": "text/event-stream"})
+    with _open(req, timeout=3600) as r:
+        for line in r:
+            if line.startswith(b"data: "):
+                yield json.loads(line[6:])
+
+op = api("POST", "/api/runs", {"command": "test", "target": "notepad-plus-plus/new-tab", "background": True, "wait": False})
+for ev in events(f"/api/operations/{op['id']}/events?after=0"):
+    print(ev["type"], ev.get("text", ""))
+print(api("GET", f"/api/operations/{op['id']}")["result"])      # {code, ok, seconds, log, report?}
+```
+
+**From a checkout of uiagent's source** (Python with pywinauto, only when your task says so): `uiagent.studio.client.Client`
+is the client every command uses (`Client().get("/api/apps/{}/scripts", app)`, `post`, `delete`, `stream`, `follow`; it
+starts the engine when none runs; `ApiError(status, data)` for an error answer, `EngineError` when no engine answers), and
+`uiagent.session.Session` drives an app in your own process with no engine (`attach`, `snapshot`, `act`; the MCP tools
+are its methods). The exe has neither: there, use HTTP.
+
+## API REFERENCE
+
+Every route of the engine, by task. A route is `METHOD /api/path`, then its body or query (`?` marks a field that may be
+left out), what it does and answers, and an example with the helper `api` (THE CONTRACT). Placeholders are in CAPITALS.
+The examples use the app `notepad`, the Script `new-tab` and the session `npp`.
+
+### The engine, settings and this PC
+
+The engine itself, the settings that every app shares, and what the PC has. The command line's `engine`, `settings` and
+`app find` groups use these.
+
+```
+GET /api/state
+    The settings, the registered apps, the providers' sign-in (fast), the build's `version` and `api`, the
+    contract's version.
+    api GET /api/state
+GET /api/engine
+    This engine: {url, pid, data_dir, started_by, version, desktop, api, windows, busy}. `busy` names the work it
+    does now. With `Accept: text/event-stream` it is held open and counts as an open window (Studio's page).
+    api GET /api/engine
+POST /api/engine/stop   {force?}
+    Stops the engine and its sessions, chats and runs. 409 `in_use` while a window is open, work is running or the
+    user started it, until `force: true`.
+    api POST /api/engine/stop @{force = $false}
+POST /api/settings   {KEY: VALUE, ...}
+    Changes settings (the keys are in `GET /api/state`'s `settings`): the whole settings back. 400 naming the key when
+    one is unknown or its value wrong, and then nothing is saved.
+    api POST /api/settings @{provider = "claude"}
+GET /api/tools
+    The MCP tools as Studio's chat offers them: {tools: [{name, description, kind: read|act}]}.
+    api GET /api/tools
+GET /api/programs?q=TEXT
+    Programs on this PC whose name contains TEXT, best first, ready to register: {programs: [{name, exe, process,
+    window, source}]}.
+    api GET "/api/programs?q=notepad"
+POST /api/pick   {kind: file|folder, start?}
+    Opens Windows' own file or folder dialog on the user's desktop and answers {path} (null when cancelled). For
+    Studio's page; an agent types the path instead. 400 on an engine on the hidden desktop.
+    api POST /api/pick @{kind = "folder"}
+```
+
+### Apps
+
+A registered app: its exe, process name and window title pattern, where its App Model and documents are. Its id (`APP`) is
+in every route below. `app add`, `app change`, `app forget` and `app sample` use these.
+
+```
+POST /api/apps   {id?, name, exe, process?, window?, model_dir?, docs_dir?, research?}
+    Registers an app (with `id`: changes it) and answers it. `exe` may be a URI (`ms-settings:`). `research: true` on
+    an app never explored starts web research and a Survey as a job: the answer has `job`.
+    api POST /api/apps @{name = "Notepad"; exe = "C:\Windows\notepad.exe"; window = "Notepad$"}
+POST /api/apps/sample
+    Registers the Eclipse sample App Model that comes with uiagent (id `eclipse-sample`) and answers the app.
+    api POST /api/apps/sample
+DELETE /api/apps/APP
+    Forgets the app; its App Model, Scripts and documents stay on disk: {ok}.
+    api DELETE /api/apps/notepad
+POST /api/apps/APP/reveal
+    Opens the App Model folder in Explorer on the user's desktop (for Studio's page): {ok}.
+    api POST /api/apps/notepad/reveal
+```
+
+### Sessions: drive an app tool by tool
+
+A session keeps one app attached, with its `[eN]` refs and input policy, in a process of its own; you call any MCP tool
+(MCP TOOLS) in it by name. They are the same sessions as `uiagent.exe call` and `session`: each side sees and calls the
+other's. A session ends when its app closes, after `idle` minutes without a call (default 120), or when you close or kill
+it; closing or killing never closes the app.
+
+- `result` is the tool's JSON, else its text; a screenshot is `{image: BASE64, mime_type}`. A tool that failed is 200 with
+  `ok: false` and `error`. A check that does not hold is `ok: true` with `result.ok: false`.
+- `background: true` puts the session (and an app it launches) on the hidden desktop. Launching an app that is open on the
+  user's desktop is the 409 `already_open`: ask the user, then send `new_instance: true` **inside `args`**.
+- `policy` (`no-input` default, `keyboard`, `mouse`) is set right after attaching; `cap` lowers the highest policy for this
+  call (never above the engine's `UIAGENT_MAX_POLICY`). `cwd`: an absolute folder that relative paths in `args` mean.
+- `timeout`: seconds this request waits for the tool (default 300; 0 = no limit). Past it: 504 `{error, timed_out: true,
+  session}`; the session is still busy with that call (an app whose tree does not answer): kill it, then attach again.
+  Other sessions and the engine keep answering.
+- An app whose windows don't answer is refused before a read or an action touches it: `{ok: false, error}` saying
+  `does not answer` (LIMITATIONS). Wait and try again; nothing was done in the app.
+- On a big app, `ui_act` with `"changes": false` in `args` reads only the control it acted on (no change report): a step
+  costs the action, not two reads of the whole app.
+- Check "explore this app first?" (THE CONTRACT) before `start`.
+
+```
+POST /api/sessions/NAME/attach   {args, background?, idle?, policy?, cwd?, cap?, timeout?}
+    Starts the session NAME (when none runs) and calls `ui_attach` with `args` (`window`, `process`, `pid`, `launch`,
+    `new_instance`, ...): {ok, result | error, session}; `session` is its record, as `GET /api/sessions/NAME` shows it.
+    api POST /api/sessions/npp/attach @{args = @{process = "notepad++.exe"}; background = $true}
+POST /api/sessions/NAME/start   {args, background?, idle?, policy?, cwd?, cap?, timeout?}
+    The same with `ui_start` (`args`: `app`, a registered app's id or name; `new_instance`; `explore`).
+    api POST /api/sessions/ecl/start @{args = @{app = "eclipse"}; background = $true}
+POST /api/sessions/NAME/call/TOOL   {args, cwd?, cap?, timeout?}
+    Calls one MCP tool in the session: {ok, result} or {ok: false, error}; `ended` when the app closed. 404: no such
+    session or tool.
+    api POST /api/sessions/npp/call/ui_act @{args = @{action = "click"; target = "e12"}; timeout = 60}
+GET /api/sessions
+    Every session, ended ones with why: {sessions: [{name, running, desktop, process, app_pid, window, ended}]}.
+    Read sessions (below) are named `read-...`.
+    api GET /api/sessions
+GET /api/sessions/NAME
+    One of those.
+    api GET /api/sessions/npp
+DELETE /api/sessions/NAME
+    Ends the session (by force when it doesn't answer within about 13 s): {closed, app_open}. Then it is gone: 404
+    (a killed or ended session stays listed, with `ended` saying why).
+    api DELETE /api/sessions/npp
+POST /api/sessions/NAME/kill
+    Ends the session's process at once, also in the middle of a call (after a 504): {killed, was_running}; its record
+    says `ended: "killed"`.
+    api POST /api/sessions/npp/kill
+```
+
+### Reads and the tree
+
+What the reading commands (`windows`, `snapshot`, `find`, `describe`, `menu`, `tree`) print, over HTTP. The answer's
+`result` is what the command prints with `--json` (for `tree`: its line; its fields are in COMMANDS, `tree`). A read is
+answered by a session that stays warm, so it costs the read only, never the start of a process.
+
+- `WHAT` and its `args`: `windows` `{filter}` (names no app); `snapshot` `{root, interactive, offscreen, max_nodes}` ->
+  `{snapshot: TEXT}`; `find` `{selector, limit}`; `describe` `{selector}`; `menu` `{path}`; `tree` `{}`.
+- Naming the app opens a **read session** for it (named `read-...`), on the hidden desktop with `background: true`; later
+  reads of that app reuse it. It ends with its app, or after 30 minutes without a read.
+- No such app, a selector that finds nothing, an app that does not answer: 200 `{ok: false, error}`. A password field's
+  value is never in an answer. 404: no such read. 504 past `timeout` (Sessions).
+
+```
+POST /api/read/WHAT   {window | process | pid, background?, wait_window?, args?, timeout?}
+    Reads the app named in the body (`window`: a title regex; `wait_window`: seconds for its window, default 5):
+    {ok, result | error, session}; `session`: the read session that answered, as `GET /api/sessions` lists it.
+    api POST /api/read/find @{process = "notepad++.exe"; background = $true; args = @{selector = 'button "Close"'}}
+POST /api/sessions/NAME/read/WHAT   {args?, timeout?}
+    The same read in your own session, with its `[eN]` refs: {ok, result | error}. It waits for the session's current call.
+    api POST /api/sessions/npp/read/snapshot @{args = @{interactive = $true}}
+POST /api/read/tree/watch   {window | process | pid, background?, seconds?, interval?, wait?}
+    Watches the whole tree as a long operation (kind `watch`): it reads every `interval` seconds (default 0.2) and has a
+    `tree` event (the `tree` line plus `type`) each time the tree differs from the last one, then `done {reason, trees,
+    reads, unreadable}`, also its `result`. `reason`: `closed` (the app ended), `time` (`seconds` over), `cancelled`, or
+    `ended` (its session ended otherwise: `why`). A moment the tree can't be read counts in `unreadable`; it goes on.
+    api POST /api/read/tree/watch @{process = "notepad++.exe"; background = $true; seconds = 600; wait = $false}
+```
+
+### Long operations
+
+Runs, chat turns and tree watches by their id (THE CONTRACT, Long operations): their state, their events from any point,
+cancel. The commands `operator run`, `script test-run`, `python run` and `chat` follow theirs through these.
+
+```
+GET /api/operations
+    The operations the engine holds, newest first: {operations: [...]}, each as below.
+    api GET /api/operations
+GET /api/operations/ID
+    {id, kind, title, app, state, cancelled, result, events, started, ended}. `kind`: run, python, file, turn, watch.
+    `result`: a Script run {ok, failed_step, run, seconds}; a Python or file run {code, ok, seconds, ...}; a turn
+    {ended, stats}; a watch its `done`. A failed one has `result.error`.
+    api GET "/api/operations/$($r.id)"
+GET /api/operations/ID/events?after=N
+    Its events after the N-th (or the header `Last-Event-ID: N`) as an event stream, each frame with `id: N`, live
+    until it ends. `after=0` or none: from the first.
+    api GET "/api/operations/$($r.id)/events?after=0"
+POST /api/operations/ID/cancel
+    Stops it: a run after its current step, a process at once: {cancelled, operation}; `cancelled` is false when it
+    had ended.
+    api POST "/api/operations/$($r.id)/cancel"
+```
+
+### Script files: test, run-script, run-py
+
+A Script file run by the engine, as the commands `test`, `run-script` and `run-py` run it, without a process of yours.
+
+```
+POST /api/runs   {command, target, cwd?, params?, set?, background?, new_instance?, use_open?, start?, goal?, strict?, names_only?, log?, wait?}
+    Runs a Script file as a long operation (kind `file`). `command`: `test` (a step-list Script, `target` a file or
+    `APP/SCRIPT` of the workspace), `run-script` (an exported zip; `set`: one of its Parameter files) or `run-py` (a
+    Python Script). A relative `target` is read from `cwd`, your folder. `params`: {NAME: VALUE}. `start`, `goal`,
+    `strict`, `names_only`, `log` are `test`'s options. Events: `line {text}` per printed line, `step {index, ok,
+    seconds, name}`, `exit {code, seconds}`. Result: {code, ok, seconds, log?, report?, question?}: `code` is the
+    command's exit code (0 passed, 1 a step failed, 2 not found or a question), `log` `test`'s sanitized run log,
+    `report` its failure report. 404: no such file. 409 `already_open` before anything runs; a `run-py` Script names
+    no app, so its own run asks (`result.question`).
+    api POST /api/runs @{command = "test"; target = "notepad-plus-plus/new-tab"; start = $true; background = $true; wait = $false}
+```
+
+### Step-list Scripts: write, publish, share
+
+A Script is a step list in JSON (SCRIPTS). Each save is a new revision; one revision is published, and Operators run that
+one. The `script` and `operator` groups use these. `SCRIPT` is the Script's id.
+
+```
+GET /api/apps/APP/scripts
+    The app's Scripts: step-list ones {id, kind: "steps", title, group, revision, published, ...} and Python ones
+    {path, kind: "python", ...}.
+    api GET /api/apps/notepad/scripts
+POST /api/apps/APP/scripts   {script}
+    Creates a step-list Script: {id, script, steps_text, values}. 400 names what is wrong with the step list.
+    api POST /api/apps/notepad/scripts @{script = (Get-Content new-tab.json -Raw | ConvertFrom-Json)}
+GET /api/apps/APP/scripts/SCRIPT
+    The Script {id, script, steps_text, revision, published, needs_passing_run?, not_verified_on_version?, ...}.
+    api GET /api/apps/notepad/scripts/new-tab
+POST /api/apps/APP/scripts/SCRIPT   {script}
+    Saves it as a new revision and answers it.
+    api POST /api/apps/notepad/scripts/new-tab @{script = $s}
+DELETE /api/apps/APP/scripts/SCRIPT
+    Removes the Script; its chats go back to the app's chats: {ok}.
+    api DELETE /api/apps/notepad/scripts/new-tab
+GET /api/apps/APP/scripts/SCRIPT/revisions
+    Its revisions, newest first: {revisions: [{revision, at, source, chat, from?, title, published}]}.
+    api GET /api/apps/notepad/scripts/new-tab/revisions
+GET /api/apps/APP/scripts/SCRIPT/revisions/N
+    Revision N: {script, steps_text, ...}.
+    api GET /api/apps/notepad/scripts/new-tab/revisions/1
+GET /api/apps/APP/scripts/SCRIPT/compare?a=N&b=M
+    The difference between two revisions (`b` left out: the current draft): {diff: [{op, text}]}.
+    api GET "/api/apps/notepad/scripts/new-tab/compare?a=1&b=2"
+POST /api/apps/APP/scripts/SCRIPT/rollback   {revision}
+    Saves revision N again as the newest revision and answers the Script.
+    api POST /api/apps/notepad/scripts/new-tab/rollback @{revision = 1}
+POST /api/apps/APP/scripts/SCRIPT/publish   {revision?}
+    Publishes a revision (default: the newest). 400 when it is the agent's repair and no run of it passed.
+    api POST /api/apps/notepad/scripts/new-tab/publish @{}
+GET /api/apps/APP/scripts/SCRIPT/published
+    The published revision, as `GET .../SCRIPT` answers a Script. 404 when none is.
+    api GET /api/apps/notepad/scripts/new-tab/published
+GET /api/apps/APP/published
+    What Operators may run: the published Scripts {scripts: [{id, title, group, revision}]}.
+    api GET /api/apps/notepad/published
+GET /api/apps/APP/scripts/SCRIPT/chats
+    The Script's chats (Chats), newest first: {chats: [...]}.
+    api GET /api/apps/notepad/scripts/new-tab/chats
+GET /api/apps/APP/scripts/SCRIPT/code
+    The Python that the step list becomes ("Show code"): {code}.
+    api GET /api/apps/notepad/scripts/new-tab/code
+GET /api/apps/APP/scripts/SCRIPT/export?revision=N&chats=1
+    The Script as one zip (header `X-App-Version`): the published revision unless `revision` (a number or `draft`), the
+    Author's Parameter files, the generated Python; its chats only with `chats=1`. `run-script` runs such a zip.
+    api GET /api/apps/notepad/scripts/new-tab/export $null new-tab.uiagent-script.zip
+POST /api/scripts/import?app=APP&app_path=EXE&project_path=FOLDER
+    Body: such a zip. Imports it: {app, script, title, revision, published, project, chats, not_verified_on_version}.
+    409 `needs_app` when no registered app matches (send `app_path`), `needs_project` for a Project's Script with no
+    matching Project (send `project_path`). Operator Parameter files on this PC are never touched.
+    api POST /api/scripts/import (Get-Item new-tab.uiagent-script.zip)
+POST /api/apps/APP/scripts/SCRIPT/values   {values}
+    Saves the values of the default Parameter file and answers the Script. 400, and nothing saved, for a
+    Parameter the Script doesn't have or a checkbox value that is neither true nor false.
+    api POST /api/apps/notepad/scripts/new-tab/values @{values = @{text = "Hello"}}
+```
+
+### Parameters and runs of a step-list Script
+
+The typed Parameters of a Script, its Parameter files (named sets of values: the Author's ship with the Script, an
+Operator's stay on this PC), the preview, the run and its record. `params`, `operator run`, `operator history` and
+`script test-run` use these.
+
+```
+GET /api/apps/APP/scripts/SCRIPT/form?published=1&set=SCOPE/KEY&project=PROJECT
+    The Parameter form without touching the app: {params: [{name, kind, label, required, options, options_from, ...}],
+    groups, sets, set, values}. Live options come from the cached Project profile (`options_note` says so).
+    api GET "/api/apps/notepad/scripts/new-tab/form?published=1"
+POST /api/apps/APP/scripts/SCRIPT/form   {published?, set?, project?}
+    The same, reading the running app's lists for live options.
+    api POST /api/apps/notepad/scripts/new-tab/form @{published = $true}
+POST /api/apps/APP/scripts/SCRIPT/preview   {set?, values?, published?, project?}
+    What a run would do, with nothing run and no LLM: {ok, errors: {NAME: message}, values, steps: [{text, danger?}],
+    danger: [{index, text, why}], revision}.
+    api POST /api/apps/notepad/scripts/new-tab/preview @{values = @{text = "Hi"}}
+GET /api/apps/APP/scripts/SCRIPT/sets
+    Its Parameter files: {sets: [{scope: author|operator, id, name, values, default}]}.
+    api GET /api/apps/notepad/scripts/new-tab/sets
+POST /api/apps/APP/scripts/SCRIPT/sets   {scope, name, values?, default?, by?}
+    A new Parameter file in `scope` (`author` or `operator`); `default: true` makes it the one a run uses when none is
+    named. 400, and nothing saved, for a value of a Parameter the Script doesn't have or a checkbox value that is
+    neither true nor false.
+    api POST /api/apps/notepad/scripts/new-tab/sets @{scope = "operator"; name = "Bench"; values = @{text = "B"}}
+POST /api/apps/APP/scripts/SCRIPT/sets/SCOPE/KEY   {name?, values?, default?, by?}
+    Renames it, changes its values or makes it the default; the same 400 as above.
+    api POST /api/apps/notepad/scripts/new-tab/sets/operator/bench @{default = $true}
+DELETE /api/apps/APP/scripts/SCRIPT/sets/SCOPE/KEY
+    Removes it: {ok}.
+    api DELETE /api/apps/notepad/scripts/new-tab/sets/operator/bench
+POST /api/apps/APP/scripts/SCRIPT/run   {set?, values?, published?, test?, project?, confirm?, switch?, confirm_real?, new_instance?, use_open?, wait?}
+    Runs the Script as a long operation (kind `run`): starts the app when it isn't running (on the Project when the
+    profile says how) and records the run on this PC. `published: true` runs the published revision (an Operator's
+    run), `test: true` a Test run of the newest one on the playground Project. Before anything runs: 400 with
+    `errors` on invalid values; the questions `danger`, `project_open`, `no_playground`, `real_project`,
+    `already_open`. Events: `status {text}`, `start`, `step {index, text, ok, seconds, expected?, found?, change?}`,
+    `done {ok, failed_step, run}`, and after a failed Test run `repair {chat}` (the failure put into the Script's chat).
+    api POST /api/apps/notepad/scripts/new-tab/run @{published = $true; values = @{text = "Hi"}; wait = $false}
+GET /api/apps/APP/scripts/SCRIPT/runs
+    This PC's runs of it, newest first: {runs: [{id, at, title, revision, published, set, values, test, ok, failed_step, seconds, ...}]}.
+    api GET /api/apps/notepad/scripts/new-tab/runs
+GET /api/apps/APP/scripts/SCRIPT/runs/RUN
+    One run with its steps (`expected`, `found` and the change of a failed one).
+    api GET /api/apps/notepad/scripts/new-tab/runs/20261216-140233-123
+POST /api/apps/APP/scripts/SCRIPT/runs/RUN/repair   {provider?}
+    "Repair with agent": a new Script chat whose next message (even empty) sends the failure to the agent; answers the
+    chat. 409 `needs_app_model`.
+    api POST /api/apps/notepad/scripts/new-tab/runs/20261216-140233-123/repair @{provider = "claude"}
+```
+
+### Python Scripts of an app
+
+A Python Script is a `.py` file in the app's Scripts folder, run by uiagent's own Python. `PATH` is its path there,
+given as the query `path`. The `python` group uses these.
+
+```
+GET /api/apps/APP/script?path=PATH
+    One Python Script: {path, code, meta, param_values, param_file}.
+    api GET "/api/apps/notepad/script?path=ungrouped/hello.py"
+POST /api/apps/APP/script   {code, meta?, path?, param_values?}
+    Saves it (`path` left out: GROUP/TITLE.py from `meta`) and answers it as above.
+    api POST /api/apps/notepad/script @{code = (Get-Content hello.py -Raw); meta = @{title = "Hello"}}
+DELETE /api/apps/APP/script?path=PATH
+    Removes it: {ok}.
+    api DELETE "/api/apps/notepad/script?path=ungrouped/hello.py"
+POST /api/apps/APP/script/params   {path, values}
+    Saves the Parameter file beside it (the values it runs with) and answers the Script.
+    api POST /api/apps/notepad/script/params @{path = "ungrouped/hello.py"; values = @{who = "Ana"}}
+POST /api/apps/APP/script/run   {path, params?, new_instance?, use_open?, wait?}
+    Runs it as a long operation (kind `python`): events `line {text}`, `step {ok, seconds, name}`, `exit {code,
+    seconds}`. 409 `already_open`.
+    api POST /api/apps/notepad/script/run @{path = "ungrouped/hello.py"; params = @{who = "Bea"}; wait = $false}
+```
+
+### Projects
+
+A Project is a folder or file the app opens; the **playground** is the one tests may change. The `project` group uses
+these. `PROJECT` is its id.
+
+```
+GET /api/apps/APP/projects
+    The app's Projects: {projects: [{id, name, path, playground}]}.
+    api GET /api/apps/eclipse/projects
+POST /api/apps/APP/projects   {path, name?, playground?}
+    Imports a Project and starts its read-only Project Exploration: the Project with its `job`.
+    api POST /api/apps/eclipse/projects @{path = "D:\ws\demo"; playground = $true}
+GET /api/apps/APP/projects/PROJECT
+    {project, scripts (its own), recent (general Scripts run on it)}.
+    api GET /api/apps/eclipse/projects/demo
+POST /api/apps/APP/projects/PROJECT   {name?, playground?}
+    Changes it and answers it.
+    api POST /api/apps/eclipse/projects/demo @{playground = $false}
+DELETE /api/apps/APP/projects/PROJECT
+    Forgets it (400 while it has Scripts); its files stay: {ok}.
+    api DELETE /api/apps/eclipse/projects/demo
+POST /api/apps/APP/projects/PROJECT/explore
+    Its read-only Project Exploration again: {job} (Exploration).
+    api POST /api/apps/eclipse/projects/demo/explore
+GET /api/apps/APP/projects/PROJECT/profile
+    Its Project profile, what that Exploration found: {project, explored, entries}.
+    api GET /api/apps/eclipse/projects/demo/profile
+```
+
+### Chats with Studio's agent
+
+A chat is a conversation with an LLM agent (Claude or Copilot CLI) about one app, kept on disk; a Script's chat writes
+that Script. A turn is a long operation: the agent answers in the engine, also when no one reads. The `chat` group and
+`author` use these. `CHAT` is the chat's id. Read A CONVERSATION BY ID for the flow.
+
+```
+GET /api/chats
+    Every app's chats, a Script's too, newest first, without messages: {chats: [{id, app, title, answering, ended, ...}]}.
+    api GET /api/chats
+GET /api/apps/APP/chats
+    The app's own chats (not a Script's), newest first, without messages.
+    api GET /api/apps/notepad/chats
+POST /api/apps/APP/chats   {script?, project?, provider?, model?, tools?, title?, background?}
+    A new chat (with `script`: that Script's; with `project`: "New script" on that Project): the chat.
+    api POST /api/apps/notepad/chats @{provider = "claude"; title = "New tab"}
+GET /api/apps/APP/chats/CHAT
+    The whole chat {id, title, messages, summary, answering, ...}.
+    api GET /api/apps/notepad/chats/3f9a1c2b7d10
+POST /api/apps/APP/chats/CHAT   {title?, provider?, model?, tools?}
+    Changes it and answers it.
+    api POST /api/apps/notepad/chats/3f9a1c2b7d10 @{title = "Renamed"}
+DELETE /api/apps/APP/chats/CHAT
+    Removes it: {ok}.
+    api DELETE /api/apps/notepad/chats/3f9a1c2b7d10
+POST /api/apps/APP/chat   {chat_id, message, provider?, model?, tools?, wait?}
+    Sends a message; the turn is a long operation (kind `turn`; `wait: false` -> {ok, chat, id}). Events: `text`,
+    `thought`, `tool`, `permission`, `mcp`, `error`, `status`, `session {model, models}`, `approval {request}` while
+    the agent waits for one, `script {id, title, revision, created}` or `script_error` when the answer held a Script,
+    `explore {job}`, then `done {stats, ended}`. 400 while the chat is still answering.
+    api POST /api/apps/notepad/chat @{chat_id = "3f9a1c2b7d10"; message = "Make a Script that opens a new tab"; wait = $false}
+GET /api/apps/APP/chat/events?chat=CHAT&after=N
+    The chat's turn as an event stream (after its N-th event): the one in progress until `done`, else the last one.
+    api GET "/api/apps/notepad/chat/events?chat=3f9a1c2b7d10&after=0"
+POST /api/apps/APP/chat/cancel   {chat_id}
+    Stops the turn; a waiting Approval is denied: {ok, running}.
+    api POST /api/apps/notepad/chat/cancel @{chat_id = "3f9a1c2b7d10"}
+POST /api/apps/APP/chat/reset   {chat_id}
+    Ends the chat's CLI conversation; the next message starts a fresh one with the chat's history: {ok}.
+    api POST /api/apps/notepad/chat/reset @{chat_id = "3f9a1c2b7d10"}
+GET /api/apps/APP/approvals?chat=CHAT
+    The agent's actions that wait for the user's approval: {approvals: [{id, tool, action, label, value, text, status, ...}]}.
+    api GET "/api/apps/notepad/approvals?chat=3f9a1c2b7d10"
+POST /api/apps/APP/approvals/REQUEST   {chat, approve}
+    The user's answer to one (`approve: true` or false): {request}. Answer only what the user decided.
+    api POST /api/apps/notepad/approvals/a1b2c3d4e5 @{chat = "3f9a1c2b7d10"; approve = $false}
+```
+
+### Exploration and the App Model
+
+uiagent learns an app's screens by itself (EXPLORATION AND THE APP MODEL): a job is planned with an estimate, runs only
+after the OK, and writes the App Model. The `explore` and `model` groups use these. `JOB` is the job's id.
+
+```
+GET /api/apps/APP/explore-first
+    "Explore this app first?": {app_model, answer}. Asked when `app_model` is false and `answer` is null.
+    api GET /api/apps/notepad/explore-first
+POST /api/apps/APP/explore-first   {answer: yes|no|null}
+    The user's answer, kept for the app (null forgets it): the same object.
+    api POST /api/apps/notepad/explore-first @{answer = "no"}
+POST /api/apps/APP/explore   {mode: general|survey|research, budget?}
+    Plans a job with its estimate; nothing runs yet: {job}. `budget`: {actions, seconds}.
+    api POST /api/apps/notepad/explore @{mode = "survey"; budget = @{actions = 40}}
+GET /api/apps/APP/jobs
+    The app's jobs, without their reports: {jobs: [...]}.
+    api GET /api/apps/notepad/jobs
+GET /api/apps/APP/jobs/JOB
+    One job with its report: {job: {id, kind, title, status, estimate, line, report, error, ...}}.
+    api GET /api/apps/notepad/jobs/7c41d2
+POST /api/apps/APP/jobs/JOB/start   {new_instance?, use_open?, confirm_real?}
+    The OK: starts it: {job}. 409 `already_open` or `no_playground` first.
+    api POST /api/apps/notepad/jobs/7c41d2/start @{new_instance = $true}
+POST /api/apps/APP/jobs/JOB/cancel
+    Stops it: {job}.
+    api POST /api/apps/notepad/jobs/7c41d2/cancel
+GET /api/apps/APP/jobs/JOB/events?after=N
+    Its events as a stream (`status`, `progress {actions, budget, states, line}`, `done {ok, line, ...}`, each with
+    `line`), numbered and resumable like a long operation's.
+    api GET "/api/apps/notepad/jobs/7c41d2/events?after=0"
+GET /api/apps/APP/model
+    The App Model's summary: counts per status and its pages.
+    api GET /api/apps/notepad/model
+GET /api/apps/APP/page?path=PATH
+    One page of it (`.md`, `.json`, `.py`, `.txt`): {path, text}.
+    api GET "/api/apps/notepad/page?path=index.md"
+GET /api/apps/APP/model/export
+    The whole App Model as one zip (header `X-App-Version`).
+    api GET /api/apps/notepad/model/export $null notepad-app-model.zip
+POST /api/apps/APP/model/import
+    Body: such a zip. Merged in; the higher Knowledge status wins: {manifest, added, upgraded, kept}.
+    api POST /api/apps/notepad/model/import (Get-Item notepad-app-model.zip)
+```
+
+### LLM providers: Claude and Copilot CLI
+
+The sign-in of the CLIs that Studio's chats run, and Copilot CLI, which comes with uiagent. `PROVIDER` is `claude` or
+`copilot`. The `provider` group uses these (CONNECT TO COPILOT). Signing in or out is the user's decision.
+
+```
+GET /api/providers/PROVIDER/status?deep=1
+    Installed, signed in, which account and host. `deep=1` opens a session to prove it (Copilot).
+    api GET /api/providers/copilot/status
+GET /api/providers/PROVIDER/models
+    The models the account may use: {models}.
+    api GET /api/providers/claude/models
+POST /api/providers/PROVIDER/login   {host?}
+    Opens the CLI's own sign-in in a console window on the user's desktop.
+    api POST /api/providers/claude/login
+POST /api/providers/PROVIDER/token   {token, host?}
+    Copilot only: stores a fine-grained personal access token (a classic `ghp_` one: 400).
+    api POST /api/providers/copilot/token @{token = $t}
+POST /api/providers/PROVIDER/logout
+    Signs the CLI out on this PC.
+    api POST /api/providers/claude/logout
+POST /api/providers/copilot/connect   {host?, again?, use_env?}
+    Starts the device flow: {state, url, code, lines, do, host, kind, expires_at, detail}; show the user `url` and
+    `code`. A flow that waits is joined. 409 `connected` when already connected, until `again: true`. `use_env`:
+    `GH_TOKEN` (or another of those variables) becomes the sign-in, with no flow.
+    api POST /api/providers/copilot/connect @{host = "github.com"}
+GET /api/providers/copilot/connect?wait=S
+    The flow's state now; `wait`: until it ends, at most S seconds (60).
+    api GET "/api/providers/copilot/connect?wait=30"
+POST /api/providers/copilot/connect/cancel
+    Stops the flow and answers its state.
+    api POST /api/providers/copilot/connect/cancel
+POST /api/providers/copilot/disconnect
+    Removes the accounts from uiagent's own Copilot folder (nothing else).
+    api POST /api/providers/copilot/disconnect
+POST /api/providers/copilot/install   {zip?}
+    Puts the pinned Copilot CLI into uiagent's data folder (`zip`: a downloaded `copilot-win32-x64.zip`, checked by its
+    SHA-256): {path, version, status}. The command `provider install copilot` does the same in its own process.
+    api POST /api/providers/copilot/install @{zip = "C:\Downloads\copilot-win32-x64.zip"}
+```
+
+## MCP TOOLS
+
+The tools an agent calls in a session (`POST /api/sessions/NAME/call/TOOL`), over MCP (`uiagent.exe mcp`, COPILOT) or as
+the command `call TOOL`. Their arguments, what each does and an example are in COMMAND REFERENCE, `call`. Over HTTP and MCP
+an argument has the option's name with `_` for `-` and no `--` (`--interactive-only` is `interactive_only`, `--no-explore`
+is `"explore": false`); `--idle` and `--out` exist only as options.
+
+| For | Tools |
+|---|---|
+| finding and attaching to the app | `ui_windows`, `ui_attach` (window regex, process, pid, or `launch`), `ui_start` (a registered app) |
+| reading it | `ui_snapshot`, `ui_find`, `ui_describe`, `ui_menu`, `ui_read`, `ui_screenshot` (last resort, never logged) |
+| acting and checking | `ui_act` (`click`, `set_value`, `type`, `keys`, `menu`, `context_menu`, `close`, …; optional `expect`; `changes: false` skips reading the app again after the action), `ui_wait`, `ui_verify`, `ui_batch` (several steps, one report), `ui_policy` (`no-input` default; `keyboard`, `mouse` for controls with no pattern) |
+| recording and replaying a recipe | `ui_recipe_start`, `ui_recipe_save`, `ui_recipe_run` |
+| the app's map and windows | `ui_map`, `ui_explore`, `ui_goto`, `ui_park` |
+| the App Model (EXPLORATION AND THE APP MODEL) | `ui_capability`, `ui_learn`, `ui_note_screen`, `ui_note_capability`, `ui_note_online`, `ui_note_project` |
+| the run log | `ui_log` (the agent's notes and verdict) |
+
+When `ui_start` or `ui_attach` answers with `app_model`, the app has no App Model: the agent has to ask the user whether to
+explore it first, and records the answer with `explore=true` or `false` on that tool. It is remembered per app. `ui_explore`
+and `ui_learn` are refused until the answer is yes.
+
+`ui_start` with `new_instance=true` uses `new_instance` of the app's `profile.json`: the way to get an instance with its own data.
+Use it when the task asks for a separate instance; else ask the user first when the app is already open.
+
+An MCP server stays attached until its client ends it or attaches to another app; there is nothing to detach. `background close` closes
+the apps it started on the hidden desktop.
+
+## THE COMMAND LINE
+
+The commands are a convenience over the API: one command per step, output as text or `--json`, exit codes 0/1/2 instead of
+statuses (2 is a 409's question). They start the engine when they need it. Use them for a few steps by hand, in a
+PowerShell script, or where an HTTP call is awkward; a program that makes many steps calls the API. The rest of this
+manual is about them, with the topics they share with the API.
+
+## SYNOPSIS
+
+```
+uiagent.exe --version
+uiagent.exe COMMAND [ARGUMENTS]            # every command, option, example and exit code: COMMAND REFERENCE
+uiagent.exe COMMAND --help
+```
+
+With no arguments the exe opens its GUI (Studio) in a window. An agent always gives a command.
+
+`--window` takes a regular expression matched against window titles (`--process NAME.exe` also works). In a regular expression
+`+`, `(`, `)`, `.` and `[` need a backslash: `Notepad\+\+`.
+
+In this manual `$u` is the exe: `$u = "$env:LOCALAPPDATA\uiagent\bin\uiagent.exe"`, then `& $u windows`.
 
 ## WORKED EXAMPLE: NOTEPAD++
 
@@ -366,56 +1100,6 @@ new workspace, so the Script closes that first. The version that passes, `script
 folder `D:\work\eclipse-ws` is the workspace. To use this Script with `script save` and `operator run` instead, register Eclipse as
 in the first example.
 
-## GET IT
-
-Every release has fixed download URLs. The release `test-latest` always holds the newest test build.
-
-| File | URL |
-|---|---|
-| uiagent, one zip (about 23 MB): `uiagent.exe` (every command and the MCP server), `uiagent-studio.exe` (not for an agent) and `_internal\` | `https://github.com/sanu443/uiagent/releases/download/test-latest/uiagent.zip` |
-| This manual | `https://github.com/sanu443/uiagent/releases/download/test-latest/AGENT_MANUAL.md` |
-| SHA-256 of every file of the release | `https://github.com/sanu443/uiagent/releases/download/test-latest/SHA256SUMS.txt` |
-
-**`uiagent.exe` runs only with the `_internal\` folder beside it**: unpack the whole zip into one folder and move or copy that
-folder, never the exe alone. Everything in this manual is done with `uiagent.exe`. `uiagent-studio.exe` in the same folder is the
-same build as a window program with no console: a person double-clicks it to open Studio. It shares the data and the engine with
-`uiagent.exe` (what one makes, the other sees), and its `--version` is the same line with `studio exe`. On the work PC leave it alone.
-
-The repository is public: no sign-in, no `gh`, no git. `curl.exe` and `tar.exe` are built into Windows 10 and 11.
-
-Download and unpack into `%LOCALAPPDATA%\uiagent\bin`, with the manual (PowerShell, one block):
-
-```powershell
-$b = "$env:LOCALAPPDATA\uiagent\bin"; $r = "https://github.com/sanu443/uiagent/releases/download/test-latest"
-foreach ($f in 'uiagent.zip','AGENT_MANUAL.md') { curl.exe -fL --retry 3 --create-dirs -o "$b\$f" "$r/$f" }
-Remove-Item "$b\_internal" -Recurse -Force -ErrorAction SilentlyContinue      # the old version's files
-tar.exe -xf "$b\uiagent.zip" -C $b
-& "$b\uiagent.exe" --version
-```
-
-If `curl.exe` is blocked, the same with PowerShell: `Invoke-WebRequest -UseBasicParsing -OutFile "$b\uiagent.zip" <URL>`; if
-`tar.exe` is, `Expand-Archive -Force "$b\uiagent.zip" $b`. With GitHub CLI:
-`gh release download test-latest -R sanu443/uiagent -p uiagent.zip -p AGENT_MANUAL.md -D "$env:LOCALAPPDATA\uiagent\bin" --clobber`, then unpack.
-
-Unpacking overwrites the old version. It fails if the old one is still running (an MCP server that an LLM
-client started, a Studio window, the engine: `uiagent.exe engine stop`, a session: `uiagent.exe session detach`): close that first (`Get-Process uiagent | Stop-Process` only if you
-started it).
-
-**Python on this PC instead?** With Python 3.12 or newer and pywinauto installed, a checkout of the uiagent repository runs the
-same commands as `py -m uiagent <command>` (from its folder), as fast as the exe. Only when your task says so: the release is the
-build above.
-
-## CHECK THE VERSION
-
-```
-uiagent.exe --version
-uiagent 3f2a9c1 Release loop: names-only log mode (exe, built 2026-12-15 14:02 UTC)
-```
-
-The short hash is the git commit the exe was built from. Put it in every report. `(+ local changes)`
-after the subject means the developer built from uncommitted code (not a normal release). `(exe, …)` is `uiagent.exe`;
-`(studio exe, …)` is `uiagent-studio.exe` of the same build (GET IT).
-
 ## LOCAL CONFIGURATION (this PC only, never uploaded)
 
 Project-specific values live in one folder outside any repo and outside the download folder:
@@ -449,168 +1133,6 @@ Every log line and every report line goes through it. Matching is case-insensiti
 
 Secrets are hidden in every mode: GitHub and API tokens (`ghp_…`, `github_pat_…`, `sk-…`), `Bearer …`,
 and the value after `password=`, `token:`, `secret=`, `api_key=`, `license key=`. They become `<SECRET>`.
-
-## THE API
-
-Everything Studio does is also an HTTP route of the **engine**, a background uiagent process with no window (one per data folder).
-The API is the stable interface; the commands below are a convenience over it. A request costs milliseconds, a command start
-seconds, so a program that makes many steps should call the API. The route reference comes in a later release; until then the
-commands' `--json` output shows the same fields.
-
-**Find or start the engine.** `uiagent.exe engine start` starts it (any command that needs it does too) and prints where it is.
-While it runs, `engine.json` in the data folder (`UIAGENT_STUDIO_DIR`, default `%LOCALAPPDATA%\uiagent\studio`) says
-`{url, pid, data_dir, started_by, version, desktop}`. It listens on `127.0.0.1` only, port 8770 or a free one.
-
-```
-$e = Get-Content "$env:LOCALAPPDATA\uiagent\studio\engine.json" | ConvertFrom-Json
-Invoke-RestMethod "$($e.url)/api/state"          # .api: the contract's version (1); .apps, .settings
-```
-
-**Every request that changes something** (anything but GET) sends the header `X-Studio: 1`, and every request uses the host
-`127.0.0.1` or `localhost`; else 403. Bodies are JSON.
-
-**Errors** are JSON with `error`, a sentence: 400 refused (bad values; a Script run with invalid Parameters also has
-`errors: {name: message}`), 403 the checks above, 404 no such route, app, Script, chat, job or session, 500 a bug, 504 a
-session's tool call did not answer in time (below).
-
-**Questions.** A 409 did nothing and asks first. Its body has `error` (the question in words), `asks` (its key, also present
-with its data) and `answer_with` (the request field that answers it; null when none does). Send the same request again with
-that field:
-
-| `asks` | `answer_with` | Asked when |
-|---|---|---|
-| `danger` | `confirm` | a run has steps the App Model marks dangerous |
-| `project_open` | `switch` (`open`, `restart`, `here`) | the app shows another or an unknown Project |
-| `no_playground`, `real_project` | `confirm_real` | a Test run would act on a real Project |
-| `already_open` | `new_instance`, or `use_open` when `user_desktop` | the app is open on the user's desktop |
-| `needs_app`, `needs_project` | `app_path`, `project_path` (query) | an imported Script's app or Project is not known here |
-| `needs_app_model` | none | repair needs the App Model: explore or import it first |
-| `connected` | `again` | Copilot is already connected |
-| `in_use` | `force` | stopping an engine that a window or work is using |
-
-"Explore this app first?" is no 409: `GET /api/apps/APP/explore-first` says `{app_model, answer}`, and
-`POST` the same route with `{"answer": "yes"}` or `"no"` answers it.
-
-**Event streams.** A stream answers `text/event-stream`: frames `data: {JSON}`, the event's name in its `type`. A stream of a
-long operation (below) also numbers its frames (`id: N`) and ends when the operation ends.
-
-**Long operations** (a Script run, a Python Script run, a Script file run, a chat turn, a job) belong to the engine, not to the
-request that started them: a reader that goes away stops reading, the work goes on; only cancel stops it. Each has an id:
-
-| Route | What |
-|---|---|
-| `POST` the route that starts it with `"wait": false` | `{id, operation}` at once. Without it the answer is the stream itself, with the id in the header `X-Operation` |
-| `GET /api/operations/ID` | `{id, kind, title, app, state, cancelled, result, events, started, ended}`; `state`: `running`, then `done`, `failed` or `cancelled`. `result`: a Script run `{ok, failed_step, run, seconds}`, a Python or file run `{code, ok, seconds, ...}`, a chat turn `{ended, stats}`. `done` means it ran to its end: whether the Script passed is `result.ok` |
-| `GET /api/operations/ID/events?after=N` | its events after the N-th (or the header `Last-Event-ID: N`), each frame with `id: N`, live until it ends. `after=0` or none: from the first |
-| `POST /api/operations/ID/cancel` | `{cancelled, operation}`; `cancelled` is false when it had ended. A run stops after its current step; a process is killed |
-| `GET /api/operations` | the ones the engine holds, newest first |
-
-An ended operation and its events are kept 30 minutes (at most 200); a Script run's record stays in its runs
-(`GET /api/apps/APP/scripts/SCRIPT/runs/RUN`). Kinds and how they start: `run` (`POST /api/apps/APP/scripts/SCRIPT/run`),
-`python` (`POST /api/apps/APP/script/run`), `file` (`POST /api/runs`), `watch` (`POST /api/read/tree/watch`, Reads and the
-tree), `turn` (`POST /api/apps/APP/chat`; also
-`GET /api/apps/APP/chat/events?chat=ID&after=N`, and `POST .../chat/cancel`). A job has routes of its own in the same shape:
-start `POST /api/apps/APP/jobs/JOB/start`, state `GET .../jobs/JOB`, events `GET .../jobs/JOB/events?after=N`, cancel
-`POST .../jobs/JOB/cancel`.
-
-```
-$h = @{ "X-Studio" = "1" }
-$r = Invoke-RestMethod -Method Post "$($e.url)/api/apps/notepad/scripts/new-tab/run" -Headers $h -ContentType application/json `
-     -Body '{"values": {"text": "Hi"}, "use_open": true, "wait": false}'
-Invoke-RestMethod "$($e.url)/api/operations/$($r.id)"                   # .state, .result once it ended
-Invoke-WebRequest "$($e.url)/api/operations/$($r.id)/events?after=0"     # every event, as text/event-stream
-Invoke-RestMethod -Method Post "$($e.url)/api/operations/$($r.id)/cancel" -Headers $h
-```
-
-**Run a Script file** (what `test`, `run-script` and `run-py` do, without a process of your own): `POST /api/runs` with
-`{command: "test" | "run-script" | "run-py", target, cwd?, params?: {NAME: VALUE}, set?, background?, new_instance?, use_open?,
-start?, goal?, strict?, names_only?, log?, wait?}`. `target` is the file (for `test` also `APP/SCRIPT` in the workspace), read
-from `cwd` (your folder) when relative; `set` is a Parameter file of a `run-script` zip; `start`, `goal`, `strict`,
-`names_only`, `log` are `test`'s options. Its events: `line {text}` per printed line, `step {index, ok, seconds, name}` per
-step, `exit {code, seconds}`; its `result`: `{code, ok, seconds, log?, report?, question?}`, with `test`'s sanitized
-`log` and, when it failed, its failure `report`; `code` is the command's exit code (0 passed, 1 a step failed, 2 not found or
-a question). 404: no such file or Script. 409 `already_open` before anything runs: with `background`, the app is open on the
-user's desktop (`new_instance` starts a second one on the hidden desktop, `use_open` works in the open one); without it, on an
-engine on the user's desktop, the app is open there (`use_open`). A `run-py` file names no app: its own run asks (exit 2,
-`result.question`).
-
-```
-Invoke-RestMethod -Method Post "$($e.url)/api/runs" -Headers $h -ContentType application/json `
-  -Body '{"command": "test", "target": "notepad-plus-plus/new-tab", "start": true, "background": true, "wait": false}'
-```
-
-### Sessions: drive an app tool by tool (`/api/sessions`)
-
-A session keeps one app attached, with its `[eN]` refs and input policy, in a process of its own; you call any MCP tool
-(see "The MCP tools") in it by name. They are the same sessions as `uiagent call` / `uiagent session`: each side sees and
-calls the other's. A session ends when its app closes, after `idle` minutes without a call (default 120), or when you
-close or kill it; closing or killing never closes the app.
-
-| Route | Body | Answer |
-|---|---|---|
-| `POST /api/sessions/NAME/attach` | `args` (ui_attach's: `window`, `process`, `pid`, `launch`, `new_instance`, ...), `background`, `idle`, `policy`, `cwd`, `cap`, `timeout` | `{ok, result \| error, session}`; starts the session |
-| `POST /api/sessions/NAME/start` | `args` (ui_start's: `app`, `new_instance`, `explore`), the same options | the same, for a registered app |
-| `POST /api/sessions/NAME/call/TOOL` | `args`, `cwd`, `cap`, `timeout` | `{ok, result}` or `{ok: false, error}`; `ended` when the app closed |
-| `GET /api/sessions` | | `{sessions: [{name, running, desktop, process, app_pid, window, ended}]}`, ended ones with why |
-| `GET /api/sessions/NAME` | | one of those |
-| `DELETE /api/sessions/NAME` | | `{closed, app_open}`: ends it (by force when it doesn't answer) |
-| `POST /api/sessions/NAME/kill` | | `{killed, was_running}`: ends its process at once; its record says `ended: "killed"` |
-
-- `result` is the tool's JSON, else its text; a screenshot is `{image: BASE64, mime_type}`. A tool that failed is
-  200 with `ok: false` and `error`. A check that does not hold is `ok: true` with `result.ok: false`.
-- `background: true` puts the session (and an app it launches) on the hidden desktop. Launching an app that is open on the
-  user's desktop is the 409 `already_open`: ask the user, then send `new_instance: true` **inside `args`**.
-- `policy` (`no-input` default, `keyboard`, `mouse`) is set right after attaching; `cap` lowers the highest policy for this
-  call (never above the engine's `UIAGENT_MAX_POLICY`). `cwd`: an absolute folder that relative paths in `args` mean.
-- `timeout`: seconds this request waits for the tool (default 300; 0 = no limit). Past it: 504
-  `{error, timed_out: true, session}`; the session is still busy with that call (an app whose tree does not answer):
-  kill it, then attach again. Other sessions and the engine keep answering.
-- 404: no such session (never opened, or closed) or tool. Check "explore this app first?" before `start` (above).
-
-```
-$u = $e.url; $h = @{"X-Studio" = "1"}
-function Send($m, $path, $body) { Invoke-RestMethod -Method $m "$u$path" -Headers $h -ContentType application/json -Body ($body | ConvertTo-Json -Depth 9 -Compress) }
-Send POST /api/sessions/npp/attach @{args = @{process = "notepad++"}; background = $true}   # .ok, .result.window, .session
-Send POST /api/sessions/npp/call/ui_snapshot @{args = @{interactive_only = $true}}           # .result: the outline with [eN]
-Send POST /api/sessions/npp/call/ui_act @{args = @{action = "click"; target = "e12"}; timeout = 60}
-Send POST /api/sessions/ecl/start @{args = @{app = "eclipse"}}                               # a second session, another app
-Invoke-RestMethod "$u/api/sessions"                                                          # both, with their windows
-Invoke-RestMethod "$u/api/sessions/npp"
-Send POST /api/sessions/npp/kill @{}                                                          # after a 504
-Send DELETE /api/sessions/ecl @{}
-```
-
-### Reads and the tree (`/api/read`)
-
-The reading commands (`windows`, `snapshot`, `find`, `describe`, `menu`, `tree`) over HTTP. The answer's `result` is exactly
-what the command prints with `--json` (for `tree`: its line; the fields are in COMMANDS, `tree`). Every read is answered by a
-session that stays warm, so a read costs the read only (milliseconds plus the app's tree), never the start of a process.
-
-| Route | Body | Answer |
-|---|---|---|
-| `POST /api/read/WHAT` | the app: `window` (title regex), `process` or `pid`; `background`, `wait_window` (seconds for its window, default 5), `args`, `timeout` | `{ok, result \| error, session}` |
-| `POST /api/sessions/NAME/read/WHAT` | `args`, `timeout` | `{ok, result \| error}`: in that session, with its `[eN]` refs |
-| `POST /api/read/tree/watch` | the app as above, `seconds`, `interval` (default 0.2), `wait: false` | a long operation (above), kind `watch` |
-
-- `WHAT` and its `args`: `windows` `{filter}` (names no app); `snapshot` `{root, interactive, offscreen, max_nodes}` ->
-  `{snapshot: TEXT}`; `find` `{selector, limit}`; `describe` `{selector}`; `menu` `{path}`; `tree` `{}`.
-- Naming the app opens a **read session** for it (named `read-...`, listed by `GET /api/sessions` and `uiagent session list`),
-  on the hidden desktop with `background: true`, and later reads of that app reuse it. It ends with its app, or after 30
-  minutes without a read. A read in your own session (`/api/sessions/NAME/read/...`) waits for that session's current call.
-- No such app, a selector that finds nothing, an app that does not answer: 200 `{ok: false, error}`. A password field's value
-  is never in an answer. 404: no such read. 504 past `timeout` (as in Sessions).
-- **The watch** reads the tree every `interval` seconds and has a `tree` event each time it differs from the last one (the
-  `tree` line plus `type`), then `done {reason, trees, reads, unreadable}`, also its `result`: `reason` is `closed` (the app
-  ended), `time` (`seconds` over), `cancelled` (`POST /api/operations/ID/cancel`) or `ended` (its session ended otherwise:
-  `why`). A moment in which the tree can't be read, or the app doesn't answer, counts in `unreadable`; the watch goes on.
-
-```
-Send POST /api/read/tree @{process = "notepad++.exe"; background = $true}           # .result.windows, .session
-Send POST /api/read/find @{process = "notepad++.exe"; background = $true; args = @{selector = 'button "Close"'}}
-$w = Send POST /api/read/tree/watch @{process = "notepad++.exe"; background = $true; seconds = 600; wait = $false}
-Invoke-WebRequest "$u/api/operations/$($w.id)/events?after=0"                          # tree ... done, as text/event-stream
-Send POST "/api/operations/$($w.id)/cancel" @{}
-```
 
 ## COMMANDS
 
@@ -713,7 +1235,7 @@ Replay a recorded recipe, or a Script exported from Studio. Exit 0 passed, 1 fai
 app that is already running and starts nothing; with `--background`, to the one on the hidden desktop (started there before,
 e.g. by `call ui_start --app APP --new-instance --background`).
 `run-py FILE [ARGS] [--background]` runs a Python Script file (how the exe runs them); with `--background`, on the hidden
-desktop. The engine runs all three for you: `POST /api/runs` ([THE API](#the-api)).
+desktop. The engine runs all three for you: `POST /api/runs` (API REFERENCE, Script files).
 
 ### Studio from the terminal: `app`, `project`, `explore`, `model`, `engine`, `provider`, `settings`, `chat`, `script`, `params`, `operator`, `python`, `author`
 What the Studio GUI does, without it. `uiagent.exe <group> --help` and `uiagent.exe <group> <command> --help` list every
@@ -872,7 +1394,7 @@ In the examples `notepad` and `eclipse` are ids from `app list`, `new-tab` is a 
 ### Single commands
 
 Read an app's tree, run a Script or a recipe, write a failure report, serve MCP, open the GUI. None needs the engine.
-`windows`, `snapshot`, `find`, `describe` and `menu` take `--json`: the answer as JSON, the same as THE API's read routes.
+`windows`, `snapshot`, `find`, `describe` and `menu` take `--json`: the answer as JSON, the same as the read routes (API REFERENCE, Reads and the tree).
 
 Exit 0: done. `test`, `run`, `run-script`: 0 passed, 1 a step failed, 2 nothing ran (Script or app not found, or a
 `::question` that a flag answers). `report`: 2 when there is no log. Reading commands: 1 when no window matches, the selector is wrong, `describe` finds nothing, `menu` has no such
@@ -1402,7 +1924,7 @@ operator preview APP SCRIPT [--draft] [--set SCOPE/ID] [--project PROJECT] [--ag
 operator run APP SCRIPT [--draft] [--set SCOPE/ID] [--project PROJECT] [--again RUN] [--params-file FILE] [--param NAME=VALUE]...
      [--confirm] [--switch open|restart|here] [--background] [--new-instance] [--use-open]
   Run it, one line per step; starts the app when needed. --use-open: in the copy open on the user's desktop (the engine is there).
-  The run belongs to the engine: Ctrl+C cancels it; the command's JSON names it as `operation` (THE API, Long operations).
+  The run belongs to the engine: Ctrl+C cancels it; the command's JSON names it as `operation` (THE CONTRACT, Long operations).
   uiagent.exe operator run notepad new-tab --param text=Hi --background
   uiagent.exe operator run notepad new-tab --param text=Hi --use-open
 operator history APP SCRIPT [RUN]
@@ -2005,32 +2527,6 @@ Start the server from the MCP view, open Copilot Chat in Agent mode and give it 
 
 `uiagent.exe studio`, Settings: provider Copilot, sign in. A chat there drives the app with the same tools.
 
-### The MCP tools (what the model sees)
-
-Every tool is also a command, `call TOOL`: its arguments, what it does and an example are in COMMAND REFERENCE, `call`. Over MCP an
-argument has the option's name with `_` for `-` and no `--` (`--interactive-only` is `interactive_only`, `--no-explore` is
-`"explore": false`); `--idle` and `--out` exist only as options.
-
-| For | Tools |
-|---|---|
-| finding and attaching to the app | `ui_windows`, `ui_attach` (window regex, process, pid, or `launch`), `ui_start` (a registered app) |
-| reading it | `ui_snapshot`, `ui_find`, `ui_describe`, `ui_menu`, `ui_read`, `ui_screenshot` (last resort, never logged) |
-| acting and checking | `ui_act` (`click`, `set_value`, `type`, `keys`, `menu`, `context_menu`, `close`, …; optional `expect`), `ui_wait`, `ui_verify`, `ui_batch` (several steps, one report), `ui_policy` (`no-input` default; `keyboard`, `mouse` for controls with no pattern) |
-| recording and replaying a recipe | `ui_recipe_start`, `ui_recipe_save`, `ui_recipe_run` |
-| the app's map and windows | `ui_map`, `ui_explore`, `ui_goto`, `ui_park` |
-| the App Model (EXPLORATION AND THE APP MODEL) | `ui_capability`, `ui_learn`, `ui_note_screen`, `ui_note_capability`, `ui_note_online`, `ui_note_project` |
-| the run log | `ui_log` (the agent's notes and verdict) |
-
-When `ui_start` or `ui_attach` answers with `app_model`, the app has no App Model: the agent has to ask the user whether to
-explore it first, and records the answer with `explore=true` or `false` on that tool. It is remembered per app. `ui_explore`
-and `ui_learn` are refused until the answer is yes.
-
-`ui_start` with `new_instance=true` uses `new_instance` of the app's `profile.json`: the way to get an instance with its own data.
-Use it when the task asks for a separate instance; else ask the user first when the app is already open.
-
-An MCP server stays attached until its client ends it or attaches to another app; there is nothing to detach. `background close` closes
-the apps it started on the hidden desktop.
-
 ### The task to give the agent (template)
 
 ```
@@ -2165,9 +2661,9 @@ When one of these applies, tell the user. Don't work around it silently.
 - Some Windows apps (Settings) show an empty page in the tree.
 - A list that loads its rows while scrolling shows only the loaded ones.
 - When the app runs as administrator and uiagent doesn't, Windows blocks it. Running uiagent as administrator too is the user's decision.
-- An app that doesn't answer (its window hangs, or is busy for more than 2 s) can't be read: a read says `does not answer` after
+- An app that doesn't answer (its window hangs, or is busy for more than 2 s) can't be read or acted on: a read or an action says `does not answer` after
   at most about 2 s (14 s when it hangs in the middle of a read) instead of giving a shortened tree. Read again later. A tool call
-  that still waits on it: kill the session (THE API, Sessions).
+  that still waits on it: kill the session (API REFERENCE, Sessions).
 
 **Actions**
 - No drag and drop, no drawing, no gestures. No Ctrl or Alt combinations without the `keyboard` policy: use the menu item instead.
@@ -2246,4 +2742,5 @@ one.
 | `UIAGENT_LEARN=0` | `call` and MCP don't remember the screens they see |
 | `UIAGENT_STUDIO_URL` | use only the engine at this address, never start one (as `--url`) |
 | `UIAGENT_TEST_GOAL` | default for `--goal` |
+| `UIAGENT_UIA_AUTO_SET_FOCUS` | `1`: UI Automation may move the focus to a control it reads or acts on (Windows' default). Off by default, so that reading never takes the focus |
 | `UIAGENT_UIA_CONNECTION_TIMEOUT`, `UIAGENT_UIA_TRANSACTION_TIMEOUT` | seconds UI Automation waits for an app to be reached (default 2; also how long a read waits for a window to answer) and for one answer of it (default 10; Windows' own is 20) |

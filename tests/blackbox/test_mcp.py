@@ -1,6 +1,6 @@
 """Group "mcp": driving apps through the exe's MCP server (`mcp`, a scripted JSON-RPC client on its stdio, no LLM) and
 through `call` with named sessions, as AGENT_MANUAL.md promises (`mcp`, `mcp-config`, `report`; COMMAND REFERENCE `call`
-and `session`; CALL; "The MCP tools"). Exit codes of `call` and `session`: 0 done; 1 the tool failed, a check does not
+and `session`; CALL; MCP TOOLS). Exit codes of `call` and `session`: 0 done; 1 the tool failed, a check does not
 hold, the session is over or unknown; 2 a question."""
 import json
 import queue
@@ -19,9 +19,9 @@ MANUAL = (ROOT / "AGENT_MANUAL.md").read_text(encoding="utf-8")
 
 
 def manual_tools() -> tuple:
-    """The MCP tools the manual names: the `call` entries of COMMAND REFERENCE, and the table of "The MCP tools"."""
+    """The MCP tools the manual names: the `call` entries of COMMAND REFERENCE, and the table of MCP TOOLS."""
     reference = MANUAL.split("### `call`", 1)[1].split("### `session`", 1)[0]
-    table = MANUAL.split("### The MCP tools (what the model sees)", 1)[1].split("\n### ", 1)[0]
+    table = MANUAL.split("\n## MCP TOOLS\n", 1)[1].split("\n## ", 1)[0]
     return set(re.findall(r"^call (ui_\w+)", reference, re.M)), set(re.findall(r"`(ui_\w+)`", table))
 
 
@@ -114,7 +114,7 @@ def test_the_server_lists_the_manuals_tools_and_each_one_works(box):
     mcp = Mcp(box, "--background")
     listed = {t["name"] for t in mcp.rpc("tools/list")["tools"]}
     assert listed == reference, f"server only: {listed - reference}, manual only: {reference - listed}"
-    assert listed == table, f"not in the table of \"The MCP tools\": {listed - table}; not a tool: {table - listed}"
+    assert listed == table, f"not in the table of MCP TOOLS: {listed - table}; not a tool: {table - listed}"
     assert "hidden desktop" in mcp.info["instructions"]
     mcp("ui_log", kind="plan", text="call every tool once")
     assert title not in mcp("ui_windows")

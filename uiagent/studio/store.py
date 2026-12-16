@@ -42,11 +42,19 @@ def studio_dir() -> Path:
     return d
 
 
-def _read_json(p: Path, default):
-    try:
-        return json.loads(p.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return default
+def _read_json(p: Path, default, wait: float = 1):
+    """The JSON in `p`, else `default`. Windows refuses an open for an instant while `_replace` swaps the file in, so
+    a refused read tries again for up to `wait` seconds instead of reading as missing."""
+    end = time.monotonic() + wait
+    while True:
+        try:
+            return json.loads(p.read_text(encoding="utf-8"))
+        except PermissionError:
+            if time.monotonic() > end:
+                return default
+            time.sleep(0.02)
+        except (OSError, ValueError):
+            return default
 
 
 # Read-modify-write of Studio's JSON files (Projects registry, a Script's revisions, sets, publish pointer) runs

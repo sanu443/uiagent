@@ -2,9 +2,9 @@
 
 Read this before adding or changing a route of the engine (`uiagent/studio/server.py` and the route modules it delegates to), or
 before relying on one from outside. Why the API is the public interface: [adr/0005](adr/0005-http-api-is-the-public-interface.md).
-Users read the API section of [AGENT_MANUAL.md](../AGENT_MANUAL.md); this guide is for developers. The route list is the module
-docstring of `uiagent/studio/server.py` (and `engine.py`, `jobs.py`, `operations.py`, `runfiles.py` for theirs) until the
-manual's API reference holds it.
+Users read [AGENT_MANUAL.md](../AGENT_MANUAL.md) (THE ENGINE, THE CONTRACT, API REFERENCE); this guide is for developers.
+**The route list is the manual's API REFERENCE**: every route with its body, answer, questions, events and an example.
+Its form and the tests that keep it complete: [manual.md](manual.md#the-api-reference).
 
 ## Stability
 
@@ -87,7 +87,7 @@ chat and run routes would change what the page gets; that waits for a ticket tha
   long operation also has `id: <n>` in each frame, the event's number in the operation (from 1). A stream ends with `done`
   (or `exit` for a Python Script or a Script file run; a Script run may add `repair` after its `done`); a stream cut before
   that is an error (`client._events` raises `EngineError`).
-- The streams and their types: the route list in `server.py`'s docstring; the runs' in [studio.md](studio.md), the chat
+- The streams and their types: each streaming route's entry in the manual's API REFERENCE; the runs' in [studio.md](studio.md), the chat
   turn's in [conversations.md](conversations.md), the Script file runs' in `studio/runfiles.py`.
 - Writing one: `h._sse_start()`, then `h._sse(obj)` per event (`h._sse(obj, n)` adds the `id:` line); it returns False when
   the reader went away, and the route stops writing.
@@ -151,9 +151,11 @@ if p[:1] == ["engine"]:
   `engine.working(h.server, "what")`, so `engine stop` asks first (`in_use`) and the Studio exe's engine doesn't end under it.
 - **Path segments** arrive URL-encoded (`urlparse` doesn't unquote them); a route that takes free text in the path unquotes it.
 
-Adding a route, in the same change: a line in the route list (server.py's docstring, or the module's), the user's
-description in the API section of AGENT_MANUAL.md, a unit test on the fakes through HTTP (`tests/unit/test_studio.py`:
-fixtures `dirs`, `server`, `call`; the topic files' fixtures for the fake app and provider), and its black-box test.
+Adding a route, in the same change: its entry in the manual's API REFERENCE ([manual.md](manual.md#the-api-reference)), a
+unit test on the fakes through HTTP (`tests/unit/test_studio.py`: fixtures `dirs`, `server`, `call`; the topic files'
+fixtures for the fake app and provider), and its black-box test (`tests/blackbox/test_coverage.py` fails until one calls
+it). A new route module also gets a row in `DISPATCH` of `tests/unit/routes.py`, which is how the test reads what the
+engine serves; a function there that moved or was renamed fails the test instead of hiding routes.
 
 ## A client in Python
 
@@ -168,6 +170,11 @@ app)`), the `X-Studio` header, JSON, files, event streams (`stream`, `follow`); 
   `question()` from that file where their route is tested (`test_studio_runs.py`, `test_studio_repair.py`,
   `test_studio_projects.py`, `test_studio_exchange.py`).
 - `tests/unit/test_studio.py` `test_api_guards`: the Host and `X-Studio` checks.
+- `tests/unit/test_api_reference.py`: every route the page calls (`routes.page_routes`) and every path word and method the
+  engine's dispatch compares with (`routes.served`, the functions of `DISPATCH`) is in the manual's API REFERENCE, and
+  every documented route uses only words and methods the dispatch knows. No exceptions: a route the page needs is a
+  route an agent may call. `tests/unit/test_manual.py` checks the reference's form.
+- `tests/blackbox/test_coverage.py` (group `coverage`): every documented route has a black-box test that calls it.
 - `tests/unit/test_studio_operations.py`: long operations through HTTP on the fake app: a run started with `wait: false` and
   read by its id, events from any point (`after`, `Last-Event-ID`), a run that survives its reader, cancel, the list and
   404; Script file runs (`POST /api/runs`: a broken Script fails at its step, `test`'s log and report, cancel kills the

@@ -34,11 +34,11 @@ in Studio with no person, without clicking or rendering Studio, and without a pr
 
 - `tests/unit/test_api_contract.py`: the version, and every 409 in the documented question shape; its question list must equal
   the table in docs/api.md.
-- Coming (ticket 07): every route the page calls and the engine serves is in the manual's API reference, replacing
-  `tests/unit/test_parity.py`; the black-box suite drives the API.
+- `tests/unit/test_api_reference.py` (ticket 07, replacing `test_parity.py`): every route the page calls and the engine
+  serves is in the manual's API REFERENCE; `tests/blackbox/test_coverage.py`: every documented route has a black-box test.
 
 ## Consequences
 
 - A new button in Studio needs a documented route, not necessarily a command.
-- 0004's parity test (every page route has a command) stays until ticket 07 replaces it.
+- 0004's parity test (every page route has a command) is gone (ticket 07): a route needs a documented entry, not a command.
 - A breaking change to a documented route needs a new ADR and a new `api` version.

@@ -151,6 +151,8 @@ def test_script_page_data_validation_parameter_file_and_guards(studio):
     code, got = call(base, "GET", f"{url}/{s['id']}")
     assert code == 200 and got["steps_text"][2] == "Type {name} into Name" and got["values"] == {"name": "Demo"}
     code, got = call(base, "POST", f"{url}/{s['id']}/values", {"values": {"name": "Saved", "junk": 1}})
+    assert code == 400 and "junk" in got["error"]                   # a Parameter file's rule (http-api 07): nothing saved
+    code, got = call(base, "POST", f"{url}/{s['id']}/values", {"values": {"name": "Saved"}})
     assert got["values"] == {"name": "Saved"}
     renamed = call(base, "POST", f"{url}/{s['id']}", {"script": dict(CREATE, title="Make a project")})[1]
     assert renamed["id"] == s["id"] and renamed["script"]["title"] == "Make a project"

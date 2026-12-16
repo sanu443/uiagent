@@ -1,4 +1,4 @@
-"""Group "chats": Studio's conversations by id through the engine's API, as AGENT_MANUAL.md promises (THE API; the routes
+"""Group "chats": Studio's conversations by id through the engine's API, as AGENT_MANUAL.md promises (API REFERENCE; the routes
 of the command `chat`, A CONVERSATION BY ID): listing, creating, renaming, deleting and the errors, with no LLM; and a turn
 of a fake `claude` (`Box.fake_claude`, no LLM either) that belongs to the engine: answered, picked up again by the chat's
 id, refused while it answers, cancelled, reset. Statuses: 200 done, 400 refused (also a second message to a busy chat),
@@ -28,6 +28,8 @@ def test_chats_are_created_listed_renamed_and_deleted(box):
     shown = api.get(f"/api/apps/{app}/chats/{cid}")
     assert shown["messages"] == [] and shown["answering"] is False and shown["title"] == "Renamed - ăîșț"
     assert api.get(f"/api/apps/{app}/approvals", query={"chat": cid})["approvals"] == []
+    said = api.post(f"/api/apps/{app}/approvals/0123456789", {"chat": cid, "approve": False}, ok=404)   # none waits
+    assert "0123456789" in said["error"]
     api.delete(f"/api/apps/{app}/chats/{cid}")
     assert api.get("/api/chats")["chats"] == []
     api.get(f"/api/apps/{app}/chats/{cid}", ok=404)

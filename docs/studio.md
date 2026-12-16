@@ -719,8 +719,8 @@ CLIs): the commands against the HTTP API; `test_command_chat.py`, `test_command_
 `test_command_operator.py` (published runs, refusals, history, export into a clean Studio, background with a faked
 desktop), `test_command_python.py`: the
 whole Author flow with the fake provider and the fake app; `test_command_project.py`, `test_command_explore.py`,
-`test_command_model.py`. `test_client.py`: files, event streams, a stream cut off. `test_parity.py`:
-page routes against commands.
+`test_command_model.py`. `test_client.py`: files, event streams, a stream cut off. `test_api_reference.py`:
+every route the page calls and the engine serves is in the manual's API REFERENCE.
 
 `tests/unit/test_studio_appmodel.py`: App Model export from one app and import into another through the
 HTTP API (zip download with `X-App-Version`, header guard, the copy equals the original, a non-zip refused).

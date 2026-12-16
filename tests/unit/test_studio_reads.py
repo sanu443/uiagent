@@ -124,6 +124,16 @@ def test_each_read_in_a_session_is_the_commands_json(server, pc, capsys, what, a
 
 # ------------------------------------------------------------------ naming the app instead of a session
 
+def test_a_read_that_names_the_app_says_which_read_session_answered(server, pc):  # noqa: F811
+    """Found by the black-box suite (http-api 07): the manual promised `session` in the answer, and there was none."""
+    code, out = read(server, "find", {"window": "Main", "args": {"selector": "button"}})
+    assert code == 200 and out["ok"], out
+    assert out["session"]["name"].startswith("read-") and out["session"]["running"] is True, out
+    listed = [x["name"] for x in call(server, "GET", "/api/sessions")[1]["sessions"]]
+    assert out["session"]["name"] in listed
+    assert read(server, "tree", {"window": "Main"})[1]["session"]["name"] == out["session"]["name"]   # reused
+
+
 def test_reads_that_name_the_app_start_one_warm_session_and_no_process_per_read(server, pc, capsys):  # noqa: F811
     for what, args in [("tree", {}), ("snapshot", {}), ("find", {"selector": "button"}), ("tree", {}),
                        ("describe", {"selector": 'button "OK"'})] * 3:

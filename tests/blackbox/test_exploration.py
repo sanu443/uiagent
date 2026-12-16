@@ -1,6 +1,6 @@
 """Group "exploration": "explore this app first?", an Exploration (a Survey, no LLM) of Notepad++ on the hidden desktop and
 the App Model it leaves, App Model export and import, and what needs an LLM says when there is none (the Box hides every
-provider). As AGENT_MANUAL.md promises: EXPLORATION AND THE APP MODEL, WITHOUT CLAUDE OR COPILOT CLI, THE API (the routes of
+provider). As AGENT_MANUAL.md promises: EXPLORATION AND THE APP MODEL, WITHOUT CLAUDE OR COPILOT CLI, API REFERENCE (the routes of
 `explore`, `model`). Studio is reached through the engine's API; the commands are used where their own behaviour is
 tested (the question "explore it first?" as exit 2 with both flags, the Author client). Exit codes: 0 done, 2 a question."""
 import difflib

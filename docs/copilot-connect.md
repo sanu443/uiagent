@@ -80,7 +80,7 @@ credentials). The patterns are loose: the real messages were not all seen. The m
 ## Studio's Settings
 
 The Copilot card: when no CLI is there, **Install Copilot CLI** (`POST .../install`, `copilotcli.install`, the same as `provider
-install copilot`; the parity test lists the route as an exception because the command runs it in its own process). Else the
+install copilot`, which runs it in its own process instead of through the engine). Else the
 choice **Personal or company on github.com** / **Enterprise on GHE.com** (with the host field), **Connect** (the device flow,
 with the code on the page until it ends), **Use a token**, **Test connection** (`status?deep=1`) and **Disconnect**. A flow a
 command started shows when Settings opens.

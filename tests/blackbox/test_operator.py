@@ -1,4 +1,4 @@
-"""Group "operator": running published Scripts through the engine's API, as AGENT_MANUAL.md promises (THE API; the routes
+"""Group "operator": running published Scripts through the engine's API, as AGENT_MANUAL.md promises (API REFERENCE; the routes
 of the command `operator`): a run of the published revision, not a newer draft (the Witness sees which one ran), on
 Notepad++ started on the hidden desktop; the run history; export to a zip and import into a clean data folder (a second
 engine), with the Author's Parameter files and without this PC's. Statuses: 200 done, 400 a wrong value, 404 no such

@@ -381,3 +381,22 @@ def test_a_wrong_setting_is_refused_by_the_route_and_changes_nothing(server):
         status, said = call(server, "POST", "/api/settings", wrong)
         assert status == 400 and named in said["error"], (wrong, said)
     assert call(server, "GET", "/api/state")[1]["settings"] == before
+
+
+def test_a_chat_read_while_it_is_being_replaced_is_read_whole(dirs, monkeypatch):
+    """Found by the black-box suite (http-api 07, about 1 run in 2): `GET .../chat/events` right after a cancel read the
+    chat while the turn replaced its file; Windows refuses that open for an instant, the read gave {} and the route a
+    404 "id". A read that is refused for an instant tries again."""
+    from pathlib import Path
+    from uiagent.studio import chats as CH, store as S
+    a = S.save_app({"name": "Racy", "exe": r"C:\fake\racy.exe"})
+    chat = CH.create(a, {})
+    real, refused = Path.read_text, []
+
+    def busy(self, *args, **kw):
+        if self.name == f"{chat['id']}.json" and len(refused) < 3:
+            refused.append(self)
+            raise PermissionError(13, "The process cannot access the file because it is being used by another process")
+        return real(self, *args, **kw)
+    monkeypatch.setattr(Path, "read_text", busy)
+    assert CH.get(a, chat["id"])["id"] == chat["id"] and len(refused) == 3

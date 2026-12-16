@@ -1,4 +1,4 @@
-"""Group "authoring": making Scripts through the engine's API, as AGENT_MANUAL.md promises (THE API; the routes of the
+"""Group "authoring": making Scripts through the engine's API, as AGENT_MANUAL.md promises (API REFERENCE; the routes of the
 commands `script`, `params`, `python`; SCRIPTS; THE WHOLE FLOW): a step-list Script saved, revised, compared, rolled back,
 Test run on Notepad++ (judged by the Witness) and published; a failed run repaired in a chat, which can't be published
 before a run passes; typed Parameters and Parameter files of both scopes; Python Scripts saved, run and failing. A chat's
@@ -32,6 +32,7 @@ def test_a_script_is_saved_revised_compared_rolled_back_test_run_and_published(b
     listed = api.get(f"/api/apps/{app}/scripts")["scripts"]
     assert [(s["id"], s["kind"], s["published"]) for s in listed] == [(sid, "steps", None)], listed
     assert "main(" in api.get(f"{base}/code")["code"]
+    assert api.get(f"{base}/chats")["chats"] == []                       # written here, not in a chat
 
     second = api.post(base, {"script": script("new-tab", title="Type a text in a new tab, edited")})
     assert (second["id"], second["revision"]) == (sid, 2)
@@ -130,6 +131,8 @@ def test_typed_parameters_and_the_parameter_files_of_author_and_operator(box):
         assert not p["ok"] and name in p["errors"] and word.lower() in p["errors"][name].lower(), (name, p["errors"])
     form = api.get(f"{base}/form")
     assert [(x["name"], x["kind"]) for x in form["params"]] == [(x["name"], x["kind"]) for x in PARAMS["params"]]
+    live = api.post(f"{base}/form", {})                       # reads the running app's lists: none runs, the same form
+    assert [x["name"] for x in live["params"]] == [x["name"] for x in form["params"]] and live["values"] == form["values"]
 
     small = api.post(f"{base}/sets", {"scope": "author", "name": "Small", "values": {"text": "From the Author",
                                                                                       "mode": "Extended"}})
@@ -149,10 +152,17 @@ def test_typed_parameters_and_the_parameter_files_of_author_and_operator(box):
     api.post(f"{base}/sets", {"scope": "author", "name": "Loud", "values": {"mode": "Loud"}})
     assert "Loud" in preview(set="author/loud")["errors"]["mode"]
     api.post(f"{base}/sets", {"scope": "author", "name": ""}, ok=400)
+    # a name the Script doesn't have, or a checkbox that is neither true nor false: refused when saved, nothing saved
+    assert "txet" in api.post(f"{base}/sets", {"scope": "operator", "name": "Typo", "values": {"txet": "x"}}, ok=400)["error"]
+    assert "wrap" in api.post(f"{base}/sets/author/small", {"values": {"wrap": "maybe"}}, ok=400)["error"].lower()
+    assert {x["name"] for x in api.get(f"{base}/sets")["sets"]} == {"Tiny", "Mine", "Loud"}
     api.delete(f"{base}/sets/author/small")
     api.delete(f"{base}/sets/author/loud")
     api.delete(f"{base}/sets/author/loud", ok=404)
     assert [f"{x['scope']}/{x['id']}" for x in api.get(f"{base}/sets")["sets"]] == ["operator/mine"]
+    api.post(f"{base}/values", {"values": {"text": "Saved as the default"}})   # the default file's values
+    assert "Look for Saved as the default" in said(preview())
+    api.post(f"{base}/values", {"values": {"nope": 1}}, ok=400)
     refused = api.run_script(app, sid, ok=400, values={"mode": "Loud"})          # a run with a wrong value: nothing runs
     assert "mode" in refused.body["errors"], refused.body
     assert api.get(f"{base}/runs")["runs"] == []

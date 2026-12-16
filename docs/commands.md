@@ -46,8 +46,8 @@ The interface is described in `uiagent/commands/__init__.py`. Add `commands/<gro
 (`ctx.api.get("/api/apps/{}/projects", app)`). Test it through `tests/unit/commandline.py` (`Cli`). Its section in the manual's COMMAND REFERENCE comes in the same change;
 `tests/unit/test_manual.py` fails until it is there ([manual.md](manual.md)).
 
-## The parity test
+## Commands and routes
 
-It (`tests/unit/test_parity.py`, reading the sources with `routes.py`) compares the routes the page
-calls with those templates. A route without a command fails. Only `POST /api/pick` and `.../reveal` are exempt: they open
-a window for the user.
+A command is a convenience over the API, so a route needs no command ([adr/0005](adr/0005-http-api-is-the-public-interface.md)):
+what keeps the interface complete is that every route is in the manual's API REFERENCE
+(`tests/unit/test_api_reference.py`, [api.md](api.md#tests)). Add a command when a terminal user needs the step.

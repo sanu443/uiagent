@@ -96,6 +96,8 @@ picks which uiagent tools it may use (read the UI only by default, or also act).
 (`copilot login`, `claude auth login`); Studio never stores a token. Details: [docs/studio.md](docs/studio.md).
 The same from a terminal, with no window: `py -m uiagent app list`, `engine status`, `provider status`, `settings show`,
 `project import`, `explore plan`, `model export`, `author …` ([docs/commands.md](docs/commands.md)).
+Everything Studio does is also a route of the engine's local HTTP API, uiagent's public interface: a program calls it
+directly, a step in milliseconds (AGENT_MANUAL.md, THE ENGINE, THE CONTRACT, API REFERENCE; [docs/api.md](docs/api.md)).
 
 ## Use from GitHub Copilot (VS Code)
 
