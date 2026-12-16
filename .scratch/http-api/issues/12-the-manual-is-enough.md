@@ -14,4 +14,5 @@ Shared decisions: [spec](../spec.md). Goal from the user (2026-12-16): an agent 
 - [ ] Exploration's default deny list covers flash/program/download/write/erase-type commands (or the manual says how to add them before a Survey)
 - [ ] A worked example over HTTP from nothing to a published, background-run Script (Notepad++), in PowerShell, tested against the build (it runs as a black-box test)
 - [ ] Re-check: a fresh agent reading only the new manual repeats the plan of `manual-gaps.md`; no blocker left (its list appended to the Comments)
+- [ ] (found by ticket 11) Over the API, `ui_start` / a session's start starts an app before "explore this app first?" is answered, and with the user's own settings: a ticket 11 test started Notepad++ with the user's settings on the hidden desktop and its exit rewrote `%APPDATA%\Notepad++\config.xml`. Make the API ask exactly as the commands do (explore-first, `${own_settings}` / `new_instance` profiles), test first, and say it in the manual
 - [ ] Docs: the manual, `docs/api.md`, owning guides, file and test maps; coverage tests green

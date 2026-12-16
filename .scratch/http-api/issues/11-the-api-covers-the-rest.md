@@ -6,7 +6,7 @@ Shared decisions: [spec](../spec.md). Found by the user's question "why do the t
 
 **Blocked by:** none (merge `http-api` again after the review fixes land)
 
-**Status:** ready-for-agent
+**Status:** done (merged into http-api)
 
 - [x] Routes for the hidden desktop's apps: list what runs there and close it (today only `uiagent background list / close`), with the same rules (only what uiagent started; `force`), per the contract; any other CLI-only function found on the way (e.g. a log's `report`) gets a route or a written reason why not
 - [x] `test_reading.py` reads through `/api/read/*` (same assertions); `test_exploration.py`, `test_users_app.py`, `test_authoring.py`, `test_operator.py`, `test_scripts.py`, `test_studio.py` use routes for Studio functions and the new background routes for cleanup; `Box.close` cleans up through the API
