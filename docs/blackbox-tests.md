@@ -94,6 +94,28 @@ mostly the API (one command start per step before, a few ms per request now).
 | cli | — | 0.2 |
 | **Whole suite** | 34.7 + 17.0 | 19.1 (67 tests) |
 
+### Ticket 11: the command line only to test the command line (2026-12-16, this PC)
+
+Before: ticket 05's "After" above (the latest measured whole run, 67 tests). After: every group through the API, the
+Witness as the engine's tree watch, cleanup through `/api/background`; 110 tests (the groups `sessions`, `coverage` and
+more tests came with tickets 06-10, so the whole suite is not the same set). The LLM group was not run (`--llm` not given).
+
+| Group | Before | After |
+|---|---|---|
+| reading | 2.8 | 1.7 |
+| scripts | 5.5 | 4.8 |
+| mcp | 3.0 | 2.7 |
+| exploration | 2.8 | 1.9 |
+| users_app | 0.6 | 0.6 |
+| suite | 0.6 | 0.6 |
+| studio | 0.3 | 0.4 |
+| chats | 0.3 | 0.3 |
+| authoring | 2.1 | 1.9 |
+| operator | 0.7 | 0.7 |
+| cli (now also the reading commands' exit codes) | 0.2 | 0.8 |
+| sessions | — | 0.9 |
+| **Whole suite** | 19.1 (67 tests) | 17.5 (110 tests) |
+
 ## The Box: one test's world (`box.py`)
 
 Ask for the `box` fixture. Each test gets a new folder under `%TEMP%\uiagent-bb\<run>\<test>` (`--runs-root`) with:
