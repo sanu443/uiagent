@@ -973,7 +973,7 @@ explore cancel APP JOB
 
 An app's App Model: what it holds, its pages, export to a zip and import.
 
-Exit 1: no such page, or the file to write exists (--overwrite).
+Exit 1: no such page. Exit 2 from `export`: the file to write exists (`--overwrite` replaces it).
 
 ```
 model show APP
@@ -1485,7 +1485,17 @@ are closed untouched. When a dialog can't be closed, it stops.
 **What it may do.** It opens the app's dialogs and types into their fields. In an app whose settings apply at once (Notepad++
 Preferences) that can change the user's settings, and it knows dangerous items by their **English** names only. So ask the user
 first, and give the app a settings folder or a playground of its own. An app that isn't running is started on its playground
-Project when `profile.json` has a start command.
+Project when `profile.json` has a start command; without a playground Project it is started plainly, with the user's own
+settings. **If the app is already running, the Exploration works on that copy.** An engine that a command started by itself
+runs on the user's desktop, so there it explores the copy the user has open. To keep it off the user's app and screen:
+
+```
+uiagent.exe engine start --background                                  # first: the engine and its apps on the hidden desktop
+uiagent.exe app add Notepad++ --exe "C:\Program Files\Notepad++\notepad++.exe" --model-dir D:\m\npp
+#   D:\m\npp\profile.json: {"new_instance": ["${app_exe}", "-multiInst", "-nosession", "-settingsDir=D:\m\npp-settings"]}
+uiagent.exe project import notepad D:\m\playground --playground        # so the Survey starts it by profile.json
+uiagent.exe explore plan notepad --mode survey --actions 6 --yes --new-instance --follow
+```
 
 **Keys of `profile.json` for Exploration** (how the app is started: see `profile.json` under THE WHOLE FLOW):
 
