@@ -259,7 +259,7 @@ Only steps that succeeded are recorded, with their stable selectors. More exampl
 py -m uiagent windows eclipse
 py -m uiagent snapshot --window "Eclipse IDE" --interactive
 py -m uiagent tree --window "Eclipse IDE" --watch        # every element as JSON, a line per change
-py -m uiagent find --window "Eclipse IDE" 'button[name^="Save"]'
+py -m uiagent find --window "Eclipse IDE" 'button[name^="Save"]' --json   # --json: as the engine's /api/read routes
 py -m uiagent menu --window "Eclipse IDE" "File > New"
 py -m uiagent run-script create-a-project.uiagent-script.zip --set Nightly --param project=Demo --json
 py -m uiagent test excel/table-and-sort --start --strict --goal "Sort the salary table"

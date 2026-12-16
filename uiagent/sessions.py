@@ -6,6 +6,8 @@ no command came for `idle` minutes, or when its record is gone.
 
     attach(name, args, background, idle, ...)  `ui_attach` (or `ui_start`) in that session; starts its process when there is none
     call(name, tool, args) -> reply            the tool's MCP result: {content, isError, ended?, question?}
+    ask(name, op, fields)                      any operation of `OPS` (`read`, `tree_changed`: the engine's reads)
+    ensure(name, background, idle)             the session, started with no app when it isn't running
     kill(name)                                 end its process at once (a call that hangs); the app stays open
     record(name) / sessions()                  one / every session: {name, running, desktop, process, app_pid, window,
                                                ended: why}

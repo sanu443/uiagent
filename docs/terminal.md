@@ -19,7 +19,8 @@ the input policy and the run log last between commands. It does one call at a ti
 
 What a call takes from its command: the working folder (relative paths) and `UIAGENT_MAX_POLICY`; the lower of the
 command's and the session's cap holds. The engine passes its HTTP client's instead (`caller` of `sessions.call`).
-A message to the session is `{op, ...}`; `sessions.OPS` says what each `op` does (`call`: an MCP tool). Everything else (`UIAGENT_LOG`, `UIAGENT_AGENT`, ...) is the environment of the
+A message to the session is `{op, ...}`; `sessions.OPS` says what each `op` does (`call`: an MCP tool; `read` and
+`tree_changed`: the engine's read routes, [sessions-api.md](sessions-api.md#reads-and-the-tree)). Everything else (`UIAGENT_LOG`, `UIAGENT_AGENT`, ...) is the environment of the
 `ui_attach` that started the session.
 
 ## Exit codes
@@ -34,7 +35,11 @@ program is open on another desktop (the rule of [background.md](background.md)),
 
 - Its app closed: noticed within a second (`TICK`), also when no command comes.
 - No command for `--idle` minutes (default 120), `session detach`, or its record was deleted.
-- Its first `ui_attach` or `ui_start` failed: nothing is kept.
+- Its first `ui_attach` or `ui_start` failed: nothing is kept. A session started with no app (`sessions.ensure`, the
+  engine's read session for `windows`) stays until it is idle.
+- A call that comes in just as the session ends gets "ended" at once: `_ask` looks at the record while it waits.
+- The engine's **read sessions** (`read-...`, [sessions-api.md](sessions-api.md#reads-and-the-tree)) are sessions like
+  these, idle after 30 minutes; `session list` shows them and `session detach` ends them.
 
 The record `%LOCALAPPDATA%\uiagent\sessions\<name>.json` stays with the reason, so the next command and `session list`
 can say it, until the name is used again or detached. Detaching never closes the app. A session stuck in a call (an app
@@ -51,7 +56,8 @@ the pipe belongs to the recorded process. Messages are JSON, never pickles.
 
 - An app that replaces its process (Eclipse switching workspace) ends the session: attach again.
 - A call waits as long as the tool does. Stopping the command does not stop the call in the session.
-- A call on an app that blocks its accessibility tree hangs; `session detach` ends it.
+- A call on an app that blocks its accessibility tree waits up to UI Automation's transaction timeout (10 s) per request
+  ([limitations.md](limitations.md#a-hung-app)); one that hangs anyway is ended by `session detach`.
 
 ## Tests
 
