@@ -229,7 +229,10 @@ def transcript(file: Path) -> dict:
             m = json.loads(line)
         except ValueError:
             continue
-        content = (m.get("message") or {}).get("content")
+        if not isinstance(m, dict):
+            continue
+        msg = m.get("message")
+        content = msg.get("content") if isinstance(msg, dict) else None       # some events carry a plain text
         for b in content if isinstance(content, list) else []:
             if b.get("type") == "tool_use":
                 uses.append({"id": b["id"], "name": b["name"], "input": b.get("input") or {}})
@@ -351,7 +354,7 @@ def play_user(box, sides, app, kind, deadline) -> dict:
         mcp.write_text('{"mcpServers": {}}', encoding="utf-8")
         argv = [shutil.which("claude"), "-p", "--model", sides.model, "--restricted", "--permission-prompts", "none",
                 "--tools", ",".join(sorted(USER_TOOLS)), "--strict-mcp-config", "--mcp-config", str(mcp),
-                "--allowedTools", "PowerShell,Read(./**),Glob", "--no-session-persistence",
+                "--allowedTools", "PowerShell,Read,Glob", "--no-session-persistence",
                 "--output-format", "stream-json", "--verbose"]
         sides.calls["user"] += 1
     p = subprocess.Popen(argv, cwd=box.dir, env=user_env(box, sides), stdin=subprocess.PIPE, stdout=subprocess.PIPE,
