@@ -154,6 +154,12 @@ an error. The engine may be on either desktop, so the route calls `close_from_an
 desktop, else `uiagent background close --json` started there with `detach` (its answer read from the log file), since
 window messages don't cross desktops. The black-box suite cleans up through these routes (`Box.close`).
 
+Unless `force`, the route first asks `in_use` (409 `in_use`, nothing closed) because a click on X can abort a flash: a
+running operation on one of the apps (`Operation.pid`; one with no known app, a chat turn or a job counts for every app),
+a session whose call on it is in flight or got a 504 that no later call has cleared (`relay.busy`), or an app whose
+window does not answer (`hung`: `IsHungAppWindow`). The command `uiagent background close` has no engine to ask and
+does not check this.
+
 ## Limits
 
 - `windows()` needs a thread per desktop: window handles of another desktop answer nothing (`GetWindowText`,
@@ -168,7 +174,8 @@ window messages don't cross desktops. The black-box suite cleans up through thes
 
 `tests/unit/test_background.py` (the rule, the record, the commands, with faked desktops).
 `tests/unit/test_studio_background.py`: the routes through HTTP on the same fakes (list, close only those, `force`, a pid
-uiagent did not start, an engine on the user's desktop closing from the hidden one).
+uiagent did not start, an engine on the user's desktop closing from the hidden one); `tests/unit/test_run_safety.py`: the
+`in_use` refusal.
 `tests/unit/test_command_explore.py` (engine on the hidden and on the user's desktop: the questions, `--use-open`, `--real`,
 the profile's command line), `test_command_operator.py` and `test_command_python.py` (`..._never_goes_into_the_users_copy_unasked`):
 the rule for jobs, with faked desktops. `tests/blackbox/test_users_app.py` (group `users_app`): a Survey with a stand-in "user"

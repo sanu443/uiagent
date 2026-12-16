@@ -611,6 +611,16 @@ def _ask_to_close(hwnd: int) -> None:
     _u32.PostMessageW(hwnd, WM_CLOSE, 0, 0)
 
 
+def _is_hung(hwnd: int) -> bool:
+    return bool(_u32.IsHungAppWindow(hwnd))
+
+
+def hung(pids) -> list:
+    """The pids among `pids` with a window that handles no message (Windows' "not responding": busy on its own thread,
+    such as a flash, or hung). Closing one now may break what it is doing."""
+    return sorted({w["pid"] for w in windows() if w["pid"] in set(pids) and _is_hung(w["hwnd"])})
+
+
 def kill(pid: int) -> None:
     h = _process(pid, 0x0001)                           # PROCESS_TERMINATE
     if h:

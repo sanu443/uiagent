@@ -22,6 +22,7 @@ from __future__ import annotations
 
 import json
 import os
+import threading
 from typing import Optional
 
 from .. import actions as A
@@ -185,15 +186,45 @@ def _open(h, name: str, tool: str, b: dict):
     return relay(h, name, tool, b, go, opened=True)
 
 
+_CALLS: dict = {}               # session -> its tool calls in flight here
+_GAVE_UP: dict = {}             # session -> the tool it may still be working on (a 504), until a call answers again
+_CALLS_LOCK = threading.Lock()
+
+
+def busy() -> list:
+    """(session, app pid, tool) of each running session with a call in flight, or one given up on (504) that no later
+    call has seen answer: its app may still be doing it (`POST /api/background/close` asks first)."""
+    with _CALLS_LOCK:
+        names = {**{n: t for n, t in _GAVE_UP.items()}, **{n: t for n, t in _CALLS.items() if t}}
+    out = []
+    for name, tool in names.items():
+        rec = S.record(name)
+        if rec and rec.get("running") and rec.get("app_pid"):
+            out.append((name, rec["app_pid"], tool))
+        elif not (rec and rec.get("running")):
+            with _CALLS_LOCK:
+                _GAVE_UP.pop(name, None)            # the session ended: nothing of it is left working
+    return out
+
+
 def relay(h, name: str, tool: str, b: dict, go, opened: bool = False):
     caller, timeout = caller_of(b), timeout_of(b)
+    with _CALLS_LOCK:
+        _CALLS[name] = tool
     try:
         with E.working(h.server, f"session {name}: {tool}"):
             reply = go(caller, timeout)
+        with _CALLS_LOCK:
+            _GAVE_UP.pop(name, None)
     except TimeoutError:
+        with _CALLS_LOCK:
+            _GAVE_UP[name] = tool
         return h._json({"error": f"session {name!r} did not answer {tool} within {timeout:g} s; it is still working on "
                                  f"it. Wait and call again, or kill it: POST /api/sessions/{name}/kill",
                         "timed_out": True, "session": name}, 504)
+    finally:
+        with _CALLS_LOCK:
+            _CALLS.pop(name, None)
     out = reply_of(reply)
     asked = (reply.get("_meta") or {}).get("question")
     if asked == "new_instance":

@@ -565,7 +565,22 @@ class Handler(BaseHTTPRequestHandler):
     def _run_steps(self, a: dict, sid: str, body: dict):
         """Start a step-list Script run (studio/runs.py): refuse invalid values (400) and unconfirmed dangerous steps
         (409) before anything runs (-> None, answered); start or attach to the app; then the run is a long operation
-        (studio/operations.py) that records itself and stops only by cancel -> the operation."""
+        (studio/operations.py) that records itself and stops only by cancel -> the operation. Sent again with the
+        `request_id` of an earlier request -> that request's operation, nothing new; while a run of this Script runs,
+        another is refused (400 naming it): a request whose answer was lost never runs a step twice."""
+        ops = OP.registry(self.server)
+        rid = body.get("request_id")
+        if rid is not None and not isinstance(rid, str):
+            raise ValueError(f"request_id is a text of your own (not {rid!r})")
+        again = ops.requested("run", rid)
+        if again:
+            return again
+        key = ("run", a["id"], sid)
+        busy = ops.running_with(key)
+        if busy:
+            return self._json({"error": f"a run of this Script is running (operation {busy.id}, since {busy.view()['started']}): "
+                                        "nothing was started. Follow that one (GET /api/operations/ID); run again once "
+                                        "it ended", "operation": busy.id}, 400)
         try:
             body = RP.test_body(a, body)                # a Test run: the playground, else a warning first
         except PJ.Ask as e:
@@ -617,6 +632,7 @@ class Handler(BaseHTTPRequestHandler):
         if started and command:                         # this instance shows the Project even if no title says so
             PJ.note_started(a, project, getattr(backend, "pid", None))
         op = OP.Operation("run", script["title"], a["id"])
+        op.pid, op.key, op.request_id = getattr(backend, "pid", None), key, rid
         if started:
             op.emit({"type": "status", "text": f"Started {a.get('name')}"})
         if said:

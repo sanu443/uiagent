@@ -33,7 +33,9 @@ ever). The route then answers 504 `{error, timed_out: true, session}`. The sessi
 queue behind it. `POST .../kill` ends the process at once (`sessions.kill` → `background.kill`, TerminateProcess) and
 keeps the record with `ended: "killed"`; the app stays open. `DELETE` (close) asks the session to end first and kills
 it after about 13 s when it doesn't answer (`sessions.detach`). While a call runs it counts as the engine's work
-(`engine.working`), so `engine stop` asks first.
+(`engine.working`), so `engine stop` asks first. `relay.busy()` lists the sessions with a call in flight, and those
+whose last call got a 504 until a later call answers (the app may still be doing it, such as a click that started a
+flash): `POST /api/background/close` refuses their apps (`in_use`, [background.md](background.md#what-a-run-started)).
 
 ## Answers
 
