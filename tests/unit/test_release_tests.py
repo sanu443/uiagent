@@ -115,8 +115,25 @@ def fake_exe(tmp_path_factory):
     return d / "uiagent.exe"
 
 
+_COPY = {}
+
+
+@pytest.fixture(scope="module", autouse=True)
+def repo_untouched(tmp_path_factory):
+    """Every run starts a copy of release-tests\\ (as unpacked from the zip), and the repo's own folder must be as before."""
+    def state():
+        return {p.name: p.read_bytes() for p in RUNNER.parent.iterdir()}
+    before = state()
+    copy = tmp_path_factory.mktemp("zip") / "uiagent-tests"
+    shutil.copytree(RUNNER.parent, copy)
+    _COPY["runner"] = copy / RUNNER.name
+    yield
+    _COPY.clear()
+    assert state() == before, "running the release tests changed release-tests\\ in the repo"
+
+
 def run(shell, *args, cwd=None, timeout=300, env=None):
-    return subprocess.run([shell, "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(RUNNER), *args],
+    return subprocess.run([shell, "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(_COPY["runner"]), *args],
                           capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=timeout, cwd=cwd,
                           env={**os.environ, **(env or {})})
 
@@ -140,6 +157,15 @@ def test_the_zip_holds_one_folder_with_the_script_and_the_guide(tmp_path):
     assert r.returncode == 0, r.stderr
     names = sorted(n.replace("\\", "/") for n in zipfile.ZipFile(out).namelist() if not n.endswith(("/", "\\")))
     assert names == ["uiagent-tests/GUIDE.md", "uiagent-tests/run-tests.ps1"]
+
+
+def test_a_run_starts_a_copy_of_the_runner_outside_the_repo(tmp_path):
+    # An antivirus that judges a run suspicious (Bitdefender ATC did: an unsigned fake exe started from a Bypass script)
+    # deletes the script it started and then blocks its path. Started from a copy, the repo's file is never the one at risk.
+    r = run(SHELLS[0], "-Exe", str(tmp_path / "nothing.exe"), "-Out", str(tmp_path / "out"))
+    started = Path(r.args[r.args.index("-File") + 1])
+    assert ROOT not in started.parents, started
+    assert started.read_bytes() == RUNNER.read_bytes()
 
 
 def test_without_an_exe_it_cannot_start_and_says_so(tmp_path):
