@@ -11,11 +11,11 @@ free port when the usual one is taken. `ensure(background=True)` starts it on th
 CLIs and MCP servers it starts are then there too (docs/background.md); a provider's login console is not.
 
 Routes (`route`, called by server.py):
-  GET  /api/engine            the record plus `windows`: how many Studio pages are open, and `busy`: what it is doing
+  GET  /api/engine            the record plus `api` (studio/api.py), `windows`: how many Studio pages are open, and `busy`: what it is doing
                               (runs, chat turns: `working`; Explorations and other jobs). As an EventSource it stays
                               open; the page holds one (app.js), and that is how its window is counted
   POST /api/engine/stop       {force?} -> 409 while a Studio window is open, while it is busy, or when the user started this
-                              engine, until force; else the engine ends
+                              engine, until force (the question `in_use`); else the engine ends
 """
 from __future__ import annotations
 
@@ -104,7 +104,8 @@ def retire(lock) -> None:
 
 def route(h, method: str, rest: list):
     from .jobs import busy
-    info = {**getattr(h.server, "engine", {}), "windows": getattr(h.server, "windows", 0),
+    from .api import VERSION
+    info = {**getattr(h.server, "engine", {}), "api": VERSION, "windows": getattr(h.server, "windows", 0),
             "busy": [*getattr(h.server, "work", []), *busy(h)]}
     if rest == [] and method == "GET":
         if "text/event-stream" in (h.headers.get("Accept") or ""):
@@ -116,7 +117,8 @@ def route(h, method: str, rest: list):
                    *([f"it is working on {', '.join(info['busy'])}"] if info["busy"] else []),
                    *(["the user started this Studio, not a command"] if info.get("started_by") == "user" else [])]
             if why:
-                return h._json({"error": f"{'; '.join(why)}: stopping it also ends its chats and runs", **info}, 409)
+                return h._json({"error": f"{'; '.join(why)}: stopping it also ends its chats and runs",
+                                "in_use": True, **info}, 409)
         h._json({"stopping": True, **info})
         threading.Thread(target=h.server.shutdown, daemon=True).start()
         return None

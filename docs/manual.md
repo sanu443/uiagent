@@ -6,9 +6,10 @@ Read this before adding or changing a command, an option, an exit code or an MCP
 ## What it is
 
 `AGENT_MANUAL.md` is the man page shipped with `uiagent.exe` in every release. The agent on the work PC has the exe and this
-file and nothing else, so the manual never points into the repo, and it names every function of the headless interface: the
-command line and the MCP server ([adr/0004](adr/0004-command-line-is-the-public-interface.md)). It changes in the same commit as
-the behaviour it describes.
+file and nothing else, so the manual never points into the repo, and it names every function of the headless interfaces: the
+engine's HTTP API (the public one), the command line and the MCP server ([adr/0005](adr/0005-http-api-is-the-public-interface.md)).
+Its section THE API holds the contract (finding the engine, errors, questions, streams; the developer's side is
+[api.md](api.md)); the route reference comes with http-api ticket 07. It changes in the same commit as the behaviour it describes.
 
 ## Its structure
 

@@ -15,6 +15,7 @@ from uiagent.script import AppNotRunning
 from .fakeapp import btn, dialog
 from .fakeprovider import FakeProvider
 from .scriptapp import make_app, projects, ticked, typed
+from .test_api_contract import question
 from .test_studio import dirs  # noqa: F401 - fixture
 from .test_studio_chats import Studio, answer
 from .test_studio_params import TWO
@@ -136,7 +137,7 @@ def test_a_dangerous_step_needs_confirmation_and_declining_runs_nothing(studio):
     assert "removes their files" in pre["danger"][0]["why"] and pre["steps"][3]["danger"]
     fired = list(studio.pc.apps[-1].fired())
     code, r = studio("POST", f"/api/apps/{a['id']}/scripts/{sid}/run", {"values": {"disk": True}})
-    assert code == 409 and len(r["danger"]) == 2                        # declined (not confirmed): nothing runs
+    assert code == 409 and len(question(r, "danger")["danger"]) == 2                        # declined (not confirmed): nothing runs
     assert studio.pc.apps[-1].fired() == fired and projects(studio.pc.apps[-1]) == ["Keep"]
     assert studio("GET", f"/api/apps/{a['id']}/scripts/{sid}/runs")[1]["runs"] == []
     evs = run(studio, a, sid, {"values": {"disk": True}, "confirm": True})

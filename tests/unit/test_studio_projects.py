@@ -16,6 +16,7 @@ from uiagent.script import AppNotRunning
 from .fakeapp import btn, dialog, edit
 from .fakeprovider import FakeProvider
 from .scriptapp import make_app, projects
+from .test_api_contract import question
 from .test_studio import dirs  # noqa: F401 - fixture
 from .test_studio_chats import Studio, answer
 from .test_studio_params import TWO
@@ -167,7 +168,7 @@ def test_another_project_open_asks_first_then_opens_the_target_in_the_running_ap
     url = f"/api/apps/{a['id']}/scripts/{sid}"
 
     code, ask = studio("POST", f"{url}/run", {"project": beta["id"], "values": {"name": "P2"}})
-    assert code == 409 and ask["project_open"] == {"open": alpha["path"], "target": beta["path"],
+    assert code == 409 and question(ask, "project_open")["project_open"] == {"open": alpha["path"], "target": beta["path"],
                                                    "can_open": True, "warning": ask["project_open"]["warning"]}
     assert studio.pc.app.log == [] and studio("GET", f"{url}/runs")[1]["runs"] == []     # nothing ran or recorded
 

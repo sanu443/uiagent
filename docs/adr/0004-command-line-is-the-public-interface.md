@@ -1,6 +1,6 @@
 # 0004: The command line is the public interface; Studio's HTTP API is internal
 
-Status: accepted, 2026-12-16. Spec: [.scratch/exe-blackbox-tests/spec.md](../../.scratch/exe-blackbox-tests/spec.md).
+Status: superseded by [0005](0005-http-api-is-the-public-interface.md) (accepted 2026-12-16). Spec: [.scratch/exe-blackbox-tests/spec.md](../../.scratch/exe-blackbox-tests/spec.md).
 Guide: [../headless.md](../headless.md).
 
 ## Context
