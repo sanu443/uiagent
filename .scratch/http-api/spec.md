@@ -74,7 +74,7 @@ a file) don't go through the engine at all, so an agent has to learn two interfa
 - A session is a process of its own (`uiagent/sessions.py`); the engine starts, lists, relays to and kills them. A tool call that
   doesn't answer within its time limit is reported and the session can be killed; the engine and other sessions keep working.
 - The tree (one read, and a watch as an event stream) and the other reads (`windows`, `snapshot`, `find`, `describe`, `menu`)
-  also run outside the engine's process (in a session or a child process), for the same reason.
+  go through the warm session processes, never a new process per read (see the amendment below).
 - Script runs from a file (`run-script`, `run-py`, `test`) get routes with the same event-stream shape as the existing Script
   run route, including Background runs and the run log.
 - The session pipe stays for the CLI's `call`/`session`, which may keep using it directly.
@@ -124,16 +124,33 @@ a file) don't go through the engine at all, so an agent has to learn two interfa
 - A new Python client layer; MCP for driving uiagent itself; the window technology (PWA vs Electron).
 - Publishing a release, merging into `main`, pushing, removing worktrees: these wait for the user.
 
+## Amendment: architecture review (2026-12-16, agreed with the user)
+
+Where the time goes: a command start 0.4–2 s (gone with the API); an HTTP request to the engine a few ms; UIA reads
+about 1 ms per element (Eclipse 0.4–0.7 s per read), and every action reads the whole app at least twice. So after the API,
+the cost of a step is the reads, not the interface.
+
+- **Keep:** one engine owning all state; HTTP + event streams on 127.0.0.1, stdlib; one process per session, relayed by the engine.
+  Not worth it: WebSockets, gRPC, a binary protocol, sessions as threads inside the engine.
+- **Reads go through warm sessions**, never a new process per read (that would bring back the start cost). Separate processes are
+  needed for two reasons: a process sees only its own desktop's apps, and only a process can be killed when UIA hangs.
+- **UIA's own `ConnectionTimeout`/`TransactionTimeout`** are set, so most hangs end in bounded time inside the process; killing the
+  session stays the fallback.
+- **One shape for every long operation** (runs, jobs, turns, the tree watch): an id at once, resumable events, cancel, a final
+  state. Today a Script run stops when its HTTP reader goes away; with this shape it doesn't (ticket 06).
+- **Read less per step** (ticket 10): scoped reads, an optional change report, waits on a scope, UIA events tried behind a switch.
+
 ## Dependencies
 
 | Ticket | Blocked by |
 |---|---|
 | 01 Contract and ADR 0005 | none |
 | 02 Sessions and tool calls through the engine | 01 |
-| 03 Reads and the tree through the engine | 01 |
+| 03 Reads and the tree through sessions, UIA timeouts | 01, 02 |
 | 04 CLI start time and build shape | none |
 | 05 The black-box suite drives the API (and ports 09's groups) | 01 |
-| 06 Script runs from a file through the engine | 01 |
+| 06 Long operations, and Script runs from a file | 01 |
 | 07 The manual is the API's manual; coverage tests | 02, 03, 05, 06 |
 | 08 An LLM plays the user through the API | 05, 07 |
 | 09 Release: build, release tests on the API, the suite gates publishing | 04, 07, 08 |
+| 10 Read less per step | none |
