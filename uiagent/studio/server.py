@@ -8,6 +8,10 @@ bar); Edge can also install it as an app (it is a PWA). API (JSON unless noted):
   GET  /api/state                         settings, apps, provider sign-in (fast), version, api (studio/api.py)
   GET  /api/engine;  POST /api/engine/stop   this server as a process (studio/engine.py); the page holds
                                           /api/engine open as an EventSource, so an open window is counted
+  GET  /api/operations[/<oid>]            long operations (runs, chat turns) by id (studio/operations.py);
+                                          .../<oid>/events?after=N  text/event-stream with `id:` lines; .../<oid>/cancel
+  POST /api/runs                          {command: test|run-script|run-py, target, ...} a Script file run by the engine
+                                          (studio/runfiles.py) -> a long operation
   GET|POST|DELETE /api/sessions/...       sessions on target apps: open, list, call a tool, read, close, kill (studio/relay.py)
   POST /api/read/<what>[/watch]           windows|snapshot|find|describe|menu|tree of an app named in the body, through
                                           its warm read session; tree/watch: a long operation (studio/reads.py)
@@ -67,7 +71,9 @@ bar); Edge can also install it as an app (it is a PWA). API (JSON unless noted):
                                           profile says how) and opens the Project if asked, then text/event-stream of
                                           status? | start | step {index, text, ok, seconds, expected?, found?, change?}
                                           | done {ok, failed_step, run} | repair {chat} (a failed Test run, put into the
-                                          Script's chat); the run is recorded on this PC
+                                          Script's chat); the run is recorded on this PC. The run is a long operation
+                                          (studio/operations.py): wait false -> {id, operation} at once, else the stream
+                                          (header X-Operation); a reader that goes away doesn't stop it, only cancel does
   GET  .../scripts/<sid>/runs             this PC's runs, newest first;  GET .../runs/<rid>  one, with its steps
   POST .../scripts/<sid>/runs/<rid>/repair  "Repair with agent": a new Script chat whose `pending` is the failure
                                           (the next chat message, even empty, sends it); {provider?}, else set up
@@ -100,8 +106,8 @@ bar); Edge can also install it as an app (it is a PWA). API (JSON unless noted):
                                           An engine on the user's desktop: 409 {already_open, user_desktop} when
                                           the app is open there, until use_open (runs.py `guard`; the page's Run
                                           sends it); .../script/run too
-  POST /api/apps/<id>/script/run          {path, params, new_instance?, use_open?} Python Script -> text/event-stream of {type:
-                                          line|step|exit}
+  POST /api/apps/<id>/script/run          {path, params, new_instance?, use_open?, wait?} Python Script -> a long operation
+                                          (as .../run above) with events line | step | exit
   GET  /api/tools                         uiagent MCP tools {name, description, kind: read|act}
   GET  /api/chats                         every app's chats, a Script's too, newest first: + app, answering, ended
   GET  /api/apps/<id>/chats               the app's own chats (not a Script's), newest first, without messages
@@ -112,11 +118,11 @@ bar); Edge can also install it as an app (it is a PWA). API (JSON unless noted):
   POST /api/apps/<id>/chat                {chat_id, message, provider?, model?, tools?, wait?} -> event stream (providers.py
                                           events, approval {request} while the agent waits for one, then script {id,
                                           title, revision, created} | script_error {error}, then done {stats, ended});
-                                          wait false -> {ok, chat} at once. 400 while the chat is still answering.
+                                          wait false -> {ok, chat, id} at once (id: the turn as a long operation). 400 while the chat is still answering.
                                           The turn runs in the engine (studio/turns.py): a reader that goes away
                                           doesn't stop it. A fresh CLI conversation first gets the chat's history
                                           (summary + later turns); a ```uiagent-script block becomes a Script draft
-  GET  /api/apps/<id>/chat/events?chat=   the chat's turn from its start as an event stream: the one in progress
+  GET  /api/apps/<id>/chat/events?chat=&after=N   the chat's turn (after its N-th event) as an event stream: the one in progress
                                           until done, else the last one (rebuilt from disk after a restart)
   POST /api/apps/<id>/chat/cancel         {chat_id} -> {ok, running}: stops the turn, a waiting Approval is denied;
                                           POST .../chat/reset {chat_id}
@@ -153,7 +159,6 @@ import argparse
 import json
 import mimetypes
 import os
-import queue
 import shutil
 import subprocess
 import sys
@@ -164,6 +169,7 @@ import webbrowser
 from http.server import BaseHTTPRequestHandler
 from pathlib import Path
 from types import SimpleNamespace
+from typing import Optional
 from urllib.parse import parse_qs, urlparse
 
 from .. import background as B
@@ -180,8 +186,10 @@ from . import relay as RL
 from . import reads as RD
 from . import jobs as J
 from . import projectprofile as PP
+from . import operations as OP
 from . import projects as PJ
 from . import repair as RP
+from . import runfiles as RF
 from . import exchange as SX
 from . import providers as P
 from . import runs as R
@@ -325,9 +333,11 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.close_connection = True
 
-    def _sse(self, obj) -> bool:
+    def _sse(self, obj, n: Optional[int] = None) -> bool:
+        """One event; `n`: its number in a long operation (an `id:` line, studio/operations.py)."""
+        head = f"id: {n}\n" if n is not None else ""
         try:
-            self.wfile.write(("data: " + json.dumps(obj, ensure_ascii=False) + "\n\n").encode("utf-8"))
+            self.wfile.write((head + "data: " + json.dumps(obj, ensure_ascii=False) + "\n\n").encode("utf-8"))
             self.wfile.flush()
             return True
         except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError):
@@ -390,6 +400,10 @@ class Handler(BaseHTTPRequestHandler):
                                              "claude": {"installed": bool(P.exe("claude"))}}})
         if p[:1] == ["engine"]:
             return E.route(self, method, p[1:])
+        if p[:1] == ["operations"]:                            # long operations by id (studio/operations.py)
+            return OP.route(self, method, p[1:], q)
+        if p[:1] == ["runs"]:                                  # a Script file run by the engine (studio/runfiles.py)
+            return RF.route(self, method, p[1:], q)
         if p[:1] == ["sessions"]:                              # sessions on target apps (studio/relay.py)
             return RL.route(self, method, p[1:], q)
         if p[:1] == ["read"]:                                  # reads and the tree, by naming the app (studio/reads.py)
@@ -486,9 +500,7 @@ class Handler(BaseHTTPRequestHandler):
                 b = self._body()
                 return self._json(S.save_param_file(a, b["path"], b.get("values") or {}))
             if sub == ["script", "run"] and method == "POST":
-                b = self._body()
-                with E.working(self.server, f"a run of {b.get('path')}"):
-                    return self._run_script(a, b)
+                return self._run_script(a, self._body())
             if sub == ["chats"]:
                 if method == "POST":
                     return self._json(self._new_chat(a, self._body()))
@@ -505,16 +517,11 @@ class Handler(BaseHTTPRequestHandler):
             if sub == ["chat"] and method == "POST":
                 return self._chat(a, self._body())
             if sub == ["chat", "events"] and method == "GET":
-                return self._follow(a, CH.get(a, q.get("chat") or "")["id"])
+                return self._follow(a, CH.get(a, q.get("chat") or "")["id"], OP.after(self, q))
             if sub == ["chat", "cancel"] and method == "POST":
                 cid = self._body().get("chat_id", "")
                 conv, turn = self._convs().peek(a["id"], cid), self._convs().current(a["id"], cid)
-                running = bool(turn and turn.running)
-                if turn and running:
-                    turn.cancelled = True
-                    for r in G.requests(AP.folder(a, cid)):          # a waiting Approval counts as a no
-                        if r["status"] == "pending":
-                            G.decide(AP.folder(a, cid), r["id"], False)
+                running = bool(turn and turn.cancel())          # its hooks: `_chat`
                 if conv:
                     conv.cancel()
                 return self._json({"ok": True, "running": running})
@@ -659,13 +666,18 @@ class Handler(BaseHTTPRequestHandler):
         if len(rest) == 2 and rest[0] == "runs":
             return self._json(R.get_run(a, sid, rest[1]))
         if rest == ["run"] and method == "POST":
-            with E.working(self.server, f"a run of {SS.get(a, sid)['script']['title']}"):
-                return self._run_steps(a, sid, self._body())
+            body = self._body()
+            with E.working(self.server, f"a run of {SS.get(a, sid)['script']['title']}"):   # while it starts the app
+                op = self._run_steps(a, sid, body)
+            if op:
+                self._started(op, body)
+            return
         raise KeyError("no such API: " + "/".join(["scripts", sid] + rest))
 
     def _run_steps(self, a: dict, sid: str, body: dict):
-        """Run a step-list Script (studio/runs.py): refuse invalid values (400) and unconfirmed dangerous steps
-        (409) before anything runs; start or attach to the app; stream the step events; record the run."""
+        """Start a step-list Script run (studio/runs.py): refuse invalid values (400) and unconfirmed dangerous steps
+        (409) before anything runs (-> None, answered); start or attach to the app; then the run is a long operation
+        (studio/operations.py) that records itself and stops only by cancel -> the operation."""
         try:
             body = RP.test_body(a, body)                # a Test run: the playground, else a warning first
         except PJ.Ask as e:
@@ -716,25 +728,55 @@ class Handler(BaseHTTPRequestHandler):
         rec.rec["started_app"] = started
         if started and command:                         # this instance shows the Project even if no title says so
             PJ.note_started(a, project, getattr(backend, "pid", None))
-        self._sse_start()
+        op = OP.Operation("run", script["title"], a["id"])
         if started:
-            self._sse({"type": "status", "text": f"Started {a.get('name')}"})
+            op.emit({"type": "status", "text": f"Started {a.get('name')}"})
         if said:
-            self._sse({"type": "status", "text": said})
-        gone = False
-        for ev in SC.run(script, prep["values"], backend):
-            rec.event(ev)
-            if ev["type"] == "done":
-                ev = {**ev, "run": rec.rec["id"]}
-            if not gone and not self._sse(ev):
-                gone = True
-                break
-        done = rec.finish("the window was closed during the run" if gone else None)
-        RP.run_passed(a, sid, done)                     # a passing repair ends its chat's repair (studio/repair.py)
-        if body.get("test") and not done["ok"] and not gone:    # a failed Test run goes into the Script chat
-            chat = RP.chat_for(a, sid) or self._new_chat(a, {"script": sid, "title": f"Repair: {done['title']}"})
-            RP.seed(a, chat, done)
-            self._sse({"type": "repair", "chat": chat["id"]})
+            op.emit({"type": "status", "text": said})
+
+        def work(op):                                   # the run belongs to the engine: only cancel stops it
+            gen = SC.run(script, prep["values"], backend)
+            done = {}
+            try:
+                for ev in gen:
+                    rec.event(ev)
+                    if ev["type"] == "done":
+                        done = ev = {**ev, "run": rec.rec["id"]}
+                    op.emit(ev)
+                    if op.cancelled and ev["type"] != "done":
+                        break
+            except Exception as e:
+                rec.finish(f"{type(e).__name__}: {e}")
+                raise
+            finally:
+                gen.close()
+            if op.cancelled and not done:
+                done = {"type": "done", "ok": False, "failed_step": None, "run": rec.rec["id"], "cancelled": True,
+                        "seconds": round(time.time() - op.started, 2)}
+                rec.rec.update(ok=False, failed_step=None, seconds=done["seconds"])
+                op.emit(done)
+            fin = rec.finish("cancelled" if op.cancelled else None)
+            RP.run_passed(a, sid, fin)                  # a passing repair ends its chat's repair (studio/repair.py)
+            if body.get("test") and not fin["ok"] and not op.cancelled:   # a failed Test run goes into the Script chat
+                chat = RP.chat_for(a, sid) or self._new_chat(a, {"script": sid, "title": f"Repair: {fin['title']}"})
+                RP.seed(a, chat, fin)
+                op.emit({"type": "repair", "chat": chat["id"]})
+            return {k: v for k, v in done.items() if k != "type"}
+        return OP.start(self.server, op, work, f"a run of {script['title']}")
+
+    def _started(self, op, body: dict, **extra) -> None:
+        """The answer to a request that started a long operation: `{id, operation}` at once with `wait: false`, else
+        its events as they come (header X-Operation: its id). Either way the request only reads it."""
+        if body.get("wait") is False:
+            return self._json({"id": op.id, "operation": op.view(), **extra})
+        self.send_response(200)
+        self.send_header("Content-Type", "text/event-stream; charset=utf-8")
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("Connection", "close")
+        self.send_header("X-Operation", op.id)
+        self.end_headers()
+        self.close_connection = True
+        OP.stream(self, op.follow(), started=True)
 
     # ------------------------------------------------------------ connecting Copilot (studio/connect.py)
     def _copilot(self, method: str, what: str, rest: list, q: dict):
@@ -831,7 +873,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def _chat(self, a: dict, b: dict):
         """A message to a chat saved on disk (chats.py): refused while the chat is answering (turns.Busy), else its
-        turn starts in its own thread (`_turn`) and this request follows it, unless `wait` is false ({ok, chat}).
+        turn starts in its own thread (`_turn`) and this request follows it, unless `wait` is false ({ok, chat, id}).
         A reader that goes away stops reading; the turn goes on (studio/turns.py)."""
         convs = self._convs()
         turn = convs.begin(a["id"], CH.get(a, b.get("chat_id") or "")["id"])
@@ -840,28 +882,29 @@ class Handler(BaseHTTPRequestHandler):
         except BaseException:
             convs.forget(turn)
             raise
+        conv = ready[2]
+
+        def stop():                                    # cancel: a waiting Approval counts as a no, the CLI stops
+            for r in G.requests(AP.folder(a, turn.chat_id)):
+                if r["status"] == "pending":
+                    G.decide(AP.folder(a, turn.chat_id), r["id"], False)
+            conv.cancel()
+        turn.on_cancel(stop)
+        OP.registry(self.server).add(turn)             # also /api/operations/<id> (studio/operations.py)
         threading.Thread(target=self._turn, args=(a, turn, *ready), daemon=True,
                          name=f"chat turn {turn.chat_id}").start()
         if b.get("wait") is False:
-            return self._json({"ok": True, "chat": turn.chat_id})
-        self._sse_start()
-        for ev in turn.follow():
-            if not self._sse(ev):
-                break                                  # the reader went away: the turn goes on
+            return self._json({"ok": True, "chat": turn.chat_id, "id": turn.id})
+        self._started(turn, b)                         # the reader went away: the turn goes on
 
-    def _follow(self, a: dict, cid: str):
-        """`GET .../chat/events?chat=`: the events of the chat's turn from its start, until it ends; the last turn rebuilt
-        from disk when this engine holds none (turns.replay)."""
+    def _follow(self, a: dict, cid: str, after: int = 0):
+        """`GET .../chat/events?chat=&after=`: the events of the chat's turn after the `after`-th, until it ends; the last
+        turn rebuilt from disk when this engine holds none (turns.replay)."""
         turn = self._convs().current(a["id"], cid)
-        self._sse_start()
         if turn is None:
             pending = [r for r in G.requests(AP.folder(a, cid)) if r["status"] == "pending"]
-            for ev in T.replay(CH.get(a, cid), pending):
-                self._sse(ev)
-            return
-        for ev in turn.follow():
-            if not self._sse(ev):
-                break
+            return OP.stream(self, iter(T.replay(CH.get(a, cid), pending)[after:]), after + 1)
+        OP.stream(self, turn.follow(after), after + 1)
 
     def _prepare(self, a: dict, b: dict) -> tuple:
         """Before a turn starts: the chat with the user's message and an empty answer saved, and its CLI conversation.
@@ -1028,46 +1071,10 @@ class Handler(BaseHTTPRequestHandler):
             return self._json({"error": e.fact, "already_open": True,
                                **({"user_desktop": True} if isinstance(e, R.UsersApp) else {})}, 409)
         env = dict(os.environ, PYTHONPATH=str(P.REPO_ROOT), PYTHONIOENCODING="utf-8", PYTHONUNBUFFERED="1")
-        self._sse_start()
-        self._sse({"type": "line", "text": "> " + subprocess.list2cmdline(cmd[1:])})
-        t0 = time.time()
-        with B.outside() as flags:                      # it isn't an app, and remembers the ones it starts (`run-py`)
-            proc = subprocess.Popen(cmd, cwd=a["model_dir"], stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                                    text=True, encoding="utf-8", errors="replace", env=env,
-                                    creationflags=P.NO_WINDOW | flags)
-        for line in _output(proc):
-            if line.startswith("::step "):
-                _, ok, secs, name = (line.split(" ", 3) + ["", ""])[:4]
-                ev = {"type": "step", "ok": ok == "ok", "seconds": float(secs or 0), "name": name}
-            else:
-                ev = {"type": "line", "text": line}
-            if not self._sse(ev):
-                proc.kill()
-                return
-        code = proc.wait()
-        self._sse({"type": "exit", "code": code, "seconds": round(time.time() - t0, 1)})
-
-
-def _output(proc):
-    """The lines a process prints, until it ends: a program it leaves running may hold its output pipe open."""
-    lines: queue.Queue = queue.Queue()
-
-    def read():
-        for line in proc.stdout:
-            lines.put(line.rstrip("\n"))
-        lines.put(None)
-    threading.Thread(target=read, daemon=True).start()
-    while True:
-        ended = proc.poll() is not None
-        try:
-            line = lines.get(timeout=1 if ended else 0.2)       # ended: what it printed last is still on its way
-        except queue.Empty:
-            if ended:
-                return
-            continue
-        if line is None:
-            return
-        yield line
+        op = OP.Operation("python", b["path"], a["id"])
+        op.emit({"type": "line", "text": "> " + subprocess.list2cmdline(cmd[1:])})
+        OP.start(self.server, op, lambda op: RF.relay(op, cmd, a["model_dir"], env), f"a run of {b['path']}")
+        self._started(op, b)
 
 
 def open_window(url: str) -> str:
