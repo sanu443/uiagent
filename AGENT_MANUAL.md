@@ -1010,7 +1010,8 @@ The example is illustrative: the real control names come from `snapshot`. A Scri
 `value`, not the other keys of `ui_verify`. The conditions of `postcondition` are checked last and shown as steps of the run.
 
 Some text areas have no name of their own (Notepad++'s editor is `pane [class="Scintilla"]`): the text they hold is shown as their
-name. `type` into them works, `set_value` does not. To check the text: `pane[class="Scintilla"][name="..."]`.
+name. `type` into them works, `set_value` does not. To check the text: `pane[class="Scintilla"][name="..."]`. Windows leaves a single
+`&` out of that name (`a&b` shows as `ab`), though the app holds it: test with a text without `&`.
 
 ## COPILOT: THE LLM ON THE WORK PC
 
