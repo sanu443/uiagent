@@ -4,7 +4,7 @@
 
 Shared decisions: [spec](../spec.md).
 
-**Blocked by:** 04 (The suite, with the reading commands)
+**Blocked by:** None (can start immediately). Its black-box tests are written in ticket 09, on the suite of ticket 04
 
 **Status:** ready-for-agent
 
@@ -16,5 +16,5 @@ Shared decisions: [spec](../spec.md).
 - [ ] `--json` gives the text, the Script draft, open Approvals and how the turn ended
 - [ ] A second message to a conversation that is still answering is refused with a clear error
 - [ ] `author` keeps working and shares the code
-- [ ] Black-box tests cover listing, creating, renaming, deleting and the errors without an LLM; the turns themselves have unit tests on the fake provider
+- [ ] The turns have unit tests on the fake provider; listing, creating, renaming, deleting and the errors without an LLM have CLI tests that ticket 09 moves into the black-box suite
 - [ ] The manual shows a whole conversation, command by command

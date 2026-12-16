@@ -184,3 +184,44 @@ Asked for by the user when the implementation started. It replaces the earlier d
     person has to check anything.
 
 Ticket: [12](issues/12-release-tests-for-the-work-pc.md).
+
+## Amendment of 2026-12-16 (afternoon): Studio exe, Copilot inside, the manual
+
+Asked for by the user during the implementation.
+
+- **Two exes per release.** `uiagent.exe` is the headless one: every command, the MCP server, what the work PC downloads and what the
+  release tests test. `uiagent-studio.exe` is the same code as a window without a console, for a person at home. The work PC doesn't
+  download it.
+- **Copilot CLI comes with uiagent.** A new PC needs no separate install. Whether it is embedded in the exe or downloaded from GitHub on
+  first use is decided by research on GitHub's terms (ticket 14). The user's own Copilot install and config are never changed.
+- **Connecting to Copilot.** One command and one Studio screen connect a personal GitHub.com account or a company's GitHub Enterprise
+  (host given), by device flow or a token. An agent can run it and tell the person the code; no test signs a real account in.
+- **The manual is complete.** `AGENT_MANUAL.md` names every command, option and MCP tool of the shipped exe, and a test enforces it.
+- **Documentation by progressive disclosure** (root `AGENTS.md` → `uiagent/AGENTS.md` → focused guide → code), for this spec's work,
+  including what tickets 01 and 02 changed.
+
+41. As a user, I want the GUI in the release too, without the work PC having to download it.
+42. As a user on a new PC, I want Copilot to work without installing it myself.
+43. As a user, I want to connect my personal or my company's Copilot account with one command or one screen.
+44. As an agent on the work PC, I want every function of the exe in the manual, so that I never need anything else.
+
+Tickets: [13](issues/13-studio-exe-in-the-release.md), [14](issues/14-research-bundling-copilot-cli.md), [15](issues/15-bundled-copilot-cli.md),
+[16](issues/16-connect-to-copilot.md), [17](issues/17-manual-covers-every-headless-function.md).
+
+### Dependency graph (updated)
+
+| Ticket | Blocked by |
+|---|---|
+| 01, 02 | done |
+| 03 tree | 01 |
+| 04 suite | 03 |
+| 05, 06, 07 | 04 |
+| 08 conversations | none (its black-box tests move to 09) |
+| 09 rest of Studio | 05, 06, 07, 08 |
+| 10 LLM plays the user | 05, 08 |
+| 12 release tests | 03 |
+| 13 Studio exe, 14 Copilot research, 17 manual | none |
+| 15 Copilot inside | 14 |
+| 16 connect to Copilot | 15 |
+| 11 release | 02, 09, 10, 12, 13, 16, 17 |
+

@@ -4,7 +4,7 @@
 
 Shared decisions: [spec](../spec.md), in particular its amendment of 2026-12-16.
 
-**Blocked by:** 05 (Script runs, judged by a witness)
+**Blocked by:** 03 (The whole tree, and watching it). It doesn't use the pytest suite; it is its own PowerShell runner
 
 **Status:** ready-for-agent
 
