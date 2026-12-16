@@ -6,7 +6,7 @@ Shared decisions: [spec](../spec.md).
 
 **Blocked by:** none
 
-**Status:** ready-for-agent
+**Status:** done (merged into http-api, aff6464)
 
 - [x] `docs/adr/0005-…` (the engine's HTTP API is the public interface; local only; CLI a convenience; MCP unchanged) supersedes 0004, whose status line says so
 - [x] GLOSSARY: API, engine, headless (through the API, the CLI or MCP, not by clicking Studio)
