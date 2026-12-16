@@ -6,7 +6,7 @@ Shared decisions: [spec](../spec.md).
 
 **Blocked by:** None (can start immediately)
 
-**Status:** ready-for-agent
+**Status:** done
 
 - [x] The uncommitted work of `main` is first saved as a commit on a branch of its own, so nothing can be lost
 - [x] Both are merged on a new branch; each conflict keeps the behaviour of both sides, and the ticket's comments list how each was solved
