@@ -313,7 +313,7 @@ class Session:
             "label": n.label or None,
             "actions": n.actions,
             "states": n.states(),
-            "value": n.value,
+            "value": n.shown_value,
             "help": n.help or None,
             "class": n.cls,
             "framework": n.framework,
@@ -778,7 +778,8 @@ class Session:
             ok = (have == want if op == "=" else want.lower() in have.lower() if op == "*="
                   else re.search(want, have, re.I) is not None)
             if not ok:
-                return False, f"{n.line()}: {key} {have[:200]!r} does not satisfy {want!r}"
+                shown = "<password>" if n.password and not key.startswith("name") else repr(have[:200])
+                return False, f"{n.line()}: {key} {shown} does not satisfy {want!r}"
         return True, f"ok: {n.line()}"
 
     def expect(self, conds: list, timeout: float = 5.0) -> dict:
@@ -812,7 +813,8 @@ class Session:
         return r
 
     def read(self, target: str) -> str:
-        return A.read_text(self.resolve(target))
+        n = self.resolve(target)
+        return "<password: its value is never printed>" if n.password else A.read_text(n)
 
     def screenshot(self, target: Optional[str] = None) -> bytes:
         from . import capture

@@ -70,7 +70,7 @@ class Probe:
                 continue
             keep = node.value or ""
             rec = {"required": None, "source": "measured", "accepted": [], "rejected": []}
-            if keep:
+            if keep and not node.password:
                 rec["accepted"].append(keep)
             win = self.set(win, find_control(win, node.role, lab), "")
             if measurable:

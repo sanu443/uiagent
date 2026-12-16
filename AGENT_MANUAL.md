@@ -26,6 +26,7 @@ With no arguments the exe opens its GUI (Studio) in a window. An agent always gi
 |---|---|---|
 | see the whole way once, with real output | | WORKED EXAMPLE: NOTEPAD++ |
 | read an app's accessibility tree | `windows`, `snapshot`, `find`, `describe`, `menu` | COMMANDS |
+| check what an app shows while something else drives it: the whole tree as JSON | `tree`, `tree --watch` | COMMANDS |
 | start an app and drive it, one command per step | `call`, `session` | CALL |
 | run a Script that exists, with no LLM | `test`, `operator run` | COMMANDS |
 | write a Script yourself | `call`, `script save`, `script test-run`, `script publish` | WORKED EXAMPLE, SCRIPTS |
@@ -429,6 +430,49 @@ Prints the app's UI tree as an outline, one control per line:
 `[e12] button "Connect" #btnConnect {disabled}`. Each line without its `[ref]` is a valid selector.
 `--interactive` keeps only controls you can act on. Read-only, never changes the app.
 
+### `tree --window REGEX [--watch]`
+The whole accessibility tree as JSON, for a program that checks what the app shows (`snapshot` is the short outline to read).
+Nothing is shortened, merged, guessed or limited; elements outside the visible area are included. Read-only: it never changes
+the app, and it can run while another uiagent process drives the same app. One JSON object on one line:
+
+```
+{"event":"tree","time":"2026-12-16T09:35:42.213+02:00","read_seconds":0.973,"pid":24116,"process":"notepad++.exe",
+ "elements":71,"windows":[{"role":"window","name":"new 1 - Notepad++", ..., "children":[...]}]}     # wrapped here
+```
+
+- `windows`: the app's top-level windows; each element has its `children`, in UI Automation's own order (its "control view",
+  which leaves out elements that apps mark as pure layout). A dialog is listed once, under the window that owns it if UI
+  Automation says so. `elements`: how many there are. `time` is when the read started, `read_seconds` how long it took.
+- Every element has all of these fields:
+
+| Field | Meaning |
+|---|---|
+| `role`, `control_type` | the role as in selectors (`button`, `edit` ...) and UI Automation's number for it; a number uiagent has no word for gives `unknown` |
+| `name`, `id`, `class` | Name, AutomationId, ClassName; `""` when the app gives none |
+| `title` | a window's title bar text (Eclipse's shows the workspace); `null` for anything else |
+| `value` | the text of the Value pattern; `null` without that pattern. Text that an app offers only through the Text pattern is not here: `call ui_read` |
+| `range_value` | the number of a slider, scroll bar or progress bar, else `null` |
+| `left_out` | normally `[]`. **A password field's value is never printed:** `["value"]`, and `value` is `null`. Elements inside the field also lose it, and `name` (then `null`, and listed) if that holds the password |
+| `states` | `enabled`, `offscreen`, `focused`, `focusable`, `password`: true/false as reported, also in a minimized window. `null` when the element has no such state: `readonly` and `selected` (true/false), `toggle` (`on`, `off`, `mixed`), `expand` (`collapsed`, `expanded`, `partial`, `leaf`) |
+| `patterns` | every UI Automation pattern it supports, by UI Automation's names (`Invoke`, `ExpandCollapse` ...) |
+| `rect` | `[left, top, right, bottom]` in screen pixels |
+| `hwnd`, `pid` | window handle (0: none of its own), process id |
+| `children`, `children_error` | the elements in it; `children_error` is `null`, or why they could not be read (`children` is then `[]`, which does not mean that there are none) |
+
+**`--watch`** stays running: it prints the first tree, then the new tree each time it differs from the last one printed (a moved
+window or focus counts). The last line is `{"event":"end","time":...,"reason":...,"trees":N,"reads":N,"unreadable":N}`, with the
+reason `closed` (the app ended), `time` (`--seconds` is over) or `stopped` (Ctrl+C). A moment in which the tree can't be read is waited out and
+counted in `unreadable`. No window for a moment gives `"windows":[]`. Each line is written out at once. To stop it, end the process you started; no
+last line then. It also ends when its output is closed.
+
+- A state that lasts shorter than a read plus `--interval` can be missed. Check states that last, in order; don't conclude that
+  nothing happened in between.
+- Start it before the app with `--wait SECONDS`. It follows one process: with two copies of a program, give `--pid` (see `windows`).
+- For an app in the background it needs `--background` too, and the same `UIAGENT_DESKTOP` if you set one.
+- The output is plain ASCII (other letters as `\u0219`), so no console code page can damage it. In PowerShell:
+  `$t = & $u tree --window "Notepad" | ConvertFrom-Json`, then `$t.windows[0].name`; for `--watch`, `... | ForEach-Object { $_ | ConvertFrom-Json }`.
+- Exit codes: 0 done (with `--watch`: for each of the reasons above); 1 no window matches or the tree can't be read; 2 wrong usage.
+
 ### `find --window REGEX SELECTOR`, `describe --window REGEX SELECTOR`
 Controls matching a selector, each with its stable selector; `describe` adds its label, siblings,
 children and the actions it supports (JSON). Read-only.
@@ -637,6 +681,11 @@ windows [FILTER] [--background]
 snapshot --window REGEX [--process NAME.exe] [--interactive] [--root SELECTOR] [--offscreen] [--max-nodes N] [--background]
   The app's UI tree, one control per line. --interactive: only controls you can act on.
   uiagent.exe snapshot --window "Notepad\+\+" --interactive --background
+tree --window REGEX [--process NAME.exe] [--pid PID] [--wait SECONDS] [--watch [--seconds SECONDS] [--interval SECONDS]]
+     [--background]
+  Every element of the app as one line of JSON; --watch: one more line per change, until the app closes. Fields: COMMANDS.
+  --wait: for the app's window (default 5). --interval: pause between two reads (default 0.2).
+  uiagent.exe tree --process notepad++.exe --watch --seconds 60 --background
 find SELECTOR --window REGEX [--process NAME.exe] [--background]
   The controls that match, each with a stable selector.
   uiagent.exe find 'button "OK"' --window "Notepad\+\+" --background

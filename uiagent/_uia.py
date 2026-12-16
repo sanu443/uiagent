@@ -6,7 +6,9 @@ and the small constant tables the snapshot needs.
 """
 from __future__ import annotations
 
+import contextlib
 import ctypes
+import re
 import sys
 import threading
 import warnings
@@ -106,6 +108,10 @@ PATTERN_AVAIL = {
     "window": U.UIA_IsWindowPatternAvailablePropertyId,
 }
 
+# Every pattern this Windows knows, by UIA's own name ("Invoke", "ExpandCollapse", "Text2"): for the whole tree.
+ALL_PATTERNS = {m[1] + m[2]: getattr(U, n) for n in sorted(dir(U))
+                if (m := re.fullmatch(r"UIA_Is(\w+?)Pattern(\d?)AvailablePropertyId", n))}
+
 TreeScope_Element = U.TreeScope_Element
 TreeScope_Children = U.TreeScope_Children
 TreeScope_Subtree = U.TreeScope_Subtree
@@ -114,9 +120,10 @@ _cache_requests = {}
 _lock = threading.Lock()
 
 
-def cache_request(subtree: bool = True, raw: bool = False):
-    """Cache request fetching all snapshot properties (optionally for the whole subtree)."""
-    key = (subtree, raw)
+def cache_request(subtree: bool = True, raw: bool = False, all_patterns: bool = False):
+    """Cache request fetching all snapshot properties (optionally for the whole subtree). `all_patterns`: also which of
+    `ALL_PATTERNS` an element supports, not only the ones uiagent uses."""
+    key = (subtree, raw, all_patterns)
     with _lock:
         cr = _cache_requests.get(key)
         if cr is None:
@@ -124,6 +131,9 @@ def cache_request(subtree: bool = True, raw: bool = False):
             cr = a.CreateCacheRequest()
             for pid in list(P.values()) + list(PATTERN_AVAIL.values()):
                 cr.AddProperty(pid)
+            for pid in (set(ALL_PATTERNS.values()) - set(PATTERN_AVAIL.values()) if all_patterns else ()):
+                with contextlib.suppress(comtypes.COMError):    # one that only a newer Windows knows
+                    cr.AddProperty(pid)
             cr.TreeScope = TreeScope_Subtree if subtree else TreeScope_Element
             cr.TreeFilter = a.RawViewCondition if raw else a.ControlViewCondition
             cr.AutomationElementMode = U.AutomationElementMode_Full

@@ -253,6 +253,7 @@ Only steps that succeeded are recorded, with their stable selectors. More exampl
 ```powershell
 py -m uiagent windows eclipse
 py -m uiagent snapshot --window "Eclipse IDE" --interactive
+py -m uiagent tree --window "Eclipse IDE" --watch        # every element as JSON, a line per change
 py -m uiagent find --window "Eclipse IDE" 'button[name^="Save"]'
 py -m uiagent menu --window "Eclipse IDE" "File > New"
 py -m uiagent run-script create-a-project.uiagent-script.zip --set Nightly --param project=Demo --json
@@ -266,6 +267,10 @@ py -m uiagent mcp-config --strict --out uiagent-mcp.json   # copilot -p "..." --
 `--interactive` (only controls that act), `--root SELECTOR` (one subtree, e.g. `tab "Package Explorer"`),
 `--offscreen` (also elements outside the screen, such as an open menu's flyout), `--max-nodes N` (default 400;
 what is cut is announced). Every line without its `[ref]` is a selector for `find` and Scripts.
+
+`tree` prints the same tree for a program instead of a reader: every element as JSON, exactly as UI Automation reports it
+(only password values are left out). With `--watch` it prints a line per change, so a second process can witness what a
+Script does. Fields: [AGENT_MANUAL.md](AGENT_MANUAL.md), `tree`.
 
 With `--background` the app runs on a hidden desktop, out of your way ([docs/background.md](docs/background.md)).
 
