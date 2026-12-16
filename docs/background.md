@@ -32,6 +32,9 @@ one of the apps `save` records.
 | `uiagent mcp`, `uiagent mcp-config` | an MCP server there; the config entry that starts one |
 | `uiagent background list` / `close [PID…] [--force]` | the apps left running there |
 
+Through the engine's API the same: `background: true` in a session's, a read's or a run's body, and the apps left on the
+hidden desktop by the routes of [`studio/backgroundapps.py`](../uiagent/studio/backgroundapps.py) (below, "What a run started").
+
 ## The already-open rule
 
 `check_open` / `start`: a window can't move between desktops, and a single-instance app may hand a second start over to
@@ -127,7 +130,9 @@ passes stdio through to the server on the hidden desktop, and that one ends when
 
 Who calls `track`: a run, a session process, the MCP server at the first app it starts, and an engine on the hidden desktop when
 it starts (`studio/server.py` `main`); `start_or_attach` then calls `save`. A helper such as a provider CLI is started
-inside `outside()`, which keeps it out of the record, so `close` never ends it (several threads may be in it at once).
+inside `outside()`, which keeps it out of the record, so `close` never ends it (several threads may be in it at once;
+`detach` counts as one of them, so an engine opening a session never takes the permission from a Script file run that is
+starting its child at the same moment).
 
 `track()` puts the uiagent process in a Win32 job object, so whatever it starts is known, also through a launcher that
 exits. `save()` writes the ones still running to `%LOCALAPPDATA%\uiagent\background\<desktop>\<run>.json`, with
@@ -139,6 +144,13 @@ A Python Script that an engine there runs starts `outside()` it, as `run-py`, wh
 `close` posts `WM_CLOSE`, like a click on X, to the app and the recorded processes it started (a `.cmd` that waits for the
 real program). Each window open at that moment is asked once; one that a dialog blocks is asked when the dialog is gone.
 An app that then asks something stays open: exit 2, and `--force` ends it.
+
+**Through the engine**: `GET /api/background` (`started()`) and `POST /api/background/close {pids?, force?, timeout?}`
+(`studio/backgroundapps.py`; manual: API REFERENCE, "The hidden desktop's apps"), with the same rules: a pid that is not in
+`started()` is a 404 and nothing closes (`not_started`); an app still asking something is in `open` of the 200 answer, not
+an error. The engine may be on either desktop, so the route calls `close_from_anywhere`: `close` itself on the hidden
+desktop, else `uiagent background close --json` started there with `detach` (its answer read from the log file), since
+window messages don't cross desktops. The black-box suite cleans up through these routes (`Box.close`).
 
 ## Limits
 
@@ -153,6 +165,8 @@ An app that then asks something stays open: exit 2, and `--force` ends it.
 ## Tests
 
 `tests/unit/test_background.py` (the rule, the record, the commands, with faked desktops).
+`tests/unit/test_studio_background.py`: the routes through HTTP on the same fakes (list, close only those, `force`, a pid
+uiagent did not start, an engine on the user's desktop closing from the hidden one).
 `tests/unit/test_command_explore.py` (engine on the hidden and on the user's desktop: the questions, `--use-open`, `--real`,
 the profile's command line), `test_command_operator.py` and `test_command_python.py` (`..._never_goes_into_the_users_copy_unasked`):
 the rule for jobs, with faked desktops. `tests/blackbox/test_users_app.py` (group `users_app`): a Survey with a stand-in "user"

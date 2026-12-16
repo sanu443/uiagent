@@ -9,7 +9,7 @@ The routes are the engine's public API. Each one, with its body, answer, questio
 AGENT_MANUAL.md (the users' reference; tests/unit/test_api_reference.py keeps it complete against the page and against
 the dispatch below, whose functions are listed in `DISPATCH` of tests/unit/routes.py). The contract and how to add a
 route: docs/api.md. `Handler._api` dispatches; topics of their own live in route modules (engine, operations, runfiles,
-relay, reads, jobs, approvals, projectprofile).
+relay, reads, backgroundapps, jobs, approvals, projectprofile).
 
 The Backend a step-list Script runs on comes from the server's `backend_factory(app, script)` when set (tests
 inject the fake app), else `uiagent.script.backend_for` attaches to the app's window/process; either raises
@@ -51,6 +51,7 @@ from ..explore import gate as G
 from ..explore.backend import file_version
 from . import api as API
 from . import approvals as AP
+from . import backgroundapps as BG
 from . import chats as CH
 from . import connect as K
 from . import engine as E
@@ -280,6 +281,10 @@ class Handler(BaseHTTPRequestHandler):
             return RL.route(self, method, p[1:], q)
         if p[:1] == ["read"]:                                  # reads and the tree, by naming the app (studio/reads.py)
             return RD.route(self, method, p[1:], q)
+        if p[:1] == ["background"]:                            # apps uiagent started on the hidden desktop (studio/backgroundapps.py)
+            return BG.route(self, method, p[1:], q)
+        if p == ["report"] and method == "POST":                # a run log's failure report, as `uiagent report`
+            return self._json(self._report(self._body()))
         if p == ["settings"] and method == "POST":
             b = self._body()
             S.check_settings(b)                                 # nothing is saved when one key is wrong
@@ -719,6 +724,20 @@ class Handler(BaseHTTPRequestHandler):
             chat["project"] = b["project"]
             CH.save(a, chat)
         return chat
+
+    @staticmethod
+    def _report(b: dict) -> dict:
+        """`POST /api/report {log, goal?, commit?}`: what `uiagent report` prints (headless.py), and its self-check."""
+        from .. import headless as H
+        from .. import runlog as L
+        if not b.get("log"):
+            raise ValueError("which log? log: a run log (.jsonl) or the folder of one (its newest log)")
+        path = H.newest_log(str(b["log"]))
+        if not path.is_file():
+            raise FileNotFoundError(f"no run log at {b['log']}")
+        text = L.report(path, goal=b.get("goal") or "", commit_line=b.get("commit") or L.commit())
+        return {"log": str(path), "report": text,
+                "self_check": L.leaks(text, L.Sanitizer.from_env(names_only=L.names_only_log(path) or None))}
 
     def _listed(self, a: dict, c: dict) -> dict:
         """A chat in a list, with its app and whether an answer is in progress."""

@@ -173,6 +173,24 @@ def test_helpers_started_at_the_same_moment_may_both_leave_the_job(monkeypatch):
     assert allowed[-1] is False
 
 
+def test_a_detached_start_meanwhile_does_not_stop_a_helper_leaving_the_job(monkeypatch, tmp_path):
+    """The engine starts a session (`detach`) while a Script file run starts its child inside `outside()`: the run's child
+    must still be allowed to leave the job (else its start is refused: Access is denied)."""
+    allowed = []
+    monkeypatch.setattr(B, "_let_leave", allowed.append)
+    monkeypatch.setattr(B.kernel32, "CreateProcessW", lambda *a: True)
+    monkeypatch.setattr(B.kernel32, "InitializeProcThreadAttributeList", lambda *a: True)
+    monkeypatch.setattr(B.kernel32, "UpdateProcThreadAttribute", lambda *a: True)
+    monkeypatch.setattr(B.kernel32, "DeleteProcThreadAttributeList", lambda *a: True)
+    monkeypatch.setattr(B.kernel32, "CloseHandle", lambda *a: True)
+    monkeypatch.setattr(B, "here", lambda: "uiagent")
+    monkeypatch.setenv("UIAGENT_DESKTOP", "uiagent")
+    with B.outside():
+        B.detach(["session", "serve"], cwd=tmp_path)            # as another thread does
+        assert allowed[-1] is True
+    assert allowed[-1] is False
+
+
 def test_an_app_that_does_not_close_is_exit_2_and_force_ends_it(record, desks, monkeypatch, capsys):
     desks.add("uiagent", pid=11)
     desks.add("uiagent", pid=12)

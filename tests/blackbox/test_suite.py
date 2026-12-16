@@ -12,7 +12,7 @@ from pathlib import Path
 import pytest
 
 from . import procs
-from .box import ROOT, exe_problem, find, sweep
+from .box import BOOTSTRAP, CLI_EXCEPTIONS, CLI_GROUPS, ROOT, cli_starts_problem, exe_problem, find, sweep
 
 HERE = Path(__file__).resolve().parent
 
@@ -93,30 +93,53 @@ def test_the_box_starts_the_builds_engine_once_on_its_desktop_and_ends_it(box):
 
 
 def test_closing_ends_what_the_box_started_and_nothing_else(box):
-    """A process of the same program (powershell.exe, as the demo app) started outside the Box survives."""
+    """A process of the same program (powershell.exe, as the demo app) started outside the Box survives. The engine and
+    what it started (the Witness's read session) end too."""
     foreign = subprocess.Popen(["powershell.exe", "-NoProfile", "-Command", "Start-Sleep 300"],
                                creationflags=subprocess.CREATE_NO_WINDOW)
     try:
         app = box.demo()
         ours = procs.record(app.pid)
-        witness = box.witness("--window", app.window)
+        witness = box.witness(window=app.window)
         with witness:
             witness.until(lambda x: find(x, id="add"))
-            family = procs.descendants([procs.record(witness.p.pid)])
+            engine = procs.record(box.api.get("/api/engine")["pid"])
+            family = procs.descendants([engine])
+            assert family, "the Witness's read session is a process of the engine"
             assert box.close() == []
-        assert not procs.alive(ours) and not any(procs.alive(p) for p in family)
+        assert not procs.alive(ours) and not procs.alive(engine) and not any(procs.alive(p) for p in family)
         assert foreign.poll() is None
-        assert box.background() == []
     finally:
         foreign.kill()
 
 
-def _child(test, root, tmp_path, exe):
+def _child(test, root, tmp_path, exe, **env):
     """This file's TEST run by a pytest of its own, on its own runs root."""
     return subprocess.Popen([sys.executable, "-m", "pytest", f"{Path(__file__)}::{test}", "-q", "-p", "no:cacheprovider",
                              "--exe", str(exe), "--runs-root", str(root)], cwd=ROOT, stdout=subprocess.PIPE,
                             stderr=subprocess.STDOUT, text=True, encoding="utf-8", errors="replace",
-                            env=dict(os.environ, UIAGENT_BB_SELFCHECK="1", BB_SAID=str(tmp_path / "said.json")))
+                            env=dict(os.environ, UIAGENT_BB_SELFCHECK="1", BB_SAID=str(tmp_path / "said.json"), **env))
+
+
+def test_only_the_command_line_groups_start_the_exe_for_a_command():
+    """The rule `cli_starts_problem` keeps (applied to every test by the `box` fixture): outside the command-line groups a
+    test starts the exe only for the Box's engine; every exception has a reason."""
+    assert cli_starts_problem("test_reading.py", "t", [BOOTSTRAP]) is None
+    said = cli_starts_problem("test_reading.py", "t", [BOOTSTRAP, ("snapshot", "--window", "x", "--background")])
+    assert "snapshot --window x --background" in said and "API" in said
+    assert cli_starts_problem("test_cli.py", "t", [("snapshot",)]) is None
+    assert set(CLI_GROUPS) == {"test_cli.py", "test_mcp.py", "test_suite.py"}
+    assert len(CLI_EXCEPTIONS) <= 3 and all(reason.strip() for reason in CLI_EXCEPTIONS.values())
+    assert all((HERE / file).is_file() for file, _ in CLI_EXCEPTIONS)
+
+
+def test_a_test_that_starts_the_exe_for_a_command_fails(tmp_path, exe):
+    """The rule's test that must fail: a test of another group (as the fixture sees it) that runs a command fails, naming
+    the command."""
+    child = _child("test_selfcheck_runs_a_command", tmp_path / "runs", tmp_path, exe, BB_AS_FILE="test_reading.py")
+    out = child.communicate(timeout=300)[0]
+    assert child.returncode == 1, out
+    assert "started the exe for 1 command(s) (--version)" in out and "API" in out, out
 
 
 def test_a_killed_runs_apps_are_closed_by_the_next_run(tmp_path, exe):
@@ -188,10 +211,15 @@ def test_selfcheck_starts_and_hangs(box):
 def test_selfcheck_fails(box):
     app = box.demo()
     Path(os.environ["BB_SAID"]).write_text(json.dumps({"app": procs.record(app.pid)}))
-    with box.witness("--window", app.window) as w:
+    with box.witness(window=app.window) as w:
         w.until(lambda x: find(x, id="add"))
-    box.run("snapshot", "--window", app.window, "--background")
+    box.api.post("/api/read/snapshot", {"window": app.window, "background": True})
     assert False, "this test fails on purpose"
+
+
+@pytest.mark.selfcheck
+def test_selfcheck_runs_a_command(box):
+    box.run("--version")
 
 
 @pytest.mark.selfcheck

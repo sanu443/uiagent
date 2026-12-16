@@ -160,7 +160,7 @@ def test_the_server_lists_the_manuals_tools_and_each_one_works(box):
     mcp("ui_log", kind="result", ok=True, text="every tool called")
     assert mcp.used == listed
     mcp.close()
-    with box.witness("--window", f"^{title}$") as w:                  # what the tools did is still there
+    with box.witness(window=f"^{title}$") as w:                  # what the tools did is still there
         w.until(lambda x: find(x, role="listitem", name="Delta (Library)"))
 
 
@@ -172,7 +172,7 @@ def test_over_mcp_notepad_plus_plus_types_and_reads_back(box):
     assert started["started"] and "Notepad++" in started["window"]
     [npp] = [x for x in box.background() if x["process"].lower() == "notepad++.exe"]
     box.own(npp["pid"])
-    with box.witness("--process", "notepad++.exe", "--pid", npp["pid"]) as w:
+    with box.witness(process="notepad++.exe", pid=npp["pid"]) as w:
         empty = w.until(lambda x: scintilla_text(x) == [""])
         assert 'tabitem "new 1" {selected}' in mcp("ui_snapshot")
         mcp("ui_act", action="type", target=PANE, value=text)
@@ -233,7 +233,7 @@ def test_call_keeps_the_attachment_and_refs_between_commands(box):
     call(box, "n", "ui_start", "--app", NPP, "--new-instance", "--no-explore", "--background")
     [npp] = [x for x in box.background() if x["process"].lower() == "notepad++.exe"]
     box.own(npp["pid"])
-    with box.witness("--process", "notepad++.exe", "--pid", npp["pid"]) as w:
+    with box.witness(process="notepad++.exe", pid=npp["pid"]) as w:
         empty = w.until(lambda x: scintilla_text(x) == [""])
         [ref] = re.findall(r"\[(e\d+)\]", call(box, "n", "ui_find", "--selector", PANE).out)
         call(box, "n", "ui_act", "--action", "type", "--target", ref, "--value", text)      # the ref of another command
@@ -241,7 +241,7 @@ def test_call_keeps_the_attachment_and_refs_between_commands(box):
         typed = w.until(lambda x: scintilla_text(x) == [text])
         assert empty < typed
     listed = box.run("session", "list", "--json").json()["sessions"]
-    assert [s["name"] for s in listed] == ["n"]
+    assert [s["name"] for s in listed if not s["name"].startswith("read-")] == ["n"]      # (read-: the Witness's)
     box.run("session", "detach", "n")
 
 
@@ -304,6 +304,6 @@ def test_a_closed_app_and_an_unknown_session_are_exit_1(box):
     assert "nosuch-7f3a" in box.run("session", "detach", "nosuch-7f3a", ok=1).err
     demo = box.demo()
     box.run("call", "ui_attach", "--session", "d", "--window", demo.window, "--no-explore", "--background")
-    box.run("background", "close", "--force")
+    box.api.post("/api/background/close", {"force": True})
     closed = box.run("call", "ui_snapshot", "--session", "d", ok=1)
     assert "closed" in closed.err.lower()

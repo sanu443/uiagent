@@ -1,9 +1,10 @@
 # Black-box tests of the built exe (`tests/blackbox/`)
 
 The suite tests the build the way the work PC's agent uses it: it gets only the exe and `AGENT_MANUAL.md`, drives Studio's
-functions through the engine's HTTP API ([api.md](api.md)) of an engine started from that build, and the target apps through
-the exe's commands, and judges by HTTP statuses and JSON, exit codes, output, files and what the app showed (the Witness,
-[tree.md](tree.md)). A small `cli` group checks the command line's own contract. It never imports uiagent,
+functions and the target apps through the engine's HTTP API ([api.md](api.md)) of an engine started once per test from that
+build, and judges by HTTP statuses and JSON, files and what the app showed (the Witness: the engine's tree watch,
+[tree.md](tree.md)). The command line is started only to test the command line: the groups `cli`, `mcp` and `suite`
+(`CLI_GROUPS` in `box.py`, enforced for every test, [below](#the-command-line-only-to-test-the-command-line)). It never imports uiagent,
 and `test_suite.py` fails if a file does. Design and decisions: [spec](../.scratch/exe-blackbox-tests/spec.md) (Testing
 Decisions, "The suite"). The source suites (`tests/unit`, `tests/integration`) stay; a bug found here also gets a unit test.
 
@@ -39,26 +40,26 @@ py -3 -m pytest tests/blackbox --report suite.json      # also a JSON report (wh
 
 ## Groups
 
-A group is one file `test_<group>.py`; `--group <group>` runs it. Studio's functions are tested through routes (`box.api`);
-a command is used where the command itself is tested (the `cli` group, the reading commands, `test`, MCP and `call`, the
-Author client, "explore this app first?" as exit 2).
+A group is one file `test_<group>.py`; `--group <group>` runs it. Everything is tested through routes (`box.api`); a command
+is used only where the command itself is tested: the `cli` group (exit codes, `--json`, the reading commands' exit codes,
+"explore this app first?" as exit 2, the Author client), `mcp` (`mcp` over stdio, `call`, `session`) and `suite`.
 
 | File | Covers |
 |---|---|
-| `test_suite.py` | The suite's own promises: no import of uiagent, a Box reaches no Python and no repo, a missing or old exe, closing ends only what was started (also after a killed run), a failed test keeps its folder |
-| `test_reading.py` | `windows`, `snapshot`, `find`, `describe`, `menu`, `tree` and `tree --watch` on the demo app and Notepad++: no matching window, a wrong selector, wrong usage and their exit codes |
+| `test_suite.py` | The suite's own promises: no import of uiagent, a Box reaches no Python and no repo, a missing or old exe, closing ends only what was started (also after a killed run, and the engine with its sessions), a failed test keeps its folder, a test outside the command-line groups that starts the exe for a command fails |
+| `test_reading.py` | The read routes (`POST /api/read/WHAT`: `windows`, `snapshot`, `find`, `describe`, `menu`, `tree`) and the tree watch (the Witness) on the demo app and Notepad++: the answers the commands print with `--json`, no matching window, a wrong selector, nothing to describe (`ok: false` with the error) |
 | `test_mcp.py` | MCP and sessions: `mcp` driven by a scripted client (`Mcp`, JSON lines on its stdio, no LLM): the tools it lists are the manual's and each is called once (demo app), Notepad++ typed and read back with the Witness agreeing, a byte order mark before the first message; `call` with refs kept between commands, two sessions on Notepad++ and Eclipse at once, the input policy's caps (`UIAGENT_MAX_POLICY`, the hidden desktop) with the app unchanged, a closed app and an unknown session (exit 1), a server started from the `mcp-config` entry and `report` on its failed call |
-| `test_scripts.py` | Scripts run by `test` (and an exported zip, made through the API, run by the engine as `run-script`: `POST /api/runs`) on Notepad++ and Eclipse started anew, judged by the Witness and the files: a new tab then its text; the right workspace, the wizard, then the project (and its `.project` on disk); twice each with other Parameter values; a wrong selector and a false expected value fail at that step (exit 1, the report names it); a Script that passes but does something else is caught; an app open on another desktop is exit 2 with the flags; the user's Notepad++ settings and Eclipse workspaces unchanged. Its Scripts: `scripts/<app>/<name>/script.json` |
-| `test_exploration.py` | "Explore this app first?" (the commands' exit 2 naming both flags, the answer in `.../explore-first`), a Survey of Notepad++ planned then started through the jobs routes, the App Model's pages against the dialogs the Witness saw, its settings and document unchanged, a job's events picked up again by its id and the job cancelled, App Model export / import into a clean data folder (a second engine), and what a chat turn, `author say` and a plan say with no LLM provider. About 7 min, most of it the Survey |
-| `test_studio.py` | Studio's records through the API: apps and Projects added, shown, changed and forgotten (the App Model stays on disk), a plan shown and dropped, the Eclipse sample; a program found by name; settings changed, a wrong key or value a 400 that changes nothing; the engine reused by a command and stopping only after `in_use` while a turn of the fake `claude` works; the providers' state with the fake `claude` (only `auth status` called) and no Copilot |
+| `test_scripts.py` | Scripts run by the engine as `test` (and an exported zip, made through the API, as `run-script`), both `POST /api/runs`, on Notepad++ and Eclipse started anew, judged by the Witness and the files: a new tab then its text; the right workspace, the wizard, then the project (and its `.project` on disk); twice each with other Parameter values; a wrong selector and a false expected value fail at that step (`code` 1; the report, and `POST /api/report` on the log, name it); a Script that passes but does something else is caught; an app open on another desktop is the 409 `already_open` (a second engine there; `GET /api/background` of it empty); the user's Notepad++ settings and Eclipse workspaces unchanged. Its Scripts: `scripts/<app>/<name>/script.json` |
+| `test_exploration.py` | "Explore this app first?" (the standing question in `.../explore-first`, a session's `ui_start` refused until it is answered, the answer remembered), a Survey of Notepad++ planned then started through the jobs routes, the App Model's pages against the dialogs the Witness saw, its settings and document unchanged, a job's events picked up again by its id and the job cancelled, App Model export / import into a clean data folder (a second engine), and what a chat turn and a plan say with no LLM provider. About 7 min, most of it the Survey |
+| `test_studio.py` | Studio's records through the API: apps and Projects added, shown, changed and forgotten (the App Model stays on disk), a plan shown and dropped, the Eclipse sample; a program found by name; settings changed, a wrong key or value a 400 that changes nothing; the engine stopping only after `in_use` while a turn of the fake `claude` works; the providers' state with the fake `claude` (only `auth status` called) and no Copilot |
 | `test_chats.py` | Conversations by id with no LLM: created, listed, renamed, deleted; each wrong chat, app or provider a 404 naming it; a turn of the fake `claude` answered, its events picked up again by the chat's id, a second message a 400 while it answers, cancelled, reset |
 | `test_authoring.py` | Making Scripts through the API: a step-list Script saved, revised, compared, rolled back, Test run on Notepad++ (Witness) and published; a failed Test run (its `repair` event), repaired in a chat of the fake `claude`, refused for publishing until a run passes; typed Parameters by preview (each wrong value named), Parameter files of both scopes, the default, a run refused for a wrong value; Python Scripts saved, run, failing, and a file run as `run-py` (`POST /api/runs`) |
 | `test_operator.py` | Published Scripts through the API: the published revision runs, not a newer draft (Witness), the run history and one run's steps, export and import into a clean data folder (a second engine; `needs_app` answered by `app_path`; the Author's Parameter file only); a Script never published is a 404 and runs nothing |
 | `test_sessions.py` | Sessions and reads through the API on the demo app: two sessions on two windows at once, each with its own app and refs; a tool that failed (200, `ok: false`), an unknown tool or session (404); a call past its `timeout` (504) and that session killed in the middle of it while the other answers, its app left open; a registered app started in a session; reads that name the app through one warm read session, no password in an answer; the tree watch as a long operation that sees a change, is cancelled and is picked up from a point |
 | `test_coverage.py` | Every route in the manual's API REFERENCE has a black-box test: the routes read from the manual, the calls from the group files' source (`api.get/post/delete(path)`, `.call` / `.stream`, the run helpers of `api.py`); the few in `NEVER` say why (a window on the user's desktop, signing in or out, a download). Reads files only |
-| `test_cli.py` | The command line's contract on a few commands against the Box's engine (`--url`): `--json`, what a command did shows in the API, a question is exit 2 naming its flag, a failure and a group's wrong usage exit 1, a single command's wrong usage exit 2 |
+| `test_cli.py` | The command line's contract on a few commands against the Box's engine (`--url`): `--json`, what a command did shows in the API, a question is exit 2 naming its flag (also "explore this app first?" by `chat new`, `author new`, `call ui_start`), a failure and a group's wrong usage exit 1, a single command's wrong usage exit 2, a reading command with no matching window exit 1, the Author client without a provider, `engine start` finding the engine that runs |
 | `test_llm.py` | From a wish in plain words to a Script that runs without an LLM, through the API, no person involved ([below](#the-llm-group)): fixed messages in two chats used in turn (each keeps its own history; one makes a Notepad++ Script), and an LLM with only the build, the manual and a goal playing the user from its shell through the API, for Notepad++ and for Eclipse; each published Script then run twice from a fresh start, judged by the Witness and the files. Only with `--llm` or `--llm-fake` |
-| `test_users_app.py` | A job never takes the user's own app (ticket 18): a stand-in "user" Notepad++ with its own settings, started by the test on the user's desktop (by pid; the real user's copy may be open too and is never touched); a Survey asks first with the engine on the user's desktop (`--use-open`) and on the hidden one (`--new-instance`), asks for a playground or `--real` when nothing says how to start the app with settings of its own, then runs in its own copy on the hidden desktop; the stand-in's title and settings unchanged. About 2 min |
+| `test_users_app.py` | A job never takes the user's own app (ticket 18): a stand-in "user" Notepad++ with its own settings, started by the test on the user's desktop (by pid; the real user's copy may be open too and is never touched); a Survey's start (the jobs routes) asks first with an engine on the user's desktop (409 `already_open`, `use_open`) and with the Box's on the hidden one (`new_instance`), asks for a playground or `confirm_real` (`no_playground`) when nothing says how to start the app with settings of its own, then runs in its own copy on the hidden desktop; the stand-in's title and settings unchanged. About 2 min |
 
 Each group has a test that must fail (in `test_reading.py`: `test_the_witness_can_say_no`; in `test_mcp.py`:
 `test_the_client_can_say_no`; in `test_scripts.py`: `test_a_script_that_passes_but_does_something_else_is_caught`; in
@@ -68,7 +69,8 @@ in `test_studio.py`: `test_settings_are_changed_and_a_wrong_one_changes_nothing`
 `test_a_failed_run_is_repaired_in_a_chat_and_published_only_after_a_run_passes`; in `test_operator.py`:
 `test_a_script_that_is_not_published_does_not_run`; in `test_cli.py`: `test_a_failure_and_wrong_usage_are_exit_1_with_the_error`;
 in `test_sessions.py`: `test_a_wait_that_does_not_hold_says_so`; in `test_coverage.py`: `test_a_route_without_a_test_is_found`;
-in `test_llm.py`: `test_the_judges_can_say_no`; in `test_suite.py`: `test_a_missing_or_old_exe_says_what_to_do`), so that a check that can't fail is noticed.
+in `test_llm.py`: `test_the_judges_can_say_no`; in `test_suite.py`: `test_a_missing_or_old_exe_says_what_to_do` and
+`test_a_test_that_starts_the_exe_for_a_command_fails`), so that a check that can't fail is noticed.
 
 ## Times (http-api ticket 05, 2026-12-16, this PC)
 
@@ -92,6 +94,28 @@ mostly the API (one command start per step before, a few ms per request now).
 | cli | — | 0.2 |
 | **Whole suite** | 34.7 + 17.0 | 19.1 (67 tests) |
 
+### Ticket 11: the command line only to test the command line (2026-12-16, this PC)
+
+Before: ticket 05's "After" above (the latest measured whole run, 67 tests). After: every group through the API, the
+Witness as the engine's tree watch, cleanup through `/api/background`; 110 tests (the groups `sessions`, `coverage` and
+more tests came with tickets 06-10, so the whole suite is not the same set). The LLM group was not run (`--llm` not given).
+
+| Group | Before | After |
+|---|---|---|
+| reading | 2.8 | 1.7 |
+| scripts | 5.5 | 4.8 |
+| mcp | 3.0 | 2.7 |
+| exploration | 2.8 | 1.9 |
+| users_app | 0.6 | 0.6 |
+| suite | 0.6 | 0.6 |
+| studio | 0.3 | 0.4 |
+| chats | 0.3 | 0.3 |
+| authoring | 2.1 | 1.9 |
+| operator | 0.7 | 0.7 |
+| cli (now also the reading commands' exit codes) | 0.2 | 0.8 |
+| sessions | — | 0.9 |
+| **Whole suite** | 19.1 (67 tests) | 17.5 (110 tests) |
+
 ## The Box: one test's world (`box.py`)
 
 Ask for the `box` fixture. Each test gets a new folder under `%TEMP%\uiagent-bb\<run>\<test>` (`--runs-root`) with:
@@ -100,8 +124,10 @@ Ask for the `box` fixture. Each test gets a new folder under `%TEMP%\uiagent-bb\
   `py`, no Python variables), its own `LOCALAPPDATA` (sessions, background records), data, log, map and workspace folders
   (`UIAGENT_*`), `UIAGENT_STUDIO_PORT=0` and a hidden desktop of its own (`Box.desktop`). The working folder is the Box.
 - `box.api` (`api.py`, standard library only): the engine of the Box's data folder, started at the first use by
-  `engine start --background` (`studio --auto` from the Box's copy of the build, on its hidden desktop, port 0) and ended at
-  `close`; `box.engine(env=...)` starts another for another data folder (a clean one, for an import) and returns its `Api`.
+  `engine start --background` (`studio --auto` from the Box's copy of the build, on its hidden desktop, port 0; the one start
+  of the exe a test outside the command-line groups makes) and ended at `close`; `box.engine(env=...)` starts another for
+  another data folder (a clean one, for an import) and returns its `Api`; `box.engine(background=False)` one on the user's
+  desktop. `api.events(method, path)` yields a stream's events as they come.
   `api.get / post / delete(path, ok=200, query=...)` return the JSON (an error's body too) and assert the status; `data=bytes`
   sends a zip, `raw=True` returns bytes; `api.stream(method, path)` returns an event stream's events. **Script runs go through
   `api.run_script(app, sid, **body)`, `run_python(app, path, params)` and `run_file(command, target, **body)` only**: each
@@ -115,8 +141,10 @@ Ask for the `box` fixture. Each test gets a new folder under `%TEMP%\uiagent-bb\
   `calls.txt` and `inbox.txt`.
 - **The build** is put into the Box by `copy_build` (and `EXE`) in `box.py`, the one place that knows its shape.
 - `box.run(*args, ok=0)`: the exe, waited for, exit code asserted (`ok=None`: any); a `Result` with `code`, `out`, `err`,
-  `json()`. Every command, its exit code and time go to `commands.log`. `box.popen(...)`: one that keeps running.
-- App starters, each on the Box's hidden desktop through `call ui_attach --launch --new-instance` (`Box.launch`), returning an
+  `json()`. Every command, its exit code and time go to `commands.log`. `box.popen(...)`: one that keeps running. Only for
+  the command-line groups (below). `box.background()`: `GET /api/background`, the apps uiagent started on the Box's desktop.
+- App starters, each on the Box's hidden desktop through a session's `ui_attach` with `launch` and `new_instance`
+  (`POST /api/sessions/NAME/attach`, then the session closed: `Box.launch`), returning an
   `App` (`window` regex, `process`, `pid`): `box.demo()` (the WinForms app `tests/fixtures/demo_app.ps1`, copied in; its process
   is `powershell.exe`), `box.notepad_pp()` (`-multiInst -nosession` and a settings folder of its own: never the user's session),
   `box.eclipse()` (a new workspace in the Box; it opens on the Welcome page). `box.notepad_pp_app()` only registers Notepad++ in
@@ -124,9 +152,11 @@ Ask for the `box` fixture. Each test gets a new folder under `%TEMP%\uiagent-bb\
   Eclipse with a new workspace (returned; its folder name starts the workbench's title) and a `-configuration` folder of
   its own. `box.add_script(app, name, script)` puts a Script (a dict, or a `script.json` such as those in
   `tests/blackbox/scripts/`) into the Box's workspace for `test <app>/<name>`.
-- **The Witness**: `with box.witness("--window", app.window, "--background") as w:` runs `tree --watch` in its own process.
-  `w.until(check)` waits for a tree line where `check(line)` holds and returns its index, so the order of states can be
-  asserted (`first < enabled < added`); `w.lines`, `w.trees()`, `w.ended()` (the end line, when the app closed).
+- **The Witness**: `with box.witness(window=app.window) as w:` (or `process=`, `pid=`; `wait=` seconds for the window,
+  `seconds=`) is the engine's tree watch on the Box's hidden desktop (`POST /api/read/tree/watch`, a long operation read
+  live from `/api/operations/<id>/events` on a thread; cancelled on exit), so it costs no process of its own.
+  `w.until(check)` waits for a tree event where `check(line)` holds and returns its index, so the order of states can be
+  asserted (`first < enabled < added`); `w.lines`, `w.trees()`, `w.ended()` (the `done` event, when the app closed).
   `walk` and `find(line, role=, name=, id=)` search a whole line. Assert only states that last, never that nothing happened
   between two of them. `w.until(check, after=i)` looks only at lines after line `i`.
 
@@ -186,11 +216,23 @@ Decisions: the spec's Testing Decisions and http-api ticket 08's comments.
   itself and sends it with `POST /api/apps/APP/scripts`).
 - Times and what real runs found: ticket 08's comments.
 
+## The command line only to test the command line
+
+`cli_starts_problem` in `box.py`, applied by the `box` fixture to every test after it ran: a test in a file outside
+`CLI_GROUPS` (`test_cli.py`, `test_mcp.py`, `test_suite.py`, each with its reason) may start the exe only for its Box's engine
+(`BOOTSTRAP`, or `USER_BOOTSTRAP` for one on the user's desktop); any other start (`Box.starts`, every `run` and `popen`)
+fails the test, naming the commands. `CLI_EXCEPTIONS` would hold a test that may anyway, with why (empty). The engine's own
+children (a Script file run, sessions) are not the test's starts. `test_suite.py` checks the rule, and that it fails (a
+self-check test seen as one of `test_reading.py`, `BB_AS_FILE`). The LLM group's tries make their own Boxes and are not
+checked.
+
 ## Cleaning up, and a failed test
 
 - Every process the Box starts is recorded by pid **and** creation time (`procs.py`), so a reused pid is never ended. At the
-  end `Box.close` runs `background close --force`, detaches the `call` sessions, stops the engine if one was started, then ends
-  the recorded processes and their children. It ends nothing by name. A Box that does not close cleanly fails the test.
+  end `Box.close`, through the API of the engine that runs for the Box's data folder, closes the apps uiagent started on the
+  hidden desktop (`POST /api/background/close` with `force`), closes the running sessions and stops the engine; a Box whose
+  engine never ran (a command-line test) does the same by commands. Then it ends the recorded processes and their children.
+  It ends nothing by name. A Box that does not close cleanly fails the test.
 - A run that is killed can't clean up: its Boxes keep a `running.json`. The next run's start (`sweep`) closes the Boxes of
   runs whose pytest no longer runs, and leaves running ones (other agents' runs) alone. Ctrl+C runs the teardown as usual.
 - A passed test's folder is removed. A failed one is kept and printed (`kept: <folder>` under the failure and at the end of
@@ -202,8 +244,9 @@ Decisions: the spec's Testing Decisions and http-api ticket 08's comments.
    map in [AGENTS.md](../AGENTS.md)).
 2. Start from what [AGENT_MANUAL.md](../AGENT_MANUAL.md) promises and check what the app showed or what is on disk, never
    uiagent's internals or an LLM's wording.
-3. Take `box`, start the app with a starter, drive Studio with `box.api` (a run with `box.api.run_script` and its siblings)
-   and the app with `box.run(...)`, watch it with `box.witness(...)`. Need files of your
+3. Take `box`, start the app with a starter, drive Studio and the app with `box.api` (a run with `box.api.run_script` and its
+   siblings, a session's tools with `/api/sessions/...`, reads with `/api/read/...`), watch it with `box.witness(...)`.
+   `box.run(...)` only in a command-line group. Need files of your
    own? Put them in `box.dir`. Need another app? Add a starter to `Box` next to the others (`launch` does the work).
 4. Don't import uiagent, don't end processes yourself (record them with `box.own(pid)`), and add a test that must fail
    when you start a group.

@@ -277,6 +277,7 @@ DISPATCH = {
     ("runfiles.py", "route"): "/api/runs",
     ("relay.py", "route"): "/api/sessions",
     ("reads.py", "route"): "/api/read",
+    ("backgroundapps.py", "route"): "/api/background",
     ("jobs.py", "route"): "/api/apps/{}",
     ("approvals.py", "route"): "/api/apps/{}",
     ("projectprofile.py", "route"): "/api/apps/{}/projects",

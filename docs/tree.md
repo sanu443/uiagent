@@ -1,8 +1,9 @@
 # The whole tree and the Witness: `uiagent tree`
 
 `uiagent tree` prints an app's accessibility tree as UI Automation reports it, as one JSON line; `--watch` prints a new line
-for each change. It is the **Witness** ([GLOSSARY.md](../GLOSSARY.md)) that black-box tests and the work PC's release tests
-use to judge what an app showed while another uiagent process drove it. `snapshot` is the short outline for an LLM; this is
+for each change. It is the **Witness** ([GLOSSARY.md](../GLOSSARY.md)) that the work PC's release tests (this command) and the
+black-box tests (the same lines through the engine's tree watch, `POST /api/read/tree/watch`) use to judge what an app
+showed while another uiagent process drove it. `snapshot` is the short outline for an LLM; this is
 for a program. The JSON fields, options, exit codes and examples are the contract in [AGENT_MANUAL.md](../AGENT_MANUAL.md)
 (section `tree`); change them there and in the code together, since tests in other processes depend on them.
 
