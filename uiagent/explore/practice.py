@@ -20,7 +20,7 @@ Capability format (capabilities/<name>.json), steps in the recipe step format:
      "screens": ["<sid>", ...], "attempts": 1, "last_failure": null}
 
 Step `do`: menu (value = path), context_menu (target + value = item path, contextmenu.py), click, set_value, type, keys (keystrokes posted to the target, keymsg.py), select, toggle, check, uncheck, expand, close, wait
-(state exists | gone, timeout).
+(state exists | gone | enabled | disabled | checked | unchecked, value, timeout; a postcondition takes the same).
 """
 from __future__ import annotations
 
@@ -233,26 +233,33 @@ class Runner:
                 self.seen_states.append(sid)
         return root
 
-    def find(self, sel: str, timeout: Optional[float] = None):
+    def find(self, sel: str, timeout: Optional[float] = None, root=None):
+        """The first match and its tree; `root`: a tree read just now, searched first (a read costs about 1 ms per
+        element in the app, the main cost of a step)."""
         end = self.b.now() + (self.timeout if timeout is None else timeout)
         while True:
-            root = self.snap()
+            root = root or self.snap()
             hits = select(root, sel)
             if hits:
                 return hits[0], root
             if self.b.now() >= end:
                 return None, root
+            root = None
             self.b.sleep(self.poll)
 
-    def wait(self, sel: str, state: str = "exists", timeout: Optional[float] = None) -> bool:
-        end = self.b.now() + (self.timeout if timeout is None else timeout)
+    def wait(self, sel: str, state: str = "exists", timeout: Optional[float] = None, root=None, **cond) -> bool:
+        """Until `sel` is in `state` (script.STATES), and has `cond`'s `value` when given; `root` as in `find`."""
+        from ..script import STATES, _state_of
+        if state not in STATES:
+            raise StepFailed(f"unknown state {state!r} (use {', '.join(STATES)})", [])
+        end = self.b.now() + (self.timeout if timeout is None else float(timeout))
         while True:
-            root = self.snap()
-            hits = select(root, sel)
-            if (state == "gone") != bool(hits):
+            root = root or self.snap()
+            if _state_of(select(root, sel), {**cond, "state": state}) is None:
                 return True
             if self.b.now() >= end:
                 return False
+            root = None
             self.b.sleep(self.poll)
 
     def run_step(self, step: dict) -> None:
@@ -267,7 +274,7 @@ class Runner:
             path = step.get("value") or step.get("path")
             if self.deny is not None and self.deny.search(path or ""):
                 raise StepFailed(f"refused: context menu {path!r} is on the deny list", [])
-            node, root = self.find(step["target"], step.get("timeout"))
+            node, root = self.find(step["target"], step.get("timeout"), before)
             if node is None:
                 raise StepFailed(f"target not found: {step['target']}", report(before, root))
             if not hasattr(self.b, "context_menu"):
@@ -277,30 +284,57 @@ class Runner:
             except LookupError as e:          # MenuError / ContextMenuError: no such item, disabled, nothing opened
                 raise StepFailed(str(e), report(before, self.snap())) from None
         elif do == "wait":
-            if not self.wait(step["target"], step.get("state", "exists"), step.get("timeout")):
+            if not self.wait(step["target"], step.get("state", "exists"), step.get("timeout"), before, **_value(step)):
                 raise StepFailed(f"timed out waiting for {step['target']} to be {step.get('state', 'exists')}",
                                  report(before, self.snap()))
             return
         elif do in ACTIONS:
-            node, root = self.find(step["target"], step.get("timeout"))
+            node, root = self.find(step["target"], step.get("timeout"), before)
             if node is None:
                 raise StepFailed(f"target not found: {step['target']}", report(before, root))
-            if do in ("check", "uncheck") and (node.toggle == "on") == (do == "check"):
-                return
+            value = step.get("value")
+            if do in ("check", "uncheck"):
+                value = "on" if do == "check" else "off"
+                if (node.toggle or "off") == value:          # a mixed checkbox is neither
+                    return
             lab = label_of(node)
             if self.deny is not None and ACTIONS[do] == "invoke" and self.deny.search(lab) \
                     and not NEVER_IN_SURVEY.match(lab):              # OK/Finish/Apply: allowed in a Sandbox
                 raise StepFailed(f"refused: {lab!r} is on the deny list", report(before, root))
-            self.b.act(node, ACTIONS[do], step.get("value"))
+            self.b.act(node, ACTIONS[do], value)
+            if ACTIONS[do] == "set_value" and value:
+                self._rewrite_if_lost(step["target"], value)
         else:
             raise StepFailed(f"unknown step {do!r}", [])
         self.b.sleep(self.poll)
 
+    def _rewrite_if_lost(self, sel: str, value: str, tries: int = 3) -> None:
+        """A write can land on a control the app is replacing (Windows 11 Notepad for about 0.5 s after a new tab:
+        the tree still shows the old editor). Read the target back; while it is empty, find it again and write
+        again (a whole value: repeating it is harmless). A control showing anything else (its own form of the
+        value) is left alone; after `tries` the step passes as before, and its own expect says what is wrong."""
+        end = self.b.now() + self.timeout
+        for _ in range(tries):
+            self.b.sleep(self.poll)
+            hits = select(self.snap(), sel)
+            if not hits or (hits[0].value or "") != "" or self.b.now() >= end:
+                return
+            self.b.act(hits[0], "set_value", value)
+
     def check(self, post: list) -> Optional[str]:
         for cond in post:
-            if not self.wait(cond["target"], cond.get("state", "exists"), cond.get("timeout")):
-                return f"postcondition failed: {cond['target']} is not {cond.get('state', 'exists')}"
+            try:
+                ok = self.wait(cond["target"], cond.get("state", "exists"), cond.get("timeout"), **_value(cond))
+            except StepFailed as e:
+                return f"postcondition failed: {e}"
+            if not ok:
+                return (f"postcondition failed: {cond['target']} is not {cond.get('state', 'exists')}"
+                        + (f" with value {cond['value']!r}" if "value" in cond else ""))
         return None
+
+
+def _value(cond: dict) -> dict:
+    return {"value": cond["value"]} if "value" in cond else {}
 
 
 def report(before, after) -> list:

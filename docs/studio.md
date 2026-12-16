@@ -223,7 +223,7 @@ A Script is a **step list** ([adr/0003](adr/0003-script-is-a-step-list.md)) in t
 
 - **Steps:** the Practice Runner's `do`s (`menu`, `context_menu`, `click`, `set_value`, `type` and `keys`
   (keystrokes posted to the target's window, headless: `uiagent/keymsg.py`), `select`, `toggle`,
-  `check`/`uncheck`, `expand`, `close`, `wait` with `state` exists/gone) plus `expect` (one condition, or `checks: [...]`);
+  `check`/`uncheck`, `expand`, `close`, `wait` with a `state`) plus `expect` (one condition, or `checks: [...]`);
   an action may carry recipe-style `expect` conditions checked right after it. States: exists, gone,
   enabled, disabled, checked, unchecked (and `value`). `timeout` per step or condition (default 10 s).
 - **Parameters** (`params`): typed and tied to a control, see [Parameters](#parameters). A Capability's

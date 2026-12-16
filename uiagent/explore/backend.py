@@ -35,6 +35,7 @@ class Backend(Protocol):
     def invoke_menu(self, window: Node, path: str) -> None: ...
     def act(self, node: Node, action: str, value: Optional[str] = None) -> None: ...
     # action: invoke | select | toggle | expand | set_value | close (close = the window's own close)
+    # toggle's value "on" / "off": the state wanted (a three-state checkbox may need two toggles); may be ignored
     # optional: context_menu(node, path) -> method - open node's context menu and fire path (uiagent/contextmenu.py)
     def app_version(self) -> str: ...
     def now(self) -> float: ...
@@ -167,12 +168,16 @@ class PywinautoBackend:
 
     def act(self, node: Node, action: str, value: Optional[str] = None) -> None:
         from .. import actions as A
-        if action == "invoke":
+        from .. import nativemenu
+        if action in ("invoke", "expand") and A.is_menubar_item(node) \
+                and not nativemenu.has_menu(A._top_hwnd(node)):
+            A.open_drawn_menu(node, "headless")      # an app-drawn menu bar (WinUI, WPF): its UIA pattern, as Session
+        elif action == "invoke":
             A.click(node)
         elif action == "select":
             A.select(node)
         elif action == "toggle":
-            A.toggle(node)
+            A.toggle(node, value if value in ("on", "off") else None)
         elif action == "expand":
             A.expand(node)
         elif action == "set_value":

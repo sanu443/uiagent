@@ -37,3 +37,8 @@ each; the decisions behind them are in [docs/adr/](docs/adr/).
 | **Parameter file** | A named set of values a Script runs with; a Script has several, one of them the default. An Author's sets ship with the Script; an Operator's stay on their PC and survive new versions and re-imports. Values changed for one run are not saved. Validated before a run (required, valid choice, path and checklist items exist), using what the Required-field probe measured. |
 | **Backend** | The injected UIA access layer Exploration uses: pywinauto (native UIA client) or the .NET bridge (managed client, the A9 workaround). |
 | **Agent** | The injected LLM interface Exploration uses: Seed, Triage, Describe, Propose/Fix Capability. Absent → Survey only. |
+| **Headless** | Using uiagent without Studio's page: through its commands or another programmatic interface. Says nothing about where the app's windows are or whether the mouse is used. _Avoid_ for either of those: say Background run or Input policy. |
+| **Background run** | A run in which the app is on a hidden desktop, so its windows never appear on the user's screen. _Avoid_: headless run. |
+| **Input policy** | What an action may use: `no-input` (accessibility patterns and window messages only, the default), `keyboard` or `mouse`. The code still spells the first one `headless` until ticket 02 of `.scratch/exe-blackbox-tests/` is done. |
+| **Black-box suite** | The tests that get only the built exe and its manual, and judge it by what the app shows and the files it leaves. Planned, not built. |
+| **Witness** | A second, read-only uiagent process that watches an app's accessibility tree during a run, so the run is not judged by its own report. Planned, not built. |

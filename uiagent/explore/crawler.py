@@ -733,10 +733,12 @@ def change_lines(before: Node, after: Node) -> list:
         if a[k].get("enabled", True) != b[k].get("enabled", True):
             out.append(f'~ {k[0]} "{k[1]}" {"enabled" if b[k].get("enabled", True) else "disabled"}')
     va = {label_of(c): c.value for c in own_controls(before) if c.value is not None}
-    for c in own_controls(after):
+    now = own_controls(after)
+    for c in now:
         if c.value is not None and label_of(c) in va and va[label_of(c)] != c.value and c.role != "edit":
             out.append(f'~ {c.role} "{label_of(c)}" value')
-    for c in own_controls(after):
-        if c.role == "text" and c.name and c.name not in {x.name for x in own_controls(before) if x.role == "text"}:
+    texts = {x.name for x in own_controls(before) if x.role == "text"}
+    for c in now:
+        if c.role == "text" and c.name and c.name not in texts:
             out.append(f'+ text "{c.name}"')
     return out

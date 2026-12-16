@@ -59,3 +59,29 @@ def test_a_read_that_fails_before_the_action_still_raises(monkeypatch):
     s.pid = 1
     with pytest.raises(COMError):
         s.act("click", "button#FileTabButton")
+
+
+def test_attach_resolve_and_expect_wait_out_an_unreadable_moment(monkeypatch):
+    import pytest
+    from uiagent import session as SS
+    from .fakes import app
+    tree = app(("window", "W", {"hwnd": 1, "pid": 7}, [("button", "OK")]))
+    fails = []
+
+    def flaky(result):
+        def read(*a):
+            fails.append(1)
+            if len(fails) % 3:
+                raise OSError("a window is closing")
+            return result
+        return read
+    monkeypatch.setattr(SS.time, "sleep", lambda s: None)
+    monkeypatch.setattr(SS.S, "top_windows", flaky(tree.children))
+    monkeypatch.setattr(SS.S, "process_name", lambda pid: "demo.exe")
+    s = SS.Session(learn=False)
+    assert s.attach(pid=7, timeout=5)["pid"] == 7
+    s.snap = flaky(tree)
+    assert s.resolve('button "OK"', timeout=5).name == "OK"
+    assert s.expect([{"target": 'button "OK"'}], timeout=5)["ok"]
+    with pytest.raises(OSError):
+        s.resolve('button "OK"', timeout=0)

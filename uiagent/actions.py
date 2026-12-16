@@ -93,6 +93,14 @@ def _call_with_timeout(fn, timeout: float):
     return (not t.is_alive()), box.get("err")
 
 
+def _pattern_call(name: str, fn, timeout: float = 1.5) -> str:
+    """`fn` through `_call_with_timeout`: its error is raised, a call still blocked is reported, not waited for."""
+    done, err = _call_with_timeout(fn, timeout)
+    if err is not None:
+        raise err
+    return name if done else name + " (call still blocked: it probably opened a modal dialog or menu)"
+
+
 def _top_hwnd(n: Node) -> int:
     for a in [n, *n.ancestors()]:
         if a.hwnd:
@@ -164,11 +172,26 @@ def open_menubar_item(n: Node, policy: str) -> str:
     return physical_click(n, policy=policy)
 
 
+def open_drawn_menu(n: Node, policy: str) -> str:
+    """Open a menu-bar item of a menu the app draws itself (no HMENU): its UIA pattern needs no focus or keyboard
+    (WPF: Expand, WinForms MenuStrip: Invoke); keys or mouse only if that fails and the policy allows them."""
+    try:
+        if "expand" in n.patterns:
+            return open_submenu(n, "headless")
+        if "invoke" in n.patterns:
+            return _pattern_call("invoke", W(n).invoke)
+    except (ActionError, comtypes.COMError, _uia.NoPatternInterfaceError):
+        pass
+    return open_menubar_item(n, policy)
+
+
 def open_submenu(n: Node, policy: str) -> str:
     if n.expand == "expanded":
         return "already open"
     done, err = _call_with_timeout(lambda: W(n).expand(), 1.0)
-    if done and not err and _wait_expanded(n, 0.4):
+    # A call still running is a slow provider, not a failure: WinUI 3 menus (Windows 11 Notepad) return from
+    # Expand only after about 2 s, when the flyout is open. Give it time instead of falling back to input.
+    if not err and _wait_expanded(n, 0.4 if done else 3.0):
         return "expand"
     _need(policy, "keyboard", "opening a submenu on screen")
     try:
@@ -253,12 +276,13 @@ def toggle(n: Node, want: str | None = None, policy: str = "headless") -> str:
     tp = W(n).iface_toggle
     states = {0: "off", 1: "on", 2: "mixed"}
     if want is None:
-        tp.Toggle()
-        return "toggle"
+        return _pattern_call("toggle", tp.Toggle)
     for _ in range(3):
         if states.get(tp.CurrentToggleState) == want:
             return "toggle"
-        tp.Toggle()
+        how = _pattern_call("toggle", tp.Toggle)
+        if how != "toggle":
+            return how
         time.sleep(0.05)
     if states.get(tp.CurrentToggleState) == want:
         return "toggle"
@@ -284,8 +308,7 @@ def expand(n: Node, open_: bool = True, policy: str = "headless") -> str:
 def select(n: Node, policy: str = "headless") -> str:
     if "select" not in n.patterns:
         return click(n, policy=policy)
-    W(n).iface_selection_item.Select()
-    return "select"
+    return _pattern_call("select", W(n).iface_selection_item.Select)
 
 
 def select_option(n: Node, option: str, policy: str = "headless") -> str:

@@ -193,7 +193,7 @@ def normalize(script: dict) -> dict:
             raise ValueError(f"step {i}: a {s['do']} step needs a `target` selector")
     post = script.get("postcondition") or []
     post = [post] if isinstance(post, dict) else list(post)
-    for c in post + [c for s in steps if s["do"] == "expect" for c in _conditions(s)]:
+    for c in post + [c for s in steps if s["do"] in ("wait", "expect") for c in _conditions(s)]:
         if c.get("state", "exists") not in STATES:
             raise ValueError(f"unknown state {c.get('state')!r} (use {', '.join(STATES)})")
     unknown = placeholders(steps) | placeholders(post) | {s["each"] for s in steps if s.get("each")}
@@ -436,9 +436,8 @@ def _await(runner, cond: dict, timeout: Optional[float]) -> None:
     from .selector import select
     b = runner.b
     end = b.now() + (runner.timeout if timeout is None else float(timeout))
-    before = runner.snap()
+    before = root = runner.snap()
     while True:
-        root = runner.snap()
         found = _state_of(select(root, cond["target"]), cond)
         if found is None:
             return
@@ -446,6 +445,7 @@ def _await(runner, cond: dict, timeout: Optional[float]) -> None:
             want = cond.get("state", "exists") + (f" with value {cond['value']!r}" if "value" in cond else "")
             raise _Mismatch(f"{cond['target']} {want}", found, report(before, root))
         b.sleep(runner.poll)
+        root = runner.snap()
 
 
 def _windows(change: list) -> str:

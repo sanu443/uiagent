@@ -20,8 +20,16 @@ known cost or gap; **risk** = may misbehave, not proven either way. Evidence for
 
 **Speed and turns**
 - Every `act` takes at least two full snapshots (resolve + after). Resolving a missing target polls a
-  full snapshot every 0.25 s. About 0.4–0.7 s per snapshot on Eclipse (ASSUMPTIONS A4). Apps with
-  thousands of nodes (Visual Studio, Office) are untested and will be slower.
+  full snapshot every 0.25 s. About 0.4–0.7 s per snapshot on Eclipse (ASSUMPTIONS A4).
+- **Apps with very many elements work, but the time of a step grows with the whole tree** (measured 2026-12-16 on a
+  WinForms window with a long ListBox): the app's UIA provider needs about 1 ms per element, so a snapshot took about
+  1.5 s at 1,100 elements and 4.5–6.5 s at 5,100; `ui_act` (two snapshots) 11 s and a Script's click + `expect`
+  11 s at 5,100. Fetching fewer properties hardly helps (the name alone costs 70 % of all 34): the app walking its
+  elements is the cost. uiagent's own work on a tree is near-linear (refs, map learning and diff together under
+  0.5 s at 20,000 elements; `tests/unit/test_big_trees.py`). A Script step reads the app once before acting, and an
+  `expect` that already holds reads it once. Toolkits that virtualize (WPF, WinUI, Excel's grid) expose only the rows
+  on screen, so a big document there is not a big tree. Not done: reading only the window or subtree a selector
+  starts from instead of the whole app, which is the next lever.
 - Model turns still dominate wall time. The fast path (`ui_map` → `ui_goto` → `ui_batch`) only helps on
   screens the map already knows.
 - Virtualized lists and grids show only the rows currently realized. ItemContainer/ScrollItem
@@ -32,8 +40,16 @@ known cost or gap; **risk** = may misbehave, not proven either way. Evidence for
   visible only if the app shows them.
 - `render` and `opened` truncate (`max_nodes`; 80 for opened windows). Truncation is announced,
   but the model has to ask for more.
-- Headless menus need a native Win32 menu bar (Win32, MFC, WinForms `MainMenu`, SWT). Ribbon,
-  owner-drawn, Electron and WPF menus go through their UIA elements, and may need `keyboard` policy.
+- Headless menus need a native Win32 menu bar (Win32, MFC, WinForms `MainMenu`, SWT). A menu bar the app draws
+  itself (WinForms `MenuStrip`, WinUI 3 in Windows 11 Notepad, checked 2026-12-16; WPF, Electron: not checked) is
+  opened by `ui_act` and by a Script's `click`/`expand` step through its item's UIA Expand or Invoke
+  (`actions.open_drawn_menu`), without focus; only if that fails is `keyboard` needed. WinUI's Expand returns only
+  after about 2 s; a call still running is given up to 3 s more before it counts as failed.
+- **A write can be lost while the app swaps a control** (Notepad, 2026-12-16: for about 0.5 s after a new tab the
+  tree still shows the old tab's editor). After a Script's `set_value` with a non-empty value, the Runner reads the
+  control back once (one more read of the app per such step) and, while it is empty, finds it again and writes
+  again (up to 3 times). A control showing any other value (its own form of it, such as `\r` for `\n`) is not
+  retried; the step's own `expect` says if it is wrong.
 - Right-click menus (`context_menu`, `uiagent/contextmenu.py`, checked 2026-12-15) open headlessly only if the
   control reacts to a window message: `WM_CONTEXTMENU` (Eclipse/SWT trees: yes; Excel's grid: no), else the Apps
   key posted to the app thread's focus window (Excel: yes). A native Win32 popup (`#32768`) is then fired through
