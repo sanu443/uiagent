@@ -38,7 +38,7 @@ remotely, so it builds and publishes itself; no CI is involved.
 | Asset | Made by |
 |---|---|
 | `uiagent.exe` | `build-exe.ps1` (PyInstaller one-file): uiagent, Studio, pywinauto, the UIA bridge, and `workspace/apps` (so `uiagent.exe test <app>/<script>` finds the Scripts of that commit). The commit is baked in (`uiagent/_buildinfo.py`, generated and deleted by the build, never committed; `frozen.build_info`), and `uiagent.exe --version` prints it |
-| `AGENT_MANUAL.md` | hand-written, committed at the repo root; changes in the same commit as the behavior it describes |
+| `AGENT_MANUAL.md` | hand-written, committed at the repo root; changes in the same commit as the behavior it describes. Its reader has only this file and the exe, so it never points into the repo, and it names no app that only the work PC has (`tests/unit/test_manual.py`) |
 | `SHA256SUMS.txt` | `publish-release.ps1` |
 
 ## `publish-release.ps1`

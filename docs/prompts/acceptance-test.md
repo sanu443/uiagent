@@ -37,7 +37,12 @@ TASKS, for Notepad++ and then for Eclipse (close Notepad++ first)
    Don't write this Script yourself.
 4. Test-run the Script with a value of your own, from a closed app, until it passes. Publish it. Then run the published
    Script with another value, as an Operator would.
-5. With the mcp__uiagent__ tools: start the app or attach to it, read its tree, do one small action, and check the
+5. Write a second Script yourself, without a chat: do each step by hand from the command line first, put the steps that
+   worked into a JSON file, save it, test-run it, publish it and run it with another value. It must check its result.
+   Notepad++: types a text in a new tab, changes a word with Search > Replace, checks the new text, discards the tab.
+   Eclipse: creates a file with a Parameter's name in the project of task 4 (File > New > File) and checks that it is there.
+   Make one of the two fail on purpose once (a wrong expected value) and say where the failure told you what was wrong.
+6. With the mcp__uiagent__ tools: start the app or attach to it, read its tree, do one small action, and check the
    result.
 
 AT THE END

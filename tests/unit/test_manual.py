@@ -1,6 +1,7 @@
 """AGENT_MANUAL.md is all an agent with only the exe has: its COMMAND REFERENCE holds every command the parsers accept, with
 its options, what it does, an example that those parsers take, and the exit codes of its group."""
 import argparse
+import json
 import re
 import shlex
 from pathlib import Path
@@ -9,6 +10,7 @@ import pytest
 
 from uiagent import __main__ as M
 from uiagent import background, commands, headless
+from uiagent import script as SC
 from uiagent.studio import author
 
 MANUAL = (Path(__file__).resolve().parents[2] / "AGENT_MANUAL.md").read_text(encoding="utf-8")
@@ -126,3 +128,12 @@ def test_a_command_or_option_the_manual_leaves_out_is_found():
     c.add_argument("--fast")
     said = problems(MANUAL, {**_accepted(), "brand-new": (c, _options(c)), "windows": (c, {"--fast", "--background"})})
     assert said == ["brand-new: not in the manual's COMMAND REFERENCE", "windows: --fast is not in its usage"]
+
+
+def test_the_manual_needs_nothing_else():
+    """Its reader has the exe and this file only: no pointer into the repo, and its example Scripts are valid."""
+    assert not re.findall(r"\]\((?!https?:)[^)#]+\)|\bdocs/|\bworkspace/|uiagent/\w+\.py|AGENTS\.md|README", MANUAL)
+    scripts = [json.loads(b) for b in re.findall(r"```json\n(.*?)\n```", MANUAL, re.S) if '"steps"' in b]
+    assert len(scripts) >= 2
+    for s in scripts:
+        SC.check_conditions(SC.normalize(s))

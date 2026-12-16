@@ -64,6 +64,18 @@ def locked(fn):
     return wrapper
 
 
+def _replace(tmp, p: Path, wait: float = 3) -> None:
+    """os.replace, which Windows refuses while anyone is reading `p`: another process does so for an instant."""
+    end = time.monotonic() + wait
+    while True:
+        try:
+            return os.replace(tmp, p)
+        except PermissionError:
+            if time.monotonic() > end:
+                raise
+            time.sleep(0.02)
+
+
 def _write_json(p: Path, obj) -> None:
     """Atomic write through a uniquely named temp file next to `p` (concurrent writers never share a temp)."""
     p.parent.mkdir(parents=True, exist_ok=True)
@@ -71,7 +83,7 @@ def _write_json(p: Path, obj) -> None:
     try:
         with os.fdopen(fd, "w", encoding="utf-8") as f:
             f.write(json.dumps(obj, indent=1, ensure_ascii=False))
-        os.replace(tmp, p)
+        _replace(tmp, p)
     except BaseException:
         Path(tmp).unlink(missing_ok=True)
         raise
@@ -502,7 +514,7 @@ def find_programs(query: str, limit: int = 10) -> list:
         seen.add(exe.lower())
         name = name[:1].upper() + name[1:] if name.islower() else name     # App Paths keys: "notepad"
         out.append({"name": name, "exe": exe, "process": "" if is_uri(exe) else Path(exe).name,
-                    "window": name, "source": source})
+                    "window": re.sub(r"([\\.^$*+?{}\[\]|()])", r"\\\1", name), "source": source})      # a pattern, not a text
 
     for key, (name, uri) in BUILTIN_URIS.items():
         if q in key or q in name.lower():
