@@ -1,0 +1,11 @@
+{"title": "Type a text in a new tab",
+ "group": "Black-box tests",
+ "description": "Opens a new tab and types the text into it; the tab stays open.",
+ "app": {"window": " - Notepad\\+\\+", "process": "notepad++.exe"},
+ "params": [{"name": "text", "label": "Text", "kind": "text", "default": "Hello", "required": true}],
+ "steps": [
+  {"do": "menu", "value": "File > New", "say": "Open a new tab"},
+  {"do": "wait", "target": "window[name~=\"^new [0-9]+ - Notepad\"] >> pane[class=\"Scintilla\"][name=\"\"]", "say": "Wait for the empty new tab"},
+  {"do": "type", "target": "window[name~=\"^new [0-9]+ - Notepad\"] >> pane[class=\"Scintilla\"][name=\"\"]", "value": "${text}", "say": "Type ${text}"},
+  {"do": "expect", "target": "window[name~=\"^[*]new [0-9]+ - Notepad\"] >> pane[class=\"Scintilla\"][name=\"${text}\"]", "say": "Check that the tab holds the text"}],
+ "postcondition": [{"target": "pane[class=\"Scintilla\"][name=\"${text}\"]", "state": "exists"}]}

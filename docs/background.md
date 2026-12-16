@@ -26,6 +26,7 @@ one of the apps `save` records.
 |---|---|
 | `uiagent test X --start` | app and run on the hidden desktop |
 | `windows`, `snapshot`, `tree`, `find`, `describe`, `menu` | look at the hidden desktop instead of the user's |
+| `uiagent run-script X.zip` | run the exported Script in the app already open on the hidden desktop; it starts nothing (`__main__.main`) |
 | `uiagent engine start` | the Studio engine there, and with it every app, provider CLI and MCP server it starts. One engine per data folder: an engine already running on another desktop must be stopped first (exit 1) |
 | `uiagent operator run`, `python run` | run a Studio Script through that engine; they start it there when none runs |
 | `uiagent mcp`, `uiagent mcp-config` | an MCP server there; the config entry that starts one |

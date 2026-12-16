@@ -542,7 +542,9 @@ It writes one run log per server process (`UIAGENT_LOG=off` switches that off). 
 order mark before the first one (Windows PowerShell's piped input) is skipped.
 
 ### `run RECIPE.json`, `run-script X.zip`
-Replay a recorded recipe, or a Script exported from Studio. Exit 0 passed, 1 failed, 2 no app.
+Replay a recorded recipe, or a Script exported from Studio. Exit 0 passed, 1 failed, 2 no app. `run-script` attaches to the
+app that is already running and starts nothing; with `--background`, to the one on the hidden desktop (started there before,
+e.g. by `call ui_start --app APP --new-instance --background`).
 
 ### Studio from the terminal: `app`, `project`, `explore`, `model`, `engine`, `provider`, `settings`, `chat`, `script`, `params`, `operator`, `python`, `author`
 What the Studio GUI does, without it. `uiagent.exe <group> --help` and `uiagent.exe <group> <command> --help` list every
@@ -743,9 +745,9 @@ mcp [--background]
 run RECIPE [--param NAME=VALUE]... [--json]
   Replay a recipe (recorded with ui_recipe_start / ui_recipe_save) in a running app on your desktop.
   uiagent.exe run new-tab.recipe.json --param text=Hello
-run-script ZIP [--set NAME] [--param NAME=VALUE]... [--json]
-  Run an exported Script in the running app, without Studio.
-  uiagent.exe run-script new-tab.uiagent-script.zip --param text=Hello
+run-script ZIP [--set NAME] [--param NAME=VALUE]... [--json] [--background]
+  Run an exported Script in the running app, without Studio. --background: in the app on the hidden desktop.
+  uiagent.exe run-script new-tab.uiagent-script.zip --param text=Hello --background
 run-py FILE [ARGUMENTS]...
   Run a Python file with the uiagent package inside the exe.
   uiagent.exe run-py say_hello.py --param who=Ana

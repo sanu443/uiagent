@@ -8,7 +8,7 @@
   python -m uiagent find --window "Eclipse IDE" 'button "Finish"'
   python -m uiagent menu --window "Eclipse IDE" ["File > New"]
   python -m uiagent run recipes/eclipse_new_java_project.json [--param project=Demo]
-  python -m uiagent run-script create-a-project.uiagent-script.zip [--set NAME] [--param name=Demo] [--json]
+  python -m uiagent run-script create-a-project.uiagent-script.zip [--set NAME] [--param name=Demo] [--json] [--background]
                                                           # an exported Script (Studio: Export), no Studio needed
   uiagent.exe run-py script.py [args]                     # run a Python Script file (how the exe runs them)
   python -m uiagent author new eclipse --playground       # make a Script in a chat as the Author, no browser
@@ -70,7 +70,7 @@ def parser() -> argparse.ArgumentParser:
     r.add_argument("--json", action="store_true")
     rs = sub.add_parser("run-script", help="run an exported Script zip (docs/studio.md, Export and import)")
     rs.add_argument("zip")
-    rs.add_argument("rest", nargs=argparse.REMAINDER, help="--set NAME, --param name=value, --json")
+    rs.add_argument("rest", nargs=argparse.REMAINDER, help="--set NAME, --param name=value, --json, --background")
     rp = sub.add_parser("run-py", help="run a Python Script file with the bundled uiagent (frozen exe)")
     rp.add_argument("file")
     rp.add_argument("rest", nargs=argparse.REMAINDER)
@@ -109,6 +109,11 @@ def main(argv=None):
         from .background import main as background_main
         return background_main(args[1:])
     a = parser().parse_args(args or ["studio"])
+    if a.cmd == "run-script" and "--background" in a.rest:     # attach to the app on the hidden desktop
+        from . import background as B
+        if not B.hidden():
+            return B.run(args)
+        a.rest = [x for x in a.rest if x != "--background"]
     if a.cmd == "tree":
         from . import tree
         return tree.main(a, args)

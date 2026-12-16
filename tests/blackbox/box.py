@@ -168,6 +168,34 @@ class Box:
             "${app_exe}", "-multiInst", "-nosession", f"-settingsDir={settings}"]}), encoding="utf-8")
         return settings
 
+    def eclipse_app(self) -> Path:
+        """Register Eclipse in the Box's workspace with a `new_instance` command on a new, empty workspace and a
+        configuration folder of its own (so the user's workspaces and Eclipse's own settings stay untouched), for
+        `test ... --start --new-instance`. Returns the Eclipse workspace (its folder name is unique: it is the start of
+        the workbench's title)."""
+        need(ECLIPSE, "Eclipse", "UIAGENT_ECLIPSE")
+        ws = self.dir / f"ews-{uuid.uuid4().hex[:6]}"
+        ws.mkdir()
+        app = self.workspace / "apps" / "eclipse"
+        app.mkdir(parents=True, exist_ok=True)
+        (app / "app.json").write_text(json.dumps({"id": "eclipse", "name": "Eclipse", "exe": str(ECLIPSE),
+                                                  "process": "eclipse.exe", "window": "Eclipse"}), encoding="utf-8")
+        (app / "profile.json").write_text(json.dumps({"new_instance": [
+            "${app_exe}", "-data", str(ws), "-configuration", str(self.dir / "eclipse-config"), "-nosplash"]}),
+            encoding="utf-8")
+        return ws
+
+    def add_script(self, app: str, name: str, script) -> Path:
+        """Put a Script into the Box's workspace as `apps/<app>/scripts/<name>/script.json`, for `test <app>/<name>`.
+        `script`: a dict, or a path to a script.json (e.g. one of tests/blackbox/scripts/)."""
+        f = self.workspace / "apps" / app / "scripts" / name / "script.json"
+        f.parent.mkdir(parents=True, exist_ok=True)
+        if isinstance(script, dict):
+            f.write_text(json.dumps(script, indent=1), encoding="utf-8")
+        else:
+            shutil.copy2(script, f)
+        return f
+
     def notepad_pp(self) -> App:
         """Notepad++ beside any other copy, with its own settings folder (see `notepad_pp_app`)."""
         need(NOTEPAD_PP, "Notepad++", "UIAGENT_NOTEPADPP")
@@ -284,10 +312,11 @@ class Witness:
                     self.lines.append(json.loads(raw))
                     self._new.notify_all()
 
-    def until(self, check, seconds=60):
-        """Wait for a tree line for which `check(line)` is true; returns its index in `lines`."""
+    def until(self, check, seconds=60, after=-1):
+        """Wait for a tree line for which `check(line)` is true; returns its index in `lines`. `after`: only lines
+        after that index (the index of an earlier state, so that the states are seen in order)."""
         end = time.monotonic() + seconds
-        seen = 0
+        seen = after + 1
         with self._new:
             while True:
                 for i in range(seen, len(self.lines)):

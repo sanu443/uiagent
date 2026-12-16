@@ -1,0 +1,126 @@
+"""Group "Scripts": one exe process runs a Script (`test`, `run-script`) while a second one, the Witness (`tree --watch`),
+watches the app, so a run is judged by what the app showed and by the files on disk, not by the Script's own "passed".
+Notepad++ and Eclipse, each started anew in the Box's background (`--start --new-instance --background`) with its own
+settings or workspace. Exit codes of `test` (AGENT_MANUAL.md, COMMAND REFERENCE): 0 passed, 1 a step failed, 2 nothing ran
+(the app is open on another desktop: a question naming the flags). The Scripts are in tests/blackbox/scripts/; the
+witness checks in checks.py."""
+import re
+import uuid
+from pathlib import Path
+
+import pytest
+
+from .box import NOTEPAD_PP
+from .checks import eclipse_new_project, eclipse_project_on_disk, npp_new_tab_with_text, user_files
+
+SCRIPTS = Path(__file__).resolve().parent / "scripts"
+NPP = "notepad-plus-plus"
+
+
+@pytest.fixture
+def untouched():
+    """The user's own Notepad++ settings and Eclipse workspaces are the same after the test as before."""
+    before = user_files()
+    yield
+    assert user_files() == before, "the user's Notepad++ settings or Eclipse workspaces changed"
+
+
+def run_test(box, app, script, *more, ok=0, timeout=300):
+    """`test APP/SCRIPT --start --new-instance --background` from the Box's workspace, with a log in the Box."""
+    log = box.logs / f"{script}-{uuid.uuid4().hex[:4]}.jsonl"
+    r = box.run("test", f"{app}/{script}", "--workspace", box.workspace, "--start", "--new-instance", "--background",
+                "--log", log, *more, ok=ok, timeout=timeout)
+    r.log = log
+    return r
+
+
+def npp_with(box, *scripts):
+    box.notepad_pp_app()
+    for s in scripts:
+        box.add_script(NPP, s, SCRIPTS / NPP / s / "script.json")
+
+
+def npp_witness(box):
+    return box.witness("--process", "notepad++.exe", "--wait", 120, name="npp")
+
+
+@pytest.mark.parametrize("text", ["Hello from the first run", "a second text, 42"])
+def test_notepad_pp_new_tab_then_text(box, untouched, text):
+    npp_with(box, "new-tab")
+    with npp_witness(box) as w:
+        r = run_test(box, NPP, "new-tab", "--param", f"text={text}")
+        assert "::done PASSED" in r.out and "::step fail" not in r.out
+        npp_new_tab_with_text(w, text)
+
+
+@pytest.mark.parametrize("name", ["BbAlpha", "BbBeta"])
+def test_eclipse_new_project_in_its_workspace(box, untouched, name):
+    name = f"{name}{uuid.uuid4().hex[:4]}"
+    ws = box.eclipse_app()
+    box.add_script("eclipse", "new-project", SCRIPTS / "eclipse" / "new-project" / "script.json")
+    with box.witness("--process", "eclipse.exe", "--wait", 300, name="eclipse") as w:
+        r = run_test(box, "eclipse", "new-project", "--param", f"name={name}", timeout=900)
+        assert "::done PASSED" in r.out and "::step fail" not in r.out
+        eclipse_new_project(w, ws, name)
+    eclipse_project_on_disk(ws, name)
+
+
+@pytest.mark.parametrize("script, step", [("wrong-selector", "Type x7 (wrong selector)"),
+                                          ("wrong-value", "Check the text (deliberately wrong)")])
+def test_a_broken_script_fails_at_that_step(box, script, step):
+    npp_with(box, script)
+    r = run_test(box, NPP, script, "--param", "text=x7", ok=1)
+    lines = r.out.splitlines()
+    fails = [i for i, x in enumerate(lines) if x.startswith("::step fail")]
+    assert len(fails) == 1 and lines[fails[0]].endswith(step), r.out
+    assert lines[fails[0] + 1].startswith("::expected ") and lines[fails[0] + 2].startswith("::found ")
+    assert not [x for x in lines[fails[0] + 1:] if x.startswith("::step ")], "a step ran after the failed one"
+    assert any(x.startswith("::done FAILED") for x in lines)
+    report = r.out[r.out.index("# Failure report"):]
+    assert step in report
+    again = box.run("report", r.log)                    # the report from the log alone names it too
+    assert step in again.out
+
+
+def test_a_script_that_passes_but_does_something_else_is_caught(box):
+    """The group's test that must fail: the Script types the text into the first tab instead of a new one. It passes its
+    own checks; the witness, asked whether a new tab got the text, says no."""
+    npp_with(box, "first-tab")
+    with npp_witness(box) as w:
+        r = run_test(box, NPP, "first-tab", "--param", "text=typed elsewhere")
+        assert "::done PASSED" in r.out
+        with pytest.raises(AssertionError, match="never saw: a new tab 'new 2'"):
+            npp_new_tab_with_text(w, "typed elsewhere", seconds=5)
+
+
+def test_an_app_open_on_another_desktop_is_a_question(box):
+    npp = box.notepad_pp()                                  # open on the Box's hidden desktop
+    box.add_script(NPP, "new-tab", SCRIPTS / NPP / "new-tab" / "script.json")
+    other = box.env(UIAGENT_DESKTOP=f"{box.desktop}-other")
+    r = box.run("test", f"{NPP}/new-tab", "--workspace", box.workspace, "--start", "--background", "--param", "text=x",
+                ok=2, env=other)
+    assert r.out.startswith("::question ") and "--use-open" in r.out and "--new-instance" in r.out, r.out
+    assert "is already open" in r.out and "::step" not in r.out
+    started = box.run("background", "list", "--json", env=other).json()
+    for x in started:                                       # (closed by the Box if the rule broke)
+        box.own(x["pid"])
+    assert started == []
+    assert [x["pid"] for x in box.background()] == [npp.pid]
+
+
+def test_an_exported_script_runs_from_its_zip(box):
+    box.run("app", "add", "Notepad++", "--exe", NOTEPAD_PP, "--process", "notepad++.exe", "--window", r" - Notepad\+\+")
+    app = box.run("app", "list", "--json").json()
+    app = next(a["id"] for a in app.get("apps", app) if a["name"] == "Notepad++")
+    saved = box.run("script", "save", app, SCRIPTS / NPP / "new-tab" / "script.json", "--json").json()
+    sid = saved.get("id") or saved["script"]["id"]
+    box.run("script", "publish", app, sid)
+    zip_file = box.dir / "new-tab.zip"
+    box.run("operator", "export", app, sid, "--out", zip_file)
+    assert zip_file.is_file()
+    box.run("engine", "stop", "--force")
+    npp = box.notepad_pp()
+    with box.witness("--process", "notepad++.exe", "--pid", npp.pid, name="zip") as w:
+        r = box.run("run-script", zip_file, "--param", "text=from the zip", "--background")
+        assert "::step fail" not in r.out and not re.search(r"^::error", r.out, re.M), r.out
+        npp_new_tab_with_text(w, "from the zip")
