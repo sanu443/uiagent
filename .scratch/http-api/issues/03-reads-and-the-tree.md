@@ -6,7 +6,7 @@ Shared decisions: [spec](../spec.md), section "Amendment: architecture review".
 
 **Blocked by:** 01, 02
 
-**Status:** ready-for-agent
+**Status:** done (merged into http-api)
 
 - [x] The session process (ticket 02) gains the read operations it lacks, `tree` above all (no MCP tool returns the tree JSON today); routes for `windows`, `snapshot`, `find`, `describe`, `menu`, `tree` answer through a session; JSON equal to the matching command's `--json` (unit test on the fake UIA)
 - [x] A read without a session names the app; the engine opens (or reuses) a session for it on the right desktop and keeps it warm. No process is started per read: a unit test counts process starts across repeated reads
