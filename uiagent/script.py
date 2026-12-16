@@ -398,8 +398,9 @@ def _text(v) -> str:
 
 
 def concrete(script: dict, values: Optional[dict] = None) -> list:
-    """The steps a run executes with `values` (postcondition last): placeholders filled, an `each` step once per
-    ticked item, a check step with a value set to tick or untick."""
+    """The steps a run executes with `values` (postcondition last): placeholders filled (in a `type` step a value's
+    `{` and `}` doubled, so it is typed as text, never as key names), an `each` step once per ticked item, a check
+    step with a value set to tick or untick."""
     script = opened(script)
     vals = coerce(script, values)
     out = []
@@ -408,6 +409,8 @@ def concrete(script: dict, values: Optional[dict] = None) -> list:
         items = [{**vals, each: x} for x in vals.get(each) or []] if each else [vals]
         for v in items:
             step = fill({k: x for k, x in s.items() if k != "each"}, v)
+            if s.get("do") == "type" and "value" in s:      # a value is text, never key names: its braces doubled
+                step["value"] = fill(s["value"], {k: _text(x).replace("{", "{{").replace("}", "}}") for k, x in v.items()})
             if step.get("do") in ("check", "uncheck") and "value" in step:
                 on = str(step.pop("value")).strip().lower() in TRUE
                 step["do"] = "check" if on == (s["do"] == "check") else "uncheck"

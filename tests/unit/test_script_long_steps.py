@@ -126,3 +126,12 @@ def test_an_optional_step_is_skipped_when_its_target_does_not_appear():
     app, evs = run([{"do": "click", "target": FLASH}, ok_step], FlashApp(asks=False))
     assert evs[-1]["ok"] and evs[2]["skipped"] is True and app.fired() == ["Flash"]
     assert "if it appears" in SC.say(ok_step)
+
+
+def test_a_parameter_is_typed_as_it_is_never_as_key_names():
+    """`{F12}` in a type step's own text is a key; in a Parameter's value it is text (a free-text value with braces)."""
+    script = {"title": "t", "params": [{"name": "t"}],
+              "steps": [{"do": "type", "target": "edit", "value": "${t}{Enter}"},
+                        {"do": "set_value", "target": "edit", "value": "${t}"}]}
+    typed, written = SC.concrete(script, {"t": "if {x} then"})[:2]
+    assert typed["value"] == "if {{x}} then{Enter}" and written["value"] == "if {x} then"
