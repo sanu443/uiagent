@@ -192,8 +192,13 @@ def _unreadable(e: Exception) -> bool:
     return isinstance(e, OSError) or type(e).__name__ == "COMError"
 
 
+class Cancelled(Exception):
+    """The run was cancelled while a step waited (`Runner.stop`)."""
+
+
 class Runner:
-    """Deterministic runner of Capability steps on a Backend (Practice mode)."""
+    """Deterministic runner of Capability steps on a Backend (Practice mode). `stop`: asked while a step waits; true
+    ends the step at once with `Cancelled` (a Script run's cancel, studio/runs.py `play`)."""
 
     def __init__(self, backend, timeout: float = 10.0, poll: float = 0.25, deny=None, scoped: bool = False):
         self.b, self.timeout, self.poll = backend, timeout, poll
@@ -204,16 +209,24 @@ class Runner:
         # misses the other windows, so Practice (which learns from them) keeps whole reads
         self.scoped = scoped
         self._partial = weakref.WeakSet()       # trees read by `look` that hold only some windows
+        self.stop = None
+
+    def _pause(self) -> None:
+        """The poll's sleep in a wait, or `Cancelled` when the run was cancelled."""
+        if self.stop is not None and self.stop():
+            raise Cancelled("cancelled")
+        self.b.sleep(self.poll)
 
     def main(self, root):
         if self.main_hwnd is None:
             self.main_hwnd = next((w.hwnd for w in root.children if self.b.menu_items(w)), root.children[0].hwnd)
         return next((w for w in root.children if w.hwnd == self.main_hwnd), root.children[0])
 
-    def read(self):
-        """The app's tree. A moment with no window (an SWT editor opening) or a read that fails while a window
-        closes (UIA's COMError) is waited out up to the timeout, then the step fails in words."""
-        end = self.b.now() + self.timeout
+    def read(self, until: Optional[float] = None):
+        """The app's tree. A moment with no window (an SWT editor opening), a read that fails while a window
+        closes (UIA's COMError) or an app that does not answer (busy: `_uia.NotAnswering`) is waited out up to the
+        timeout, or up to `until` (the end of a step that waits longer), then the step fails in words."""
+        end = max(self.b.now() + self.timeout, until or 0)
         while True:
             try:
                 root, err = self.b.snapshot(), None
@@ -225,10 +238,10 @@ class Runner:
                 return root
             if self.b.now() >= end:
                 raise StepFailed(f"the app's UI could not be read: {err}" if err else "the app shows no window", [])
-            self.b.sleep(self.poll)
+            self._pause()
 
-    def snap(self):
-        root = self.read()
+    def snap(self, until: Optional[float] = None):
+        root = self.read(until)
         main = self.main(root)
         for w in root.children:
             if w is main:
@@ -238,7 +251,7 @@ class Runner:
                 self.seen_states.append(sid)
         return root
 
-    def look(self, sel: str) -> tuple:
+    def look(self, sel: str, until: Optional[float] = None) -> tuple:
         """(tree, matches of `sel` in it). With `scoped`, a Backend that has `snapshot_scope` may read only the windows
         `sel` starts in: taken when it holds one match or none, which is then what a whole read finds
         (`uiagent/scope.py`); otherwise the whole app is read (`snap`)."""
@@ -255,13 +268,13 @@ class Runner:
             if hits is not None:
                 self._partial.add(root)
                 return root, hits
-        root = self.snap()
+        root = self.snap(until)
         return root, select(root, sel)
 
-    def _hits(self, sel: str, root) -> tuple:
+    def _hits(self, sel: str, root, until: Optional[float] = None) -> tuple:
         """`look`, or the matches in `root`, a tree read just now for this selector."""
         if root is None:
-            return self.look(sel)
+            return self.look(sel, until)
         return root, select(root, sel)
 
     def report(self, before, after) -> list:
@@ -281,13 +294,13 @@ class Runner:
         per element in the app, the main cost of a step)."""
         end = self.b.now() + (self.timeout if timeout is None else timeout)
         while True:
-            root, hits = self._hits(sel, root)
+            root, hits = self._hits(sel, root, end)
             if hits:
                 return hits[0], root
             if self.b.now() >= end:
                 return None, root
             root = None
-            self.b.sleep(self.poll)
+            self._pause()
 
     def wait(self, sel: str, state: str = "exists", timeout: Optional[float] = None, root=None, **cond) -> bool:
         """Until `sel` is in `state` (script.STATES), and holds `cond`'s other keys (script.CHECK_KEYS); a state or key nobody
@@ -300,13 +313,13 @@ class Runner:
             raise StepFailed(bad, [])
         end = self.b.now() + (self.timeout if timeout is None else float(timeout))
         while True:
-            root, hits = self._hits(sel, root)
+            root, hits = self._hits(sel, root, end)
             if _state_of(hits, {**cond, "state": state}) is None:
                 return True
             if self.b.now() >= end:
                 return False
             root = None
-            self.b.sleep(self.poll)
+            self._pause()
 
     def run_step(self, step: dict) -> None:
         do = step.get("do")

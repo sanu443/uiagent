@@ -452,3 +452,19 @@ def test_a_running_operation_is_polled_without_a_stream_that_blocks(studio):
     wait_state(base, oid)
     rest = call(base, "GET", f"/api/operations/{oid}/events?after={now['next']}&follow=0")[1]
     assert rest["state"] == "done" and rest["events"][-1]["event"]["type"] == "done" and rest["events"][0]["id"] == now["next"] + 1
+
+
+def test_a_runs_read_values_are_its_result_and_kept_in_its_record(studio):
+    """A `read` step's value is the run's `result.outputs` and stays in the run's record; a skipped optional step
+    says so (ticket 12: the value an ECU-flashing run reads at its end)."""
+    base, handed, srv = studio
+    a = new_app(base)
+    steps = CREATE["steps"] + [{"do": "click", "target": 'window "Up to date" >> button "OK"', "optional": True,
+                                "timeout": 1},
+                               {"do": "read", "target": 'treeitem "${name}"', "as": "made", "what": "name"}]
+    sid = call(base, "POST", f"/api/apps/{a['id']}/scripts", {"script": {**CREATE, "steps": steps}})[1]["id"]
+    op = wait_state(base, start(base, a, sid)["id"])
+    assert op["state"] == "done" and op["result"]["ok"] and op["result"]["outputs"] == {"made": "Alpha"}
+    run = call(base, "GET", f"/api/apps/{a['id']}/scripts/{sid}/runs/{op['result']['run']}")[1]
+    assert run["outputs"] == {"made": "Alpha"}
+    assert run["steps"][5]["skipped"] is True and run["steps"][6]["output"] == {"made": "Alpha"}
