@@ -16,46 +16,24 @@ by default it never moves the mouse, presses keys or takes the focus. One file, 
 
 ```
 uiagent.exe --version
-uiagent.exe windows [FILTER] [--background]
-uiagent.exe snapshot --window REGEX [--interactive] [--root SELECTOR] [--offscreen] [--max-nodes N]
-uiagent.exe find     --window REGEX SELECTOR
-uiagent.exe describe --window REGEX SELECTOR
-uiagent.exe menu     --window REGEX ["File > Open"]
-uiagent.exe test     SCRIPT [--param K=V]... [--params-file F] [--start] [--names-only | --strict]
-                     [--redact F] [--goal TEXT] [--timeout S] [--log PATH] [--json]
-                     [--background [--use-open | --new-instance]]
-uiagent.exe call     TOOL [--ARGUMENT VALUE]... [--args JSON | @FILE | -] [--session NAME] [--background] [--json]
-uiagent.exe session  list | detach [NAME]
-uiagent.exe background list | close [PID]... [--force] [--json]
-uiagent.exe report   [LOG] [--goal TEXT]
-uiagent.exe mcp-config [--names-only | --strict] [--redact F] [--log PATH] [--background] [--out FILE]
-uiagent.exe mcp      [--background]
-uiagent.exe run      RECIPE.json [--param K=V]... [--json]
-uiagent.exe run-script X.uiagent-script.zip [--set NAME] [--param K=V]... [--json]
-uiagent.exe studio   [--port N] [--no-window]
-
-uiagent.exe app      list | find NAME | add NAME | add [NAME] --exe PATH | change APP ... | forget APP | sample
-uiagent.exe project  list APP | import APP PATH ... | show | change | explore | forget APP PROJECT
-uiagent.exe explore  plan APP [--mode general|survey|research] [--yes] | start | follow | cancel | show APP JOB | list APP
-uiagent.exe model    show APP | page APP PATH | export APP [--out FILE] | import APP FILE
-uiagent.exe engine   status | start [--background] | stop [--force]
-uiagent.exe provider status [P] [--deep] | login P [--host H] | token copilot [--env NAME] [--host H] | logout P | models P
-uiagent.exe settings show | set KEY=VALUE... | tools
-uiagent.exe chat     list APP | new APP ... | show | say APP CHAT TEXT | change | cancel | reset | delete
-uiagent.exe script   list APP | show | code | save APP FILE [--id S] | delete | revisions | compare | rollback | publish
-                     | test-run | repair APP SCRIPT RUN
-uiagent.exe operator list APP | show APP SCRIPT | preview | run APP SCRIPT [--set F] [--param K=V]... [--background]
-                     | history APP SCRIPT [RUN] | export APP SCRIPT [--out F] | import ZIP
-uiagent.exe python   list APP | show APP PATH | save APP FILE | params | run | delete
-uiagent.exe params   list | create APP SCRIPT NAME ... | change APP SCRIPT SCOPE/ID ... | delete
-uiagent.exe author   apps | projects [APP] | new APP ... | use CHAT | say TEXT | approvals | approve | deny
-                     | script [--code] | test-run ... | publish | status
+uiagent.exe COMMAND [ARGUMENTS]            # every command, option, example and exit code: COMMAND REFERENCE
+uiagent.exe COMMAND --help
 ```
 
+| To | Use | Read |
+|---|---|---|
+| look at an app's tree | `windows`, `snapshot`, `find`, `describe`, `menu` | COMMANDS |
+| drive an app, one command per step | `call`, `session` | CALL |
+| let an LLM client drive it over MCP | `mcp-config`, `mcp` | COPILOT |
+| run a Script that exists, with no LLM | `test`, `operator run` | COMMANDS |
+| make Scripts with or without an LLM, and publish them | `app`, `project`, `chat`, `script`, `params`, `author` | THE WHOLE FLOW |
+| keep all of it off the user's screen | `--background`, `background` | BACKGROUND |
+
 `--window` takes a regular expression matched against window titles (`--process NAME.exe` also works).
-`snapshot`, `find`, `describe` and `menu` also take `--background` (see BACKGROUND).
 
 ## QUICKSTART (exact commands, work PC)
+
+For the test loop with a release. You already have the exe and were given a task with it: skip to COMMANDS.
 
 Copy-paste into PowerShell. Downloads the newest exe and this manual, prints the commit, then runs one test.
 Nothing here needs sign-in, `gh` or git; `curl.exe` is built into Windows.
@@ -285,7 +263,6 @@ uiagent.exe script show editor new-tab --out d.json   # edit d.json, then: scrip
 uiagent.exe script test-run editor new-tab --param name=Demo   # on the playground Project; exit 2 asks first
 uiagent.exe script repair editor new-tab RUN          # a failed run (its id was printed) into a new chat
 uiagent.exe chat say editor CHAT ""                   # sends it to the agent, which answers with a new revision
-uiagent.exe chat change editor CHAT --provider claude     # first, if needed: a repair chat has the provider of `settings`
 uiagent.exe script publish editor new-tab             # refused until a run of the agent's repair has passed
 uiagent.exe script revisions editor new-tab           # also: compare editor new-tab 1 2, rollback editor new-tab 1
 uiagent.exe params create editor new-tab "Small" --param name=A --default   # a Parameter file; --scope operator: this PC
@@ -861,6 +838,63 @@ author status
   uiagent.exe author status
 ```
 
+## THE WHOLE FLOW (from an app to a published Script)
+
+`$u` is the exe. Every step works in the background: nothing appears on the user's screen.
+
+```powershell
+& $u engine start --background                                   # first, so that all it starts is on the hidden desktop
+& $u settings set provider=claude                                # the LLM of chats: claude or copilot. New: copilot
+& $u provider status claude                                      # installed? signed in?
+& $u app add Notepad --exe "C:\...\notepad++.exe" --window " - Notepad\+\+"     # prints the id: notepad
+& $u app list --json                                             # its model_dir: where profile.json goes (below)
+& $u project import notepad "D:\work\playground" --playground    # an existing folder; here chats and Test runs may change things
+& $u chat new notepad --playground --background --no-explore     # prints the chat's id
+& $u chat say notepad CHAT "Make a Script that ... Try the steps on the app first. Parameters: ..."
+& $u script show notepad SCRIPT                                  # the id was printed as "Script draft saved"
+& $u background close                                            # a Test run from a closed app proves the most
+& $u script test-run notepad SCRIPT --param text=Hello           # no LLM. Exit 0: PASSED
+& $u script publish notepad SCRIPT
+& $u operator run notepad SCRIPT --param text=Again --background
+& $u background close                                            # when you are done; exit 2: look, then --force
+& $u engine stop
+```
+
+- A turn of `chat say` that drives the app takes one to five minutes: give the command a long timeout. Say exactly what the result
+  must be and what to leave as it was. No draft in the answer, or a wrong one: say so in the same chat.
+- A Script can also be written by hand, without an LLM: drive the app with `call` until each step works, put the steps in a JSON
+  file (SCRIPTS), then `script save`, `test-run`, `publish`.
+- A failed Test run leaves the app where it stopped, perhaps with a dialog open: `background close`, if needed `--force`, then run again.
+
+### `profile.json`: how the app is started
+
+Without it an app is started plainly: with the user's own session or settings, or with a question such as Eclipse's workspace
+launcher. To start it on data of its own, write `profile.json` (UTF-8) into the app's `model_dir` before the first start:
+
+```json
+{"open_project": ["${app_exe}", "-data", "${project}", "-nosplash"],
+ "new_instance": ["${app_exe}", "-data", "D:\\work\\playground", "-nosplash"]}
+```
+
+- `open_project`: the command line that opens the app on a Project; `${project}` is the Project's path. Chats, Test runs and
+  Explorations on the playground start a closed app with it.
+- `new_instance`: the command line of a second, separate instance, for `--new-instance`. Also used for the playground when
+  there is no `open_project`.
+- Both are lists: the program and each argument as its own string. `${app_exe}` is the registered program.
+- Eclipse: the example above; the workspace is the Project. Its first start on a new workspace shows a Welcome page.
+- Notepad++: `["${app_exe}", "-multiInst", "-nosession", "-settingsDir=D:\\work\\npp-settings"]` as `new_instance`. The folder must
+  exist. A new one looks for updates: `<NotepadPlus><GUIConfigs><GUIConfig name="noUpdate">yes</GUIConfig></GUIConfigs></NotepadPlus>` in
+  its `config.xml` turns that off.
+
+`call ui_start --app APP --new-instance --background` uses `new_instance`; without `--new-instance` it starts the app plainly. An
+app that isn't registered: `call ui_attach --launch "\"C:\...\app.exe\" ARGUMENTS" --background`.
+
+## WITHOUT CLAUDE OR COPILOT CLI
+
+Only these need an LLM: `chat say`, `author say`, `explore` in the modes `general` and `research`, `app add --research`, `call ui_learn`. Without the
+CLI they exit 1 and say which one is missing; `provider status` says it too. Everything else works, also Surveys (`explore plan APP --mode
+survey`), making a Script from JSON, running, Publish, and the MCP server.
+
 ## CALL (drive an app step by step, without MCP)
 
 Every MCP tool (see "The MCP tools" below) is a command with the same name, arguments and result. The attachment and the
@@ -1113,6 +1147,9 @@ For a failure before uiagent ran (download, antivirus, sign-in), write the same 
 | `UIAGENT_MAX_POLICY` | highest input policy allowed here (`headless`, `keyboard`, `mouse`) |
 | `UIAGENT_STUDIO_DIR` | Studio's data folder (default `%LOCALAPPDATA%\uiagent\studio`); each has its own engine |
 | `UIAGENT_STUDIO_PORT` | the engine's port (default 8770; a free one when it is taken) |
+| `UIAGENT_MODEL_DIR` | the folder of App Models and Scripts (default `%LOCALAPPDATA%\uiagent\models`) |
+| `UIAGENT_DOCS_ROOT` | the folder of the apps' documentation (default `%LOCALAPPDATA%\uiagent\docs`) |
+| `UIAGENT_MAP_DIR` | the folder of the screens that `call` and MCP remember (default `%LOCALAPPDATA%\uiagent\maps`) |
 | `UIAGENT_STUDIO_URL` | use only the engine at this address, never start one (as `--url`) |
 | `UIAGENT_TEST_GOAL` | default for `--goal` |
 

@@ -66,6 +66,12 @@ def test_a_chat_yields_a_script_draft_that_the_client_shows(studio, dirs, ask): 
     assert code == 0 and TWO["title"] in out and "1." in out and "not published" in out
 
 
+def test_a_new_chat_has_the_provider_of_the_settings(studio, dirs, ask):  # noqa: F811
+    a, p = fake_app(studio, dirs)
+    studio("POST", "/api/settings", {"provider": "claude"})
+    assert "(claude" in ask("new", a["id"])[1]
+
+
 def test_an_approval_round_trip(studio, dirs, ask):  # noqa: F811
     a, p = fake_app(studio, dirs)
     studio.pc.app = project_app(str(dirs / "work" / "real"))      # a real Project is open: the chat must ask
