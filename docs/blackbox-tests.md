@@ -31,9 +31,10 @@ Exploration and App Model, conversations (no LLM), Studio's other commands, LLM.
 |---|---|
 | `test_suite.py` | The suite's own promises: no import of uiagent, a Box reaches no Python and no repo, a missing or old exe, closing ends only what was started (also after a killed run), a failed test keeps its folder |
 | `test_reading.py` | `windows`, `snapshot`, `find`, `describe`, `menu`, `tree` and `tree --watch` on the demo app and Notepad++: no matching window, a wrong selector, wrong usage and their exit codes |
+| `test_scripts.py` | Scripts run by `test` (and `run-script --background` from an exported zip) on Notepad++ and Eclipse started anew, judged by the Witness and the files: a new tab then its text; the right workspace, the wizard, then the project (and its `.project` on disk); twice each with other Parameter values; a wrong selector and a false expected value fail at that step (exit 1, the report names it); a Script that passes but does something else is caught; an app open on another desktop is exit 2 with the flags; the user's Notepad++ settings and Eclipse workspaces unchanged. Its Scripts: `scripts/<app>/<name>/script.json` |
 
-Each group has a test that must fail (in `test_reading.py`: `test_the_witness_can_say_no`), so that a check that can't fail
-is noticed.
+Each group has a test that must fail (in `test_reading.py`: `test_the_witness_can_say_no`; in `test_scripts.py`:
+`test_a_script_that_passes_but_does_something_else_is_caught`), so that a check that can't fail is noticed.
 
 ## The Box: one test's world (`box.py`)
 
@@ -48,12 +49,33 @@ Ask for the `box` fixture. Each test gets a new folder under `%TEMP%\uiagent-bb\
   `App` (`window` regex, `process`, `pid`): `box.demo()` (the WinForms app `tests/fixtures/demo_app.ps1`, copied in; its process
   is `powershell.exe`), `box.notepad_pp()` (`-multiInst -nosession` and a settings folder of its own: never the user's session),
   `box.eclipse()` (a new workspace in the Box; it opens on the Welcome page). `box.notepad_pp_app()` only registers Notepad++ in
-  the Box's workspace with that `profile.json`, for `test ... --start --new-instance`.
+  the Box's workspace with that `profile.json`, for `test ... --start --new-instance`; `box.eclipse_app()` does the same for
+  Eclipse with a new workspace (returned; its folder name starts the workbench's title) and a `-configuration` folder of
+  its own. `box.add_script(app, name, script)` puts a Script (a dict, or a `script.json` such as those in
+  `tests/blackbox/scripts/`) into the Box's workspace for `test <app>/<name>`.
 - **The Witness**: `with box.witness("--window", app.window, "--background") as w:` runs `tree --watch` in its own process.
   `w.until(check)` waits for a tree line where `check(line)` holds and returns its index, so the order of states can be
   asserted (`first < enabled < added`); `w.lines`, `w.trees()`, `w.ended()` (the end line, when the app closed).
   `walk` and `find(line, role=, name=, id=)` search a whole line. Assert only states that last, never that nothing happened
-  between two of them.
+  between two of them. `w.until(check, after=i)` looks only at lines after line `i`.
+
+## Witness checks: judging a Script run (`checks.py`)
+
+What the Witness must have seen when a Script ran, per app, for any Script (this group's, and an LLM's in the LLM group):
+
+- `in_order(w, [(say, check), ...])`: each state in a later tree line than the one before; a failure names the first state
+  never seen, the ones seen, and the last tree's windows.
+- Notepad++: `npp_new_tab_with_text(w, text)` (a new tab shown while its editor doesn't hold the text yet, then the text in
+  that tab: the window `*new 2 - Notepad++`), with `npp_tabs`, `npp_texts` (a Scintilla pane's name is its text), `npp_window`.
+- Eclipse: `eclipse_new_project(w, workspace, name)` (the workbench whose title starts with the workspace folder's name, the
+  window `New Project` anywhere in the tree, then the project as a tree item with the wizard gone) and
+  `eclipse_project_on_disk(workspace, name)` (its `.project`).
+- `user_files()`: a fingerprint of the user's Notepad++ `config.xml` / `session.xml` and of every file outside `.metadata` in
+  `~/eclipse-w*` workspaces (plus their registered projects). Equal before and after (`test_scripts.py`'s fixture
+  `untouched`). It can't see Eclipse's `.metadata`, which an Eclipse the user has open writes to.
+
+A state shorter than one read plus the interval can be missed (Notepad++ ~0.3 s, Eclipse ~1.5 s): choose states that last
+until the next one, as `npp_new_tab_with_text` does (the tab without the full text lasts while the text is typed).
 
 ## Cleaning up, and a failed test
 
