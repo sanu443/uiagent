@@ -284,7 +284,8 @@ function api($method, $path, $body, $out) {
     elseif ($null -ne $body) { $a.ContentType = "application/json; charset=utf-8"
                                $a.Body = [Text.Encoding]::UTF8.GetBytes((ConvertTo-Json $body -Depth 20 -Compress)) }
     if ($out) { $a.OutFile = $out }
-    try { Invoke-RestMethod @a } catch { if ($_.ErrorDetails.Message) { $_.ErrorDetails.Message | ConvertFrom-Json } else { throw } }
+    try { Invoke-RestMethod @a }
+    catch { $m = $_.ErrorDetails.Message; if (-not $m) { throw }; try { $m | ConvertFrom-Json } catch { @{ error = $m } } }
 }
 api GET /api/state                                          # .api, .apps, .settings
 api POST /api/apps @{ name = "Notepad++"; exe = "C:\Program Files\Notepad++\notepad++.exe" }
@@ -292,7 +293,7 @@ $r = api POST /api/apps/notepad/scripts/new-tab/run @{ values = @{ text = "Hi" }
 if ($r.asks) { "question: $($r.error) - answer with $($r.answer_with)" }
 ```
 
-An error comes back as its JSON body (`error`, and `asks` for a question). A stream comes back as its text once it ended. A
+An error comes back as its JSON body (`error`, and `asks` for a question); no engine at that `url` throws. A stream comes back as its text once it ended. A
 zip goes to the file `$out` names: `api GET /api/apps/notepad/model/export $null model.zip`; a zip to send is a file:
 `api POST /api/apps/notepad/model/import (Get-Item model.zip)`.
 
@@ -315,7 +316,12 @@ def api(method, path, body=None):
             raw, kind = r.read(), r.headers.get_content_type()
     except urllib.error.HTTPError as e:
         raw, kind = e.read(), "application/json"
-    return json.loads(raw) if kind == "application/json" else raw if kind == "application/zip" else raw.decode("utf-8")
+    if kind == "application/zip":
+        return raw
+    try:
+        return json.loads(raw) if kind == "application/json" else raw.decode("utf-8")
+    except ValueError:
+        return {"error": raw.decode("utf-8", "replace")}
 
 def events(path):
     """A stream's events as they come: for ev in events(f"/api/operations/{op}/events?after=0"): ..."""
