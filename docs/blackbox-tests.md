@@ -1,0 +1,78 @@
+# Black-box tests of the built exe (`tests/blackbox/`)
+
+The suite tests `uiagent.exe` the way the work PC's agent uses it: it gets only the exe and `AGENT_MANUAL.md`, runs commands,
+and judges by exit codes, output, files and what the app showed (the Witness, [tree.md](tree.md)). It never imports uiagent,
+and `test_suite.py` fails if a file does. Design and decisions: [spec](../.scratch/exe-blackbox-tests/spec.md) (Testing
+Decisions, "The suite"). The source suites (`tests/unit`, `tests/integration`) stay; a bug found here also gets a unit test.
+
+## Run it
+
+```powershell
+.\build-exe.ps1                                         # the suite refuses an exe that is not built from HEAD
+py -3 -m pytest tests/blackbox                          # every group, on dist\uiagent.exe
+py -3 -m pytest tests/blackbox --group reading          # one group; repeat --group or comma-separate for more
+py -3 -m pytest tests/blackbox --exe D:\x\uiagent.exe   # another exe; --keep keeps every test's folder
+```
+
+- A missing exe, or one whose `--version` names another commit than `git rev-parse HEAD`, stops the run with exit 1 and says
+  what to do (`exe_problem` in `box.py`). A build with local changes passes if its commit is HEAD.
+- Plain `pytest` (no path) does not collect this folder (`testpaths` in `pyproject.toml`): name it.
+- A missing Notepad++ or Eclipse skips its tests and says where it looked (`UIAGENT_NOTEPADPP`, `UIAGENT_ECLIPSE`).
+- Each test takes 10 to 40 s: every exe start unpacks the one-file exe (~2-5 s), and starting an app through it ~10 s.
+- The apps run on hidden desktops, so the PC stays usable. Other copies of Notepad++ or Eclipse may be open: the suite
+  uses its own, and never closes one it did not start.
+
+## Groups
+
+A group is one file `test_<group>.py`; `--group <group>` runs it. The groups of the spec: reading, Scripts, MCP and sessions,
+Exploration and App Model, conversations (no LLM), Studio's other commands, LLM.
+
+| File | Covers |
+|---|---|
+| `test_suite.py` | The suite's own promises: no import of uiagent, a Box reaches no Python and no repo, a missing or old exe, closing ends only what was started (also after a killed run), a failed test keeps its folder |
+| `test_reading.py` | `windows`, `snapshot`, `find`, `describe`, `menu`, `tree` and `tree --watch` on the demo app and Notepad++: no matching window, a wrong selector, wrong usage and their exit codes |
+
+Each group has a test that must fail (in `test_reading.py`: `test_the_witness_can_say_no`), so that a check that can't fail
+is noticed.
+
+## The Box: one test's world (`box.py`)
+
+Ask for the `box` fixture. Each test gets a new folder under `%TEMP%\uiagent-bb\<run>\<test>` (`--runs-root`) with:
+
+- a copy of the exe and the manual, and an environment (`Box.env`) with PATH = System32 and Windows PowerShell only (no
+  `py`, no Python variables), its own `LOCALAPPDATA` (sessions, background records), data, log, map and workspace folders
+  (`UIAGENT_*`), `UIAGENT_STUDIO_PORT=0` and a hidden desktop of its own (`Box.desktop`). The working folder is the Box.
+- `box.run(*args, ok=0)`: the exe, waited for, exit code asserted (`ok=None`: any); a `Result` with `code`, `out`, `err`,
+  `json()`. Every command, its exit code and time go to `commands.log`. `box.popen(...)`: one that keeps running.
+- App starters, each on the Box's hidden desktop through `call ui_attach --launch --new-instance` (`Box.launch`), returning an
+  `App` (`window` regex, `process`, `pid`): `box.demo()` (the WinForms app `tests/fixtures/demo_app.ps1`, copied in; its process
+  is `powershell.exe`), `box.notepad_pp()` (`-multiInst -nosession` and a settings folder of its own: never the user's session),
+  `box.eclipse()` (a new workspace in the Box; it opens on the Welcome page). `box.notepad_pp_app()` only registers Notepad++ in
+  the Box's workspace with that `profile.json`, for `test ... --start --new-instance`.
+- **The Witness**: `with box.witness("--window", app.window, "--background") as w:` runs `tree --watch` in its own process.
+  `w.until(check)` waits for a tree line where `check(line)` holds and returns its index, so the order of states can be
+  asserted (`first < enabled < added`); `w.lines`, `w.trees()`, `w.ended()` (the end line, when the app closed).
+  `walk` and `find(line, role=, name=, id=)` search a whole line. Assert only states that last, never that nothing happened
+  between two of them.
+
+## Cleaning up, and a failed test
+
+- Every process the Box starts is recorded by pid **and** creation time (`procs.py`), so a reused pid is never ended. At the
+  end `Box.close` runs `background close --force`, detaches the `call` sessions, stops the engine if one was started, then ends
+  the recorded processes and their children. It ends nothing by name. A Box that does not close cleanly fails the test.
+- A run that is killed can't clean up: its Boxes keep a `running.json`. The next run's start (`sweep`) closes the Boxes of
+  runs whose pytest no longer runs, and leaves running ones (other agents' runs) alone. Ctrl+C runs the teardown as usual.
+- A passed test's folder is removed. A failed one is kept and printed (`kept: <folder>` under the failure and at the end of
+  the run): `commands.log`, the run logs (`logs/`), the Witness's trees (`trees/*.jsonl`, written line by line), the data.
+
+## Add a test
+
+1. Put it in the group's file, or start a group with a new `test_<group>.py` (and add it to the table above and to the test
+   map in [AGENTS.md](../AGENTS.md)).
+2. Start from what [AGENT_MANUAL.md](../AGENT_MANUAL.md) promises and check what the app showed or what is on disk, never
+   uiagent's internals or an LLM's wording.
+3. Take `box`, start the app with a starter, drive it with `box.run(...)`, watch it with `box.witness(...)`. Need files of your
+   own? Put them in `box.dir`. Need another app? Add a starter to `Box` next to the others (`launch` does the work).
+4. Don't import uiagent, don't end processes yourself (record them with `box.own(pid)`), and add a test that must fail
+   when you start a group.
+5. Run the group, then `py -3 -m pytest tests/unit/test_docs.py -q`.
