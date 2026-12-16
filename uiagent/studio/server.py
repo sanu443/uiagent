@@ -8,6 +8,7 @@ bar); Edge can also install it as an app (it is a PWA). API (JSON unless noted):
   GET  /api/state                         settings, apps, provider sign-in (fast), version, api (studio/api.py)
   GET  /api/engine;  POST /api/engine/stop   this server as a process (studio/engine.py); the page holds
                                           /api/engine open as an EventSource, so an open window is counted
+  GET|POST|DELETE /api/sessions/...       sessions on target apps: open, list, call a tool, close, kill (studio/relay.py)
   POST /api/settings                      patch settings
   GET  /api/providers/<p>/status?deep=1   sign-in state; deep opens a session to prove it (Copilot)
   POST /api/providers/<p>/login           {host?} opens the CLI's sign-in in a console window

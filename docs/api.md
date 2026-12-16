@@ -39,6 +39,7 @@ Every error body is JSON with at least `error`, a sentence for a person:
 | 403 | the Host or `X-Studio` check | `{"error"}` |
 | 404 | unknown route, app, Script, chat, job, provider (any `KeyError`) | `{"error"}` |
 | 409 | a **question** (below): nothing was done | `{"error", "asks", "answer_with", <asks>: data, ...}` |
+| 504 | a session's tool call did not answer within the request's `timeout` ([sessions-api.md](sessions-api.md#when-a-call-hangs)) | `{"error", "timed_out": true, "session"}` |
 | 500 | a bug (the traceback goes to `engine.log`) | `{"error": "Type: message"}` |
 
 ## Questions
@@ -59,7 +60,7 @@ builds its body with the key and nothing else. A new question is a row there and
 | `project_open` | `POST .../scripts/<sid>/run` | `switch` | another or an unknown Project is open: `open`, `restart` or `here`. Data: `{open, target, can_open, warning, unknown?, started?}` |
 | `no_playground` | `POST .../scripts/<sid>/run` (Test run), `POST .../jobs/<jid>/start` | `confirm_real` | there is no playground Project (or no settings of uiagent's own): `true` goes on. Data: `{warning}` |
 | `real_project` | `POST .../scripts/<sid>/run` (Test run) | `confirm_real` | a Test run on a real Project: `true` goes on. Data: `{warning}` |
-| `already_open` | `POST .../scripts/<sid>/run`, `POST .../script/run`, `POST .../jobs/<jid>/start` | `new_instance` | the app is open on the user's desktop. On an engine on the hidden desktop `new_instance: true` starts a second copy there; with `user_desktop: true` in the body (the engine is on the user's desktop too) the field is `use_open` (work in the open copy). Data: `true` |
+| `already_open` | `POST .../scripts/<sid>/run`, `POST .../script/run`, `POST .../jobs/<jid>/start`, `POST /api/sessions/<name>/attach` and `/start` (there `new_instance` goes inside `args`) | `new_instance` | the app is open on the user's desktop. On an engine on the hidden desktop `new_instance: true` starts a second copy there; with `user_desktop: true` in the body (the engine is on the user's desktop too) the field is `use_open` (work in the open copy). Data: `true` |
 | `needs_app` | `POST /api/scripts/import` | `app_path` | no registered app matches the Script: the app's exe, as a query parameter. Data: the manifest's app |
 | `needs_project` | `POST /api/scripts/import` | `project_path` | a Project Script with no matching Project: its folder, as a query parameter. Data: the manifest's Project |
 | `needs_app_model` | `POST .../scripts/<sid>/runs/<rid>/repair` | none | repair needs the App Model: import or explore it, then ask again. Data: `true` |
@@ -108,7 +109,8 @@ if p[:1] == ["engine"]:
   `route(h, method, rest, q)`, and add one line next to the `engine` one in the global block of `_api`, e.g.
   `if p[:1] == ["sessions"]: return SN.route(self, method, p[1:], q)`. Use a new top-level prefix; `/api/scripts/...` is taken
   (`scripts/import`), and the `apps/<id>/...` block changes most often. Existing examples: `engine.route`,
-  `approvals.route`, `jobs.route`, `projectprofile.route`.
+  `approvals.route`, `jobs.route`, `projectprofile.route`, `relay.route` (`/api/sessions`: sessions on target apps,
+  [sessions-api.md](sessions-api.md)).
 - **In the module**: answer with `h._json(obj, status)`, read the body with `h._body()`, stream with `h._sse_start()` /
   `h._sse()`. Raise `KeyError` for your own 404 and `ValueError` / `RuntimeError` for a 400; build a question as
   `h._json({"error": ..., "<key>": data}, 409)` with a key from `QUESTIONS`. Injected fakes and state are attributes of
