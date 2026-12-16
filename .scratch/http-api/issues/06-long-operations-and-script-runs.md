@@ -6,7 +6,7 @@ Shared decisions: [spec](../spec.md), section "Amendment: architecture review".
 
 **Blocked by:** 01
 
-**Status:** ready-for-agent
+**Status:** done (merged into http-api; black-box coverage of POST /api/runs left to 05/07)
 
 - [x] Contract in `docs/api.md` and the manual's API section: start → `{id}` at once; `GET …/<id>` the state (running, done, failed, cancelled, and the result); `GET …/<id>/events?after=N` a `text/event-stream` with an `id:` per event (also `Last-Event-ID`), from any point; `POST …/<id>/cancel`. Events kept in the engine for a documented time after the end
 - [x] One implementation in its own module (chat turns in `studio/turns.py` already hold most of it: generalise, don't duplicate); jobs and turns use it, or their existing routes are documented as instances of it
