@@ -22,6 +22,7 @@ and do the normal thing there.
     save()                                  write down what is still running of them, for `started` / `close`
     started()                               apps uiagent started on the hidden desktop that still run
     close(pids=None, force=False)           close those, and only those
+    close_from_anywhere(pids, force)        the same from any desktop (the engine's `POST /api/background/close`)
     main(argv)                              `uiagent background list | close`
 
 The already-open rule: a window can't move between desktops, and a single-instance app may hand a second start over
@@ -643,6 +644,34 @@ def close(pids=None, force: bool = False, timeout: float = 20.0) -> tuple:
     still = left()
     gone = {a["pid"] for a in still}
     return [a for a in apps if a["pid"] not in gone], still
+
+
+def not_started(pids) -> list:
+    """The pids among `pids` that are not apps uiagent started on the hidden desktop (or that closed already)."""
+    known = {a["pid"] for a in started()}
+    return [p for p in pids or [] if p not in known]
+
+
+def close_from_anywhere(pids=None, force: bool = False, timeout: float = 20.0) -> tuple:
+    """`close` for a caller on any desktop (the engine's `POST /api/background/close`): here when this process is on the
+    hidden desktop, else by `uiagent background close --json` started there, whose answer it returns."""
+    if hidden() or not started():
+        return close(pids, force, timeout)
+    import tempfile
+    with tempfile.TemporaryDirectory(prefix="uiagent-close-") as folder:
+        out = Path(folder) / "closed.json"
+        args = ["background", "close", "--json", "--timeout", f"{timeout:g}", *(["--force"] if force else []),
+                *map(str, pids or [])]
+        p = detach(args, log=out, cwd=folder)
+        end = time.monotonic() + timeout + 60
+        while p.poll() is None and time.monotonic() < end:
+            time.sleep(0.1)
+        try:
+            data = json.loads(out.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            raise RuntimeError("closing on the hidden desktop gave no answer"
+                               + ("" if p.poll() is not None else " in time")) from None
+    return data["closed"], data["open"]
 
 
 # ------------------------------------------------------------------ the command

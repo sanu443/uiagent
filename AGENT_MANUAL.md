@@ -32,7 +32,7 @@ of your task, not the whole file. Where the prompt you were given and this manua
 | do a few steps by hand, one command per step | `uiagent.exe COMMAND` | THE COMMAND LINE, CALL |
 | see the whole way once on the command line, with real output | | WORKED EXAMPLE: NOTEPAD++ |
 | get Copilot CLI onto this PC, or see which one runs | `provider install copilot`, `provider status` | COPILOT |
-| keep all of it off the user's screen | `background`, `--background` | BACKGROUND |
+| keep all of it off the user's screen, and close what ran there | `background: true`, `/api/background`; `background`, `--background` | BACKGROUND, API REFERENCE, The hidden desktop's apps |
 | know what it can't do | | LIMITATIONS |
 | test a release's exe on this PC's apps and report, with no person and no LLM | `uiagent-tests.zip` | RELEASE TESTS |
 | look up a command, its options and exit codes | `COMMAND --help` | COMMAND REFERENCE |
@@ -41,7 +41,7 @@ of your task, not the whole file. Where the prompt you were given and this manua
 | sign Claude CLI in for Studio's chats | `provider login claude` | COMMAND REFERENCE |
 | name a control | | SELECTORS |
 | keep names and data of this PC out of the logs | `redact.txt` | LOCAL CONFIGURATION, WHAT GETS HIDDEN |
-| say what went wrong | `report` | RUN LOGS, FAILURE REPORT, COMMON FAILURES |
+| say what went wrong | `POST /api/report`; `report` | RUN LOGS, FAILURE REPORT, COMMON FAILURES |
 | change where things are kept, or forbid the mouse and keyboard | `UIAGENT_...` variables | ENVIRONMENT |
 
 Before your first action on an app read RULES FOR THE AGENT; the words used here are explained in HOW IT WORKS.
@@ -527,6 +527,29 @@ POST /api/runs   {command, target, cwd?, params?, set?, background?, new_instanc
     `report` its failure report. 404: no such file. 409 `already_open` before anything runs; a `run-py` Script names
     no app, so its own run asks (`result.question`).
     api POST /api/runs @{command = "test"; target = "notepad-plus-plus/new-tab"; start = $true; background = $true; wait = $false}
+POST /api/report   {log, goal?, commit?}
+    The failure report of a run log, as the command `report` prints it: {log, report, self_check}. `log`: a run log
+    (`.jsonl`, e.g. a `test` run's `result.log`) or a folder (its newest log); `report`: the Markdown report (`- Result:
+    PASSED` when the run passed); `self_check`: what in it still looks private, one line each (read it before passing
+    the report on). 400: no log there.
+    api POST /api/report @{log = $r.result.log; goal = "Open a new tab"}
+```
+
+### The hidden desktop's apps
+
+The apps that uiagent started on the hidden desktop and that still run, and closing them, as the command `background`
+does: only those apps, never one that uiagent did not start there; each is asked to close as a click on X would, and
+`force` ends the ones still open after `timeout`. Clean up with it after Background runs, sessions and reads.
+
+```
+GET /api/background
+    {desktop, apps: [{pid, process, windows}]}: the hidden desktop's name and its apps; `windows`: their window titles.
+    api GET /api/background
+POST /api/background/close   {pids?, force?, timeout?}
+    Closes them (`pids`: only these; default all) and waits up to `timeout` seconds (default 20): {closed: [app],
+    open: [app]}. An app in `open` is still asking something (e.g. "Save?"); `force: true` ends it, and its unsaved work
+    is lost. 404: a pid uiagent did not start there (nothing is closed).
+    api POST /api/background/close @{force = $true}
 ```
 
 ### Step-list Scripts: write, publish, share
@@ -1459,7 +1482,8 @@ studio [--port N] [--no-window]
 
 The apps that uiagent started on the hidden desktop: list them, close them.
 
-Exit 0 done; 1 a PID that uiagent did not start there; 2 an app is still open. See BACKGROUND.
+Exit 0 done; 1 a PID that uiagent did not start there; 2 an app is still open. See BACKGROUND. The API's routes:
+`GET /api/background`, `POST /api/background/close` (API REFERENCE, The hidden desktop's apps).
 
 ```
 background list [--json]
