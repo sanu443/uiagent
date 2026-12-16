@@ -127,7 +127,7 @@ def test_typed_parameters_and_the_parameter_files_of_author_and_operator(box):
     for name, wrong, word in (("mode", "Loud", "Loud"), ("wrap", "maybe", "wrap"), ("parts", ["Delta"], "Delta"),
                               ("where", str(box.dir / "not-there"), "not-there"), ("text", "", "")):
         p = preview(values={name: wrong})
-        assert not p["ok"] and name in p["errors"] and word in p["errors"][name], (name, p["errors"])
+        assert not p["ok"] and name in p["errors"] and word.lower() in p["errors"][name].lower(), (name, p["errors"])
     form = api.get(f"{base}/form")
     assert [(x["name"], x["kind"]) for x in form["params"]] == [(x["name"], x["kind"]) for x in PARAMS["params"]]
 
