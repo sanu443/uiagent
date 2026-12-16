@@ -381,14 +381,14 @@ def detach(args, desktop: Optional[str] = None, log=None, cwd=None, env: Optiona
                 return kernel32.CreateProcessW(None, cmd, None, None, True, flags | extra, block,
                                            str(cwd) if cwd else None,
                                            ctypes.cast(ctypes.byref(x), ctypes.POINTER(_StartupInfo)), ctypes.byref(pi))
-            _let_leave(True)
             try:
-                # CREATE_BREAKAWAY_FROM_JOB: whoever ends this process's job must not take it along; 5: the job forbids it
-                if not start(0x01000000) and not (ctypes.get_last_error() == 5 and start(0)):
-                    raise OSError(f"can't start uiagent on the desktop {desktop!r}: "
-                                  f"{ctypes.WinError(ctypes.get_last_error())}")
+                # CREATE_BREAKAWAY_FROM_JOB: whoever ends this process's job must not take it along; 5: the job forbids it.
+                # Counted with the `outside()` helpers: another thread may be starting one at the same moment.
+                with outside():
+                    if not start(0x01000000) and not (ctypes.get_last_error() == 5 and start(0)):
+                        raise OSError(f"can't start uiagent on the desktop {desktop!r}: "
+                                      f"{ctypes.WinError(ctypes.get_last_error())}")
             finally:
-                _let_leave(False)
                 kernel32.DeleteProcThreadAttributeList(attributes)
         finally:
             if hdesk:

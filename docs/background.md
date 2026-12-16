@@ -130,7 +130,9 @@ passes stdio through to the server on the hidden desktop, and that one ends when
 
 Who calls `track`: a run, a session process, the MCP server at the first app it starts, and an engine on the hidden desktop when
 it starts (`studio/server.py` `main`); `start_or_attach` then calls `save`. A helper such as a provider CLI is started
-inside `outside()`, which keeps it out of the record, so `close` never ends it (several threads may be in it at once).
+inside `outside()`, which keeps it out of the record, so `close` never ends it (several threads may be in it at once;
+`detach` counts as one of them, so an engine opening a session never takes the permission from a Script file run that is
+starting its child at the same moment).
 
 `track()` puts the uiagent process in a Win32 job object, so whatever it starts is known, also through a launcher that
 exits. `save()` writes the ones still running to `%LOCALAPPDATA%\uiagent\background\<desktop>\<run>.json`, with
