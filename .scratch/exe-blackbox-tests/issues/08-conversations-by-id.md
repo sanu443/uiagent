@@ -6,7 +6,7 @@ Shared decisions: [spec](../spec.md).
 
 **Blocked by:** None (can start immediately). Its black-box tests are written in ticket 09, on the suite of ticket 04
 
-**Status:** ready-for-agent
+**Status:** done
 
 - [x] One command lists the conversations of all apps with id, app, title, last change and whether an answer is in progress
 - [x] A message can come from a file or stdin, and quotes, line breaks and Romanian letters arrive unchanged

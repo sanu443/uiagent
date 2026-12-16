@@ -6,7 +6,7 @@ Shared decisions: [spec](../spec.md), in particular its amendment of 2026-12-16 
 
 **Blocked by:** 14 (Research: shipping GitHub Copilot CLI inside uiagent)
 
-**Status:** ready-for-agent
+**Status:** done
 
 - [x] Order of use: a path given in settings or `UIAGENT_COPILOT`, then the copy that comes with uiagent, then `copilot` on PATH; `provider status --json` names which one and its version
 - [x] The copy is kept in uiagent's data folder, checked against a known checksum before it runs, never in `%TEMP%`, and a run without network uses the copy already there
