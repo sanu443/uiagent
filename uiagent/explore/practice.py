@@ -330,10 +330,10 @@ def context_of(model: AppModel) -> dict:
 
 
 def practice(app: str, backend, agent, goal: str, *, sandbox=None, models: Optional[Path] = None, profile=None,
-             retries: int = 2, timeout: float = 10.0) -> dict:
+             retries: int = 2, timeout: float = 10.0, folder: Optional[Path] = None) -> dict:
     """Propose, practise and (on a pass) save a verified Capability for `goal`."""
     from . import load_profile
-    model = AppModel(app, models or models_dir())
+    model = AppModel.at(folder, app) if folder else AppModel(app, models or models_dir())
     prof = load_profile(model, profile)
     rep = {"app": app, "goal": goal, "capabilities_verified": 0, "attempts": 0, "tokens": 0, "sandbox": "given"}
     deny = re.compile(DENY.pattern + ("|" + prof["deny"] if prof.get("deny") else ""), re.I)

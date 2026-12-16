@@ -746,7 +746,7 @@ class Handler(BaseHTTPRequestHandler):
         m = CH.assistant_message(prov, model)
         chat["messages"].append(m)
         chat["updated"] = CH._now()
-        CH.save(a, chat)
+        save = CH.turn_saver(a, chat)                  # the user may rename, change or delete the chat meanwhile
         self._sse_start()
         t0 = time.time()
         sent, gone = message, False
@@ -763,7 +763,7 @@ class Handler(BaseHTTPRequestHandler):
             for ev in conv.send(sent):
                 CH.add_event(m, ev)
                 if (ev.get("type") == "tool" and ev.get("status") != "running") or time.time() - saved > 2:
-                    CH.save(a, chat)                   # on disk as it goes: a killed turn keeps what was done
+                    save()                             # on disk as it goes: a killed turn keeps what was done
                     saved = time.time()
                 if ev.get("type") != "done" and not gone and not self._sse(ev):
                     gone = True
@@ -773,11 +773,12 @@ class Handler(BaseHTTPRequestHandler):
             CH.add_event(m, {"type": "error", "text": str(e)})
             self._sse({"type": "error", "text": str(e)})
         CH.finish(m)
-        self._take_script(a, chat, m)
-        J.take_plan(self, a, chat, m)                  # an ```uiagent-explore block: a plan awaiting the OK
-        AP.announce(self, a, chat, m)                  # actions waiting for the user's approval
-        CH.save(a, chat)
-        self._condense(a, chat, prov, model)
+        if save():                                     # else the user deleted it: nothing is kept of this turn
+            self._take_script(a, chat, m)
+            J.take_plan(self, a, chat, m)              # an ```uiagent-explore block: a plan awaiting the OK
+            AP.announce(self, a, chat, m)              # actions waiting for the user's approval
+            save()
+            self._condense(a, chat, prov, model, save)
         self._sse({"type": "done", "stats": m.get("stats") or {"seconds": round(time.time() - t0, 1)}})
 
     def _with_script(self, a: dict, chat: dict, conv, sent: str) -> str:
@@ -816,7 +817,7 @@ class Handler(BaseHTTPRequestHandler):
         self._sse({"type": "script", "id": view["id"], "title": view["script"]["title"],
                    "revision": view.get("revision"), "created": created})
 
-    def _condense(self, a: dict, chat: dict, prov: str, model) -> None:
+    def _condense(self, a: dict, chat: dict, prov: str, model, save) -> None:
         """Past the context limit, fold older turns into the chat's summary (one provider call) and restart its
         CLI conversation, so the next message sends summary + recent turns."""
         limit = int(S.settings().get("chat_context_chars") or 0)
@@ -835,7 +836,7 @@ class Handler(BaseHTTPRequestHandler):
             finally:
                 conv.close()
         if CH.condense(chat, limit, summarise):
-            CH.save(a, chat)
+            save()
             self._convs().reset(a["id"], chat["id"])
 
     def _run_script(self, a: dict, b: dict):

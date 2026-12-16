@@ -68,7 +68,7 @@ class Watch:
             self.blind += not u.GetCursorPos(ctypes.byref(wintypes.POINT()))
             before, now = last_input(), cursor()
             if now != at and last_input() == tick:
-                self.foreign_moves.append((at, now))
+                self.foreign_moves.append((at, now, f"{(ctypes.windll.kernel32.GetTickCount() - tick) & 0xffffffff} ms after input"))
             tick, at = before, now
 
     def __exit__(self, *_):
@@ -89,6 +89,7 @@ def hidden(monkeypatch):
     if B.started():
         cli("background", "close", "--force")
     assert B.started() == []
+    shutil.rmtree(B._records(), ignore_errors=True)         # this desktop's own records, empty now
 
 
 def need_closed(process):

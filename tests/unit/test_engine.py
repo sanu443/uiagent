@@ -2,6 +2,7 @@
 uiagent/commands/engine.py). Real processes on a temp data folder and free ports, never the user's Studio."""
 import json
 import os
+import shutil
 import socket
 import subprocess
 import sys
@@ -110,6 +111,8 @@ def test_a_second_studio_on_the_same_data_uses_the_running_engine(cli):
 def hidden(monkeypatch):
     """Background mode's desktop for this test only."""
     monkeypatch.setenv("UIAGENT_DESKTOP", f"uiagent-unit-{os.getpid()}")
+    yield
+    shutil.rmtree(B._records(), ignore_errors=True)
 
 
 def test_opening_studio_replaces_an_idle_engine_on_the_hidden_desktop(cli, hidden):

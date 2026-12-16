@@ -253,8 +253,12 @@ class Server:
 
     def _model(self):
         from .explore.appmodel import AppModel
-        folder = self._folder()
+        folder = self._model_folder()
         return AppModel.at(folder) if folder else AppModel(self.s.app_name())
+
+    def _model_folder(self):
+        """The App Model folder of the app this server works on: the chat's, else the registered app's own."""
+        return self._folder() or (self.app or {}).get("model_dir")
 
     def _label(self, target) -> str:
         import re
@@ -430,7 +434,7 @@ class Server:
             return s.park(a["on"])
         if name == "ui_capability":
             from .explore import lookup
-            r = lookup(s.app_name(), a["query"])
+            r = lookup(s.app_name(), a["query"], folder=self._model_folder())
             if r["found"]:
                 return r
             n = r["nearest"]
@@ -443,7 +447,7 @@ class Server:
             if agent is None:
                 raise RuntimeError("no agent configured: set UIAGENT_AGENT (see docs/app-model/agent.md)")
             return fill_gap(s.app_name(), a["goal"], make_backend(s.pid), agent,
-                            budget=Budget(actions=a.get("actions", 30)))
+                            budget=Budget(actions=a.get("actions", 30)), folder=self._model_folder())
         if name == "ui_log":
             if not self.log:
                 return "not logged: this server runs with the run log off (UIAGENT_LOG=off)"

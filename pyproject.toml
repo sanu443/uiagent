@@ -18,9 +18,10 @@ requires = ["setuptools>=61"]
 build-backend = "setuptools.build_meta"
 
 [tool.setuptools]
-packages = ["uiagent", "uiagent.explore", "uiagent.studio"]
+packages = ["uiagent", "uiagent.commands", "uiagent.explore", "uiagent.studio"]
 
 [tool.setuptools.package-data]
+"uiagent.explore" = ["uia_bridge/*.cs", "uia_bridge/*.ps1"]
 "uiagent.studio" = ["static/*", "sample/**/*"]
 
 [tool.pytest.ini_options]

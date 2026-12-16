@@ -6,6 +6,7 @@ back, compare, Publish. Ticket 10: long chats are condensed for the provider; th
 """
 import json
 import threading
+import time
 from http.server import ThreadingHTTPServer
 
 import pytest
@@ -272,3 +273,33 @@ def test_a_turn_is_on_disk_while_it_runs_so_a_killed_turn_keeps_what_the_agent_d
     studio.say(a["id"], chat["id"], "Look at the app")
     parts = seen["chat"]["messages"][1]["parts"]
     assert parts[0]["name"] == "ui_attach" and parts[0]["output"] == "attached"
+
+
+def test_what_the_user_changes_while_the_agent_answers_is_kept(studio):
+    a = new_app(studio)
+    chat = studio("POST", f"/api/apps/{a['id']}/chats", {"provider": "claude"})[1]
+    url = f"/api/apps/{a['id']}/chats/{chat['id']}"
+    studio.fake.turns = [[lambda: studio("POST", url, {"title": "My title", "model": "opus"}), {"type": "text", "text": "Hi."}]]
+    studio.say(a["id"], chat["id"], "hello")
+    now = studio("GET", url)[1]
+    assert (now["title"], now["model"], len(now["messages"])) == ("My title", "opus", 2)
+
+
+def test_a_chat_deleted_while_the_agent_answers_stays_deleted(studio):
+    a = new_app(studio)
+    chat = studio("POST", f"/api/apps/{a['id']}/chats", {"provider": "claude"})[1]
+    url = f"/api/apps/{a['id']}/chats/{chat['id']}"
+    studio.fake.turns = [[lambda: studio("DELETE", url), {"type": "text", "text": answer(CREATE)}]]
+    studio.say(a["id"], chat["id"], "hello")
+    assert studio("GET", url)[0] == 404 and studio("GET", f"/api/apps/{a['id']}/scripts")[1]["scripts"] == []
+
+
+def test_chats_of_the_same_second_are_listed_last_saved_first(studio, monkeypatch):
+    from uiagent.studio import chats as CH
+    monkeypatch.setattr(CH, "_now", lambda: "2026-12-16 10:00:00")
+    a = new_app(studio)
+    ids = []
+    for _ in range(4):
+        ids.append(studio("POST", f"/api/apps/{a['id']}/chats", {"provider": "claude"})[1]["id"])
+        time.sleep(0.02)
+    assert [c["id"] for c in studio("GET", f"/api/apps/{a['id']}/chats")[1]["chats"]] == ids[::-1]

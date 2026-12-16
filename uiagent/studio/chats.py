@@ -35,6 +35,7 @@ from .store import _read_json, _scripts_root, _write_json
 
 ID = re.compile(r"[a-z0-9]{4,32}")
 TOOL_CHARS = 300     # a tool's input/output is cut to this when earlier turns are sent again
+EDITABLE = ("title", "provider", "model", "tools", "background")         # what the user can change (`patch`)
 _LOCK = threading.Lock()
 
 SUMMARY_SYSTEM = ("You condense a conversation between a user and the automation agent of uiagent Studio so the "
@@ -100,22 +101,44 @@ def save(a: dict, chat: dict) -> dict:
 
 
 def patch(a: dict, cid: str, changes: dict) -> dict:
-    chat = get(a, cid)
-    for k in ("title", "provider", "model", "tools", "background"):
-        if k in changes:
-            chat[k] = changes[k]
-    return save(a, chat)
+    with _LOCK:
+        chat = get(a, cid)
+        chat.update({k: changes[k] for k in EDITABLE if k in changes})
+        _write_json(_file(a, chat), chat)
+    return chat
 
 
 def delete(a: dict, cid: str) -> None:
-    _find(a, cid).unlink()
+    with _LOCK:
+        _find(a, cid).unlink()
+
+
+def turn_saver(a: dict, chat: dict) -> Callable[[], bool]:
+    """Save `chat` now, and return the `save()` of the turn that holds it. What the user changes meanwhile (`patch`) wins
+    over the turn's copy, and a chat deleted meanwhile stays deleted: `save()` is then False."""
+    save(a, chat)
+    known = {k: chat.get(k) for k in EDITABLE}
+
+    def again() -> bool:
+        with _LOCK:
+            try:
+                now = get(a, chat["id"])
+            except KeyError:
+                return False
+            for k in EDITABLE:
+                if now.get(k) != known[k]:
+                    chat[k] = known[k] = now.get(k)
+            _write_json(_file(a, chat), chat)
+        return True
+    return again
 
 
 def list_chats(a: dict, script: Optional[str] = None) -> list:
     """The app's own chats (script None) or one Script's chats, newest first, without their messages."""
     folder = _scripts_root(a) / script / "chats" if script else _app_dir(a)
-    out = [_brief(_read_json(p, {})) for p in folder.glob("*.json")]
-    return sorted((c for c in out if c.get("id")), key=lambda c: c.get("updated") or "", reverse=True)
+    out = [(_brief(_read_json(p, {})), p.stat().st_mtime_ns) for p in folder.glob("*.json")]
+    out.sort(key=lambda x: (x[0].get("updated") or "", x[1]), reverse=True)      # `updated` has whole seconds only
+    return [c for c, _ in out if c.get("id")]
 
 
 def attach(a: dict, chat: dict, sid: str) -> dict:

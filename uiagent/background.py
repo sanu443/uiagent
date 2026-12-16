@@ -432,6 +432,8 @@ def close_here(app: dict) -> None:
 # ------------------------------------------------------------------ what uiagent started there
 
 _job = None             # the job object this process is in since `track`: its children are, whoever starts them
+_helpers = 0            # `outside()` blocks in progress, on any thread
+_HELPERS = threading.Lock()
 
 
 def _records() -> Path:
@@ -461,11 +463,16 @@ def _let_leave(allowed: bool) -> None:
 def outside():
     """`with outside() as flags: Popen(…, creationflags=flags)`: a helper (a provider CLI), not an app, so `save` doesn't
     record it and `close` never ends it."""
-    _let_leave(True)
+    global _helpers
+    with _HELPERS:
+        _helpers += 1
+        _let_leave(True)
     try:
         yield 0x01000000 if _job else 0                 # CREATE_BREAKAWAY_FROM_JOB
     finally:
-        _let_leave(False)
+        with _HELPERS:                                  # not while another thread is still starting one
+            _helpers -= 1
+            _let_leave(_helpers > 0)
 
 
 def _children() -> list:
@@ -543,10 +550,13 @@ def started() -> list:
     return [{"pid": p, "process": proc, "windows": shown.get(p, [])} for p, proc in apps.items()]
 
 
-def _ask_to_close(pid: int) -> None:
-    for w in windows():
-        if w["pid"] == pid and w["desktop"] == here() and w["visible"] and w["enabled"]:
-            _u32.PostMessageW(w["hwnd"], WM_CLOSE, 0, 0)
+def _windows_of(pids) -> list:
+    """Their visible windows on this desktop."""
+    return [w for w in windows() if w["pid"] in pids and w["desktop"] == here() and w["visible"]]
+
+
+def _ask_to_close(hwnd: int) -> None:
+    _u32.PostMessageW(hwnd, WM_CLOSE, 0, 0)
 
 
 def kill(pid: int) -> None:
@@ -562,8 +572,16 @@ def close(pids=None, force: bool = False, timeout: float = 20.0) -> tuple:
     apps = [a for a in started() if not pids or a["pid"] in pids]
     alive, pids_ = _alive(), {a["pid"] for a in apps}
     family = {p: alive[p]["since"] for p in alive if _app_of(p, alive) in pids_}     # with what they started
-    for p in family:
-        _ask_to_close(p)
+    to_ask = {w["hwnd"] for w in _windows_of(family)}
+
+    def ask():
+        """Each window that is open now is asked once. One that a dialog blocks is asked when that dialog is gone; a question
+        that comes up because of it ("Save?") is new, and stays for the user."""
+        for w in _windows_of(family):
+            if w["hwnd"] in to_ask and w["enabled"]:
+                to_ask.discard(w["hwnd"])
+                _ask_to_close(w["hwnd"])
+    ask()
 
     def left():
         run_ = {a["pid"]: a for a in started()}
@@ -573,6 +591,7 @@ def close(pids=None, force: bool = False, timeout: float = 20.0) -> tuple:
         end = time.monotonic() + seconds
         while left() and time.monotonic() < end:
             time.sleep(0.25)
+            ask()
     wait(timeout)
     if force and left():
         for p in (p for p, since in family.items() if running_since(p) == since):
