@@ -36,6 +36,10 @@ def test_an_app_is_added_by_its_exe_and_listed(cli):
     assert "editor" in cli("app", "list")[1]
 
 
+def test_the_window_pattern_is_kept_as_given(cli):
+    assert cli.json("app", "add", "Ed", "--exe", r"C:\x\ed.exe", "--window", " - Ed$")[1]["app"]["window"] == " - Ed$"
+
+
 def test_a_program_that_is_not_there_is_added_with_a_warning(cli, tmp_path):
     said = cli("app", "add", "Editor", "--exe", str(tmp_path / "no.exe"))
     assert said[0] == 0 and "no such file" in said[1]

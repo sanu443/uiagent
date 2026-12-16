@@ -31,6 +31,7 @@ ACTIONS = {"click", "double_click", "right_click", "set_value", "toggle", "check
 import ctypes.wintypes  # noqa: E402
 
 AFTER_READ_SECONDS = 3.0     # how long Session.act waits out a tree that can't be read right after an action
+NO_WINDOW_SECONDS = 3.0         # how long a running app may show no window before that is an error
 
 
 def _unreadable(e: Exception) -> bool:
@@ -186,6 +187,10 @@ class Session:
     def snap(self) -> Node:
         self._require()
         root = S.app_root(self.pid)
+        end = time.time() + NO_WINDOW_SECONDS
+        while not root.children and time.time() < end and S.process_name(self.pid):     # Eclipse between two screens
+            time.sleep(0.25)
+            root = S.app_root(self.pid)
         if not root.children:
             raise TargetError(f"process {self.pid} has no windows (closed?)")
         self.refs.assign(root)

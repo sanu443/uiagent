@@ -146,7 +146,7 @@ def save_app(data: dict) -> dict:
     rec = {
         "id": app_id, "name": name, "exe": exe,
         "process": (data.get("process") or ("" if is_uri(exe) else Path(exe).name) or "").strip(),
-        "window": (data.get("window") or "").strip(),
+        "window": data.get("window") if (data.get("window") or "").strip() else "",
         "model_dir": (data.get("model_dir") or "").strip().strip('"') or str(models_dir() / app_id),
         "docs_dir": str(docs_root() / app_id),       # one place for all docs, never picked per app
         "created": data.get("created") or time.strftime("%Y-%m-%d %H:%M"),

@@ -411,7 +411,7 @@ call ui_describe --target TARGET
   uiagent.exe call ui_describe --target e12
 call ui_act --action ACTION [--target TARGET] [--value TEXT] [--expect JSON] [--window TITLE] [--policy POLICY] [--timeout SECONDS]
   Do something and print what changed. Actions: click, double_click, right_click, set_value, type, keys, select, check, uncheck,
-  toggle, expand, collapse, menu, context_menu, close, focus, scroll_into_view, set_range.
+  toggle, expand, collapse, menu, context_menu, close (windows and dialogs only), focus, scroll_into_view, set_range.
   uiagent.exe call ui_act --action menu --value "File > New"
 call ui_menu [--path PATH] [--window TITLE]
   Read a native menu without opening it.
@@ -420,7 +420,8 @@ call ui_wait --target TARGET [--state STATE] [--timeout SECONDS]
   Wait until a control is in a STATE: exists, gone, enabled, disabled, checked, unchecked, selected, expanded, collapsed, focused, visible.
   uiagent.exe call ui_wait --target e12 --state enabled --timeout 20
 call ui_verify --checks JSON [--timeout SECONDS]
-  Check the tree: [{"target": ..., "state": ...} or {"target": ..., "value": ...}]. Exit 1 when one does not hold.
+  Check the tree: [{"target": ..., "state": ...}, ...]. Instead of or next to `state` (as in ui_wait): `name`, `name_contains`, `value`,
+  `value_contains`, `value_matches`, `text_contains`, `count`. Exit 1 when one does not hold.
   uiagent.exe call ui_verify --args "@checks.json"
 call ui_read --target TARGET
   All the text of a control.
@@ -865,6 +866,8 @@ author status
 - A turn of `chat say` that drives the app takes one to five minutes: give the command a long timeout. Say exactly what the result
   must be and what to leave as it was. No draft in the answer, or `The Script in this answer was not saved`: tell the agent what was
   said, in the same chat.
+- The chat's agent has uiagent's tools and can read files in the app's App Model and documentation folders; it can't write files
+  or run programs.
 - A step that could lose or overwrite something is "dangerous", also when that is the point (answering No to "Save?"): `test-run` and
   `operator run` then exit 2 and list those steps. Read them, then give the command again with `--confirm`.
 - A Script can also be written by hand, without an LLM: drive the app with `call` until each step works, put the steps in a JSON
@@ -1003,7 +1006,11 @@ Step kinds: `click`, `set_value`, `type` (keystrokes posted to the control's win
 `{F12}`), `keys` (`"down enter"`), `select`, `toggle`, `check`, `uncheck`, `expand`, `close`, `menu`
 (`value`: `File > Open...`), `context_menu`, `wait`, `expect`. States: `exists`, `gone`, `enabled`,
 `disabled`, `checked`, `unchecked`, `selected`, `expanded`, `collapsed`. `${name}` is a Parameter. A Script stops at the first failed step.
-The example is illustrative: the real control names come from `snapshot`.
+The example is illustrative: the real control names come from `snapshot`. A Script's `expect` and `postcondition` know `state` and
+`value`, not the other keys of `ui_verify`. The conditions of `postcondition` are checked last and shown as steps of the run.
+
+Some text areas have no name of their own (Notepad++'s editor is `pane [class="Scintilla"]`): the text they hold is shown as their
+name. `type` into them works, `set_value` does not. To check the text: `pane[class="Scintilla"][name="..."]`.
 
 ## COPILOT: THE LLM ON THE WORK PC
 

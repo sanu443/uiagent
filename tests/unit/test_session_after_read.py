@@ -53,6 +53,19 @@ def test_a_tree_still_unreadable_after_the_action_is_reported_not_raised(monkeyp
     assert any("could not be read" in c for c in r["changes"])
 
 
+def test_a_moment_without_windows_is_waited_out_while_the_app_runs(monkeypatch):
+    """Eclipse while it leaves its Welcome page."""
+    calls = fake_app(monkeypatch, [app(), ok_tree()])
+    s = Session(learn=False)
+    s.pid = 1
+    monkeypatch.setattr(SM.S, "process_name", lambda pid: "eclipse.exe")
+    assert "File Tab" in s.snapshot() and len(calls) == 2
+    fake_app(monkeypatch, [app()])
+    monkeypatch.setattr(SM.S, "process_name", lambda pid: "")                # it has ended
+    with pytest.raises(SM.TargetError):
+        s.snapshot()
+
+
 def test_a_read_that_fails_before_the_action_still_raises(monkeypatch):
     fake_app(monkeypatch, [COMError("Unspecified error")])
     s = Session(learn=False)

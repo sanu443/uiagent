@@ -218,7 +218,7 @@ def click(n: Node, timeout: float = 1.5, policy: str = "headless") -> str:
     for name, fn in attempts:
         done, err = _call_with_timeout(fn, timeout)
         if not done:
-            return name + " (call still blocked: it probably opened a modal dialog or menu)"
+            return name + " (the app was still busy with it when the wait ended, as when it opens or closes a dialog: see what changed)"
         if err is None:
             return name
         errors.append(f"{name}: {err}")
@@ -361,7 +361,7 @@ def close_window(n: Node) -> str:
     try:
         iface = w.iface_window
     except _uia.NoPatternInterfaceError:
-        raise ActionError("element is not a window")
+        raise ActionError("close works on windows and dialogs only; for a tab or view use its Close button, a menu or context_menu")
     done, err = _call_with_timeout(iface.Close, 3.0)
     if err:
         raise ActionError(str(err))
