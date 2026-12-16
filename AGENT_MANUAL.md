@@ -2681,7 +2681,8 @@ When one of these applies, tell the user. Don't work around it silently.
 - When the app runs as administrator and uiagent doesn't, Windows blocks it. Running uiagent as administrator too is the user's decision.
 - An app that doesn't answer (its window hangs, or is busy for more than 2 s) can't be read or acted on: a read or an action says `does not answer` after
   at most about 2 s (14 s when it hangs in the middle of a read) instead of giving a shortened tree. Read again later. A tool call
-  that still waits on it: kill the session (API REFERENCE, Sessions).
+  that still waits on it: kill the session (API REFERENCE, Sessions). An Exploration (a Survey) waits up to 10 s for an app
+  that is busy for a moment (just started) before it fails with `does not answer`.
 
 **Actions**
 - No drag and drop, no drawing, no gestures. No Ctrl or Alt combinations without the `keyboard` policy: use the menu item instead.

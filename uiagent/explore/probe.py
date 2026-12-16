@@ -98,7 +98,7 @@ class Probe:
         c = self.c
         if node is None:
             return win
-        before = c.b.snapshot()
+        before = c.snapshot()
         c.act(node, "set_value", value)
         c.report["probe_actions"] = c.report.get("probe_actions", 0) + 1
         after = c.observe(before, win.hwnd)

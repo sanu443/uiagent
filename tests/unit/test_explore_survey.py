@@ -404,3 +404,40 @@ def test_a_ribbon_tab_already_shown_by_an_earlier_path_still_becomes_its_own_sta
     assert len([s for s in g["states"].values() if s["title"] == "Book1 - Excel"]) == 3
     paths = [t["action"]["path"] for t in g["transitions"] if t["action"]["do"] == "path"]
     assert sorted(paths) == ["Data", "Data > Sort...", "Insert", "Insert > Table"]
+
+
+# ------------------------------------------------------------------ a just-started app that is busy for a moment
+import pytest  # noqa: E402
+
+from uiagent import _uia  # noqa: E402
+
+
+class BusyAtFirst(FakeApp):
+    """An app that answers no message for its first `busy` reads (Notepad++ just started): the Backend's read
+    raises NotAnswering, as `PywinautoBackend.snapshot` does."""
+
+    busy = 0
+
+    def snapshot(self):
+        if self.busy:
+            self.busy -= 1
+            self.t += 2.0                                   # check_answering waits its connection timeout
+            raise _uia.NotAnswering("fake.exe (pid 1) does not answer")
+        return super().snapshot()
+
+
+def busy_app(busy):
+    app = small_app()
+    app.__class__ = BusyAtFirst
+    app.busy = busy
+    return app
+
+
+def test_a_survey_waits_out_an_app_that_is_busy_for_a_moment(tmp_path):
+    rep = explore("fake", busy_app(2), models=tmp_path)
+    assert rep["states_found"] == 3 and titles(graph(tmp_path)) == ["About", "Main", "New Project"]
+
+
+def test_a_survey_of_an_app_that_stays_busy_fails_in_words(tmp_path):
+    with pytest.raises(_uia.NotAnswering, match="does not answer"):
+        explore("fake", busy_app(10**6), models=tmp_path)

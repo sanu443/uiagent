@@ -43,6 +43,25 @@ class Backend(Protocol):
     # optional: attach(pid) - follow a restarted app (WorkspaceSandbox); without it the Sandbox sets .pid
 
 
+ANSWER_WAIT = 10.0      # seconds a Survey's read waits for an app that answers no message (a just-started one)
+
+
+def answered_snapshot(backend, wait: float = ANSWER_WAIT, poll: float = 0.5) -> Node:
+    """`backend.snapshot()`, waiting out an app that answers no message (`_uia.NotAnswering`: busy, say just started)
+    for up to `wait` seconds of the Backend's clock, then raising it. For Exploration's reads (the Survey's Crawler,
+    the Probe, a Project's read-only look), which have no retry of their own; a Session action or tool call still
+    fails fast, and a Script step waits within its own timeout (`practice.Runner.read`)."""
+    from .._uia import NotAnswering
+    end = backend.now() + wait
+    while True:
+        try:
+            return backend.snapshot()
+        except NotAnswering:
+            if backend.now() >= end:
+                raise
+            backend.sleep(poll)
+
+
 # ----------------------------------------------------------------- tree helpers
 def label_of(n: Node) -> str:
     """What a human calls a control: its name, else the text that labels it."""
@@ -170,7 +189,7 @@ class PywinautoBackend:
 
     def snapshot(self) -> Node:
         from ..snapshot import app_root, check_answering
-        check_answering(self.pid)                   # a hung app: NotAnswering, waited out like an unreadable moment
+        check_answering(self.pid)                   # a hung app: NotAnswering (Exploration waits: answered_snapshot)
         root = app_root(self.pid)
         self._whole, self._sizes = _window_sizes(root)
         return flatten(root)

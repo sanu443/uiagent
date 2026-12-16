@@ -18,7 +18,7 @@ from typing import Optional
 from ..model import Node
 from .agent import check_describe, check_triage
 from .appmodel import AppModel, action_text
-from .backend import (controls_summary, find_control, fingerprint, interactive, is_transient, label_of,
+from .backend import (answered_snapshot, controls_summary, find_control, fingerprint, interactive, is_transient, label_of,
                       own_controls, window_title)
 
 DENY = re.compile(r"delete|remove|exit|quit|restart|switch workspace|install|update|upgrade|clean|build|"
@@ -166,11 +166,15 @@ class Crawler:
                 self.report["skipped"].append({"label": f"probe {title}", "why": f"{type(e).__name__}: {e}"})
                 self.go_home()
 
+    def snapshot(self) -> Node:
+        """The app's tree; an app busy for a moment is waited out (`backend.answered_snapshot`)."""
+        return answered_snapshot(self.b)
+
     def main_now(self):
         """(main window, root) from a fresh snapshot. A real app's tree can miss its main window for a
         moment (Eclipse while a dialog closes): retry a few times, then stop the run."""
         for _ in range(5):
-            root = self.b.snapshot()
+            root = self.snapshot()
             main = next((w for w in root.children if w.hwnd == self.main_hwnd), None)
             if main is not None:
                 return main, root
@@ -366,7 +370,7 @@ class Crawler:
         root = None
         for c in [c for c in own_controls(win) if c.role in ("edit", "combobox") and "value" in c.patterns
                   and not c.readonly and c.enabled and not (c.value or "").strip() and label_of(c)]:
-            root = self.b.snapshot()
+            root = self.snapshot()
             w = next((x for x in root.children if x.hwnd == win.hwnd), None)
             node = find_control(w, c.role, label_of(c)) if w is not None else None
             if node is None:
@@ -375,7 +379,7 @@ class Crawler:
             iid = f"{fingerprint(w)}|input|{label_of(c)}"
             item = self.m.graph["frontier"].get(iid) or {"id": iid, "kind": "input", "status": "unknown"}
             self.step(item, w, root, action, node)
-        root = self.b.snapshot()
+        root = self.snapshot()
         return next((x for x in root.children if x.hwnd == win.hwnd), win), root
 
     # ================================================================ one step
@@ -477,7 +481,7 @@ class Crawler:
         sig0 = signature(before)
         end = self.b.now() + (self.wait if wait is None else wait)
         while True:
-            root = self.b.snapshot()
+            root = self.snapshot()
             if signature(root) != sig0 or self.b.now() >= end:
                 break
             self.b.sleep(self.poll)
@@ -486,10 +490,10 @@ class Crawler:
     def settled(self, root: Optional[Node] = None) -> Node:
         """Snapshot until two in a row agree and nothing says "Loading...": transient screens
         never become States."""
-        root = root or self.b.snapshot()
+        root = root or self.snapshot()
         end = self.b.now() + self.settle_s
         while self.b.now() < end:
-            nxt = self.b.snapshot()
+            nxt = self.snapshot()
             if signature(nxt) == signature(root) and not any(is_transient(w) for w in nxt.children):
                 return nxt
             root = nxt
@@ -577,7 +581,7 @@ class Crawler:
         st = g["states"].get(item["state"])
         if st is None:
             return None, None
-        root = self.b.snapshot()
+        root = self.snapshot()
         for w in root.children:
             if w.hwnd == self.main_hwnd or w.hwnd not in self.windows:
                 continue
@@ -594,7 +598,7 @@ class Crawler:
             win = self.replay(t)
             if win is None:
                 return None, None
-        root = self.b.snapshot()
+        root = self.snapshot()
         win = next((w for w in root.children if win is not None and w.hwnd == win.hwnd), None)
         if win is None or (item["kind"] in ("next", "input") and fingerprint(win) != item["state"]):
             return None, None
@@ -604,7 +608,7 @@ class Crawler:
     def replay(self, t: dict) -> Optional[Node]:
         """Repeat a known Transition. Returns the window it leads to (or stays in)."""
         a = t["action"]
-        root = self.b.snapshot()
+        root = self.snapshot()
         if a["do"] == "menu":
             src, root = self.main_now()
             self.b.invoke_menu(src, a["path"])
@@ -665,7 +669,7 @@ class Crawler:
     def go_home(self) -> None:
         """Dismiss every window but the main one (latest first). Ends the Episode."""
         while True:
-            root = self.b.snapshot()
+            root = self.snapshot()
             others = [w for w in root.children if w.hwnd != self.main_hwnd]
             if not others:
                 break
@@ -698,7 +702,7 @@ class Crawler:
     def wait_gone(self, hwnd: int) -> bool:
         end = self.b.now() + self.settle_s
         while True:
-            if all(w.hwnd != hwnd for w in self.b.snapshot().children):
+            if all(w.hwnd != hwnd for w in self.snapshot().children):
                 return True
             if self.b.now() >= end:
                 return False
