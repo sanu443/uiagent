@@ -57,3 +57,31 @@ group) 112 passed, 8 deselected, coverage green.
 ### Orchestrator, 2026-12-16: the re-check (second manual-only read)
 
 28 gaps: 2 blockers, 13 slow-downs, 13 nits ([../manual-gaps-2.md](../manual-gaps-2.md)). Blockers: (1) a playground chat's agent may run a dangerous step (vFlash: a flash) with no Approval, since only non-playground Projects ask; (2) the manual doesn't say what a `click` does when the app's handler blocks (a flash run synchronously): a run reported failed while the flash goes on invites a second flash. Both, the slow-downs and the two examples that fail as written are fixed in a second round on branch `http-api-12b`; a third read checks again.
+
+**2026-12-16, implementer, second round (branch `http-api-12b`).** The 28 gaps of
+[../manual-gaps-2.md](../manual-gaps-2.md).
+
+Decisions:
+- Blocker 1: a dangerous action asks in every safety mode (`gate.Gate.dangerous`): a control or menu entry named with a
+  device word (`crawler.DEVICE`, split out of `DENY`), the App Model profile's `deny` pattern, a Screen card's danger, a
+  `ui_batch` / recipe step's `danger`. OK/Finish/Save stay free in the playground unless one of those marks them; a card
+  that lists Finish now makes it ask there too (two tests that clicked a card-marked Finish in a Sandbox were moved to
+  OK/Apply). `deny` therefore acts on chats too, not only on Explorations.
+- Blocker 2: an action whose pattern call is still blocked after 1.5 s and whose app then answers no message is **sent,
+  busy**: `ui_act` answers `ok: true, busy: true, note` (an `expect` is not checked: `verify.busy`); a Script step passes
+  with `busy` (`PywinautoBackend.act` answers "busy"), kept in the run record; the next action is refused by
+  `NotAnswering` before touching the app; the next step's reads wait within its timeout. A modal dialog (blocked call,
+  app answering) is not busy. Measured on the demo app (`-BusyClick 15`, hidden desktop): busy after 6.2 s, one press
+  per click (`tests/integration/test_busy_click.py`).
+- Found on the way: `Session.check` (`ui_wait`, `ui_verify`, Python) ignored `range_value` / `range_at_least` and any
+  unknown key, so a session's wait for a progress bar passed at once. It now takes the Script's check keys and fails an
+  unknown one.
+- Gap 7: no `step_start` event; the manual says the running step is the one after `last`. Gap 26: the worked example
+  registers Notepad++ with `id = "npp"`. Gap 5: `Poll-Operation` (one call, its place in a file) in the worked example,
+  and THE CONTRACT says how to keep the helpers in a file. Gap 21: the helper drops `System.Array`'s type data in 5.1.
+  Gap 22: the GET IT block checks curl, the hashes of what it downloaded, and unpacks into a new folder first (run on a
+  local fake release in both PowerShells).
+- All other gaps are answered in the manual's text; nothing went to a new ticket.
+- Checks (build of 4070eb1): `py -3 -m pytest tests/unit -q` 1136 passed; `py -3 -m pytest tests/blackbox -q` (no LLM
+  group, the `example` group included) 112 passed, 8 deselected; `UIAGENT_BACKGROUND=1 py -3 -m pytest
+  tests/integration/test_busy_click.py` passed. No LLM call. The re-check box stays open for the third manual-only read.
