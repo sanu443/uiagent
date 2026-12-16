@@ -6,7 +6,7 @@ Shared decisions: [spec](../spec.md).
 
 **Blocked by:** 02, 03, 05, 06
 
-**Status:** ready-for-agent
+**Status:** done (merged into http-api)
 
 - [x] `AGENT_MANUAL.md`: purpose and task table → finding/starting the engine → contract (errors, questions, streams) → API reference by task, an example per route (PowerShell `Invoke-RestMethod` and Python `urllib`) → MCP tools → CLI (secondary). `client.py` documented as a usable helper; `Session` for in-process driving
 - [x] `tests/unit/test_parity.py` replaced: every route the page calls and every route the engine serves is in the manual's API reference (exceptions few, each with a reason)
