@@ -6,7 +6,7 @@ Shared decisions: [spec](../spec.md), in particular its amendment of 2026-12-16 
 
 **Blocked by:** 15 (Copilot CLI comes with uiagent)
 
-**Status:** ready-for-agent
+**Status:** done
 
 - [x] `uiagent provider connect copilot` asks nothing it can learn itself, takes `--host` for an enterprise (GHE.com or Server) and `--token-file` / stdin for a token, and otherwise starts the device flow: it prints the URL and the code, as text and with `--json`, and waits until the person has approved it in a browser or a time limit ends
 - [x] An agent can run it for a person: the output says in one line what the person must do, and exit 2 names the flag that answers a missing choice
