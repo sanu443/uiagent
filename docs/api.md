@@ -142,7 +142,9 @@ if p[:1] == ["engine"]:
   (`scripts/import`), and the `apps/<id>/...` block changes most often. Existing examples: `engine.route`,
   `approvals.route`, `jobs.route`, `projectprofile.route`, `operations.route`, `runfiles.route`, `relay.route` (`/api/sessions`: sessions on target apps,
   [sessions-api.md](sessions-api.md)), `reads.route` (`/api/read`: reads and the tree through sessions,
-  [sessions-api.md](sessions-api.md#reads-and-the-tree)).
+  [sessions-api.md](sessions-api.md#reads-and-the-tree)), `backgroundapps.route` (`/api/background`: the apps uiagent started on
+the hidden desktop, [background.md](background.md#what-a-run-started)). `POST /api/report` (a run log's report) is one `if` in
+`_api` (`Handler._report`).
 - **In the module**: answer with `h._json(obj, status)`, read the body with `h._body()`, stream with `h._sse_start()` /
   `h._sse()`. Raise `KeyError` for your own 404 and `ValueError` / `RuntimeError` for a 400; build a question as
   `h._json({"error": ..., "<key>": data}, 409)` with a key from `QUESTIONS`. Injected fakes and state are attributes of
@@ -156,6 +158,19 @@ unit test on the fakes through HTTP (`tests/unit/test_studio.py`: fixtures `dirs
 fixtures for the fake app and provider), and its black-box test (`tests/blackbox/test_coverage.py` fails until one calls
 it). A new route module also gets a row in `DISPATCH` of `tests/unit/routes.py`, which is how the test reads what the
 engine serves; a function there that moved or was renamed fails the test instead of hiding routes.
+
+## What has no route, and why
+
+Every function of the command line has a route, except these, which are not functions of the engine:
+
+| Command | Why no route |
+|---|---|
+| `mcp` | it is the MCP server over stdio: a client starts it as its own process; sessions are its tools over HTTP |
+| `mcp-config` | it prints the config an MCP client reads to start `mcp`; nothing on the engine is asked or changed |
+| `studio` | it opens Studio's window (or starts the engine: `engine start`); a running engine is already there |
+| `run RECIPE.json` | an old recipe file; the MCP tool `ui_recipe_run` runs one in a session (`POST /api/sessions/NAME/call/ui_recipe_run`) |
+| `author` | a client of the chat routes, which are the API |
+| `--version` | `GET /api/engine` reports the engine's `version` |
 
 ## A client in Python
 
