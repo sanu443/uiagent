@@ -8,6 +8,7 @@ bar); Edge can also install it as an app (it is a PWA). API (JSON unless noted):
   GET  /api/state                         settings, apps, provider sign-in (fast), version, api (studio/api.py)
   GET  /api/engine;  POST /api/engine/stop   this server as a process (studio/engine.py); the page holds
                                           /api/engine open as an EventSource, so an open window is counted
+  GET|POST|DELETE /api/sessions/...       sessions on target apps: open, list, call a tool, close, kill (studio/relay.py)
   POST /api/settings                      patch settings; 400 naming the key when one is unknown or its value
                                           wrong (store.check_settings), and then nothing is saved
   GET  /api/providers/<p>/status?deep=1   sign-in state; deep opens a session to prove it (Copilot)
@@ -174,6 +175,7 @@ from . import approvals as AP
 from . import chats as CH
 from . import connect as K
 from . import engine as E
+from . import relay as RL
 from . import jobs as J
 from . import projectprofile as PP
 from . import projects as PJ
@@ -386,6 +388,8 @@ class Handler(BaseHTTPRequestHandler):
                                              "claude": {"installed": bool(P.exe("claude"))}}})
         if p[:1] == ["engine"]:
             return E.route(self, method, p[1:])
+        if p[:1] == ["sessions"]:                              # sessions on target apps (studio/relay.py)
+            return RL.route(self, method, p[1:], q)
         if p == ["settings"] and method == "POST":
             b = self._body()
             S.check_settings(b)                                 # nothing is saved when one key is wrong
