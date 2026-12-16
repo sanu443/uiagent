@@ -1,8 +1,15 @@
 # The release tests: `uiagent-tests.zip`
 
 A release carries its own tests. The work PC's agent unpacks `uiagent-tests.zip` next to `uiagent.exe` and `AGENT_MANUAL.md`, runs
-one command, and sends back one report; no person checks anything and no LLM judges. The same zip runs at home against the exact
-exe to be published. Decision: the amendment of 2026-12-16 in [.scratch/exe-blackbox-tests/spec.md](../.scratch/exe-blackbox-tests/spec.md),
+one command, and sends back one report; no person checks anything and no LLM judges. The same zip runs at home on the exact
+staged files before they are published: `publish-release.ps1`'s gate ([release.md](release.md#the-gate)).
+
+They drive uiagent through the interfaces the manual documents, mostly **the engine's HTTP API** (ticket 09 of
+[http-api](../.scratch/http-api/spec.md)): `Invoke-WebRequest` against an engine the run starts (`engine start --background
+--json`), for Studio's functions (registering an app, saving, publishing and running a Script, a Script file run) and the apps
+(sessions and tool calls, the reads, the tree watch). Commands remain only where the command is the subject or there is no
+route: `--version`, `engine start`, the witness `tree --watch` (a second process that waits for the app before it starts),
+`windows` on the user's desktop, `background close` in the cleanup. MCP over stdio stays one test per editor. Decision: the amendment of 2026-12-16 in [.scratch/exe-blackbox-tests/spec.md](../.scratch/exe-blackbox-tests/spec.md),
 ticket 12. The release loop around it: [release.md](release.md).
 
 These are not the pytest black-box suite (tickets 04-10): that one needs Python and the repo; this one needs only Windows
@@ -12,10 +19,10 @@ PowerShell 5.1 or PowerShell 7, and shares no code with it.
 
 | File | Owns |
 |---|---|
-| `release-tests/run-tests.ps1` | The runner: options, app discovery, isolation, the tests, the witness checks, cleanup, the report. Its header comment has the command line |
+| `release-tests/run-tests.ps1` | The runner: options, app discovery, isolation, the engine and its API (`Start-Engine`, `Api`, `Start-Operation` / `Wait-Operation`, `Start-Watch` / `Read-Watch`, `Read-App`, `Call-Tool`), the tests, the witness checks, cleanup, the report. Its header comment has the command line |
 | `release-tests/GUIDE.md` | What the agent that runs it reads: the one command (and a script-block form for PCs that refuse script files), options, time, exit codes, what to send back, what never to do. Shipped in the zip |
 | `build-release-tests.ps1` | Packs both into `uiagent-tests.zip` (one folder `uiagent-tests\`); default `dist\uiagent-tests.zip`, `-Out` for another place. The release script calls it (ticket 11) |
-| `tests/unit/test_release_tests.py` | The zip's contents; both PowerShells parse the script (ASCII only); exit 2 without an exe; on a fake exe built with `csc.exe`: no testable app fails, a missing app is skipped, a wrong `-Commit` fails, the report has no user name or home path |
+| `tests/unit/test_release_tests.py` | The zip's contents; both PowerShells parse the script (ASCII only); exit 2 without an exe; on a fake exe built with `csc.exe` (which also serves a fake engine on a free port): no testable app fails, a missing app is skipped, a wrong `-Commit` fails, the report has no user name or home path, an app to test starts the engine from the copy, registers the app with `X-Studio: 1` and stops the engine at the end |
 
 ## A run, in order (`run-tests.ps1`)
 
@@ -34,32 +41,42 @@ PowerShell 5.1 or PowerShell 7, and shares no code with it.
    PATH, Start menu shortcuts, a shallow search. Not found: skipped. **Open on the user's desktop** (`Open-ByUser`: `uiagent.exe
    windows` without `--background`), or for Notepad any running Notepad process (it runs one process for all windows): skipped,
    never touched. `-App` picks one. No app tested at all: the test `apps` fails.
-4. **Per editor** (`Test-Editor`; Notepad's flavor, Windows 11 or classic, is read from its tree by `Set-NotepadFlavor`):
-   `read` (`call ui_start` in a session, then `tree --pid`, `windows`, `snapshot`, `find`, `describe`, `menu` where there is a native
-   menu bar), `call` (type and save by `call ui_act` / `ui_wait`, watched), `script` (a generated Script run by `test`, the
-   witness started before the app), `must-fail` (the same Script with a wrong check: exit 1, the one failed step is the wrong check,
-   no later step ran, the witness saw the real text, no file), `mcp` (`mcp --background` over stdio: initialize, tools/list,
-   `ui_start`, type, `ui_snapshot`, then one `tree` read). Each test closes its app.
-5. **Eclipse** (`Test-Eclipse`): the manual's general-project Script in a new workspace by `test`, `find` on the result while it
-   runs, then the witness (workbench, the `New Project` window, the project in the Project Explorer with the wizard gone, in that
+4. **The engine** (`Start-Engine`, test `engine`, before the first app tested): `engine start --background --json` from the copy,
+   on this run's desktop, then `GET /api/engine` must say `api: 1`. Each app gets an engine of its own: it is stopped
+   (`POST /api/engine/stop`) before the app's processes are swept, and started again for the next app. **Registering**
+   (`Register-App`, test `<app>/register`): `POST /api/apps` with the app's workspace folder as its App Model folder (its
+   `profile.json` is there), and "explore this app first?" answered no.
+5. **Per editor** (`Test-Editor`; Notepad's flavor, Windows 11 or classic, is read from its tree by `Set-NotepadFlavor`):
+   `read` (`POST /api/sessions/S/start` with `new_instance`, then `POST /api/read/tree|windows|snapshot|find|describe|menu`, the
+   menu where there is a native menu bar), `call` (type and save by `POST /api/sessions/S/call/ui_act|ui_wait`, watched by
+   `POST /api/read/tree/watch`, whose `done` must say `closed`), `script` (a generated Script saved by `POST /api/apps/APP/scripts`,
+   published, and its published revision run as an Operator's run with `new_instance`, the witness started before the app; the run's
+   `done` must be ok), `must-fail` (the same Script with a wrong check as a file, run by `POST /api/runs` `test`: code 1, the one
+   failed step is the wrong check and the last step, the witness saw the real text, no file), `mcp` (`mcp --background` over
+   stdio: initialize, tools/list, `ui_start`, type, `ui_snapshot`, then one `POST /api/read/tree`). Each test closes its app. A
+   long operation is started with `wait: false` and read by `GET /api/operations/ID/events?after=0` once it ended.
+6. **Eclipse** (`Test-Eclipse`): the manual's general-project Script in a new workspace as a file run by `POST /api/runs`
+   (`test`), `POST /api/read/find` on the result, then the witness (workbench, the `New Project` window, the project in the Project Explorer with the wizard gone, in that
    order; ended `closed`) and the files (`<workspace>\<name>\.project`).
-6. **The user's folders** (`Save-Guards` / `Restore-Guards`): what an app writes whatever its options say is copied before and
+7. **The user's folders** (`Save-Guards` / `Restore-Guards`): what an app writes whatever its options say is copied before and
    put back after it ended: Notepad++'s `%APPDATA%\Notepad++` (it shouldn't change), Windows Notepad's `LocalState` (its open tabs:
    it writes them for every window, also ours) and `Settings`, Eclipse's `~\.eclipse` (Oomph's `locations.setup` gains each new
    workspace). Eclipse's `configuration\.settings` next to `eclipse.exe` is only compared (`-configuration` keeps it unchanged).
    Test `<app>/user-files`: fails if anything is still different; its note lists what was put back.
-7. **Cleanup** (`Close-App`, `Stop-Ours`, `Find-Ours`): `session detach`, `background close --force`, then every process of
+8. **Cleanup** (`Close-App`, `Stop-Engine`, `Stop-Ours`, `Find-Ours`): `DELETE /api/sessions/S`, `background close --force`, the
+   engine stopped, then every process of
    this run is ended: in this Windows session, started after the run began, and either known to it (started by it, or a pid
    uiagent named, remembered with its start time: a pid is reused, once by a system `svchost.exe` during a run here), or from
    the exe copy, or started by one of those after it. Windows 11 Notepad isn't in uiagent's background record (it is started through a stub); the
    sweep ends it. Test `no-leftovers` checks that nothing is left, also after a failure.
-8. **Report** (`Write-Report`): `report.json` and `report.md`: result, `--version`, SHA-256 of the exe, PowerShell and Windows
+9. **Report** (`Write-Report`): `report.json` and `report.md`: result, `--version`, SHA-256 of the exe, PowerShell and Windows
    versions, apps (tested or skipped, why), every test with seconds, and for a failure what was expected, what was found, and the
    log's path relative to the results folder. Exit 0 only when no test failed; 1 otherwise; 2 when it can't start.
 
 ## The witness checks
 
-`Start-Witness` runs `uiagent.exe tree <--pid P | --process X> --background --watch --wait W --seconds S` with its output in a file
+Two observers: the engine's tree watch (`Start-Watch` / `Read-Watch`, the `call` test, where the app already runs) and a witness
+process. `Start-Witness` runs `uiagent.exe tree <--pid P | --process X> --background --watch --wait W --seconds S` with its output in a file
 (fields: [tree.md](tree.md) and the manual's `tree`). `Read-Witness` parses each line: dictionaries on both PowerShells
 (`Parse-Json`: `ConvertFrom-Json -AsHashtable` on 7, `JavaScriptSerializer` without the 2 MB limit on 5.1). `Assert-Seen` needs
 each stage (`Test-Stage`: `editor` text, `saved` title, `menubar`, `window`, `created`) in some tree, in order; never that nothing
@@ -95,8 +112,12 @@ stay on the PC (GUIDE.md says never to send them).
 - Restoring a guarded folder also undoes what another program wrote there during the run (at home: other agents' Eclipse runs in
   `locations.setup`, which is only a list of workspaces).
 - Constrained Language Mode (AppLocker, WDAC) stops the script's .NET calls; not handled.
-- Times on this PC (2026-12-16): Notepad++ about 3 minutes, Notepad about 4, Eclipse about 1.5; measured before the release
-  became a folder build, when `uiagent.exe --version` alone took about 11 s from a new copy (now under 1 s: [release.md](release.md#start-time)).
+- Times on this PC (2026-12-16, folder build, through the API, Windows PowerShell 5.1): all three apps 4.6 minutes (Notepad++
+  1.4, Notepad 1.7, Eclipse 0.8, the rest closing apps and starting engines). Before the API and the folder build: Notepad++ about 3 minutes,
+  Notepad about 4, Eclipse about 1.5.
+- Windows PowerShell's `Invoke-RestMethod` reads JSON only up to 2 MB, and a tree of Eclipse is bigger: `Api` uses
+  `Invoke-WebRequest` and the script's own JSON reader (`Parse-Json`). It talks to 127.0.0.1 without a proxy (`-NoProxy` on 7, an
+  empty `WebProxy` on 5.1).
 
 ## Checks
 

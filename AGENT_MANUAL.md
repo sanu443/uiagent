@@ -155,11 +155,14 @@ same build as a window program with no console: a person double-clicks it to ope
 
 The repository is public: no sign-in, no `gh`, no git. `curl.exe` and `tar.exe` are built into Windows 10 and 11.
 
-Download and unpack into `%LOCALAPPDATA%\uiagent\bin`, with the manual (PowerShell, one block):
+Download, check against `SHA256SUMS.txt` and unpack into `%LOCALAPPDATA%\uiagent\bin`, with the manual (PowerShell, one
+block; a file that does not match stops it: download again, and report a second mismatch instead of running anything):
 
 ```powershell
 $b = "$env:LOCALAPPDATA\uiagent\bin"; $r = "https://github.com/sanu443/uiagent/releases/download/test-latest"
-foreach ($f in 'uiagent.zip','AGENT_MANUAL.md') { curl.exe -fL --retry 3 --create-dirs -o "$b\$f" "$r/$f" }
+foreach ($f in 'uiagent.zip','AGENT_MANUAL.md','SHA256SUMS.txt') { curl.exe -fL --retry 3 --create-dirs -o "$b\$f" "$r/$f" }
+foreach ($l in Get-Content "$b\SHA256SUMS.txt") { $h, $n = $l -split '\s+', 2
+  if ((Test-Path "$b\$n") -and (Get-FileHash "$b\$n" -Algorithm SHA256).Hash -ne $h) { throw "$n does not match SHA256SUMS.txt" } }
 Remove-Item "$b\_internal" -Recurse -Force -ErrorAction SilentlyContinue      # the old version's files
 tar.exe -xf "$b\uiagent.zip" -C $b
 & "$b\uiagent.exe" --version
@@ -2545,16 +2548,24 @@ progress and log the result as ok=false.
 ## RELEASE TESTS
 
 Only when your task is to test a release on this PC. Every release holds `uiagent-tests.zip`: a PowerShell script that tests
-`uiagent.exe` on the programs installed here (Notepad++, Windows Notepad, Eclipse), in the background, and writes one report. The
-script decides pass or fail; you start it, wait, and send its report. It needs no Python, no admin rights, no sign-in and no
-changed execution policy, and runs on Windows PowerShell 5.1 and PowerShell 7.
+`uiagent.exe` on the programs installed here (Notepad++, Windows Notepad, Eclipse), in the background, and writes one report. It
+drives uiagent the way this manual does: the engine's API (THE ENGINE, API REFERENCE: registering an app, sessions, reads, the
+tree watch, a Script saved, published and run, a Script file run), the MCP server, and a few commands. The script decides pass or
+fail; you start it, wait, and send its report. It needs no Python, no admin rights, no sign-in and no changed execution policy,
+and runs on Windows PowerShell 5.1 and PowerShell 7. The same tests passed at home on exactly these files before they were
+published.
 
-Download the release into a new folder, unpack the tests, run them (PowerShell, one block):
+Download the release into a new folder, check every file against `SHA256SUMS.txt`, unpack, run the tests (PowerShell, one
+block; a file that differs stops it: download again, and if it differs again, report that and run nothing):
 
 ```powershell
 $d = "$env:LOCALAPPDATA\uiagent\release-test"
 foreach ($f in 'uiagent.zip','AGENT_MANUAL.md','uiagent-tests.zip','SHA256SUMS.txt') {
   curl.exe -fL --retry 3 --create-dirs -o "$d\$f" "https://github.com/sanu443/uiagent/releases/download/test-latest/$f"
+}
+foreach ($l in Get-Content "$d\SHA256SUMS.txt") {
+  $h, $n = $l -split '\s+', 2
+  if ((Get-FileHash "$d\$n" -Algorithm SHA256).Hash -ne $h) { throw "$n does not match SHA256SUMS.txt" }
 }
 tar.exe -xf "$d\uiagent.zip" -C $d
 Expand-Archive -Force "$d\uiagent-tests.zip" $d
@@ -2564,7 +2575,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\uiagent-tests\run-tests.ps
 ```
 
 Then read `uiagent-tests\GUIDE.md`: it is short and says the rest (options such as `-App notepad`, a form for PCs that refuse
-script files, how long it takes: about 10 minutes, exit codes, what to send back, what never to do). In short:
+script files, how long it takes: about 5 minutes for all three programs, exit codes, what to send back, what never to do). In short:
 
 - Exit 0: every test of every app found passed. 1: a test failed, or no app could be tested. 2: it could not start.
 - Send back the whole `report.md` (its path is the last line printed) and the exit code, nothing else. It holds no user name,
@@ -2577,15 +2588,18 @@ script files, how long it takes: about 10 minutes, exit codes, what to send back
 
 Only when your task is to test a release and report the result.
 
-Copy-paste into PowerShell. Downloads the newest exe and this manual, prints the commit, then runs one test.
+Copy-paste into PowerShell. Downloads the newest exe and this manual, checks them, prints the commit, then runs one test.
+To check the release itself on this PC first, run its release tests (RELEASE TESTS).
 Nothing here needs sign-in, `gh` or git; `curl.exe` is built into Windows.
 
 ```powershell
-# 1. Download uiagent and the manual into %LOCALAPPDATA%\uiagent\bin and unpack it (replaces the old version; GET IT).
+# 1. Download uiagent and the manual into %LOCALAPPDATA%\uiagent\bin, check them, unpack (replaces the old version; GET IT).
 $b = "$env:LOCALAPPDATA\uiagent\bin"
-foreach ($f in 'uiagent.zip','AGENT_MANUAL.md') {
+foreach ($f in 'uiagent.zip','AGENT_MANUAL.md','SHA256SUMS.txt') {
   curl.exe -fL --retry 3 --create-dirs -o "$b\$f" "https://github.com/sanu443/uiagent/releases/download/test-latest/$f"
 }
+foreach ($l in Get-Content "$b\SHA256SUMS.txt") { $h, $n = $l -split '\s+', 2
+  if ((Test-Path "$b\$n") -and (Get-FileHash "$b\$n" -Algorithm SHA256).Hash -ne $h) { throw "$n does not match SHA256SUMS.txt" } }
 Remove-Item "$b\_internal" -Recurse -Force -ErrorAction SilentlyContinue
 tar.exe -xf "$b\uiagent.zip" -C $b
 

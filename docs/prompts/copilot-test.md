@@ -2,7 +2,8 @@
 
 Paste everything inside the fence into GitHub Copilot on the work PC (Copilot CLI, or Copilot Chat in agent
 mode). Fill the SETTINGS once, then reuse it unchanged. It downloads the newest release (exe + manual, no
-source, no build), runs one test, and prints either `PASSED, commit <hash>` or a failure report. You read the
+source, no build), checks it against `SHA256SUMS.txt`, runs the release's own tests (`uiagent-tests.zip`, Mode
+script and agent: once per new commit), then one test, and prints either `PASSED, commit <hash>` or a failure report. You read the
 report, then paste it into Claude Code at home with [claude-fix.md](claude-fix.md).
 Background: [../release.md](../release.md).
 
@@ -19,7 +20,8 @@ local files. Nothing you see needs hiding from me. Only the final report has one
 
 SETTINGS (fixed):
 - Download folder: %LOCALAPPDATA%\uiagent\bin
-- Release: https://github.com/sanu443/uiagent/releases/download/test-latest/  (files: uiagent.zip, AGENT_MANUAL.md)
+- Release: https://github.com/sanu443/uiagent/releases/download/test-latest/  (files: uiagent.zip, AGENT_MANUAL.md,
+  uiagent-tests.zip, SHA256SUMS.txt)
 - Local config (never uploaded): %LOCALAPPDATA%\uiagent\local\  (redact.txt, params.json)
 - Mode: <script | agent>
 - Script (Mode script): <app>/<script id, or the full path of a script.json>
@@ -30,19 +32,29 @@ NEVER: build uiagent from source, push to GitHub, upload anything, install softw
 params.json, or delete files outside the download folder. Never press a control that writes to an ECU or
 deletes data unless the test goal asks for exactly that.
 
-STEP 1: GET THE LATEST RELEASE
+STEP 1: GET THE LATEST RELEASE AND CHECK IT
   $b = "$env:LOCALAPPDATA\uiagent\bin"
-  foreach ($f in 'uiagent.zip','AGENT_MANUAL.md') { curl.exe -fL --retry 3 --create-dirs -o "$b\$f" "https://github.com/sanu443/uiagent/releases/download/test-latest/$f" }
+  foreach ($f in 'uiagent.zip','AGENT_MANUAL.md','SHA256SUMS.txt') { curl.exe -fL --retry 3 --create-dirs -o "$b\$f" "https://github.com/sanu443/uiagent/releases/download/test-latest/$f" }
+  foreach ($l in Get-Content "$b\SHA256SUMS.txt") { $h, $n = $l -split '\s+', 2
+    if ((Test-Path "$b\$n") -and (Get-FileHash "$b\$n" -Algorithm SHA256).Hash -ne $h) { throw "$n does not match SHA256SUMS.txt" } }
   Remove-Item "$b\_internal" -Recurse -Force -ErrorAction SilentlyContinue
   tar.exe -xf "$b\uiagent.zip" -C $b
   & "$b\uiagent.exe" --version
+A file that does not match SHA256SUMS.txt: download once more; a second mismatch is a failure at stage "download".
 Remember the line --version prints (the commit). If the download or unpacking fails because the exe is in use, close the
 uiagent process you or an earlier session started and retry once. Any other failure: go to STEP 5 with failed
 stage "download" or "start" and the full error.
 
 STEP 2: READ THE MANUAL
-Read %LOCALAPPDATA%\uiagent\bin\AGENT_MANUAL.md completely. It says how to operate the exe, how Copilot signs
-in, and how the report works. Follow it; where it and this prompt disagree, this prompt wins.
+Read %LOCALAPPDATA%\uiagent\bin\AGENT_MANUAL.md completely. It says how to operate the exe (its engine's HTTP API
+first, then the commands), how Copilot signs in, and how the report works. Follow it; where it and this prompt
+disagree, this prompt wins.
+
+STEP 2b: THE RELEASE TESTS (once per commit; skip if you already sent their report for this --version line)
+Follow AGENT_MANUAL.md, section RELEASE TESTS, exactly: it downloads the release into its own folder, checks the
+checksums, unpacks uiagent-tests.zip and runs it (about 5 minutes; give it a timeout of 40 minutes). Then read
+uiagent-tests\GUIDE.md. Keep the whole report.md and the exit code for your reply. Exit 0: go on with STEP 3.
+Exit 1 or 2: reply with report.md and the exit code, nothing else, and stop: the build is not fit to test with.
 
 STEP 3 (Mode script): RUN THE SCRIPT
 Make sure the app is closed or at its start screen, with no dialogs open. Then run exactly this (it adds
@@ -52,7 +64,7 @@ Make sure the app is closed or at its start screen, with no dialogs open. Then r
   $opt = @(); if (Test-Path $p) { $opt = @('--params-file', $p) }
   & $u test <Script> --start --names-only --goal "<Test goal>" @opt
   "exit=$LASTEXITCODE"
-Exit code 0: reply only "PASSED, commit <--version line>" and stop.
+Exit code 0: reply only "PASSED, commit <--version line>" (and the release tests' report.md if STEP 2b ran) and stop.
 Exit code 1 or 2: it printed the failure report ("# Failure report" and after). Go to STEP 4.
 
 STEP 3 (Mode agent): LET A SECOND COPILOT RUN TRY THE GOAL THROUGH UIAGENT
