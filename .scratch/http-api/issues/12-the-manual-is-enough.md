@@ -53,3 +53,7 @@ Re-check box left open: the orchestrator runs the fresh manual-only read (I spaw
 
 Checks (build of fe87cab): `py -3 -m pytest tests/unit -q` 1124 passed; `py -3 -m pytest tests/blackbox -q` (no LLM
 group) 112 passed, 8 deselected, coverage green.
+
+### Orchestrator, 2026-12-16: the re-check (second manual-only read)
+
+28 gaps: 2 blockers, 13 slow-downs, 13 nits ([../manual-gaps-2.md](../manual-gaps-2.md)). Blockers: (1) a playground chat's agent may run a dangerous step (vFlash: a flash) with no Approval, since only non-playground Projects ask; (2) the manual doesn't say what a `click` does when the app's handler blocks (a flash run synchronously): a run reported failed while the flash goes on invites a second flash. Both, the slow-downs and the two examples that fail as written are fixed in a second round on branch `http-api-12b`; a third read checks again.
