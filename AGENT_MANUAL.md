@@ -844,10 +844,13 @@ call ui_find --selector SELECTOR [--limit N]
 call ui_describe --target TARGET
   One control: containers, label, siblings, children, actions, stable selector.
   uiagent.exe call ui_describe --target e12
-call ui_act --action ACTION [--target TARGET] [--value TEXT] [--expect JSON] [--window TITLE] [--policy POLICY] [--timeout SECONDS]
+call ui_act --action ACTION [--target TARGET] [--value TEXT] [--expect JSON] [--window TITLE] [--policy POLICY] [--timeout SECONDS] [--changes]
   Do something and print what changed. Actions: click, double_click, right_click, set_value, type, keys, select, check, uncheck,
   toggle, expand, collapse, menu, context_menu, close (windows and dialogs only), focus, scroll_into_view, set_range.
+  `--no-changes` (MCP: `"changes": false`): no change report and no `opened`, so the app is not read again after the action;
+  on a ref from the last snapshot only that control is read. For steps whose result you don't need to see on a big app.
   uiagent.exe call ui_act --action menu --value "File > New"
+  uiagent.exe call ui_act --action click --target e12 --no-changes
 call ui_menu [--path PATH] [--window TITLE]
   Read a native menu without opening it.
   uiagent.exe call ui_menu --path "File"

@@ -235,3 +235,37 @@ def test_a_failed_scoped_step_reports_the_open_windows_of_a_whole_read(monkeypat
     evs = list(script.run({"title": "t", "steps": steps}, {}, BK.PywinautoBackend(7), timeout=0.2, poll=0))
     bad = evs[-2]
     assert not bad["ok"] and bad["change"][-1] == "open windows now: 'Main', 'Find'"
+
+
+def test_a_wait_on_refs_reads_only_their_elements(monkeypatch):
+    app = App(monkeypatch, main_window())
+    s = session()
+    s.snapshot()
+    ref = s.resolve('button "Open"').ref
+    whole = app.whole
+    app.now.children[0].children[1].enabled = False
+    r = s.expect([{"target": ref, "state": "disabled"}], timeout=0)
+    assert r == {"ok": True, "results": [f'ok: [{ref}] button "Open" {{disabled}}']}
+    assert app.whole == whole and app.parts == [(42, 1, 2)]
+
+
+def test_a_wait_for_a_ref_to_be_gone_reads_the_whole_app(monkeypatch):
+    """An element that no longer answers proves nothing alone (a read can fail while a window closes)."""
+    app = App(monkeypatch, main_window())
+    s = session()
+    s.snapshot()
+    ref = s.resolve('button "Open"').ref
+    del app.now.children[0].children[1]
+    whole = app.whole
+    assert s.expect([{"target": ref, "state": "gone"}], timeout=0)["ok"]
+    assert app.whole == whole + 1
+
+
+def test_ui_act_takes_changes_false(monkeypatch):
+    from uiagent.mcp_server import Server
+    app = App(monkeypatch, main_window())
+    srv = Server(session())
+    r = srv.handle({"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {
+        "name": "ui_act", "arguments": {"action": "click", "target": 'button "Save"', "changes": False}}})
+    text = r["result"]["content"][0]["text"]
+    assert not r["result"]["isError"] and "changes" not in text and app.whole == 1

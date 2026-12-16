@@ -828,6 +828,13 @@ class Session:
                 except SelectorError as e:          # waiting can't repair it
                     return {"ok": False, "results": [f"bad selector {c['target']!r}: {e}"]}
         while True:
+            alone = self._refs_alone(conds)
+            if alone is not None:                   # refs only, each element still answering: read those alone
+                res = [self.check(c, alone[c["target"].strip()]) for c in conds]
+                if all(r[0] for r in res) or time.time() >= deadline:
+                    return {"ok": all(r[0] for r in res), "results": [r[1] for r in res]}
+                time.sleep(0.25)
+                continue
             try:
                 tree = self._safe_snap()
                 res = [self.check(c, tree) if tree is not None else
@@ -840,6 +847,21 @@ class Session:
             if ok or time.time() >= deadline:
                 return {"ok": ok, "results": [r[1] for r in res]}
             time.sleep(0.25)
+
+    def _refs_alone(self, conds: list) -> Optional[dict]:
+        """{ref: its element read alone (`_ref_alone`)} when every condition is on a ref whose element still answers;
+        None when one needs a whole read (a selector, a ref that is gone)."""
+        out = {}
+        for c in conds:
+            t = (c.get("target") or "").strip()
+            if not REF_RE.match(t):
+                return None
+            if t not in out:
+                n = self._ref_alone(t)
+                if n is None:
+                    return None
+                out[t] = n
+        return out
 
     def wait_for(self, target: str, state: str = "exists", timeout: float = 10.0) -> dict:
         r = self.expect([{"target": target, "state": state}], timeout=timeout)
