@@ -61,3 +61,15 @@ Notepad++ settings / new Eclipse workspace + configuration):
   test_an_llm_plays_the_user_for_notepad_pp --llm` once.
 - **Real LLM calls: 28** = 3 user-side `claude -p` starts (Notepad++ played 2: its try 1, and its try 2, which started before the stop and sent one message; Eclipse 1) + 25 provider turns (fixed run 1: 8; run 2: 8; a fixed run started by mistake through `-k notepad_pp` and stopped: 4; Notepad++ played: 2 + 1; Eclipse: 2), counted from the summary lines, the kept chats and transcripts. A turn is one `claude -p` message (several model calls inside).
 - Box 2 and box 5 are open for the Notepad++ half only (above). Kept transcripts of failed tries: `%TEMP%\uiagent-bb\1216-180307-20712`, `1216-180712-25524`, `1216-181558-6628` (the stopped Notepad++ run).
+
+Follow-up (reading limited to the Box again):
+- b32eaf7 had widened the user side's `Read(./**)` to any `Read`. The kept transcript shows why `./**` refused: the
+  side read the Box by its 8.3 path (`C:\Users\ADMINI~1\...`). Now `read_rules` allows `Read(//c/.../Box/**)` in the
+  short and the long form plus `Read(./**)`; plain `Glob` is no longer allowed (Read rules bound it).
+- `user_problems(t, box)` fails a try whose transcript reads, globs or lists outside the Box (`outside_the_box`: `Read`,
+  `Glob`, PowerShell `Get-Content`/`gc`/`cat`/`type`, `Get-ChildItem`/`ls`/`dir`, `Get-Item`, `Select-String`, `cd`
+  and the like, `[IO.File]::`; `$env:` and `~` count as outside; other variables are not followed; a refused use read
+  nothing). Must-fail cases in `test_the_transcript_judge_says_no_to_reading_outside_the_box` (16) and the fake
+  `cheats` user now lists `..` first; allowed cases beside them. `--llm-fake`: all 29 tests of test_llm.py pass.
+- The passing Eclipse run's folder (`1216-181838-23384`) is gone, so whether that try read outside the Box **cannot
+  be checked**. The kept Notepad++ transcripts of the stopped run (`1216-181558-6628`) read only the Box (judged offline).
