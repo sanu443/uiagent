@@ -41,6 +41,10 @@ remotely, so it builds and publishes itself; no CI is involved.
 | `AGENT_MANUAL.md` | hand-written, committed at the repo root; changes in the same commit as the behavior it describes. Its reader has only this file and the exe, so it never points into the repo, and it names no app that only the work PC has (`tests/unit/test_manual.py`) |
 | `SHA256SUMS.txt` | `publish-release.ps1` |
 
+Copilot CLI is not in a release yet. How it can come with uiagent (license, download vs embedding, its config and updates,
+sign-in for personal, EMU, GHE.com and GHE Server accounts, corporate blocks and proxies) is researched in
+[research/copilot-cli-bundling.md](research/copilot-cli-bundling.md).
+
 ## `publish-release.ps1`
 
 `.\publish-release.ps1 [-Tag test-latest] [-SkipTests] [-AllowUnpushed]`, in order:
@@ -78,7 +82,7 @@ Script by a Claude chat, tested, published, run, and driven over MCP, all in the
 - Notepad++ and Eclipse must be closed and `claude` signed in. The test uses the Claude account (its own turns and the chats').
 - It leaves its folder (an Eclipse workspace, settings, data). Eclipse also writes outside it: [limitations.md](limitations.md).
 
-`tests/unit/test_manual.py` keeps the manual complete between such tests: every command with its options, an example and exit codes.
+`tests/unit/test_manual.py` keeps the manual complete between such tests: [manual.md](manual.md).
 
 ## Privacy in this loop
 
