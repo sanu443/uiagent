@@ -31,9 +31,10 @@ Exploration and App Model, conversations (no LLM), Studio's other commands, LLM.
 |---|---|
 | `test_suite.py` | The suite's own promises: no import of uiagent, a Box reaches no Python and no repo, a missing or old exe, closing ends only what was started (also after a killed run), a failed test keeps its folder |
 | `test_reading.py` | `windows`, `snapshot`, `find`, `describe`, `menu`, `tree` and `tree --watch` on the demo app and Notepad++: no matching window, a wrong selector, wrong usage and their exit codes |
+| `test_exploration.py` | "Explore this app first?" (exit 2 naming both flags, `--no-explore` remembered), a Survey of Notepad++ planned then started, the App Model's pages against the dialogs the Witness saw, its settings and document unchanged, `explore follow` / `cancel` from other commands, `model export` / `import` into a clean data folder, and what `chat say`, `author say` and `explore plan` say with no LLM provider. About 7 min, most of it the Survey |
 
-Each group has a test that must fail (in `test_reading.py`: `test_the_witness_can_say_no`), so that a check that can't fail
-is noticed.
+Each group has a test that must fail (in `test_reading.py`: `test_the_witness_can_say_no`; in `test_exploration.py`:
+`test_the_app_model_check_can_say_no`), so that a check that can't fail is noticed.
 
 ## The Box: one test's world (`box.py`)
 
@@ -75,4 +76,8 @@ Ask for the `box` fixture. Each test gets a new folder under `%TEMP%\uiagent-bb\
    own? Put them in `box.dir`. Need another app? Add a starter to `Box` next to the others (`launch` does the work).
 4. Don't import uiagent, don't end processes yourself (record them with `box.own(pid)`), and add a test that must fail
    when you start a group.
+   A test that lets the engine start an app (Exploration, `operator run`) must first run `engine start --background`:
+   an engine that a command starts by itself runs on the user's desktop and attaches to the user's own copy of the app.
+   For an Exploration also give the app a playground Project (`project import APP FOLDER --playground`), else its
+   `profile.json` start command is not used (`test_exploration.py` shows the setup).
 5. Run the group, then `py -3 -m pytest tests/unit/test_docs.py -q`.
