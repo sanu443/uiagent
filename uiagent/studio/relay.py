@@ -11,6 +11,7 @@ be killed. Sessions opened here and by `uiagent call` are the same records, so e
   POST   /api/sessions/<name>/start       {args (ui_start's: app, new_instance?, explore?), the same options}
                                           -> {ok, result | error, session}; starts the session's process when none runs
   POST   /api/sessions/<name>/call/<tool> {args, cwd?, cap?, timeout?} -> {ok, result | error, ended?}
+  POST   /api/sessions/<name>/read/<what> {args?, timeout?} a reading command's JSON (studio/reads.py)
   DELETE /api/sessions/<name>             close: ends it (kills it when it doesn't answer); the app stays open
   POST   /api/sessions/<name>/kill        end its process at once; the record stays with `ended: "killed"`
 
@@ -51,6 +52,9 @@ def route(h, method: str, rest: list, q: dict):
         return h._json({"killed": name, "was_running": rec["running"]})
     if sub in (["attach"], ["start"]) and method == "POST":
         return _open(h, name, "ui_" + sub[0], h._body())
+    if len(sub) == 2 and sub[0] == "read" and method == "POST":   # the reading commands' JSON (studio/reads.py)
+        from . import reads
+        return reads.in_session(h, name, sub[1], h._body())
     if len(sub) == 2 and sub[0] == "call" and method == "POST":
         if sub[1] not in NAMES:
             raise KeyError(f"no tool {sub[1]!r}")
