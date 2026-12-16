@@ -6,7 +6,7 @@ Shared decisions: [spec](../spec.md), in particular its amendment of 2026-12-16.
 
 **Blocked by:** 03 (The whole tree, and watching it). It doesn't use the pytest suite; it is its own PowerShell runner
 
-**Status:** ready-for-agent
+**Status:** done
 
 - [x] From a folder with only the exe, the manual and the unpacked zip, one command runs everything on Windows PowerShell 5.1 and on PowerShell 7, without Python, the repo, admin rights or a changed execution policy
 - [x] It finds Notepad++, Windows Notepad and Eclipse by itself, and each path can also be given; one option picks an app
