@@ -17,7 +17,7 @@ class FakeDesktops:
         monkeypatch.setattr(B, "windows", lambda: list(self.list))
         monkeypatch.setattr(B, "run", self._run)
 
-    def _run(self, args, desktop=None):
+    def _run(self, args, desktop=None, tied=False):
         self.runs.append((list(args), desktop or B.name()))
         return 7
 
@@ -319,7 +319,8 @@ def test_without_background_nothing_looks_at_desktops(script, desks, monkeypatch
     assert main([x for x in script if x != "--background"]) == 0
 
 
-@pytest.mark.parametrize("args", [["windows"], ["snapshot", "--window", "X"], ["find", "--window", "X", "button"],
+@pytest.mark.parametrize("args", [["windows"], ["snapshot", "--window", "X"], ["tree", "--pid", "3", "--watch"],
+                                  ["find", "--window", "X", "button"],
                                   ["describe", "--window", "X", "button"], ["menu", "--window", "X", "File"]])
 def test_the_reading_commands_take_background(desks, args):
     desks.here = "Default"

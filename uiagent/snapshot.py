@@ -42,11 +42,10 @@ def _node_from(el) -> Node:
     ct = _get(el, P["control_type"], 0)
     role = _uia.CONTROL_TYPES.get(ct, "unknown")
     pats = tuple(k for k, pid in PATTERN_AVAIL.items() if _get(el, pid, False))
-    val = None
+    val, rv = None, _get(el, P["range_value"], None) if "range" in pats else None
     if "value" in pats:
         val = _get(el, P["value"], None)
     elif "range" in pats:
-        rv = _get(el, P["range_value"], None)
         val = None if rv is None else f"{rv:g}"
     toggle = _TOGGLE.get(_get(el, P["toggle"], -1)) if "toggle" in pats else None
     expand = _EXPAND.get(_get(el, P["expand"], 3)) if "expand" in pats else None
@@ -73,6 +72,8 @@ def _node_from(el) -> Node:
         patterns=pats,
         rect=_rect(el),
         runtime_id=tuple(rid) if rid else (),
+        control_type=ct,
+        range_value=rv,
         pid=int(_get(el, P["pid"], 0) or 0),
         hwnd=int(_get(el, P["hwnd"], 0) or 0),
         framework=str(_get(el, P["framework"], "") or ""),
@@ -172,6 +173,65 @@ def app_root(pid: int, max_depth: int = 200, raw: bool = False) -> Node:
     # that report the right pid; they are already covered by the condition above.
     infer_labels(root)
     return root
+
+
+# ---------------------------------------------------------------------------
+# The whole tree, as UIA reports it (`uiagent tree`)
+# ---------------------------------------------------------------------------
+def windows_as_reported(pid: int) -> List[Node]:
+    """Every window of `pid` with every element in it, in UIA's order and with what UIA says: no depth limit, no label,
+    no changed state. `all_patterns` is filled in, and `unread` where UIA doesn't give an element's children."""
+    a = uia()
+    cr = _uia.cache_request(subtree=True, all_patterns=True)
+    cond = a.CreatePropertyCondition(U.UIA_ProcessIdPropertyId, pid)
+    root = Node(role="app", pid=pid)
+    for el in _uia.as_list(a.GetRootElement().FindAllBuildCache(_uia.TreeScope_Children, cond, cr)):
+        _build_whole(el, root, cr)
+    _list_once(root)
+    return root.children
+
+
+def _build_whole(el, parent: Node, cr) -> None:
+    n = parent.add(_node_from(el))
+    n.all_patterns = tuple(k for k, pid in _uia.ALL_PATTERNS.items() if _get(el, pid, False))
+    if n.role == "window" or parent.role == "app":
+        n.title = caption(n.hwnd)
+    try:
+        kids = el.GetCachedChildren()
+    except comtypes.COMError:
+        try:                                                    # once more, from the live element
+            kids = el.BuildUpdatedCache(cr).GetCachedChildren()
+        except (comtypes.COMError, ValueError) as e:            # ValueError: a NULL element
+            n.unread, kids = str(e) or type(e).__name__, None
+    for c in _uia.as_list(kids):
+        _build_whole(c, n, cr)
+
+
+def _list_once(root: Node) -> None:
+    """UIA lists an owned dialog under its owner and often again at the top: the listing nearest to the top goes. Only
+    for real windows (hwnd and runtime id): some toolbars give several buttons one runtime id."""
+    listed: dict = {}
+    for n in root.descendants():
+        if n.hwnd and n.runtime_id:
+            listed.setdefault((n.hwnd, n.runtime_id, n.control_type), []).append(n)
+    for twins in (t for t in listed.values() if len(t) > 1):
+        def depth(n):
+            return sum(1 for _ in n.ancestors())
+        there = sorted((n for n in twins if root in n.ancestors()), key=depth)
+        for n in there[:-1]:
+            if n not in there[-1].ancestors():
+                n.parent.children.remove(n)
+                n.parent = None
+
+
+def caption(hwnd: int) -> str:
+    """A window's whole Win32 title."""
+    if not hwnd:
+        return ""
+    size = _user32.GetWindowTextLengthW(hwnd) + 1
+    buf = ctypes.create_unicode_buffer(size)
+    _user32.GetWindowTextW(hwnd, buf, size)
+    return buf.value
 
 
 def focused_element():

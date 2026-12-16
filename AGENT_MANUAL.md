@@ -14,6 +14,7 @@ of your task, not the whole file. Where the prompt you were given and this manua
 |---|---|---|
 | see the whole way once, with real output | | WORKED EXAMPLE: NOTEPAD++ |
 | read an app's accessibility tree | `windows`, `snapshot`, `find`, `describe`, `menu` | COMMANDS |
+| check what an app shows while something else drives it: the whole tree as JSON | `tree`, `tree --watch` | COMMANDS |
 | start an app and drive it, one command per step | `call`, `session` | CALL |
 | run a Script that exists, with no LLM | `test`, `operator run` | COMMANDS |
 | write a Script yourself | `call`, `script save`, `script test-run`, `script publish` | WORKED EXAMPLE, SCRIPTS |
@@ -25,6 +26,8 @@ of your task, not the whole file. Where the prompt you were given and this manua
 | know what it can't do | | LIMITATIONS |
 | get the exe, or check which build it is | `--version` | GET IT, CHECK THE VERSION |
 | look up a command, its options and exit codes | `COMMAND --help` | COMMAND REFERENCE |
+| look up an MCP tool and its arguments | `call TOOL --help` | COPILOT, COMMAND REFERENCE |
+| sign Claude or Copilot CLI in for Studio's chats | `provider` | COPILOT |
 | name a control | | SELECTORS |
 | keep names and data of this PC out of the logs | `redact.txt` | LOCAL CONFIGURATION, WHAT GETS HIDDEN |
 | say what went wrong | `report` | RUN LOGS, FAILURE REPORT, COMMON FAILURES |
@@ -442,6 +445,51 @@ Prints the app's UI tree as an outline, one control per line:
 `[e12] button "Connect" #btnConnect {disabled}`. Each line without its `[ref]` is a valid selector.
 `--interactive` keeps only controls you can act on. Read-only, never changes the app.
 
+### `tree --window REGEX [--watch]`
+The whole accessibility tree as JSON, for a program that checks what the app shows (`snapshot` is the short outline to read).
+Nothing is shortened, merged, guessed or limited; elements outside the visible area are included. Read-only: it never changes
+the app, and it can run while another uiagent process drives the same app. One JSON object on one line:
+
+```
+{"event":"tree","time":"2026-12-16T09:35:42.213+02:00","read_seconds":0.973,"pid":24116,"process":"notepad++.exe",
+ "elements":71,"windows":[{"role":"window","name":"new 1 - Notepad++", ..., "children":[...]}]}     # wrapped here
+```
+
+- `windows`: the app's top-level windows; each element has its `children`, in UI Automation's own order (its "control view",
+  which leaves out elements that apps mark as pure layout). A dialog is listed once, under the window that owns it if UI
+  Automation says so, else at the top (Eclipse's wizard appears in either place from one read to the next: search the whole tree,
+  not a fixed path). `elements`: how many there are. `time` is when the read started, `read_seconds` how long it took.
+- Every element has all of these fields:
+
+| Field | Meaning |
+|---|---|
+| `role`, `control_type` | the role as in selectors (`button`, `edit` ...) and UI Automation's number for it; a number uiagent has no word for gives `unknown` |
+| `name`, `id`, `class` | Name, AutomationId, ClassName; `""` when the app gives none |
+| `title` | a window's title bar text (Eclipse's shows the workspace); `null` for anything else |
+| `value` | the text of the Value pattern; `null` without that pattern. Text that an app offers only through the Text pattern is not here: `call ui_read` |
+| `range_value` | the number of a slider, scroll bar or progress bar, else `null` |
+| `left_out` | normally `[]`. **A password field's value is never printed:** `["value"]`, and `value` is `null`. Elements inside the field also lose it, and `name` (then `null`, and listed) if that holds the password |
+| `states` | `enabled`, `offscreen`, `focused`, `focusable`, `password`: true/false as reported, also in a minimized window. `null` when the element has no such state: `readonly` and `selected` (true/false), `toggle` (`on`, `off`, `mixed`), `expand` (`collapsed`, `expanded`, `partial`, `leaf`) |
+| `patterns` | every UI Automation pattern it supports, by UI Automation's names (`Invoke`, `ExpandCollapse` ...) |
+| `rect` | `[left, top, right, bottom]` in screen pixels |
+| `hwnd`, `pid` | window handle (0: none of its own), process id |
+| `children`, `children_error` | the elements in it; `children_error` is `null`, or why they could not be read (`children` is then `[]`, which does not mean that there are none) |
+
+**`--watch`** stays running: it prints the first tree, then the new tree each time it differs from the last one printed (a moved
+window or focus counts). The last line is `{"event":"end","time":...,"reason":...,"trees":N,"reads":N,"unreadable":N}`, with the
+reason `closed` (the app ended), `time` (`--seconds` is over) or `stopped` (Ctrl+C). A moment in which the tree can't be read is waited out and
+counted in `unreadable`. No window for a moment gives `"windows":[]`. Each line is written out at once. To stop it, end the process you started; no
+last line then. It also ends when its output is closed.
+
+- One read (`read_seconds`) takes about 0.2 s on Notepad++ and 0.5 to 1.2 s on Eclipse; the exe needs about 3 s to start, so
+  use one `--watch` rather than many single reads. A state that lasts shorter than a read plus `--interval` can be missed. Check states that last, in order; don't conclude that
+  nothing happened in between.
+- Start it before the app with `--wait SECONDS`. It follows one process: with two copies of a program, give `--pid` (see `windows`).
+- For an app in the background it needs `--background` too, and the same `UIAGENT_DESKTOP` if you set one.
+- The output is plain ASCII (other letters as `\u0219`), so no console code page can damage it. In PowerShell:
+  `$t = & $u tree --window "Notepad" | ConvertFrom-Json`, then `$t.windows[0].name`; for `--watch`, `... | ForEach-Object { $_ | ConvertFrom-Json }`.
+- Exit codes: 0 done (with `--watch`: for each of the reasons above); 1 no window matches or the tree can't be read; 2 wrong usage.
+
 ### `find --window REGEX SELECTOR`, `describe --window REGEX SELECTOR`
 Controls matching a selector, each with its stable selector; `describe` adds its label, siblings,
 children and the actions it supports (JSON). Read-only.
@@ -640,6 +688,8 @@ In the examples `notepad` and `eclipse` are ids from `app list`, `new-tab` is a 
 
 ### Single commands
 
+Read an app's tree, run a Script or a recipe, write a failure report, serve MCP, open the GUI. None needs the engine.
+
 Exit 0: done. `test`, `run`, `run-script`: 0 passed, 1 a step failed, 2 nothing ran (Script or app not found, or a
 `::question` that a flag answers). `report`: 2 when there is no log. Reading commands: 1 when no window matches, 2 for wrong usage.
 
@@ -650,6 +700,11 @@ windows [FILTER] [--background]
 snapshot --window REGEX [--process NAME.exe] [--interactive] [--root SELECTOR] [--offscreen] [--max-nodes N] [--background]
   The app's UI tree, one control per line. --interactive: only controls you can act on.
   uiagent.exe snapshot --window "Notepad\+\+" --interactive --background
+tree --window REGEX [--process NAME.exe] [--pid PID] [--wait SECONDS] [--watch [--seconds SECONDS] [--interval SECONDS]]
+     [--background]
+  Every element of the app as one line of JSON; --watch: one more line per change, until the app closes. Fields: COMMANDS.
+  --wait: for the app's window (default 5). --interval: pause between two reads (default 0.2).
+  uiagent.exe tree --process notepad++.exe --watch --seconds 60 --background
 find SELECTOR --window REGEX [--process NAME.exe] [--background]
   The controls that match, each with a stable selector.
   uiagent.exe find 'button "OK"' --window "Notepad\+\+" --background
@@ -688,6 +743,8 @@ studio [--port N] [--no-window]
 
 ### `background`
 
+The apps that uiagent started on the hidden desktop: list them, close them.
+
 Exit 0 done; 1 a PID that uiagent did not start there; 2 an app is still open. See BACKGROUND.
 
 ```
@@ -702,7 +759,9 @@ background close [PID]... [--force] [--timeout SECONDS] [--json]
 ### `call`
 
 Every MCP tool as a command (see CALL). Each also takes `--args JSON`, `--args "@FILE"` or `--args -` (the arguments as one JSON
-object), `--session NAME`, `--background`. `TARGET` is a ref (`e12`) or a selector. Exit 1 also when a check does not hold.
+object), `--session NAME`, `--background`. `TARGET` is a ref (`e12`) or a selector.
+
+Exit 1 also when a check does not hold.
 
 ```
 call ui_windows [--filter TEXT]
@@ -796,6 +855,8 @@ call ui_policy --policy POLICY
 
 ### `session`
 
+The named sessions that `call` keeps between commands (see CALL).
+
 Exit 1: no session of that name.
 
 ```
@@ -808,6 +869,8 @@ session detach [NAME]
 ```
 
 ### `app`
+
+The apps uiagent knows (registered apps): add one by name or path, list, find, change, forget, load the sample.
 
 Exit 2 from `add`: several programs have that name; choose one with --exe. None found: exit 1, give its path with --exe.
 
@@ -835,6 +898,8 @@ app sample
 
 ### `project`
 
+Projects of an app (a folder or file the app opens): import one, list, show, change, read it, forget it.
+
 Exit 1 from `explore --follow`: the reading failed. `import --follow` is exit 0 also then, since the Project is registered.
 
 ```
@@ -860,6 +925,8 @@ project forget APP PROJECT
 ```
 
 ### `explore`
+
+Explorations and other background jobs: plan one, start it, follow it, cancel it, list them; the answer to "explore this app first?".
 
 Exit 1 from `follow` and --follow: the job failed or was cancelled.
 
@@ -889,6 +956,8 @@ explore cancel APP JOB
 
 ### `model`
 
+An app's App Model: what it holds, its pages, export to a zip and import.
+
 Exit 1: no such page, or the file to write exists (--overwrite).
 
 ```
@@ -908,6 +977,8 @@ model import APP FILE
 
 ### `engine`
 
+The background process that the command groups share: its state, start it, stop it.
+
 Exit 1 from `start --background`: one already runs on the user's desktop (stop it first). Exit 2 from `stop`: a Studio window
 uses it, or the user started it.
 
@@ -924,6 +995,8 @@ engine stop [--force]
 ```
 
 ### `provider`
+
+The LLM CLIs that Studio's chats use (Claude, Copilot): installed and signed in?, sign in or out, a token, the models.
 
 PROVIDER is `claude` or `copilot`. `status` is exit 0 also for `not installed` and `signed out`: read what it says. Exit 1: the CLI
 could not do it, there is no Copilot CLI, or `install` failed (no download, a wrong checksum: the message says what to do).
@@ -955,6 +1028,8 @@ provider install copilot [--from ZIP]
 
 ### `settings`
 
+Studio's settings on this PC: show them, change them, and the tools a chat may use.
+
 Exit 1: no such setting, or a wrong value; nothing was changed.
 
 ```
@@ -971,6 +1046,8 @@ settings tools
 ```
 
 ### `chat`
+
+Studio's chats with its agent, by app and chat id: start one, send a message, read the history, change, cancel, reset, delete.
 
 Exit 1 from `say`: the turn ended in an error (its text says which). Exit 2 from `new`: "explore this app first?".
 
@@ -1003,6 +1080,8 @@ chat delete APP CHAT
 ```
 
 ### `script`
+
+Step-list Scripts as the Author makes them: save from JSON, show, revisions, test runs, repair, publish.
 
 Exit 1 from `test-run`: the run failed. Exit 2 from `test-run`: dangerous steps (--confirm), no playground or a real Project
 (--real), another Project is open (--switch), with --background the app is open on the user's desktop (--new-instance). `publish` is refused (1) until a run of an agent's repair has passed.
@@ -1046,6 +1125,8 @@ script repair APP SCRIPT RUN [--provider claude|copilot]
 
 ### `params`
 
+Parameter files of a Script: the Author's, which ship with it, and the Operator's, which stay on this PC.
+
 SCOPE/ID as `params list` shows it: `author/...` ships with the Script, `operator/...` stays on this PC. Exit 1: a wrong value.
 
 ```
@@ -1064,6 +1145,8 @@ params delete APP SCRIPT SCOPE/ID
 ```
 
 ### `operator`
+
+Running published Scripts: list, show, preview, run, history, export to a zip, import.
 
 Exit 1 from `run`: a value is wrong, the Script is not published (nothing ran), or a step failed. Exit 2: dangerous steps
 (--confirm), another Project is open (--switch), or the app is open on the user's desktop (--new-instance).
@@ -1095,6 +1178,8 @@ operator import ZIP [--app APP] [--app-path EXE] [--project-path PATH]
 
 ### `python`
 
+Python Scripts of an app (`.py` files): list, show, save, their Parameters, run, delete.
+
 PATH as `python list` shows it. Exit 1 from `run`: the Script failed. Exit 2 from `save`: the app has that Script (--path replaces it).
 
 ```
@@ -1119,6 +1204,8 @@ python delete APP PATH
 ```
 
 ### `author`
+
+A Script chat with Studio's agent for one current chat, from `new` to `publish`.
 
 The chat and Script commands for one current chat, remembered between calls (`--state FILE` before the command: in that file).
 `approvals`, `approve` and `deny` exist only here: for a chat of `chat new`, first `author use CHAT --app APP`.
@@ -1432,7 +1519,8 @@ wait for the control or the check; default 10) and `each` (below). An action may
 **A check**: `{"target": SELECTOR, "state": STATE}`. States: `exists`, `gone`, `enabled`, `disabled`, `checked`, `unchecked`, `selected`,
 `expanded`, `collapsed`. Instead of `state`, or next to it: `name`, `value` (the exact text), `name_contains`, `value_contains`, `text_contains`,
 `value_matches` (a regular expression), `count` (how many controls match). These look at the first control that matches. A key or state
-that uiagent doesn't know is refused when the Script is saved.
+that uiagent doesn't know is refused, with its name, when the Script is saved (`script save`) or imported (`operator import`). A
+Script saved before that rule still opens, and its run fails at that check.
 
 **A Parameter**: `{"name": "file", "label": "File name", "kind": "text", "default": "a.txt", "required": true}`, used as `${file}` in any
 `target`, `value` or check.
@@ -1534,12 +1622,19 @@ Start the server from the MCP view, open Copilot Chat in Agent mode and give it 
 
 ### The MCP tools (what the model sees)
 
-`ui_windows`, `ui_attach` (window regex / process / pid), `ui_start` (a registered app), `ui_snapshot`, `ui_find`, `ui_describe`,
-`ui_act` (`click`, `set_value`, `select`, `check`, `uncheck`, `toggle`, `expand`, `collapse`, `menu`,
-`context_menu`, `type`, `keys`, `close`, …; optional `expect`), `ui_menu`, `ui_wait`, `ui_verify`,
-`ui_read`, `ui_batch`, `ui_map`, `ui_goto`, `ui_log` (the agent's notes into the run log),
-`ui_policy` (`no-input` default; `keyboard`, `mouse` for controls with no pattern), `ui_screenshot`
-(last resort, never logged).
+Every tool is also a command, `call TOOL`: its arguments, what it does and an example are in COMMAND REFERENCE, `call`. Over MCP an
+argument has the option's name with `_` for `-` and no `--` (`--interactive-only` is `interactive_only`, `--no-explore` is
+`"explore": false`); `--idle` and `--out` exist only as options.
+
+| For | Tools |
+|---|---|
+| finding and attaching to the app | `ui_windows`, `ui_attach` (window regex, process, pid, or `launch`), `ui_start` (a registered app) |
+| reading it | `ui_snapshot`, `ui_find`, `ui_describe`, `ui_menu`, `ui_read`, `ui_screenshot` (last resort, never logged) |
+| acting and checking | `ui_act` (`click`, `set_value`, `type`, `keys`, `menu`, `context_menu`, `close`, …; optional `expect`), `ui_wait`, `ui_verify`, `ui_batch` (several steps, one report), `ui_policy` (`no-input` default; `keyboard`, `mouse` for controls with no pattern) |
+| recording and replaying a recipe | `ui_recipe_start`, `ui_recipe_save`, `ui_recipe_run` |
+| the app's map and windows | `ui_map`, `ui_explore`, `ui_goto`, `ui_park` |
+| the App Model (EXPLORATION AND THE APP MODEL) | `ui_capability`, `ui_learn`, `ui_note_screen`, `ui_note_capability`, `ui_note_online`, `ui_note_project` |
+| the run log | `ui_log` (the agent's notes and verdict) |
 
 When `ui_start` or `ui_attach` answers with `app_model`, the app has no App Model: the agent has to ask the user whether to
 explore it first, and records the answer with `explore=true` or `false` on that tool. It is remembered per app. `ui_explore`

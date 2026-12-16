@@ -84,7 +84,7 @@ Script by a Claude chat, tested, published, run, and driven over MCP, all in the
 - Notepad++ and Eclipse must be closed and `claude` signed in. The test uses the Claude account (its own turns and the chats').
 - It leaves its folder (an Eclipse workspace, settings, data). Eclipse also writes outside it: [limitations.md](limitations.md).
 
-`tests/unit/test_manual.py` keeps the manual complete between such tests: every command with its options, an example and exit codes.
+`tests/unit/test_manual.py` keeps the manual complete between such tests: [manual.md](manual.md).
 
 ## Privacy in this loop
 

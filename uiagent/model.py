@@ -45,6 +45,10 @@ class Node:
     patterns: tuple = ()
     rect: tuple = (0, 0, 0, 0)          # left, top, right, bottom (screen px)
     runtime_id: tuple = ()
+    control_type: int = 0               # UIA's id behind `role`
+    range_value: Optional[float] = None
+    all_patterns: tuple = ()            # UIA's names of every pattern (only `snapshot.windows_as_reported` asks)
+    unread: str = ""                    # why its children could not be read (same)
     pid: int = 0
     hwnd: int = 0
     framework: str = ""
@@ -100,6 +104,11 @@ class Node:
         if "range" in p:
             acts.append("set_range")
         return acts
+
+    @property
+    def shown_value(self) -> Optional[str]:
+        """The value as it may be printed: never a password field's."""
+        return None if self.password else self.value
 
     @property
     def text(self) -> str:
@@ -199,7 +208,7 @@ class Node:
     def to_dict(self) -> dict:
         return {
             "ref": self.ref, "role": self.role, "name": self.name, "id": self.aid,
-            "class": self.cls, "value": self.value, "label": self.label, "title": self.title or None,
+            "class": self.cls, "value": self.shown_value, "label": self.label, "title": self.title or None,
             "states": self.states(), "actions": self.actions, "rect": list(self.rect),
         }
 

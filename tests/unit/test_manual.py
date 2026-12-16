@@ -21,6 +21,16 @@ CALL = {"--args", "--session", "--background"}                          # said o
 INTERNAL = {"session serve"}
 
 
+HIDDEN = {"studio": {"--auto": "only the engine starts Studio with it (no window, no question); docs/commands.md"}}
+MCP_SECTION = "### The MCP tools"
+
+
+def M_TOOLS() -> list:
+    """What the MCP server answers to tools/list: (name, description, input schema), read now, so a new tool shows up."""
+    from uiagent import mcp_server
+    return list(mcp_server.TOOLS)
+
+
 def _subcommands(ap) -> dict:
     return next((a.choices for a in ap._actions if isinstance(a, argparse._SubParsersAction)), {})
 
@@ -91,10 +101,38 @@ def problems(manual: str, accepted: dict) -> list:
         if not any(_is(c, e) for e in examples):
             out.append(f"{c}: no example")
     out += [f"section {t}: no exit codes" for t, s in sections.items() if "Exit" not in s]
+    out += [f"section {t}: its first paragraph should say what the group is for, the exit codes come after it"
+            for t, s in sections.items() if "Exit" in s.split("\n", 1)[-1].strip().split("\n\n", 1)[0]]
     start = manual.split("\n## COMMAND REFERENCE\n", 1)[-1].split("\n### ", 1)[0]
     out += [f"{o}: not at the start of the reference" for o in sorted(SHARED - {"--help"}) if o not in start]
     out += [f"call: {o} is not in its section" for o in sorted(CALL) if o not in sections.get("call", "").split("```")[0]]
     return out
+
+
+def mcp_problems(manual: str, tools: list) -> list:
+    """Each tool is named in the prose section The MCP tools, and its `call` entry names each of its arguments as an option
+    (`interactive_only` = `--interactive-only`)."""
+    written, _ = reference(manual)
+    prose = manual.split(f"\n{MCP_SECTION}", 1)[-1].split("\n## ", 1)[0].split("\n### ", 1)[0] if MCP_SECTION in manual else ""
+    out = []
+    for name, _, schema in tools:
+        if not re.search(rf"`{name}`", prose):
+            out.append(f"{name}: not in the manual's section {MCP_SECTION[4:]}")
+        entry = written.get(f"call {name}")
+        if entry is None:
+            out.append(f"{name}: no `call {name}` in the COMMAND REFERENCE")
+            continue
+        named = set(re.findall(r"--[a-z][a-z-]+", entry[0].replace("--[no-]", "--")))
+        out += [f"{name}: argument {a} (--{a.replace('_', '-')}) is not in the usage of `call {name}`"
+                for a in sorted(schema.get("properties", {})) if f"--{a.replace('_', '-')}" not in named]
+    return out
+
+
+def hidden_problems(accepted: dict) -> list:
+    """An option hidden from --help is left out of the manual only when HIDDEN says why."""
+    return [f"{c}: {o} is hidden from --help and from HIDDEN"
+            for c, (p, _) in sorted(accepted.items()) for a in p._actions if a.help == argparse.SUPPRESS
+            for o in a.option_strings if o not in HIDDEN.get(c, {})]
 
 
 def _words(example: str) -> list:
@@ -121,6 +159,26 @@ def test_the_examples_are_commands_the_exe_takes(example):
         OWN[words[0]]().parse_args(words[1:])
     else:
         M.parser().parse_args(words)
+
+
+def test_every_mcp_tool_is_in_the_manual_with_its_arguments():
+    assert mcp_problems(MANUAL, M_TOOLS()) == []
+
+
+def test_an_mcp_tool_or_argument_the_manual_leaves_out_is_found():
+    tools = [*M_TOOLS(), ("ui_brand_new", "", {"properties": {"x": {}}}),
+             ("ui_windows", "", {"properties": {"filter": {}, "fast_mode": {}}})]
+    assert mcp_problems(MANUAL, tools) == [
+        "ui_brand_new: not in the manual's section The MCP tools",
+        "ui_brand_new: no `call ui_brand_new` in the COMMAND REFERENCE",
+        "ui_windows: argument fast_mode (--fast-mode) is not in the usage of `call ui_windows`"]
+
+
+def test_a_hidden_option_needs_a_reason():
+    c = argparse.ArgumentParser()
+    c.add_argument("--secret", help=argparse.SUPPRESS)
+    assert hidden_problems({**_accepted(), "brand-new": (c, set())}) == ["brand-new: --secret is hidden from --help and from HIDDEN"]
+    assert hidden_problems(_accepted()) == []
 
 
 def test_a_command_or_option_the_manual_leaves_out_is_found():
