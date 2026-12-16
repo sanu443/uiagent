@@ -638,7 +638,8 @@ class Handler(BaseHTTPRequestHandler):
                     reattach=lambda: R.start_or_attach(a, script, attach, lambda app: None)[0],
                     probe=getattr(self.server, "project_probe", None) or PJ.detect,
                     opener=getattr(self.server, "project_opener", None) or PJ.open_in_app,
-                    restarter=getattr(self.server, "app_restarter", None) or PJ.restart,
+                    restarter=getattr(self.server, "app_restarter", None) or (
+                        lambda app, p: PJ.restart(app, p, bool(body.get("new_instance")))),
                     started=started, started_on_project=started and bool(command))
         except PJ.Ask as e:
             rec.discard()

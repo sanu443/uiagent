@@ -285,6 +285,33 @@ def test_an_app_open_on_the_users_desktop_is_a_question_and_nothing_is_started(c
     assert cli("operator", "run", a, sid, "--background", "--new-instance")[0] == 0 and hidden.opened == [True]
 
 
+def test_switching_by_a_restart_asks_when_the_user_has_the_app_open(dirs, capsys, monkeypatch):  # noqa: F811
+    studio = Proj(FakeProvider(), ProjectPC())
+    try:
+        cli = Cli(studio.base, capsys)
+        a, alpha, beta = two_projects(studio, dirs, capability=False)
+        studio.pc.app.main.root.name = f"Fake - {alpha['path']}"
+        sid = studio("POST", f"/api/apps/{a['id']}/scripts", {"script": GENERAL})[1]["id"]
+        windows = [{"desktop": d, "hwnd": pid, "pid": pid, "process": "fake.exe", "title": "Main", "visible": True,
+                    "enabled": True} for d, pid in (("uiagent", 7), ("Default", 5))]
+        monkeypatch.delenv("UIAGENT_DESKTOP", raising=False)
+        monkeypatch.setattr(B, "here", B.name)
+        monkeypatch.setattr(B, "windows", lambda: list(windows))
+        monkeypatch.setattr(B, "started", lambda: [])
+        monkeypatch.setattr(B, "close_here", lambda app: windows.pop(0))
+        monkeypatch.setattr("uiagent.studio.runs.launch", lambda app, command=None: studio.pc.launch(app, command))
+        studio.httpd.engine = {"desktop": B.name()}
+        studio.httpd.app_restarter = None
+        go = ("operator", "run", a["id"], sid, "--draft", "--project", beta["id"], "--background", "--switch", "restart")
+        code, data = cli.json(*go)
+        assert code == 2 and "--new-instance" in data["answer"] and "your desktop" in data["question"]
+        assert len(windows) == 2 and studio.pc.launches == []
+        assert cli(*go, "--new-instance")[0] == 0
+        assert projects(studio.pc.app) == ["Demo"] and len(windows) == 1
+    finally:
+        studio.httpd.shutdown()
+
+
 def test_background_refuses_an_engine_on_the_users_desktop(cli, studio):
     a, sid = published(studio, TWO)
     studio.httpd.engine = {"desktop": "Default"}

@@ -138,6 +138,18 @@ def test_an_app_that_does_not_close_is_exit_2_and_force_ends_it(record, monkeypa
     assert B.started() == []
 
 
+def test_restarting_asks_when_the_user_opened_a_copy_meanwhile(record, desks, monkeypatch, tmp_path, started):
+    """The new start could be handed over to the user's copy; nothing is closed before the answer."""
+    from uiagent.studio import projects as PJ
+    desks.add("uiagent", pid=11)
+    desks.add("Default", pid=99)
+    asked = []
+    monkeypatch.setattr(B, "_ask_to_close", asked.append)
+    with pytest.raises(B.AlreadyOpen, match="pid 99"):
+        PJ.restart({**NPP, "model_dir": str(tmp_path)}, {"path": r"C:\work"})
+    assert asked == [] and started == []
+
+
 def test_restarting_on_another_project_leaves_the_users_copy_alone(record, desks, monkeypatch, tmp_path):
     from uiagent.studio import projects as PJ
     desks.add("uiagent", pid=11)
@@ -153,7 +165,7 @@ def test_restarting_on_another_project_leaves_the_users_copy_alone(record, desks
     monkeypatch.setattr(PJ.subprocess, "run", lambda *a, **k: pytest.fail("taskkill would close the user's copy"))
     exe = r"C:\npp\notepad++.exe"
     PJ.restart({"name": "Notepad++", "exe": exe, "process": "notepad++.exe", "model_dir": str(tmp_path)},
-               {"path": r"C:\work"})
+               {"path": r"C:\work"}, new_instance=True)
     assert asked == [11] and started == [[exe, r"C:\work"]]
 
 

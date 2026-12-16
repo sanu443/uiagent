@@ -380,9 +380,12 @@ def choose(app: dict, use_open: bool = False) -> str:
     return name() if not found or name() in found else (USER_DESKTOP if USER_DESKTOP in found else next(iter(found)))
 
 
-def check_open(app: dict, new_instance: bool = False) -> None:
-    """Raise `AlreadyOpen` when the app runs on another desktop and not on this one."""
+def check_open(app: dict, new_instance: bool = False, restart: bool = False) -> None:
+    """Raise `AlreadyOpen` when the app runs on another desktop and not on this one (`restart`: or on both, since the copy
+    here is about to be started anew)."""
     found = _open_on(app)
+    if restart:
+        found.pop(here(), None)
     if new_instance or not found or here() in found:
         return
     d, w = next(iter(found.items()))
