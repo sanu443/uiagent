@@ -6,7 +6,7 @@ Shared decisions: [spec](../spec.md).
 
 **Blocked by:** 01
 
-**Status:** ready-for-agent
+**Status:** done (merged into http-api)
 
 - [x] `tests/blackbox/` gets a stdlib HTTP client (never imports uiagent; the existing test enforcing that stays green); the Box starts `studio --auto` from its copy of the build with its own data folder, port and hidden desktop, once, and ends it at `close`
 - [x] Ported from bb-09 to routes: apps/projects/settings; Scripts (save, compare, roll back, test-run, publish; an unproven repair can't be published); Parameters (types, validation, files of both scopes); Operator (published revision not newer draft, history, export/import into a clean data folder); Python Scripts (save, run, failing one); engine (starts, reused, stop asks while busy); provider state read without sign-in; conversations without an LLM (list, create, rename, delete, errors)
