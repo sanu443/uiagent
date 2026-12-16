@@ -23,13 +23,13 @@ target (SWT, MSAA-proxied toolbars, native menus, wizards), alongside a classic 
 | From pywinauto | Added by uiagent, for agents |
 |---|---|
 | Element wrappers and UIA pattern actions (Invoke, Toggle, Value, SelectionItem, ExpandCollapse, Window) | **Compact snapshot**: one indented line per element, unnamed layout panes folded away, truncation always announced. Taken in one cross-process call (CacheRequest): ~0.5 s for a full Eclipse window, vs ~1.5 s for pywinauto's own walk |
-| Win32 menu reading (`Menu`, `MenuItem`, WM_INITMENUPOPUP) | **Headless menus**: items fired by *posting* WM_COMMAND, so nothing opens on screen and a modal dialog can't block the caller. UIA alone can't open Eclipse's menu bar without taking the foreground |
+| Win32 menu reading (`Menu`, `MenuItem`, WM_INITMENUPOPUP) | **Menus without input**: items fired by *posting* WM_COMMAND, so nothing opens on screen and a modal dialog can't block the caller. UIA alone can't open Eclipse's menu bar without taking the foreground |
 | ComboBox / ListBox selection logic | **Stable refs** (`e42`) that survive snapshots, even where providers reuse or re-mint UIA runtime ids |
 | Keyboard (`send_keys`), mouse, `set_focus`, app start | **Selectors** that are copied straight from snapshot lines: `window "New" >> button "Finish"` |
 | | **Relations**: label of each input, container path, siblings (`describe`) |
 | | **Change report** after every action (`+` appeared, `-` gone, `~` changed) |
 | | **Verification** by reading the tree, polled until the UI settles |
-| | **Input policy**: `headless` (default) / `keyboard` / `mouse` |
+| | **Input policy**: `no-input` (default) / `keyboard` / `mouse` |
 | | **Recipes**: record what worked once, replay deterministically with checks |
 | | **Helpful errors**: "did you mean" candidates with their selectors |
 
@@ -39,9 +39,9 @@ Checked 2026-12-09 by reading each project's code and trying it on Eclipse:
 
 | Project | Stars | Verdict |
 |---|---|---|
-| [pywinauto](https://github.com/pywinauto/pywinauto) | 6.5k | **Base.** Python, BSD-3, `pip --user`, UIA and Win32 backends, headless Win32 menus. It has no MCP server or agent-oriented output, and those are what uiagent adds. |
+| [pywinauto](https://github.com/pywinauto/pywinauto) | 6.5k | **Base.** Python, BSD-3, `pip --user`, UIA and Win32 backends, Win32 menus without input. It has no MCP server or agent-oriented output, and those are what uiagent adds. |
 | [CursorTouch/Windows-MCP](https://github.com/CursorTouch/Windows-MCP) | 12.7k | Click/Type resolve a label to **screen coordinates and move the real mouse**. Sends PostHog telemetry by default. Needs Python ≥ 3.14 plus dxcam, Pillow and fastmcp. |
-| [vercel-labs/agent-desktop](https://github.com/vercel-labs/agent-desktop) | 28.6k | Headless UIA CLI with MCP; good design. Refuses to open Eclipse's menu bar headless, refs are valid for one snapshot only, output is verbose JSON (~21 KB for Eclipse), Rust (harder to extend here). Good alternative if a single exe is preferred. |
+| [vercel-labs/agent-desktop](https://github.com/vercel-labs/agent-desktop) | 28.6k | UIA CLI without input, with MCP; good design. Refuses to open Eclipse's menu bar without input, refs are valid for one snapshot only, output is verbose JSON (~21 KB for Eclipse), Rust (harder to extend here). Good alternative if a single exe is preferred. |
 | [microsoft/UFO](https://github.com/microsoft/UFO) | 10.3k | Full agent with its own LLM endpoint/key; screenshot + tree; not a tool for Copilot. |
 
 ## Install
@@ -92,7 +92,7 @@ agent works in the app's App Model folder with the uiagent MCP server attached; 
 picks which uiagent tools it may use (read the UI only by default, or also act). Sign-in is done by each CLI
 (`copilot login`, `claude auth login`); Studio never stores a token. Details: [docs/studio.md](docs/studio.md).
 The same from a terminal, with no window: `py -m uiagent app list`, `engine status`, `provider status`, `settings show`,
-`project import`, `explore plan`, `model export`, `author …` ([docs/studio.md](docs/studio.md), The engine and the commands).
+`project import`, `explore plan`, `model export`, `author …` ([docs/commands.md](docs/commands.md)).
 
 ## Use from GitHub Copilot (VS Code)
 
@@ -129,7 +129,7 @@ mouse; `uiagent mcp-config --background` prints that entry ([docs/background.md]
 | `ui_snapshot` | compact outline of all the app's windows and dialogs (`root`, `interactive_only`, `max_nodes`, `max_depth`) |
 | `ui_find` | elements matching a selector, each with its stable selector |
 | `ui_describe` | relations of one element: path, label, siblings, children, actions, selector |
-| `ui_act` | `click`, `set_value`, `select` (with `value` = option text), `check`, `uncheck`, `toggle`, `expand`, `collapse`, `focus`, `scroll_into_view`, `set_range`, `close`, `menu`, `context_menu` (target + `value` = item path: opens its right-click menu by window message, no mouse), `keys`, `type` (under `headless` posted to the control's window as `WM_CHAR` / `WM_KEYDOWN`: characters, `\n` = Enter, `\t` = Tab, `{F12}`; `keys` single keys only, chords need `keyboard`), `double_click`, `right_click` (always physical mouse input, refused under `headless`: prefer `click`, which goes through UIA, also for items a person double-clicks such as a start screen's tile, and `context_menu` for right-click menus; the tool description and `INSTRUCTIONS` tell the agent so); returns the change report; optional `expect` |
+| `ui_act` | `click`, `set_value`, `select` (with `value` = option text), `check`, `uncheck`, `toggle`, `expand`, `collapse`, `focus`, `scroll_into_view`, `set_range`, `close`, `menu`, `context_menu` (target + `value` = item path: opens its right-click menu by window message, no mouse), `keys`, `type` (under `no-input` posted to the control's window as `WM_CHAR` / `WM_KEYDOWN`: characters, `\n` = Enter, `\t` = Tab, `{F12}`; `keys` single keys only, chords need `keyboard`), `double_click`, `right_click` (always physical mouse input, refused under `no-input`: prefer `click`, which goes through UIA, also for items a person double-clicks such as a start screen's tile, and `context_menu` for right-click menus; the tool description and `INSTRUCTIONS` tell the agent so); returns the change report; optional `expect` |
 | `ui_menu` | read a native menu bar or submenu without opening it |
 | `ui_wait` / `ui_verify` | wait for / check states by reading the tree |
 | `ui_read` | full text of an element |
@@ -146,7 +146,7 @@ mouse; `uiagent mcp-config --background` prints that entry ([docs/background.md]
 | `ui_note_online` | write a web research topic with its sources (URL, date, short facts), all `unverified` |
 | `ui_note_project` | write entries of a Project profile (what one Project contains), kept apart from the app's knowledge |
 | `ui_log` | the agent's own run notes into the sanitized run log: `plan`, `step`, `finding`, and a final `result` (ok or not, and why); nothing happens in the app |
-| `ui_policy` | `headless` (default), `keyboard`, `mouse` |
+| `ui_policy` | `no-input` (default), `keyboard`, `mouse` |
 | `ui_screenshot` | **last resort**: PNG rendered off-screen (PrintWindow) for controls the tree does not expose |
 
 ### A snapshot (Eclipse "New Java Project" wizard, `interactive_only`)
@@ -190,14 +190,16 @@ Attributes: `name id class value role help label text title accel`.
 
 | Policy | Allowed | Use |
 |---|---|---|
-| `headless` (default) | UIA patterns, window messages | everything that the tree supports; nobody's mouse or focus is touched |
+| `no-input` (default) | UIA patterns, window messages | everything that the tree supports; nobody's mouse or focus is touched |
 | `keyboard` | + bring window to front, keystrokes | controls without patterns, shortcuts |
 | `mouse` | + click at an element's centre (from the tree, never from pixels) | last resort for custom-drawn controls |
 
 Every result says which method was used (`invoke`, `value`, `toggle`, `native_menu:wm_command`, `wm_char`, `input:keyboard`, ...).
 
-To forbid physical input on a PC, set `UIAGENT_MAX_POLICY` (e.g. `headless`): `ui_policy` and any action above it
-are refused before anything is touched. Studio passes it on to each chat's MCP server.
+To forbid physical input on a PC, set `UIAGENT_MAX_POLICY` (e.g. `no-input`): `ui_policy` and any action above it
+are refused before anything is touched. A value that is none of the three allows only `no-input`. Studio passes it on to each
+chat's MCP server. `headless`, the old name of `no-input`, still works everywhere; builds from before the new name ignore
+`no-input` in `UIAGENT_MAX_POLICY`, so there keep `headless`.
 
 A pattern call can succeed while the app ignores it (Excel's cells and its Save As file name box take `set_value`
 but keep their old data): use `type`, which posts the keystrokes as window messages, and check the value with
@@ -262,7 +264,7 @@ py -m uiagent mcp-config --strict --out uiagent-mcp.json   # copilot -p "..." --
 ```
 
 `snapshot` prints an app's accessibility tree in the terminal as an indented outline, one element per line
-(role, name, `#AutomationId`, value, states): headless, it only reads, never moves focus or input. Options:
+(role, name, `#AutomationId`, value, states). It only reads, never moves focus or input. Options:
 `--interactive` (only controls that act), `--root SELECTOR` (one subtree, e.g. `tab "Package Explorer"`),
 `--offscreen` (also elements outside the screen, such as an open menu's flyout), `--max-nodes N` (default 400;
 what is cut is announced). Every line without its `[ref]` is a selector for `find` and Scripts.
@@ -279,12 +281,12 @@ py -m uiagent call ui_act --action click --target e12
 py -m uiagent session detach
 ```
 
-`test` runs one Script headlessly and writes a sanitized run log (paths, user and host names, IPs, IDs and, with
+`test` runs one Script without Studio and writes a sanitized run log (paths, user and host names, IPs, IDs and, with
 `--strict`, UI text that may be data are replaced); on failure it prints a short failure report that is safe to
 read out. `report` rebuilds that report from the newest log. The MCP server writes the same log by default (one
 file per server under `%LOCALAPPDATA%\uiagent\logs`, `UIAGENT_LOG=off` to stop it), with the agent's own notes
 and verdict from `ui_log`; `mcp-config` gives Copilot CLI that server with strict mode and a redact file
-([docs/headless.md](docs/headless.md)).
+([docs/run-log.md](docs/run-log.md)).
 
 `run-script` runs a Script exported from Studio (one zip) without Studio: `--set NAME` picks one of its Parameter
 files, `--param k=v` (repeatable) overrides one value, `--json` prints the step events as JSON lines
@@ -316,12 +318,12 @@ The integration tests assert that the mouse never moves and no step falls back t
 - Only what the app exposes to UI Automation is visible. Custom-drawn canvases (e.g. some
   editor surfaces) need `keyboard`/`mouse` policy or the screenshot fallback. Eclipse's
   Java editor and Console are fine: they expose their whole text as a UIA Value, so
-  `recipes/eclipse_run_java_class.json` writes code, runs it and reads the output headlessly.
-- Headless menus need a native Win32 menu bar (Win32, MFC, WinForms `MainMenu`, SWT/Eclipse).
+  `recipes/eclipse_run_java_class.json` writes code, runs it and reads the output without input.
+- Menus read and fired without opening need a native Win32 menu bar (Win32, MFC, WinForms `MainMenu`, SWT/Eclipse).
   Ribbon and owner-drawn menus are reached through their UIA elements instead.
 - A snapshot costs about 1 ms per element of the whole app: a window with 5,000 elements takes about 5 s per read
   ([docs/limitations.md](docs/limitations.md)).
-- Physical input (keyboard/mouse policy) needs an unlocked session. Headless pattern calls do not depend on the screen, and `--background` runs work with the session locked (on your own desktop that is untested).
+- Physical input (keyboard/mouse policy) needs an unlocked session. Pattern calls do not depend on the screen, and `--background` runs work with the session locked (on your own desktop that is untested).
 - A non-elevated process cannot automate an elevated (administrator) app.
 - Full list of blocking points and GUI-map limits: [docs/limitations.md](docs/limitations.md).
 - See [ASSUMPTIONS.md](ASSUMPTIONS.md) for what the design bets on and the evidence.

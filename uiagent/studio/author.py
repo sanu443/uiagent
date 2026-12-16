@@ -1,6 +1,6 @@
-"""Headless Author client: drive Studio through its HTTP API, one person-like turn per call, with no browser; it
-starts the engine (studio/engine.py) when none is running. Made so that an agent (Claude Code) can play the Author end to end (docs/studio.md, "Driving Studio
-headlessly"). Standard library only; it uses only routes the Studio page uses.
+"""Author client: use Studio headless, through its HTTP API, one person-like turn per call; it starts the engine
+(studio/engine.py) when none is running. Made so that an agent (Claude Code) can play the Author end to end
+(docs/conversations.md). Standard library only; it uses only routes the Studio page uses.
 
   py -m uiagent author apps                                   registered apps
   py -m uiagent author projects [APP]                         the app's Projects (* = playground)

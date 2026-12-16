@@ -1,6 +1,6 @@
 {
   "name": "Eclipse: create a Java project",
-  "description": "File > New > Java Project, fill the wizard, finish, check the project shows in Package Explorer. Fully headless: no mouse, no keyboard, no screenshots.",
+  "description": "File > New > Java Project, fill the wizard, finish, check the project shows in Package Explorer. Input policy no-input: no mouse, no keyboard, no screenshots.",
   "params": {"project": "DemoProject"},
   "app": {"window": "Eclipse IDE", "process": "eclipse.exe"},
   "steps": [

@@ -115,7 +115,7 @@ docstring; that list is the reference.
 | File | Owns |
 |---|---|
 | `uiagent/studio/server.py` | HTTP routes (App Model export/import: `_model_export` and the `model/import` route, on `explore/exchange.py`), SSE streaming of chat and Script runs (`_run_steps`: step-list Scripts in-process; `_run_script`: Python Scripts as a subprocess), a chat turn (`_chat`, `_with_script`, `_take_script`, `_condense`), the injectable `backend_factory`, `conversation_factory` and `conversations` (else `default_factory` and the `CONVS` registry), host/header guard, `open_window` |
-| `uiagent/studio/engine.py`, `client.py` | The server as a process and the client of its API: [The engine and the commands](#the-engine-and-the-commands) |
+| `uiagent/studio/engine.py`, `client.py` | The server as a process and the client of its API: [commands.md](commands.md) |
 | `uiagent/studio/chats.py` | Chat store: `create`, `get`, `save`, `patch`, `delete`, `list_chats` (the app's or one Script's), `attach` / `detach_all` (move under a Script and back), `add_event` (provider event → transcript), `history`, `condense`, `extract_script`, `SUMMARY_SYSTEM` |
 | `uiagent/studio/scripts.py` | Script store: `list_scripts`, `get`, `save` (create when no id; always a new revision), `delete`, `values`, `save_values`, `code`, `revisions`, `revision`, `compare`, `rollback`, `publish`, `published`; Parameter files `sets`, `save_set`, `delete_set`, `set_values`; `local_dir` (this PC's data about a Script) |
 | `uiagent/studio/projects.py` | Projects: `list_projects`, `get`, `save` (import / rename / playground), `delete`, `playground`, `page` (`scripts_of`, `recent`); scope: `scoped` (the agent's Script → general or a Project's, with the marked Project Parameter), `project_param`, `context` (tells the agent the chat's Project); running: `run_body`, `form`, `from_values` / `by_path` (the run's target from the marked Parameter), `detect`, `shows`, `capability`, `open_in_app`, `start_command`, `restart`, `ensure_open`, `Ask` (a 409 question) |
@@ -224,7 +224,7 @@ A Script is a **step list** ([adr/0003](adr/0003-script-is-a-step-list.md)) in t
 ```
 
 - **Steps:** the Practice Runner's `do`s (`menu`, `context_menu`, `click`, `set_value`, `type` and `keys`
-  (keystrokes posted to the target's window, headless: `uiagent/keymsg.py`), `select`, `toggle`,
+  (keystrokes posted to the target's window, no real keyboard: `uiagent/keymsg.py`), `select`, `toggle`,
   `check`/`uncheck`, `expand`, `close`, `wait` with a `state`) plus `expect` (one condition, or `checks: [...]`);
   an action may carry recipe-style `expect` conditions checked right after it. States: exists, gone,
   enabled, disabled, checked, unchecked, selected, expanded, collapsed (and `value`). `timeout` per step or condition (default 10 s).
@@ -520,72 +520,10 @@ object with `start`, `send(text)` (yields provider events), `cancel`, `close`, `
 **Careful:** running a Script acts on the real app. A Script on the sample App Model drives whatever Eclipse
 is open on this PC.
 
-## Driving Studio headlessly (the Author client)
-
-`studio/author.py` (`py -m uiagent author …`) lets an agent such as Claude Code play the Author with no browser,
-one person-like turn per call, through the same routes the page uses. It is how the agent-authored-scripts
-spec proves the whole path end to end. It starts the engine itself when none is running:
-
-```powershell
-py -m uiagent author apps                             # registered apps;  projects APP  (* = playground)
-py -m uiagent author new eclipse --playground --provider copilot   # a Script chat on the Sandbox Project
-py -m uiagent author say "Make a Java project called ScriptDemo"   # streamed answer, tool lines, draft / approval
-py -m uiagent author approve                          # or deny; `approvals` lists the pending ones
-py -m uiagent author script                           # steps in plain words, revision, published; --code: Python
-py -m uiagent author test-run --param name=Demo       # each step, expected vs found on a failure
-py -m uiagent author say ""                           # a failed Test run waits in the chat: this sends it on
-py -m uiagent author publish
-```
-
-The client remembers the app, chat and Script in `author.json` in the Studio folder (`--state` to change it), so
-each call continues the same conversation; `use CHAT --app APP` resumes an older chat. `--json` after any command
-prints its result as one object (`say`: `text`, `script`, `approvals`, `events`; `test-run`: `steps`, `done`,
-`repair_chat`). Exit codes: 0 done, 1
-failed (a failed Test run, an HTTP error), 2 Studio asks the Author first (dangerous steps → `--confirm`, no
-playground or a real Project → `--real`, another Project open → `--switch open|restart|here`). A tool line shows the tool's input even when the
-provider sends it only with the call's first event (Copilot's ACP). The rule for a
-fair test: say only what a person would say (the task, answers, corrections); never paste selectors or a Script.
-
 ## The engine and the commands
 
-**The engine** is Studio's server as a process (`studio/engine.py`): one per data folder, held by a lock. Commands use
-the running one, else start `uiagent studio --auto` (no window, outlives the command, output in `engine.log`) on port
-8770 (`UIAGENT_STUDIO_PORT`), or a free port when that is taken; `engine.json` says where. Opening Studio while an
-engine runs only opens a window on it, unless that engine is on the hidden desktop, where the user would not see what it
-starts: an idle one is ended and Studio takes its place, one in use is left alone and Studio says how to end it (exit 1;
-`server._replace`). A page that is on such an engine all the same asks about `already_open` like the commands, and
-`/api/pick` is refused there. The page holds `/api/engine` open as an EventSource, so the engine knows
-how many windows use it: `engine stop` asks first (exit 2, `--force`) while there is one, or when the user started
-this Studio. `--url` / `UIAGENT_STUDIO_URL` names another server; such an address is never started.
-
-**The commands** are `uiagent <group> <command>`, one module per group in `uiagent/commands/`. Every command with its options
-and exit codes is in [AGENT_MANUAL.md](../AGENT_MANUAL.md) (COMMAND REFERENCE, checked against the code by
-`tests/unit/test_manual.py`); this section says how they work.
-
-All of them (and `author`) take `--json` and exit with 0 done, 1 failed (also wrong usage), 2 a question to answer,
-naming the flag that answers it. A token comes from stdin, a hidden prompt or a named environment variable, never an
-argument. The sign-in console opens on the user's desktop (`providers.start_console`) wherever the engine runs.
-
-`chat`, `script` and `params` name the app and the chat or Script in every call, so several can be worked on at once;
-`author` remembers one chat. They share the code of a turn and a Test run (`author.Author`). `chat cancel` is for another
-terminal: it says whether an answer was in progress. `script save` needs no LLM: the JSON is the step list that
-`script show --out` writes, and each save is a revision. `params` refuses a name that the Script doesn't have (the API
-drops it) and stores each value as its kind holds it; `--default` is the scope's own default, `--default-here` this PC's
-choice, which wins. Approval requests of a `chat say` are answered with `author use CHAT --app APP`, then `author approve`.
-
-`operator run` is a normal run, never a Test run (that is `script test-run`). It prints each step as its event comes and
-turns Studio's refusals into an answer: 400 `errors` → exit 1 with one line per Parameter; 409 `danger` → `--confirm`;
-409 `project_open` → the `--switch` that can work. Names that are no Parameter are refused here (`params.typed`), since the
-API drops them. `operator run` and `python run` take `--background` (`commands.run_in_background`): they need the engine
-on the hidden desktop, and end by naming the apps that stay open there ([background.md](background.md)).
-
-**Adding a command:** the interface is described in `uiagent/commands/__init__.py`. Add `commands/<group>.py` with
-`register(group)`; nothing else lists it. Call the server with a literal template
-(`ctx.api.get("/api/apps/{}/projects", app)`). Test it through `tests/unit/commandline.py` (`Cli`).
-
-**The parity test** (`tests/unit/test_parity.py`, reading the sources with `routes.py`) compares the routes the page
-calls with those templates. A route without a command fails. Only `POST /api/pick` and `.../reveal` are exempt: they open
-a window for the user.
+Studio's server is a process of its own, the engine, and everything the page does is also a command: how that works and
+how to add one is in [commands.md](commands.md). Holding a Script chat by commands: [conversations.md](conversations.md).
 
 ## Exploration jobs and web research
 
@@ -745,7 +683,7 @@ decision through the API (header guard, unknown ids 404) letting the action run 
 Project is `sandbox` only while the app shows it (another Project or the app not running → `ask`); a Script chat of a
 playground Project Script inherits its Project; the brief has the agent explore a gap itself.
 
-`tests/unit/test_studio_author.py`: the headless Author client against the HTTP API (fake provider + fake app): a
+`tests/unit/test_studio_author.py`: the Author client against the HTTP API (fake provider + fake app): a
 chat on the playground yields a draft the client shows (tool line, streamed text, `script`), an Approval round
 trip, a failing Test run with expected/found put into the chat and sent on by `say ""`, the repair needing a
 passing run before Publish, Publish and the Run view list; every command in JSON; a named address that does not

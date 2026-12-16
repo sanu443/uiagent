@@ -1,6 +1,6 @@
 # Glossary
 
-The words uiagent's code, docs and tickets use for Exploration and the App Model. One or two sentences
+The words uiagent's code, docs and tickets use: Exploration, the App Model, Studio and how uiagent is run. One or two sentences
 each; the decisions behind them are in [docs/adr/](docs/adr/).
 
 | Term | Meaning |
@@ -39,6 +39,6 @@ each; the decisions behind them are in [docs/adr/](docs/adr/).
 | **Agent** | The injected LLM interface Exploration uses: Seed, Triage, Describe, Propose/Fix Capability. Absent → Survey only. |
 | **Headless** | Using uiagent without Studio's page: through its commands or another programmatic interface. Says nothing about where the app's windows are or whether the mouse is used. _Avoid_ for either of those: say Background run or Input policy. |
 | **Background run** | A run in which the app is on a hidden desktop, so its windows never appear on the user's screen. _Avoid_: headless run. |
-| **Input policy** | What an action may use: `no-input` (accessibility patterns and window messages only, the default), `keyboard` or `mouse`. The code still spells the first one `headless` until ticket 02 of `.scratch/exe-blackbox-tests/` is done. |
+| **Input policy** | What an action may use: `no-input` (accessibility patterns and window messages only, the default), `keyboard` or `mouse`. `headless`, the old name of `no-input`, is still read everywhere and never shown. |
 | **Black-box suite** | The tests that get only the built exe and its manual, and judge it by what the app shows and the files it leaves. Planned, not built. |
 | **Witness** | A second, read-only uiagent process that watches an app's accessibility tree during a run, so the run is not judged by its own report. Planned, not built. |

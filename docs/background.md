@@ -1,9 +1,9 @@
-# Background mode: apps on a hidden desktop
+# Background runs: apps on a hidden desktop
 
 Read this before changing or reusing `--background`. The code is `uiagent/background.py` (its docstring is the
 interface). `grep -rn background uiagent` finds its callers: the commands that take
 `--background`, the MCP server, sessions, and the Studio engine with what it starts. Why it exists:
-headless actions never take the mouse or focus, but the app's own windows still open on the user's screen.
+under the default input policy (`no-input`) no action takes the mouse or focus, but the app's own windows still open on the user's screen.
 
 ## How it works
 

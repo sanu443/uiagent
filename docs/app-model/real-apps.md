@@ -46,7 +46,7 @@ with `/x /p <workspace> <workspace>\salaries.xlsx` and waits for `ready: "#A1"`.
 (main, Insert and Data tab pages, Create Table, Sort, Sort Options), 10 actions, 2 Describe calls,
 77k tokens, 481 s. Practice then verified `sort-salary-largest-first` (select the Salary cell, Data tab,
 `button#SortDescendingExcel`) on its first attempt (18k tokens, 33 s), but only after three facts went on the
-Screen cards as constraints (the Sort dialog's lists can't be set headless; a cell is made active by
+Screen cards as constraints (the Sort dialog's lists can't be set without input; a cell is made active by
 `select dataitem#C2`, not by typing into the Name Box; the sort buttons change name with the cell type, so
 target their AutomationId). Before that, four Practice runs of 3 attempts each failed on exactly those
 (about 32k tokens each). Limits: `docs/limitations.md` (M8, E3).

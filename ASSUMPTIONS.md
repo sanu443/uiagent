@@ -6,21 +6,21 @@ What this project is betting on. Updated whenever evidence changes.
 - Status: holding (decided 2026-12-09 by Mihai: "base your work on existing projects")
 - Choice: pywinauto (6.5k stars, BSD-3, Python, `pip --user`, no admin). uiagent adds only the agent layer.
 - Evidence (GitHub API and code reading, 2026-12-09):
-  - vercel-labs/agent-desktop, 28.6k stars, Apache-2.0: headless UIA CLI with MCP. It refuses to open Eclipse's menu bar headless (POLICY_DENIED), its refs last one snapshot, and its output is ~21 KB of JSON for Eclipse. It's written in Rust.
+  - vercel-labs/agent-desktop, 28.6k stars, Apache-2.0: UIA CLI without input, with MCP. It refuses to open Eclipse's menu bar without input (POLICY_DENIED), its refs last one snapshot, and its output is ~21 KB of JSON for Eclipse. It's written in Rust.
   - CursorTouch/Windows-MCP, 12.7k stars, MIT: Click/Type resolve labels to screen coordinates and move the real mouse. PostHog telemetry is on by default. It needs Python 3.14+ and pulls in dxcam/pillow/fastmcp.
   - microsoft/UFO, 10.3k stars: full agent that needs its own LLM endpoint.
-  - pywinauto already implements headless Win32 menus (WM_INITMENUPOPUP + WM_COMMAND), UIA pattern actions, ComboBox selection and keyboard input.
+  - pywinauto already implements Win32 menus without input (WM_INITMENUPOPUP + WM_COMMAND), UIA pattern actions, ComboBox selection and keyboard input.
 - Implication if broken: the agent layer (snapshot, refs, selectors, recipes, MCP) is ~1.5k lines and only touches pywinauto through wrappers, so it could be moved onto another base.
 - Power Automate Desktop: ruled out by Mihai on 2026-12-15 ("not gonna be the right solution for us"). It is installed on this PC (Store package `Microsoft.PowerAutomateDesktop`) but was not tested. uiagent stays our own tool; ideas may be borrowed from Microsoft UFO² (`../ufo-eval/`).
 - Last checked: 2026-12-15
 
-## A2: UIA patterns can drive every control headlessly
+## A2: UIA patterns can drive every control without input
 - Status: broken, mitigated
 - Evidence: Eclipse's native menu bar ignores ExpandCollapse.Expand and blocks on Invoke without showing a menu. agent-desktop refuses the same action. Reading the HMENU (pywinauto Menu) and *posting* WM_COMMAND opened File > New > Java Project and Help > About without Eclipse taking the foreground.
 - Implication: classic menus go through the native channel (`menu` action). Owner-drawn or ribbon menus still need UIA elements or keyboard policy.
-- Right-click menus (2026-12-15, `context_menu`, ticket 03 of agent-authored-scripts): UIA has no pattern that opens one, but window messages do. Eclipse: `WM_CONTEXTMENU` to the Package Explorer tree opened the project's popup (`#32768`) with no foreground change; its HMENU listed the dynamic New submenu, and `WM_COMMAND` after Escape opened New > Folder (a Script step then created `docs`). Excel: its grid ignores `WM_CONTEXTMENU`, but the Apps key posted to the grid opened the cell menu in the UIA tree, and Invoke on "Insert..." opened the Insert dialog. Both headless; a control that reacts to neither message needs `keyboard` policy.
-- Excel (Microsoft 365, 2026-12-15, native client, `headless` policy, ticket 02 of agent-authored-scripts): the start screen's "Blank workbook" opened by Invoke, ribbon tabs switched by `select`, ribbon buttons, cells (`dataitem#A1`) and the Create Table dialog work through UIA. **A pattern call can succeed and do nothing**: ValuePattern `SetValue` on a cell shows the text in the UIA tree but the workbook never gets it (a formula stays text, Create Table finds an empty range, the cells are blank after any redraw); the Save As dialog's file name box takes `SetValue` (WM_SETTEXT) and still saves under the old name; selecting an item of the Sort dialog's combobox through SelectionItem changes the display, not the dialog ("All sort criteria must have a column specified"). What works headlessly is what a person's keyboard does, posted as window messages: `WM_CHAR` to the control's window (a cell after selecting it, the file name box), `WM_KEYDOWN` Enter/Tab/F12 (the `type` / `keys` actions under `headless`, `uiagent/keymsg.py`). A Script must therefore check values with `expect` (read back), and a check by the tree after an action that "worked" is not proof on such apps (the oracle checked the sort order and the saved file).
-- Windows 11 Notepad (WinUI 3, 2026-12-16, `headless`): the menu bar's `MenuBarItem` opens by UIA Expand with no focus, but the call returns only after about 2 s, so uiagent now waits up to 3 s more for a call still running (`actions.open_submenu`) and Script steps take the same drawn-menu path as `ui_act` (`PywinautoBackend.act`). The flyout's items appear under a `PopupHost` pane and Invoke works. The editor (`document "Text editor"`, RichEdit) takes ValuePattern writes, but for about 0.5 s after "Add New Tab" the tree still shows the old tab's editor, and a write then is lost; the Runner reads a written field back and writes again while it is empty (`Runner._rewrite_if_lost`). The editor reads line breaks back as `\r`.
+- Right-click menus (2026-12-15, `context_menu`, ticket 03 of agent-authored-scripts): UIA has no pattern that opens one, but window messages do. Eclipse: `WM_CONTEXTMENU` to the Package Explorer tree opened the project's popup (`#32768`) with no foreground change; its HMENU listed the dynamic New submenu, and `WM_COMMAND` after Escape opened New > Folder (a Script step then created `docs`). Excel: its grid ignores `WM_CONTEXTMENU`, but the Apps key posted to the grid opened the cell menu in the UIA tree, and Invoke on "Insert..." opened the Insert dialog. Both without input; a control that reacts to neither message needs `keyboard` policy.
+- Excel (Microsoft 365, 2026-12-15, native client, input policy `no-input`, ticket 02 of agent-authored-scripts): the start screen's "Blank workbook" opened by Invoke, ribbon tabs switched by `select`, ribbon buttons, cells (`dataitem#A1`) and the Create Table dialog work through UIA. **A pattern call can succeed and do nothing**: ValuePattern `SetValue` on a cell shows the text in the UIA tree but the workbook never gets it (a formula stays text, Create Table finds an empty range, the cells are blank after any redraw); the Save As dialog's file name box takes `SetValue` (WM_SETTEXT) and still saves under the old name; selecting an item of the Sort dialog's combobox through SelectionItem changes the display, not the dialog ("All sort criteria must have a column specified"). What works without input is what a person's keyboard does, posted as window messages: `WM_CHAR` to the control's window (a cell after selecting it, the file name box), `WM_KEYDOWN` Enter/Tab/F12 (the `type` / `keys` actions under `no-input`, `uiagent/keymsg.py`). A Script must therefore check values with `expect` (read back), and a check by the tree after an action that "worked" is not proof on such apps (the oracle checked the sort order and the saved file).
+- Windows 11 Notepad (WinUI 3, 2026-12-16, `no-input`): the menu bar's `MenuBarItem` opens by UIA Expand with no focus, but the call returns only after about 2 s, so uiagent now waits up to 3 s more for a call still running (`actions.open_submenu`) and Script steps take the same drawn-menu path as `ui_act` (`PywinautoBackend.act`). The flyout's items appear under a `PopupHost` pane and Invoke works. The editor (`document "Text editor"`, RichEdit) takes ValuePattern writes, but for about 0.5 s after "Add New Tab" the tree still shows the old tab's editor, and a write then is lost; the Runner reads a written field back and writes again while it is empty (`Runner._rewrite_if_lost`). The editor reads line breaks back as `\r`.
 - Last checked: 2026-12-16
 
 ## A3: UIA runtime ids identify an element across snapshots
@@ -35,10 +35,10 @@ What this project is betting on. Updated whenever evidence changes.
 
 ## A5: The agent never needs coordinates or screenshots
 - Status: holding for the tested flows
-- Evidence: the WinForms demo and Eclipse (create and delete project, wizard, dialogs, menus) run under the headless policy. The tests assert that the mouse never moved and that no step used input. Since 2026-12-09 also: writing code into the Eclipse Java editor (its ValuePattern), saving, Run As > Java Application and reading the Console (test_create_project_add_class_and_run_it_headless). Not yet tested: editors that expose no Value or Text pattern, drag and drop.
+- Evidence: the WinForms demo and Eclipse (create and delete project, wizard, dialogs, menus) run under input policy `no-input`. The tests assert that the mouse never moved and that no step used input. Since 2026-12-09 also: writing code into the Eclipse Java editor (its ValuePattern), saving, Run As > Java Application and reading the Console (test_create_project_add_class_and_run_it_without_input). Not yet tested: editors that expose no Value or Text pattern, drag and drop.
 - Last checked: 2026-12-09
 
-## A6: Headless actions keep working with the session locked (overnight runs)
+## A6: Actions without input keep working with the session locked (overnight runs)
 - Status: confirmed on the hidden desktop (`--background`), untested on the user's own
 - Why we believe it: pattern calls and posted window messages do not depend on the input desktop. On 2026-12-16 four Scripts and their Claude chats ran on Notepad++ and Eclipse while the session was locked (`.scratch/headless-parity/runs/09-agent-made-scripts.md`).
 - Last checked: 2026-12-16
@@ -130,7 +130,7 @@ What this project is betting on. Updated whenever evidence changes.
 - Bet: the MCP `INSTRUCTIONS` and the Copilot test prompt (`docs/prompts/copilot-test.md`) are enough for Copilot
   and Claude to call `ui_log` with a plan, their attempts and a final `result`, and the `ok=false` verdict says
   where they got stuck. That turns an agent run that "just gave up" into a report Claude can act on
-  (docs/headless.md).
+  (docs/run-log.md).
 - Evidence: unit tests on scripted calls only (`tests/unit/test_runlog.py`); no real agent run yet.
 - Implication if broken: without a verdict the report falls back to the last failed tool call, or to "no failure
   found" when no call failed; then the work-side prompt should make the verdict a required last step, or the
@@ -140,7 +140,7 @@ What this project is betting on. Updated whenever evidence changes.
 ## A17: Apps run and can be driven on a hidden Win32 desktop without the user noticing
 - Status: holds for Notepad++ 8.9.8.1, Eclipse 4.42 and a WinForms app (2026-12-15)
 - Evidence: `tests/integration/test_background.py`, from source and from the built exe: the Scripts passed on the hidden desktop while the foreground window was never the app's and the cursor never moved without input. UI Automation even listed top-level windows there while it returned none on the user's desktop (A9, seen again that day).
-- Implication if broken: `--background` (docs/background.md) is unusable for that app; run it on the user's desktop, still headless.
+- Implication if broken: `--background` (docs/background.md) is unusable for that app; run it on the user's desktop, still under `no-input`.
 - A locked session works too (A6), but focus and cursor can't be observed in one.
 - Not checked: apps started through COM or a broker, GPU-heavy apps.
 - Last checked: 2026-12-15

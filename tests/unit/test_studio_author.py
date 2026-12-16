@@ -1,4 +1,4 @@
-"""The headless Author client (uiagent/studio/author.py) against Studio's HTTP API, with the fake provider and the
+"""The Author client (uiagent/studio/author.py) against Studio's HTTP API, with the fake provider and the
 fake app the Scripts run on (scriptapp.py). Ticket 01 of agent-authored-scripts: a chat that yields a Script draft,
 an Approval round trip, a Test run with a failing step, Publish. The client remembers the chat between calls."""
 import json

@@ -137,3 +137,18 @@ def test_the_manual_needs_nothing_else():
     assert len(scripts) >= 2
     for s in scripts:
         SC.check_conditions(SC.normalize(s))
+
+
+def test_the_manual_opens_with_its_purpose_and_a_table_from_task_to_section():
+    title, what, *_ = re.split(r"^## ", MANUAL, flags=re.M)
+    assert "accessibility" in title                                     # what uiagent is for, before anything else
+    rows = [[c.strip() for c in r.strip("|").split("|")] for r in re.findall(r"^\|.*\|$", what, flags=re.M)][2:]
+    headings = re.findall(r"^##+ (.+)$", MANUAL, flags=re.M)
+    named = [s for r in rows for s in r[-1].split(", ")]
+    assert len(rows) >= 10 and [s for s in named if not any(h.startswith(s) for h in headings)] == []
+
+
+def test_the_manual_shows_the_lowest_input_policy_by_its_name_of_today():
+    """The old name is only said where the manual explains that it still works; `Headless` is another word."""
+    said = [x for x in MANUAL.splitlines() if re.search(r"`headless`|--policy headless|policy is headless", x)]
+    assert all("old name" in x for x in said) and len(said) == 1

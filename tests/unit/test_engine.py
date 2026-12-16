@@ -109,7 +109,7 @@ def test_a_second_studio_on_the_same_data_uses_the_running_engine(cli):
 
 @pytest.fixture
 def hidden(monkeypatch):
-    """Background mode's desktop for this test only."""
+    """The desktop of background runs, for this test only."""
     monkeypatch.setenv("UIAGENT_DESKTOP", f"uiagent-unit-{os.getpid()}")
     yield
     shutil.rmtree(B._records(), ignore_errors=True)

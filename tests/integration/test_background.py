@@ -1,4 +1,4 @@
-"""Background mode on real apps (UIAGENT_BACKGROUND=1): the app is on a hidden desktop, the foreground window is never
+"""Background runs on real apps (UIAGENT_BACKGROUND=1): the app is on a hidden desktop, the foreground window is never
 its and nothing but the person's mouse moves the cursor. `UIAGENT_EXE`: run the built exe instead of the source.
 Notepad++ and Eclipse are skipped when they are open: that copy is the user's."""
 import ctypes
