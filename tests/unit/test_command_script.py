@@ -163,6 +163,13 @@ def test_a_failed_test_run_is_repaired_and_needs_a_passing_run_before_publish(cl
     assert cli.json("script", "publish", app, sid)[1]["published"] == 2
 
 
+def test_a_script_with_a_check_nobody_knows_is_refused(cli, app, tmp_path):
+    f = tmp_path / "typo.json"
+    f.write_text(json.dumps({**TWO, "postcondition": [{"target": "tree", "conut": 99}]}), encoding="utf-8")
+    code, data = cli.json("script", "save", app, str(f))
+    assert code == 1 and "conut" in data["error"]
+
+
 def test_a_repair_chat_is_set_up_like_the_scripts_last_chat_unless_told_otherwise(cli, studio, app, saved):
     """The settings' provider (Copilot here) must not take over a Script that Claude wrote."""
     sid = saved(BROKEN)

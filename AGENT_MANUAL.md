@@ -1006,8 +1006,8 @@ Step kinds: `click`, `set_value`, `type` (keystrokes posted to the control's win
 `{F12}`), `keys` (`"down enter"`), `select`, `toggle`, `check`, `uncheck`, `expand`, `close`, `menu`
 (`value`: `File > Open...`), `context_menu`, `wait`, `expect`. States: `exists`, `gone`, `enabled`,
 `disabled`, `checked`, `unchecked`, `selected`, `expanded`, `collapsed`. `${name}` is a Parameter. A Script stops at the first failed step.
-The example is illustrative: the real control names come from `snapshot`. A Script's `expect` and `postcondition` know `state` and
-`value`, not the other keys of `ui_verify`. The conditions of `postcondition` are checked last and shown as steps of the run.
+The example is illustrative: the real control names come from `snapshot`. The checks of a Script (`expect`, `wait`, `postcondition`) take the keys of
+`ui_verify` (`count`, `name`, `value_contains`, ...); a key or state uiagent doesn't know is refused when the Script is saved. The conditions of `postcondition` are checked last and shown as steps of the run.
 
 Some text areas have no name of their own (Notepad++'s editor is `pane [class="Scintilla"]`): the text they hold is shown as their
 name. `type` into them works, `set_value` does not. To check the text: `pane[class="Scintilla"][name="..."]`. Windows leaves a single

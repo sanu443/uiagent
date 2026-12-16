@@ -93,6 +93,7 @@ def save(a: dict, script: dict, sid: Optional[str] = None, source: str = "user",
     """Validate and write a Script as its next revision (`source`: agent, user, rollback; `chat` that made it).
     Without `sid` it is new: its id comes from the title, never reusing a folder."""
     script = SC.normalize({k: v for k, v in script.items() if k != "id"})
+    SC.check_conditions(script)
     if sid is None:
         base = slug(script["title"])
         sid, n = base, 2

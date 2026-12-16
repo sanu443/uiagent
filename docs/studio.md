@@ -246,6 +246,10 @@ streams the events as SSE ([Running](#running)); the Backend comes from the serv
 the app's window/process (the Studio app's `window`/`process` fill in what the Script leaves out) and uses
 `explore.config.make_backend`; it raises `script.AppNotRunning` when the app isn't running.
 
+A check (`expect`, `wait`, an action's `expect`, `postcondition`) may carry the keys of `ui_verify` besides `state`
+(`script.CHECK_KEYS`). Saving refuses a key or state uiagent doesn't know (`check_conditions`); in a Script saved
+earlier that check fails the run, so nothing that was not evaluated counts as passed.
+
 **Generated Python** (`GET .../scripts/<id>/code`, "Show code"; also inside an [export](#export-and-import)) embeds the step list, with the
 app's window pattern and process filled in from the app's record (a Script's own `app` values win), and calls
 `uiagent.script.main`, so a terminal run attaches to the same app and goes through the same `run`:
