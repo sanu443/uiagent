@@ -10,3 +10,4 @@ uiagent/explore/uia_bridge/bridge.exe
 .build-venv/
 uiagent/_buildinfo.py
 .release/
+.measure-runs/

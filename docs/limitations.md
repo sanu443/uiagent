@@ -19,8 +19,13 @@ known cost or gap; **risk** = may misbehave, not proven either way. Evidence for
 ## Limits of the workflow
 
 **Speed and turns**
-- Every `act` takes at least two full snapshots (resolve + after). Resolving a missing target polls a
-  full snapshot every 0.25 s. About 0.4–0.7 s per snapshot on Eclipse (ASSUMPTIONS A4).
+- By default every `act` reads the whole app twice (resolve, and after the action for the change report). Resolving
+  a missing target polls a whole read every 0.25 s. About 0.4–0.7 s per read on Eclipse (ASSUMPTIONS A4).
+  `ui_act` with `changes: false` (`--no-changes`) skips the read after the action and its report; a ref from the last
+  snapshot is then read alone with its subtree, when its control has a runtime id of its own (Win32 menu bar items
+  have none: looked up in a whole read). Waits (`ui_wait`, `ui_verify`, `expect`) whose targets are all such refs
+  read only those controls; a ref that no longer answers, or a selector, reads the whole app. `ui_act` and waits by
+  selector always read the whole app, because their replies carry refs and only a whole read gives refs out.
 - **Apps with very many elements work, but the time of a step grows with the whole tree** (measured 2026-12-16 on a
   WinForms window with a long ListBox): the app's UIA provider needs about 1 ms per element, so a snapshot took about
   1.5 s at 1,100 elements and 4.5–6.5 s at 5,100; `ui_act` (two snapshots) 11 s and a Script's click + `expect`
@@ -28,8 +33,42 @@ known cost or gap; **risk** = may misbehave, not proven either way. Evidence for
   elements is the cost. uiagent's own work on a tree is near-linear (refs, map learning and diff together under
   0.5 s at 20,000 elements; `tests/unit/test_big_trees.py`). A Script step reads the app once before acting, and an
   `expect` that already holds reads it once. Toolkits that virtualize (WPF, WinUI, Excel's grid) expose only the rows
-  on screen, so a big document there is not a big tree. Not done: reading only the window or subtree a selector
-  starts from instead of the whole app, which is the next lever.
+  on screen, so a big document there is not a big tree.
+- **A Script step reads only the windows its selector names, on big apps** (`uiagent/scope.py`,
+  `PywinautoBackend.snapshot_scope`, `Runner.look`): when the target starts with `window "X"` (an exact name; no
+  `:nth`, `:visible`, `label` or `title` in that first step) and the app's last whole read had 1,000 elements or more,
+  a condition search finds every Window element of the app wherever UIA nests it, and only the windows named X are
+  read. The search still walks the whole app (measured 2026-12-16: 1.8 s beside a 5.7 s whole read at 5,000
+  elements, 0.5 of 0.7 s on Eclipse, 0.12 of 0.21 s on Notepad++), so smaller apps, and windows holding half the app
+  or more, are read whole. The answer is a whole read's: with several matches (their order may differ), a window
+  gone meanwhile or a selector that doesn't name its window, the step reads the whole app. A failed scoped step
+  reports the changes inside those windows and the open windows of a whole read. Practice keeps whole reads.
+- **Measured 2026-12-16** with `tests/integration/measure_reads.py` (median of 3, seconds, on its own hidden
+  desktop; the WinForms demo with 5,000 rows, Notepad++ and Eclipse on new settings/workspace). Before = branch
+  `http-api` at 8ae4ec2, after = this change. Each Script step runs as its own Script run, so a run's one-time cost
+  (reading the main window's menu, about 0.5 s on Notepad++) is in every step number; `close+expect` is mostly the
+  click itself (an Invoke that closes a modal box returns late), the same on every app.
+
+  | Case | demo 5,032 before → after | Notepad++ 71 | Eclipse 141 |
+  |---|---|---|---|
+  | one whole read | 5.4 | 0.17 → 0.14 | 0.58 → 0.42 |
+  | `ui_act` click by selector | 9.9 → 10.0; `changes: false` 4.6 | 0.64 → 0.60; 0.48 | 1.38 → 1.20; 0.77 |
+  | `ui_act` by ref (demo, Notepad++: click; Eclipse: focus) | 10.8 → 1.8 with `changes: false` | 4.1 → 1.8 | 3.2 → 2.7 |
+  | Script step + `expect` (menu Help > About, expect the box) | 10.9 → 6.3 | 1.26 → 1.18 | 2.0 → 1.5 |
+  | Script `wait` for the box's button | 5.2 → 1.6 | 0.91 → 0.75 | 1.1 → 0.7 |
+  | `ui_wait` (by selector, unchanged) | 5.2 → 4.7 | 0.22 → 0.18 | 0.79 → 0.54 |
+  | Script click + `expect` gone | 19.4 → 9.4 | 3.3 → 3.1 | 4.5 → 3.7 |
+
+  Only the demo's Script steps and the `changes: false` rows changed by design; the rest moves with the PC's load
+  (Eclipse's whole read itself went from 0.58 to 0.42 s). The by-ref rows were measured in one run (the baseline's
+  by-ref case was a menu bar item, which has no runtime id); the click (Notepad++'s tab, the demo's checkbox) and
+  Eclipse's focus take 1.5–2.5 s themselves. A Script step's first read stays whole (the size is known from it).
+- **UIA change events as a wake-up for waits and `tree --watch`: tried and rejected** (2026-12-16, on the hidden
+  desktop, StructureChanged, WindowOpened/Closed and Name/IsEnabled/IsOffscreen changes on the app's windows, About
+  box opened and closed by menu 5 times each). The WinForms demo raised events in 10 of 10 changes, 0.01–0.32 s
+  after the action; Notepad++ and Eclipse raised none in 10 of 10 (their UIA comes from Windows' Win32/MSAA proxy,
+  whose events did not reach the client there; cause inferred, not looked into). A wake-up that works for some apps
+  saves no read on the others, so waits and the watch keep polling.
 - **`uiagent tree`** (the whole tree as JSON; [tree.md](tree.md)), measured 2026-12-16 with the built exe on the hidden
   desktop: one read (`read_seconds`) of Notepad++ (71 elements, 29 KB of JSON) took 0.13–0.26 s, of Eclipse on a new
   workspace (141 elements, 64 KB; 179 with the New Project wizard open) 0.54–0.65 s alone and up to 1.2 s while another
