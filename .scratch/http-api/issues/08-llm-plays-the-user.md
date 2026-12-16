@@ -59,5 +59,5 @@ Notepad++ settings / new Eclipse workspace + configuration):
   transcript (fixed since) and I stopped the run; a rerun was refused by the session's permission classifier (budget
   of two runs). Box 2 and box 5 stay open for Notepad++ played: run `pytest tests/blackbox/test_llm.py::
   test_an_llm_plays_the_user_for_notepad_pp --llm` once.
-- **Real LLM calls: 26** = 2 user-side `claude -p` starts (Notepad++ played 1, Eclipse 1) + 24 provider turns (fixed run 1: 8; run 2: 8; a fixed run started by mistake through `-k notepad_pp` and stopped: 4; Notepad++ played: 2; Eclipse: 2), counted from the summary lines and the kept chats. A turn is one `claude -p` message (several model calls inside).
+- **Real LLM calls: 28** = 3 user-side `claude -p` starts (Notepad++ played 2: its try 1, and its try 2, which started before the stop and sent one message; Eclipse 1) + 25 provider turns (fixed run 1: 8; run 2: 8; a fixed run started by mistake through `-k notepad_pp` and stopped: 4; Notepad++ played: 2 + 1; Eclipse: 2), counted from the summary lines, the kept chats and transcripts. A turn is one `claude -p` message (several model calls inside).
 - Box 2 and box 5 are open for the Notepad++ half only (above). Kept transcripts of failed tries: `%TEMP%\uiagent-bb\1216-180307-20712`, `1216-180712-25524`, `1216-181558-6628` (the stopped Notepad++ run).
