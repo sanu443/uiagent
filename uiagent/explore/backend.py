@@ -142,18 +142,50 @@ def flatten(root: Node) -> Node:
 
 
 # ----------------------------------------------------------------- pywinauto
+SCOPE_FROM = 1000       # elements: from this size on a Script step reads only the windows its selector names
+
+
+def _window_sizes(root: Node) -> tuple:
+    """(elements in the tree, {runtime id of each window: elements in its subtree, itself included})."""
+    sizes: dict = {}
+    total = {}
+    order = list(root.walk())
+    for n in reversed(order):                   # children before parents
+        total[id(n)] = 1 + sum(total[id(c)] for c in n.children)
+        if n.role == "window" and n.runtime_id:
+            sizes[n.runtime_id] = total[id(n)]
+    return total[id(root)] - 1, sizes
+
+
 class PywinautoBackend:
     """Native UIA client (comtypes via pywinauto). Broken on PCs hit by A9: use BridgeBackend there."""
 
     def __init__(self, pid: int):
         self.pid = pid
+        self._whole, self._sizes = 0, {}        # the last whole read: its size, and each window's (by runtime id)
 
     def attach(self, pid: int) -> None:
         self.pid = pid
+        self._whole, self._sizes = 0, {}
 
     def snapshot(self) -> Node:
         from ..snapshot import app_root
-        return flatten(app_root(self.pid))
+        root = app_root(self.pid)
+        self._whole, self._sizes = _window_sizes(root)
+        return flatten(root)
+
+    def snapshot_scope(self, selector: str) -> Optional[Node]:
+        """Only the windows `selector` starts in (`uiagent/scope.py`), flattened like `snapshot`; None when only a
+        whole read can tell, or when it would not be cheaper: the last whole read had fewer than SCOPE_FROM elements
+        (finding the windows costs most of a whole read there), or those windows held half of it."""
+        from .. import scope
+        if self._whole < SCOPE_FROM:
+            return None
+
+        def worth(windows) -> bool:
+            return 2 * sum(self._sizes.get(w.runtime_id, 0) for w in windows) <= self._whole
+        root = scope.read(self.pid, selector, worth)
+        return None if root is None else flatten(root)
 
     def menu_items(self, window: Node) -> list:
         return native_menu_items(window.hwnd)

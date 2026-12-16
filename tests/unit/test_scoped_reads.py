@@ -126,3 +126,112 @@ def test_without_an_earlier_read_a_ref_is_looked_up_in_a_whole_read(monkeypatch)
     s = session()
     s.act("click", "e2", changes=False)
     assert app.whole == 1 and app.parts == [] and app.clicked == [(42, 1, 1)]
+
+
+# ------------------------------------------------------------------ Script steps: the windows a selector names
+from uiagent import scope  # noqa: E402
+from uiagent import script  # noqa: E402
+from uiagent.explore import backend as BK  # noqa: E402
+from uiagent.selector import select  # noqa: E402
+
+
+class WindowsApp(App):
+    """`App`, plus the condition search for windows (`snapshot.window_elements`) and a whole read counted in elements."""
+
+    def __init__(self, monkeypatch, now):
+        super().__init__(monkeypatch, now)
+        monkeypatch.setattr(SM.S, "window_elements", self.window_elements)
+        monkeypatch.setattr(SM.S, "process_name", lambda pid: "demo.exe")
+        self.searches = 0
+
+    def window_elements(self, pid):
+        self.searches += 1
+        out = []
+        for i, top in enumerate(self.now.children):
+            for n in top.walk():
+                if n.role == "window":
+                    alone = copy.copy(n)
+                    alone.children, alone.parent = [], None
+                    out.append((i, alone, False))
+        return out
+
+
+def numbered(r):
+    """Every element gets a runtime id of its own (UIA's identity), as a real read gives."""
+    for i, n in enumerate(r.descendants(), 1):
+        n.runtime_id = n.runtime_id or (42, i)
+    return r
+
+
+def big_app():
+    """A main window with 1,200 rows; an About box nested in it (UIA nests owned dialogs); a top-level Find window and
+    another window named Find nested in the main one (an MDI child, say)."""
+    rows = [("listitem", f"Row {i}") for i in range(1200)]
+    return numbered(root(
+        ("window", "Main", {"hwnd": 1}, [
+            ("list", "rows", {}, rows),
+            ("button", "OK", {"patterns": ("invoke",)}),
+            ("window", "About", {"hwnd": 2}, [("text", "demo 1.0"), ("button", "OK", {"patterns": ("invoke",)})]),
+            ("window", "Find", {}, [("edit", "", {"patterns": ("value",)}), ("button", "Close")]),
+        ]),
+        ("window", "Find", {"hwnd": 3}, [("text", "Find what:"), ("edit", "", {"patterns": ("value",)}),
+                                         ("button", "Next", {"patterns": ("invoke",)})]),
+    ))
+
+
+SELECTORS = ['window "About" >> button "OK"', 'window "About" > button "OK"', 'window "About" >> text',
+             'window "Find" >> button "Next"', 'window "Find" >> edit', 'window "Find" >> button',
+             'window "Main" >> button "OK"', 'window "Nope" >> button', 'window "About" >> button "Cancel"',
+             'button "OK"', 'window[name*="Abo"] >> button', 'window "About":nth(0) >> button "OK"',
+             'window "Find" >> edit[label="Find what"]']
+
+
+def ids(nodes):
+    return [n.runtime_id for n in nodes]
+
+
+def test_a_scoped_read_finds_what_a_whole_read_finds(monkeypatch):
+    app = WindowsApp(monkeypatch, big_app())
+    b = BK.PywinautoBackend(7)
+    whole = b.snapshot()
+    scoped_answers = 0
+    for sel in SELECTORS:
+        part = b.snapshot_scope(sel)
+        hits = scope.select_in(part, sel) if part is not None else None
+        if hits is not None:
+            scoped_answers += 1
+            assert ids(hits) == ids(select(whole, sel)), sel
+    assert scoped_answers == 7        # the rest: no named window, a window as big as half the app, or several matches
+
+
+def test_selectors_that_dont_name_their_window_exactly_are_not_scoped():
+    for sel in ('button "OK"', 'window[name*="Abo"] >> button', 'window "About":nth(0) >> button',
+                'window "About":visible >> button', 'pane "About" >> button', 'window[label="About"] >> button'):
+        assert scope.window_step(sel) is None, sel
+    assert scope.window_step('window "About" >> button "OK"') is not None
+
+
+def test_a_small_app_is_always_read_whole(monkeypatch):
+    WindowsApp(monkeypatch, numbered(main_window()))
+    b = BK.PywinautoBackend(7)
+    b.snapshot()
+    assert b.snapshot_scope('window "Main" >> button "Save"') is None
+
+
+def test_a_script_step_in_a_dialog_of_a_big_app_reads_only_the_dialog(monkeypatch):
+    app = WindowsApp(monkeypatch, big_app())
+    steps = [{"do": "wait", "target": 'window "Main" >> button "OK"'},          # the first read is whole
+             {"do": "click", "target": 'window "About" >> button "OK"',
+              "expect": [{"target": 'window "About" >> text', "name_contains": "1.0"}]}]
+    evs = list(script.run({"title": "t", "steps": steps}, {}, BK.PywinautoBackend(7), timeout=1, poll=0))
+    assert all(e["ok"] for e in evs if e["type"] != "start"), evs
+    assert app.whole == 1 and app.clicked and len(app.parts) == 2      # the click and its expect: About alone
+
+
+def test_a_failed_scoped_step_reports_the_open_windows_of_a_whole_read(monkeypatch):
+    WindowsApp(monkeypatch, big_app())
+    steps = [{"do": "wait", "target": 'window "Main" >> button "OK"'},
+             {"do": "click", "target": 'window "About" >> button "Cancel"'}]
+    evs = list(script.run({"title": "t", "steps": steps}, {}, BK.PywinautoBackend(7), timeout=0.2, poll=0))
+    bad = evs[-2]
+    assert not bad["ok"] and bad["change"][-1] == "open windows now: 'Main', 'Find'"
