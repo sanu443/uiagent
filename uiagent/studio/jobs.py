@@ -15,10 +15,12 @@ added app runs on a thread; its events stream to the page, which shows one progr
                                              use_open; {no_playground: {warning}} when it would start the app with the
                                              user's own settings, until confirm_real (`default_backend`)
     POST /api/apps/<id>/jobs/<jid>/cancel    a plan never runs; a running job stops after its current action
-    GET  /api/apps/<id>/jobs/<jid>/events    text/event-stream: every event so far, then live until the job ends
+    GET  /api/apps/<id>/jobs/<jid>/events    text/event-stream: every event so far (after the N-th: ?after=N or
+                                             Last-Event-ID; `id:` lines), then live until the job ends
 
 A job is `{id, app, kind, title, status, goal?, skip?, budget, estimate, line, created, report?, error?}`;
-`kind` is general | survey | focused | research; `status` awaiting_ok -> running -> done | failed | cancelled
+A job is a long operation in the shape of studio/operations.py with routes of its own (start = the OK, state, events,
+cancel); `kind` is general | survey | focused | research; `status` awaiting_ok -> running -> done | failed | cancelled
 (the research job of an app just added starts at once: adding it was the request). Events: `status {text}`, `progress {actions,
 budget, states}`, `done {ok, error?}`; each carries `line`, the one line the page shows.
 
@@ -234,9 +236,9 @@ class Jobs:
         if waiting:
             self.finish(job, "cancelled", f"{job.title}: cancelled")
 
-    def stream(self, job: Job, timeout: float = 3600):
-        """Every event so far, then each new one, until the job has ended."""
-        i, end = 0, time.time() + timeout
+    def stream(self, job: Job, timeout: float = 3600, after: int = 0):
+        """Every event after the `after`-th so far, then each new one, until the job has ended."""
+        i, end = after, time.time() + timeout
         while True:
             with self._cond:
                 while i >= len(job.events) and job.status in ("awaiting_ok", "running") and time.time() < end:
@@ -453,12 +455,10 @@ def route(h, a: dict, method: str, sub: list, q: dict) -> None:
         if rest == ["cancel"] and method == "POST":
             jobs.cancel(job)
             return h._json({"job": job.view()})
-        if rest == ["events"]:
-            h._sse_start()
-            for ev in jobs.stream(job):
-                if not h._sse(ev):
-                    return
-            return
+        if rest == ["events"]:                  # numbered and resumable as a long operation's (studio/operations.py)
+            from . import operations as OP
+            n = OP.after(h, q)
+            return OP.stream(h, jobs.stream(job, after=n), n + 1)
     raise KeyError("no such API: /api/apps/" + "/".join([a["id"]] + sub))
 
 

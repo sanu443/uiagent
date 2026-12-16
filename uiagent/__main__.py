@@ -10,7 +10,7 @@
   python -m uiagent run recipes/eclipse_new_java_project.json [--param project=Demo]
   python -m uiagent run-script create-a-project.uiagent-script.zip [--set NAME] [--param name=Demo] [--json] [--background]
                                                           # an exported Script (Studio: Export), no Studio needed
-  uiagent.exe run-py script.py [args]                     # run a Python Script file (how the exe runs them)
+  uiagent.exe run-py script.py [args] [--background]      # run a Python Script file (how the exe runs them)
   python -m uiagent author new eclipse --playground       # make a Script in a chat as the Author, no browser
   python -m uiagent author say "Make a Java project"      # (studio/author.py)
   python -m uiagent test excel/table-and-sort --start     # test run with a sanitized log (headless.py)
@@ -73,7 +73,7 @@ def parser() -> argparse.ArgumentParser:
     rs.add_argument("rest", nargs=argparse.REMAINDER, help="--set NAME, --param name=value, --json, --background")
     rp = sub.add_parser("run-py", help="run a Python Script file with the bundled uiagent (frozen exe)")
     rp.add_argument("file")
-    rp.add_argument("rest", nargs=argparse.REMAINDER)
+    rp.add_argument("rest", nargs=argparse.REMAINDER, help="the Script's own arguments, --background")
     for name, text in (("test", "run one Script without Studio, with a sanitized log and failure report (headless.py)"),
                        ("report", "the failure report of a sanitized run log"),
                        ("mcp-config", "Copilot CLI MCP config for uiagent with the sanitized log on"),
@@ -109,7 +109,7 @@ def main(argv=None):
         from .background import main as background_main
         return background_main(args[1:])
     a = parser().parse_args(args or ["studio"])
-    if a.cmd == "run-script" and "--background" in a.rest:     # attach to the app on the hidden desktop
+    if a.cmd in ("run-script", "run-py") and "--background" in a.rest:     # the run on the hidden desktop
         from . import background as B
         if not B.hidden():
             return B.run(args)

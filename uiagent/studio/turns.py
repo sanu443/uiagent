@@ -1,9 +1,10 @@
 """A chat turn that belongs to the engine, not to the request that started it (exe-blackbox-tests ticket 08).
 
-The server (`server.Handler._chat`) starts each turn in its own thread with a `Turn`: every event of the answer goes
-into the turn's buffer (`emit`), and any number of readers follow it from the start (`follow`): the request that sent
-the message, `GET .../chat/events` (`uiagent chat wait`), a reader that came back. A reader that goes away stops
-reading; the turn goes on. Only `POST .../chat/cancel` (`chat cancel`, the page's Stop) stops it.
+The server (`server.Handler._chat`) starts each turn in its own thread with a `Turn`, a long operation
+(studio/operations.py): every event of the answer goes into the turn's buffer (`emit`), and any number of readers
+follow it from any point (`follow`): the request that sent the message, `GET .../chat/events` (`uiagent chat wait`),
+`GET /api/operations/<id>/events`, a reader that came back. A reader that goes away stops reading; the turn goes on.
+Only cancel stops it: `POST .../chat/cancel` (`chat cancel`, the page's Stop) or `POST /api/operations/<id>/cancel`.
 
 How a turn ended is stored on its assistant message as `ended` (chats.py), and sent as `ended` of the last event,
 `done`:
@@ -21,7 +22,9 @@ turn (it was restarted). `Busy`: a second message to a chat that is still answer
 from __future__ import annotations
 
 import threading
-from typing import Iterator, Optional
+from typing import Optional
+
+from . import operations as OP
 
 ENDINGS = ("answered", "approval", "failed", "cancelled", "interrupted")
 
@@ -30,43 +33,23 @@ class Busy(RuntimeError):
     """A chat that is still answering gets no second message."""
 
 
-class Turn:
+class Turn(OP.Operation):
+    """A chat turn as a long operation (studio/operations.py, `kind` turn): its events, readers from any point, cancel
+    (the hooks the server adds stop the CLI conversation and deny a waiting Approval). Its state: `done` when it
+    answered or waits for an Approval, `failed`, `cancelled`; the result `{ended, stats}`."""
+    STATE = {"answered": "done", "approval": "done", "failed": "failed", "cancelled": "cancelled",
+             "interrupted": "failed"}
+
     def __init__(self, app_id: str, chat_id: str):
+        super().__init__("turn", f"chat {chat_id}", app_id)
         self.app_id, self.chat_id = app_id, chat_id
-        self.events: list = []
         self.ended: Optional[str] = None
-        self.cancelled = False
         self.lock = threading.RLock()          # the turn's message is changed by the turn and the approval watcher
-        self._cond = threading.Condition()
 
-    @property
-    def running(self) -> bool:
-        return self.ended is None
-
-    def emit(self, ev: dict) -> bool:
-        with self._cond:
-            self.events.append(ev)
-            self._cond.notify_all()
-        return True
-
-    def end(self, ended: str, stats: dict) -> None:
-        with self._cond:
-            self.ended = ended
-            self.events.append({"type": "done", "stats": stats, "ended": ended})
-            self._cond.notify_all()
-
-    def follow(self, start: int = 0) -> Iterator[dict]:
-        """Every event from `start`, waiting for the next until `done`."""
-        i = start
-        while True:
-            with self._cond:
-                while i >= len(self.events):
-                    self._cond.wait(1)
-                ev = self.events[i]
-            i += 1
-            yield ev
-            if ev.get("type") == "done":
-                return
+    def end(self, ended: str, stats: dict) -> None:       # noqa: D401 - how the turn ended, as its last event
+        self.ended = ended
+        self.emit({"type": "done", "stats": stats, "ended": ended})
+        super().end(self.STATE.get(ended, "done"), {"ended": ended, "stats": stats})
 
 
 def ending(m: Optional[dict]) -> Optional[str]:

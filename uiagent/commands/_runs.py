@@ -1,5 +1,7 @@
 """What every command that runs a step-list Script shares (`operator run`, `script test-run`, `author test-run`): send
-the run, print its steps as they come, and turn Studio's refusals into a question with its flag or an error."""
+the run, print its steps as they come, and turn Studio's refusals into a question with its flag or an error. `follow`:
+a run is a long operation of the engine (studio/operations.py); the command reads its events by id, and Ctrl+C cancels
+it (closing the command alone would not stop it). Also used by `python run`."""
 from __future__ import annotations
 
 from typing import Callable, Optional
@@ -17,6 +19,18 @@ def say_step(ctx, s: dict) -> None:
 
 def invalid(errors: dict) -> Failed:
     return Failed("these values can't run:\n" + "\n".join(f"  {k}: {v}" for k, v in errors.items()), errors=errors)
+
+
+def follow(ctx, started: dict, on_event: Callable[[dict], None]) -> str:
+    """Read the events of the operation the engine just started (`{id}` of a `wait: false` request) until it ends;
+    Ctrl+C cancels it. -> its id."""
+    oid = started["id"]
+    try:
+        ctx.api.follow("/api/operations/{}/events", oid, on_event=on_event)
+    except KeyboardInterrupt:
+        ctx.api.post("/api/operations/{}/cancel", oid)
+        raise
+    return oid
 
 
 def run_script(ctx, a, app: str, script: str, request: Callable[[], dict],
@@ -40,9 +54,10 @@ def run_script(ctx, a, app: str, script: str, request: Callable[[], dict],
         body = {**request(), "confirm": a.confirm, "switch": a.switch, "new_instance": a.new_instance,
                 "use_open": a.use_open}
         try:
-            ctx.api.stream("/api/apps/{}/scripts/{}/run", app, script, body=body, on_event=on)
+            started = ctx.api.post("/api/apps/{}/scripts/{}/run", app, script, body={**body, "wait": False})
         except ApiError as e:
             raise _refused(e) from None
+        data["operation"] = follow(ctx, started, on)
         done = data["done"]
         if not done.get("ok"):
             where = done.get("error") or (f"step {done['failed_step'] + 1}" if done.get("failed_step") is not None

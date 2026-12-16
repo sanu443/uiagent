@@ -114,7 +114,7 @@ def test_following_goes_on_when_the_stream_ends_before_the_job(cli, studio):
     """The engine ends a stream after an hour; the job may take longer."""
     jobs = studio.httpd.jobs
     real = jobs.stream
-    jobs.stream = lambda job: real(job, timeout=0.2)
+    jobs.stream = lambda job, **kw: real(job, **{**kw, "timeout": 0.2})
     gate = Gate(studio)
     jid = cli.json("explore", "plan", "fake", "--mode", "survey", "--yes")[1]["job"]["id"]
     threading.Timer(1.0, gate.open.set).start()
