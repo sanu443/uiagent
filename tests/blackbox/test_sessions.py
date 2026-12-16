@@ -63,7 +63,7 @@ def test_two_sessions_on_two_windows_and_one_killed_in_the_middle_of_a_call(box)
 
     closed = api.delete("/api/sessions/a")
     assert closed == {"closed": "a", "app_open": True}, closed
-    assert api.get("/api/sessions/a")["running"] is False
+    api.get("/api/sessions/a", ok=404)                                                     # closed: gone
 
 
 def test_a_registered_app_is_started_in_a_session(box):
