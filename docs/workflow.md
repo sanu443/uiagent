@@ -35,11 +35,13 @@ redirected stdin under code page 65001.
 1. **Resolve** the target (ref or selector): take a full snapshot and match it. Retry every 0.25 s
    until the timeout (default 5 s) runs out. With zero or several matches, the error lists the
    closest candidates with their selectors, so the model can fix the call itself.
+   With `changes=false` (`Session._locate`) a ref from the last whole read whose element has a runtime id of its own
+   is read alone with its subtree (`Session._ref_alone`, `snapshot.refresh`); anything else is resolved as above.
 2. **Guard**: a disabled element is refused, except for `focus`/`close`.
 3. **Perform**: `menu` goes through `nativemenu.invoke` (posted `WM_COMMAND`). A click on a menu-bar
    item, when the policy is `no-input`, lists the item's children instead of opening the menu. Every
    other action goes through `actions.*`: pattern first, then keyboard/mouse only if the policy allows.
-4. **Settle** (0.3 s), then snapshot again. The action already ran, so a read UIA fails for a moment while a
+4. **Settle** (0.3 s), then snapshot again (not with `changes=false`, which also skips steps 5 and 6). The action already ran, so a read UIA fails for a moment while a
    window opens or closes (COMError, e.g. Office's Backstage) is retried for up to 3 s (`AFTER_READ_SECONDS`), then
    reported as a change line ("could not be read after the action") instead of an error.
 5. **Report**: `diff(before, after)` gives `+` appeared, `-` gone, `~` changed. Rebuilt but identical
@@ -48,7 +50,8 @@ redirected stdin under code page 65001.
    interactive controls rendered (up to 80 nodes). The window is recorded in the GUI map as a screen,
    plus a transition: "this action, from that screen, opened this window". In parked mode it is
    moved off-screen.
-7. **Verify**: an optional `expect` list is polled by reading the tree.
+7. **Verify**: an optional `expect` list is polled by reading the tree. Conditions that are all on refs read only
+   their elements (`Session._refs_alone`); a ref that no longer answers, or a selector, reads the whole app.
 8. **Record**: if a recipe recording is running, the successful step is appended with its stable selector.
 
 The reply names the `method` used (`invoke`, `value`, `native_menu:wm_command`, `input:keyboard` …).
@@ -97,3 +100,4 @@ a recipe captures a whole task, which then runs without any model calls.
 | Change report noise | `session.diff`, `_sig`, `_nm` |
 | What a snapshot shows | `model.render`, `Node.is_interactive` / `is_interesting` |
 | Ref stability | `session.RefRegistry` (runtime id first, else position among look-alike siblings) |
+| Reading less than the whole app | `Session._ref_alone` (a ref), `uiagent/scope.py` + `PywinautoBackend.snapshot_scope` + `Runner.look` (a Script step's window); numbers in [limitations.md](limitations.md) ("Speed and turns"), harness `tests/integration/measure_reads.py` |

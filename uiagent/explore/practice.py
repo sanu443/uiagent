@@ -27,6 +27,7 @@ from __future__ import annotations
 import re
 import subprocess
 import time
+import weakref
 from pathlib import Path
 from typing import Optional
 
@@ -194,11 +195,15 @@ def _unreadable(e: Exception) -> bool:
 class Runner:
     """Deterministic runner of Capability steps on a Backend (Practice mode)."""
 
-    def __init__(self, backend, timeout: float = 10.0, poll: float = 0.25, deny=None):
+    def __init__(self, backend, timeout: float = 10.0, poll: float = 0.25, deny=None, scoped: bool = False):
         self.b, self.timeout, self.poll = backend, timeout, poll
         self.deny = deny            # compiled deny list: menu paths and controls Practice refuses (OK/Finish are allowed)
         self.seen_states: list = []
         self.main_hwnd = None
+        # scoped: a step reads only the windows its selector names when the Backend can (`look`); seen_states then
+        # misses the other windows, so Practice (which learns from them) keeps whole reads
+        self.scoped = scoped
+        self._partial = weakref.WeakSet()       # trees read by `look` that hold only some windows
 
     def main(self, root):
         if self.main_hwnd is None:
@@ -233,13 +238,50 @@ class Runner:
                 self.seen_states.append(sid)
         return root
 
+    def look(self, sel: str) -> tuple:
+        """(tree, matches of `sel` in it). With `scoped`, a Backend that has `snapshot_scope` may read only the windows
+        `sel` starts in: taken when it holds one match or none, which is then what a whole read finds
+        (`uiagent/scope.py`); otherwise the whole app is read (`snap`)."""
+        part = getattr(self.b, "snapshot_scope", None) if self.scoped else None
+        if part is not None:
+            from ..scope import select_in
+            try:
+                root = part(sel)
+            except Exception as e:  # noqa: BLE001 - an unreadable moment: the whole read below waits it out
+                if not _unreadable(e):
+                    raise
+                root = None
+            hits = select_in(root, sel) if root is not None else None
+            if hits is not None:
+                self._partial.add(root)
+                return root, hits
+        root = self.snap()
+        return root, select(root, sel)
+
+    def _hits(self, sel: str, root) -> tuple:
+        """`look`, or the matches in `root`, a tree read just now for this selector."""
+        if root is None:
+            return self.look(sel)
+        return root, select(root, sel)
+
+    def report(self, before, after) -> list:
+        """`report` for a failed step. Two trees of the same windows (`look`) give their changes, and the open windows
+        of a whole read; a whole and a partial tree can't be compared: only the open windows."""
+        if (before in self._partial) == (after in self._partial):
+            out = report(before, after)
+            if after not in self._partial:
+                return out
+            now = self.snap()
+            return out[:-1] + report(now, now)[-1:]
+        now = self.snap()
+        return report(now, now)
+
     def find(self, sel: str, timeout: Optional[float] = None, root=None):
-        """The first match and its tree; `root`: a tree read just now, searched first (a read costs about 1 ms per
-        element in the app, the main cost of a step)."""
+        """The first match and its tree; `root`: a tree read just now for `sel`, searched first (a read costs about 1 ms
+        per element in the app, the main cost of a step)."""
         end = self.b.now() + (self.timeout if timeout is None else timeout)
         while True:
-            root = root or self.snap()
-            hits = select(root, sel)
+            root, hits = self._hits(sel, root)
             if hits:
                 return hits[0], root
             if self.b.now() >= end:
@@ -258,8 +300,8 @@ class Runner:
             raise StepFailed(bad, [])
         end = self.b.now() + (self.timeout if timeout is None else float(timeout))
         while True:
-            root = root or self.snap()
-            if _state_of(select(root, sel), {**cond, "state": state}) is None:
+            root, hits = self._hits(sel, root)
+            if _state_of(hits, {**cond, "state": state}) is None:
                 return True
             if self.b.now() >= end:
                 return False
@@ -268,7 +310,8 @@ class Runner:
 
     def run_step(self, step: dict) -> None:
         do = step.get("do")
-        before = self.snap()
+        # the tree before the step: the whole app for a menu, else what `look` reads for the step's target
+        before = self.snap() if do == "menu" or not step.get("target") else self.look(step["target"])[0]
         if do == "menu":
             path = step.get("value") or step.get("path")
             if self.deny is not None and self.deny.search(path or ""):
@@ -280,22 +323,22 @@ class Runner:
                 raise StepFailed(f"refused: context menu {path!r} is on the deny list", [])
             node, root = self.find(step["target"], step.get("timeout"), before)
             if node is None:
-                raise StepFailed(f"target not found: {step['target']}", report(before, root))
+                raise StepFailed(f"target not found: {step['target']}", self.report(before, root))
             if not hasattr(self.b, "context_menu"):
                 raise StepFailed("this Backend has no context menus", [])
             try:
                 self.b.context_menu(node, path)
             except LookupError as e:          # MenuError / ContextMenuError: no such item, disabled, nothing opened
-                raise StepFailed(str(e), report(before, self.snap())) from None
+                raise StepFailed(str(e), self.report(before, self.look(step["target"])[0])) from None
         elif do == "wait":
             if not self.wait(step["target"], step.get("state", "exists"), step.get("timeout"), before, **_more(step)):
                 raise StepFailed(f"timed out waiting for {step['target']} to be {step.get('state', 'exists')}",
-                                 report(before, self.snap()))
+                                 self.report(before, self.look(step["target"])[0]))
             return
         elif do in ACTIONS:
             node, root = self.find(step["target"], step.get("timeout"), before)
             if node is None:
-                raise StepFailed(f"target not found: {step['target']}", report(before, root))
+                raise StepFailed(f"target not found: {step['target']}", self.report(before, root))
             value = step.get("value")
             if do in ("check", "uncheck"):
                 value = "on" if do == "check" else "off"
@@ -304,7 +347,7 @@ class Runner:
             lab = label_of(node)
             if self.deny is not None and ACTIONS[do] == "invoke" and self.deny.search(lab) \
                     and not NEVER_IN_SURVEY.match(lab):              # OK/Finish/Apply: allowed in a Sandbox
-                raise StepFailed(f"refused: {lab!r} is on the deny list", report(before, root))
+                raise StepFailed(f"refused: {lab!r} is on the deny list", self.report(before, root))
             self.b.act(node, ACTIONS[do], value)
             if ACTIONS[do] == "set_value" and value:
                 self._rewrite_if_lost(step["target"], value)
@@ -320,7 +363,7 @@ class Runner:
         end = self.b.now() + self.timeout
         for _ in range(tries):
             self.b.sleep(self.poll)
-            hits = select(self.snap(), sel)
+            hits = self.look(sel)[1]
             if not hits or (hits[0].value or "") != "" or self.b.now() >= end:
                 return
             self.b.act(hits[0], "set_value", value)
