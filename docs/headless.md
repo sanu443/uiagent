@@ -24,4 +24,5 @@ which ships with the exe. To work on it, read the guide of your topic:
 | The manual: what it holds, its structure, the test that it names every command, option and MCP tool | [manual.md](manual.md) |
 | Run logs: `uiagent test`, `report`, `mcp-config`, what the sanitizer hides, the failure report | [run-log.md](run-log.md) |
 | Copilot: the CLI that comes with uiagent, and connecting it to a personal or company account (`provider connect`) | [copilot-cli.md](copilot-cli.md), [copilot-connect.md](copilot-connect.md) |
+| Testing the built exe as a black box: the suite, its groups, the Box and the Witness, adding a test | [blackbox-tests.md](blackbox-tests.md) |
 | Input policy: the three values and the cap of a PC | [README.md](../README.md#input-policy); code: `policy_name` and `check_cap` in `uiagent/actions.py` |

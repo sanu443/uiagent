@@ -25,4 +25,4 @@ packages = ["uiagent", "uiagent.commands", "uiagent.explore", "uiagent.studio"]
 "uiagent.studio" = ["static/*", "sample/**/*"]
 
 [tool.pytest.ini_options]
-testpaths = ["tests"]
+testpaths = ["tests/unit", "tests/integration"]   # tests/blackbox runs by name (docs/blackbox-tests.md)

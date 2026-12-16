@@ -501,7 +501,8 @@ last line then. It also ends when its output is closed.
 
 ### `find --window REGEX SELECTOR`, `describe --window REGEX SELECTOR`
 Controls matching a selector, each with its stable selector; `describe` adds its label, siblings,
-children and the actions it supports (JSON). Read-only.
+children and the actions it supports (JSON). Read-only. `find` with no match prints nothing (exit 0); `describe` with no match exits 1 and lists
+look-alike controls ("Did you mean"); a selector that can't be parsed exits 1 (`bad attribute at 6`).
 
 ### `menu --window REGEX ["File > Open"]`
 Reads a native menu bar or a submenu without opening it (JSON). Read-only.
@@ -700,7 +701,8 @@ In the examples `notepad` and `eclipse` are ids from `app list`, `new-tab` is a 
 Read an app's tree, run a Script or a recipe, write a failure report, serve MCP, open the GUI. None needs the engine.
 
 Exit 0: done. `test`, `run`, `run-script`: 0 passed, 1 a step failed, 2 nothing ran (Script or app not found, or a
-`::question` that a flag answers). `report`: 2 when there is no log. Reading commands: 1 when no window matches, 2 for wrong usage.
+`::question` that a flag answers). `report`: 2 when there is no log. Reading commands: 1 when no window matches, the selector is wrong, `describe` finds nothing or `menu` has no such
+item; 2 for wrong usage. `find` and `windows` that match nothing print nothing and exit 0.
 
 ```
 windows [FILTER] [--background]
