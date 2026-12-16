@@ -6,7 +6,7 @@ Shared decisions: [spec](../spec.md).
 
 **Blocked by:** 05, 07
 
-**Status:** ready-for-agent
+**Status:** ready-for-human (merged into http-api; one real Notepad++ run needs the user's OK, boxes 2 and 5)
 
 - [x] Fixed messages through the API: two conversations used in turn keep their own history, and one produces a Notepad++ Script
 - [ ] An LLM with only the build, the manual and a goal holds a conversation by id (at least two messages) through the API and publishes a Script, for Notepad++ and for Eclipse
