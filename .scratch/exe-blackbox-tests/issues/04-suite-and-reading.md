@@ -6,7 +6,7 @@ Shared decisions: [spec](../spec.md).
 
 **Blocked by:** 03 (The whole tree, and watching it)
 
-**Status:** ready-for-agent
+**Status:** done
 
 - [x] One command runs the suite on the built exe, and one option picks a group
 - [x] No test file imports uiagent, and a test fails if one does
