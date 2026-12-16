@@ -95,7 +95,7 @@ def test_run_starts_the_app_from_its_path_when_it_is_not_running_and_attaches_wh
     assert studio.pc.started == [r"C:\fake\fake.exe"] and evs[0] == {"type": "status", "text": "Started Fake"}
     assert evs[-1]["ok"] is True and projects(studio.pc.apps[-1]) == ["Alpha"]
     evs = run(studio, a, sid, {"values": {"name": "Beta"}})                   # now running: attach only
-    assert studio.pc.started == [r"C:\fake\fake.exe"] and evs[0]["type"] == "start"
+    assert studio.pc.started == [r"C:\fake\fake.exe"] and "already running" in evs[0]["text"] and evs[1]["type"] == "start"
     assert projects(studio.pc.apps[-1]) == ["Alpha", "Beta"]
 
 

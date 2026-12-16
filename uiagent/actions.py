@@ -385,6 +385,14 @@ def read_text(n: Node) -> str:
     return n.value if n.value else n.name
 
 
+def checked_text(n: Node, key: str) -> str:
+    """What the check `key` (name, value_contains, text_contains, ...) compares with, in a Script and in ui_verify alike:
+    a control that has no value counts with its text (an editor that shows its content as its name)."""
+    if key.startswith("name"):
+        return n.name or ""
+    return (n.value if key.startswith("value") and n.value is not None else read_text(n)) or ""
+
+
 def keys(n: Node | None, spec: str, policy: str = "keyboard") -> str:
     _need(policy, "keyboard", "sending keystrokes")
     if n is not None:

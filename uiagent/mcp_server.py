@@ -182,7 +182,8 @@ TOOLS = [
                 "user's approval first (it replays clicks).", _schema({"screen": S, "timeout": N}, ["screen"])),
     ("ui_batch", "Run several steps in one call and get one change report. Step format: "
                  "{\"do\": action|wait|expect|sleep, \"target\": selector, \"value\": ..., "
-                 "\"expect\": [checks], \"optional\": bool}. Stops at the first failure unless "
+                 "\"expect\": [checks], \"optional\": bool}; an expect step has \"checks\": [checks] instead. "
+                 "Nothing runs when a step is written wrong. Stops at the first failure unless "
                  "stop_on_error=false.",
      _schema({"steps": {"type": "array", "items": {"type": "object"}}, "stop_on_error": B}, ["steps"])),
     ("ui_park", "on=true moves the app's windows (and every dialog it opens later) off all "

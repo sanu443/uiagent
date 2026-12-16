@@ -66,3 +66,17 @@ def test_a_check_nobody_knows_is_refused_when_saved_and_fails_in_a_script_saved_
     ok, failed = run(*[s for s in steps if s["do"] != "click"] or [{"do": "select", "target": FINISH}],
                      postcondition=post or steps[-1].get("expect") or [])
     assert not ok and "not a check" in failed["found"]
+
+
+@pytest.mark.parametrize("cond, holds", [
+    ({"value": "my text"}, True), ({"value_contains": "TEXT"}, True), ({"text_contains": "my"}, True), ({"name": "my text"}, True),
+    ({"value": "other"}, False), ({"valeu": "my text"}, False)])
+def test_a_script_and_ui_verify_judge_a_check_alike(cond, holds):
+    """Notepad++'s editor has no value and shows its text as its name: ui_verify passed, the Script's run failed."""
+    from uiagent.model import Node
+    from uiagent.session import Session
+    tree = Node("app")
+    pane = tree.add(Node("pane", "my text", cls="Scintilla"))
+    cond = {"target": 'pane[class="Scintilla"]', **cond}
+    assert (SC._state_of([pane], cond) is None) is holds
+    assert Session(learn=False).check(cond, tree)[0] is holds

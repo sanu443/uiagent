@@ -114,3 +114,9 @@ def test_shipped_recipes_are_valid(path):
     from pathlib import Path
     root = Path(__file__).resolve().parents[2]
     assert R.validate(R.load(root / path)) == []
+
+
+def test_an_expect_step_without_checks_is_refused_before_anything_runs():
+    from uiagent import recipe as R
+    errs = R.validate({"steps": [{"do": "click", "target": "button"}, {"do": "expect", "target": "edit", "expect": [{}]}, {"do": "wait"}]})
+    assert len(errs) == 2 and "step 1" in errs[0] and "checks" in errs[0] and "target" in errs[1]

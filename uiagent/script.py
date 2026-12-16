@@ -447,6 +447,7 @@ def _state_of(hits: list, cond: dict) -> Optional[str]:
     bad = _bad_condition(cond)
     if bad:
         return bad
+    from .actions import checked_text
     state = cond.get("state", "exists")
     if "count" in cond:
         return None if len(hits) == int(cond["count"]) else f"{len(hits)} match"
@@ -467,7 +468,7 @@ def _state_of(hits: list, cond: dict) -> Optional[str]:
         if key not in cond:
             continue
         what = key.split("_")[0]
-        have, want = str({"name": n.name, "value": n.value, "text": n.text}[what] or ""), str(cond[key])
+        have, want = checked_text(n, key), str(cond[key])
         if not (want.lower() in have.lower() if key.endswith("_contains") else
                 re.search(want, have, re.I) if key.endswith("_matches") else have == want):
             return f"its {what} is {have!r}"

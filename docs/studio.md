@@ -332,7 +332,7 @@ before named sets becomes the Author set "Default".
    start it from its path (the server's `app_launcher(app)`, default `runs.launch`: the app's `exe`) and
    attach once it is up (the app's `start_timeout`, default 60 s; while it comes up any attach error counts as
    "not up yet": a just-started Excel failed its first UIA call with a COM error). The stream then begins with `status`
-   ("Started …").
+   ("Started …", or "… was already running").
 3. The step events stream; `done` carries `run`, the id of the record written on this PC
    (`<local_dir>/runs/<id>.json`: when, revision, published, set, values, `started_app`, per-step results
    with expected/found, `ok`, `failed_step`, `error`). A run that could not start is recorded too.

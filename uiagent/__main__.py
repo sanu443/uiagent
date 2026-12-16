@@ -38,9 +38,9 @@ def parser() -> argparse.ArgumentParser:
     """The commands of this file. The others have their own: `commands.parser(group)`, and `parser` / `*_parser` in
     headless.py, background.py and studio/author.py (tests/unit/test_manual.py reads them all)."""
     from . import commands
-    ap = argparse.ArgumentParser(prog="uiagent", epilog="Studio from the terminal (each has its own --help): "
+    ap = argparse.ArgumentParser(prog="uiagent", usage="uiagent COMMAND [ARGUMENTS]    (uiagent --help lists the commands)", epilog="Studio from the terminal (each has its own --help): "
                                                         + ", ".join(commands.names()))
-    sub = ap.add_subparsers(dest="cmd", required=True)
+    sub = ap.add_subparsers(dest="cmd", required=True, prog="uiagent")
     sub.add_parser("mcp").add_argument("--background", action="store_true",
                                        help="serve on the hidden desktop: the apps the agent starts are never on screen")
     w = sub.add_parser("windows")
@@ -104,7 +104,11 @@ def main(argv=None):
     if args[:1] == ["background"]:
         from .background import main as background_main
         return background_main(args[1:])
-    a = parser().parse_args(args or ["studio"])
+    ap = parser()
+    known = next(x.choices for x in ap._actions if isinstance(x, argparse._SubParsersAction))
+    if args and not args[0].startswith("-") and args[0] not in known:
+        ap.error(f"no command {args[0]!r}; there are: {', '.join([*known, *commands.names()])}")
+    a = ap.parse_args(args or ["studio"])
     if getattr(a, "background", False) or (a.cmd == "mcp" and os.environ.get("UIAGENT_MCP_BACKGROUND")):
         from . import background as B
         if not B.hidden():

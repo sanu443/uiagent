@@ -662,6 +662,8 @@ class Handler(BaseHTTPRequestHandler):
         self._sse_start()
         if started:
             self._sse({"type": "status", "text": f"Started {a.get('name')}"})
+        else:                                           # it may hold what an earlier run or a chat left
+            self._sse({"type": "status", "text": f"{a.get('name')} was already running: the run uses it as it is"})
         if said:
             self._sse({"type": "status", "text": said})
         gone = False

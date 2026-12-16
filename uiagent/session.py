@@ -700,6 +700,10 @@ class Session:
     # --------------------------------------------------------------- verifying
     def check(self, cond: dict, tree: Optional[Node] = None) -> tuple:
         """Evaluate one expectation. Returns (ok, message)."""
+        from .script import CHECK_KEYS
+        unknown = [k for k in cond if k not in ("target", "state", "timeout", "say") + CHECK_KEYS]
+        if unknown:                                 # what is not understood must never count as passed
+            return False, f"{', '.join(map(repr, unknown))} is not a check uiagent knows: use state, {', '.join(CHECK_KEYS)}"
         tree = tree or self.snap()
         target = cond.get("target")
         try:
@@ -734,13 +738,7 @@ class Session:
             if key not in cond:
                 continue
             want = str(cond[key])
-            if key.startswith("text"):
-                have = A.read_text(n)
-            elif key.startswith("value"):
-                have = n.value if n.value is not None else A.read_text(n)
-            else:
-                have = n.name
-            have = have or ""
+            have = A.checked_text(n, key)
             ok = (have == want if op == "=" else want.lower() in have.lower() if op == "*="
                   else re.search(want, have, re.I) is not None)
             if not ok:
