@@ -67,7 +67,7 @@ builds its body with the key and nothing else. A new question is a row there and
 | `needs_project` | `POST /api/scripts/import` | `project_path` | a Project Script with no matching Project: its folder, as a query parameter. Data: the manifest's Project |
 | `needs_app_model` | `POST .../scripts/<sid>/runs/<rid>/repair` | none | repair needs the App Model: import or explore it, then ask again. Data: `true` |
 | `connected` | `POST /api/providers/copilot/connect` | `again` | Copilot is already connected: `again: true` connects another account or host. Data: the account. The body also has `answer: "--again"`, the command's flag |
-| `in_use` | `POST /api/engine/stop` | `force` | a Studio window is open, the engine is working, or the user started it: `force: true` stops it anyway. Data: `true`, with the engine info (`windows`, `busy`, `started_by`) |
+| `in_use` | `POST /api/engine/stop`, `POST /api/background/close` | `force` | stop: a Studio window is open, the engine is working, or the user started it: `force: true` stops it anyway. Data: `true`, with the engine info (`windows`, `busy`, `started_by`). Close: an app to close is in use (a running operation on it or with no known app, a running job, a session call on it in flight or given up on by a 504) or does not answer (`backgroundapps.in_use`): `force: true` closes it anyway. Data: `[why]` |
 
 The command line turns every 409 into exit 2 ([commands.md](commands.md)); with `--json` its object has the body's fields
 too, while `question` and `answer` there are the command's words and flag.
@@ -117,6 +117,12 @@ watch) is a **long operation**, held by the engine: `uiagent/studio/operations.p
   hook given after the cancel (`on_cancel`) runs at once.
 - **A final state.** `GET /api/operations/<id>`: `state` running, then `done` (it ran to its end; whether the Script passed
   is in `result`), `failed` (it broke off: `result.error`) or `cancelled`; `result` per kind (manual, "Long operations").
+- **Never run twice by a re-sent request.** A step-list Script run records `pid` (the app it works on), `key` (app and
+  Script) and `request_id` (the caller's own id for the request) on its `Operation`; the view shows `pid` and
+  `request_id`. `Handler._run_steps` answers a request whose `request_id` started an operation still kept
+  (`Operations.requested`) with that operation and starts nothing, and refuses a run of a Script whose run is `running`
+  (`Operations.running_with`: 400 with `operation`). `POST /api/background/close` refuses an app a running operation
+  uses (`studio/backgroundapps.py` `in_use`; [background.md](background.md#what-a-run-started)).
 - **Cancel** is the only way to stop one: `POST /api/operations/<id>/cancel` -> `{cancelled}` (false when it had ended). It sets
   `Operation.cancelled`, which the work checks between steps, and calls the hooks the work registered (`on_cancel`: kill a
   child process, deny a waiting Approval and stop the CLI conversation).
@@ -205,3 +211,6 @@ app)`), the `X-Studio` header, JSON, files, event streams (`stream`, `follow`); 
   read by its id, events from any point (`after`, `Last-Event-ID`), a run that survives its reader, cancel, the list and
   404; Script file runs (`POST /api/runs`: a broken Script fails at its step, `test`'s log and report, cancel kills the
   process, the already-open question); a chat turn as an operation. Jobs' numbered events: `test_studio_jobs.py`.
+- `tests/unit/test_run_safety.py`: a second run of a running Script refused, a run request sent again with its
+  `request_id` answered by its first run; `POST /api/background/close` refusing an app in use (a running run on it, a
+  session call in flight or given up on, an app that does not answer) unless `force`.

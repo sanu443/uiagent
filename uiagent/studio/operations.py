@@ -50,6 +50,9 @@ class Operation:
         self.started, self.ended_at = time.time(), None
         self._hooks: list = []
         self._cond = threading.Condition()
+        self.pid: Optional[int] = None          # the app process it works on, when known (background close asks first)
+        self.key: Optional[tuple] = None        # what it runs ((kind, app, script)): a second one is refused meanwhile
+        self.request_id: Optional[str] = None   # the caller's id for the request that started it (sent again: this one)
 
     @property
     def running(self) -> bool:
@@ -144,7 +147,7 @@ class Operation:
         return {"id": self.id, "kind": self.kind, "title": self.title, "app": self.app, "state": self.state,
                 "cancelled": self.cancelled, "result": self.result,
                 "events": self.dropped + len(self.events), "dropped": self.dropped,
-                "last": self.events[-1] if self.events else None,
+                "last": self.events[-1] if self.events else None, "pid": self.pid, "request_id": self.request_id,
                 "started": _when(self.started), "ended": _when(self.ended_at)}
 
 
@@ -200,6 +203,16 @@ class Operations:
         with self._lock:
             self._prune()
             return list(reversed(self._items.values()))
+
+    def running_with(self, key: tuple) -> Optional[Operation]:
+        """The running operation that runs `key` (a Script of an app), if any."""
+        return next((o for o in self.list() if o.running and o.key == key), None)
+
+    def requested(self, kind: str, request_id) -> Optional[Operation]:
+        """The operation of `kind` that a request with this `request_id` started, running or kept after its end."""
+        if not request_id:
+            return None
+        return next((o for o in self.list() if o.kind == kind and o.request_id == request_id), None)
 
 
 OPERATIONS = Operations()

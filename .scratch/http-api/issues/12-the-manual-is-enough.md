@@ -13,7 +13,7 @@ Shared decisions: [spec](../spec.md). Goal from the user (2026-12-16): an agent 
 - [x] Script steps an ECU-flashing app needs, if missing: a progress check (`range_value`), reading a value into the run's result, an optional step for a dialog that appears only sometimes; each test first on the fake app, documented with an example. If one is a large change, write it as a follow-up ticket instead and say so
 - [x] Exploration's default deny list covers flash/program/download/write/erase-type commands (or the manual says how to add them before a Survey)
 - [x] A worked example over HTTP from nothing to a published, background-run Script (Notepad++), in PowerShell, tested against the build (it runs as a black-box test)
-- [ ] Re-check: a fresh agent reading only the new manual repeats the plan of `manual-gaps.md`; no blocker left (its list appended to the Comments)
+- [x] Re-check: a fresh agent reading only the new manual repeats the plan of `manual-gaps.md`; no blocker left (its list appended to the Comments)
 - [x] (found by ticket 11) Over the API, `ui_start` / a session's start starts an app before "explore this app first?" is answered, and with the user's own settings: a ticket 11 test started Notepad++ with the user's settings on the hidden desktop and its exit rewrote `%APPDATA%\Notepad++\config.xml`. Make the API ask exactly as the commands do (explore-first, `${own_settings}` / `new_instance` profiles), test first, and say it in the manual
 - [x] Docs: the manual, `docs/api.md`, owning guides, file and test maps; coverage tests green
 
@@ -85,3 +85,33 @@ Decisions:
 - Checks (build of 4070eb1): `py -3 -m pytest tests/unit -q` 1136 passed; `py -3 -m pytest tests/blackbox -q` (no LLM
   group, the `example` group included) 112 passed, 8 deselected; `UIAGENT_BACKGROUND=1 py -3 -m pytest
   tests/integration/test_busy_click.py` passed. No LLM call. The re-check box stays open for the third manual-only read.
+
+### Orchestrator, 2026-12-17: the third manual-only read
+
+0 blockers ([../manual-gaps-3.md](../manual-gaps-3.md)): the plan works end to end from the manual alone. 6 places
+where the agent would act unsafely and 2 examples that fail as written; fixed in a third round (`http-api-12c`).
+
+**2026-12-17, implementer, third round (branch `http-api-12c`).** The 8 items of [../manual-gaps-3.md](../manual-gaps-3.md).
+
+Decisions:
+- Item 5 in code: `POST /api/background/close` asks 409 `in_use` (answered by `force`, nothing closed) while a running
+  operation uses one of the apps (`Operation.pid` of a step-list run; a run with no known app, a chat turn or a job
+  counts for every app), a session's call on it is in flight or got a 504 that no later call cleared (`relay.busy`), or
+  the app does not answer (`background.hung`, `IsHungAppWindow`). The command `background close` has no engine to ask and
+  is unchanged. The manual: check `GET /api/operations` and a read first, close by pid; the worked example does both.
+- Item 6 in code: a run of a Script that is `running` is refused (400 with `operation`); `request_id` on `POST
+  .../scripts/SCRIPT/run` makes a re-sent request answer the operation it started (while kept, 30 minutes) and start
+  nothing. The operation view shows `pid` and `request_id`. The manual's "A run request whose answer was lost" says when
+  to send again without one. Not added to `POST /api/runs` or Python runs (no device flow runs there today).
+- Items 1-4 in text: single-instance apps never get `new_instance` (the `already_open` row, RULES 5, Sessions); no flash
+  to learn a progress bar's scale; a 504 on an action is never re-sent, and waits are short repeated `call/ui_wait`.
+- Items 2, 7, 8: `$answers` starts empty in step 2 with `Send-Answered`; `confirm` goes into the one request after the
+  `danger` list is shown; step 4 answers `explore` and `new_instance` (safe: `-multiInst` profile); step 5 saves a new
+  revision when the Script exists, so the example runs again. The chat example asks for the `path` Parameter and Save
+  As, and checks the Parameter names from `form` before step 6.
+- Black box: `test_example.py` now runs the example a second time in the same Box beside a stand-in "user" Notepad++
+  (answered `already_open`, the stand-in untouched), and the chat example as printed with a fake `claude` that answers
+  the example's Script (no LLM), then steps 6 to 8.
+
+Checks (build of 2d600b1): `py -3 -m pytest tests/unit -q` 1142 passed; `py -3 -m pytest tests/blackbox -q` (no LLM
+group, `example` included) 113 passed, 8 deselected. No LLM call.

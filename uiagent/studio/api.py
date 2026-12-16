@@ -29,7 +29,7 @@ QUESTIONS = {
     "needs_project": Question("project_path", "an imported Project Script has no matching Project: its folder"),
     "needs_app_model": Question(None, "repair needs the App Model: import or explore it first"),
     "connected": Question("again", "Copilot is already connected: connect again"),
-    "in_use": Question("force", "the engine is in use (a window, work, or started by the user): stop it anyway"),
+    "in_use": Question("force", "the engine, or an app to close, is in use (a window, work, a busy app): go on anyway"),
 }
 
 
