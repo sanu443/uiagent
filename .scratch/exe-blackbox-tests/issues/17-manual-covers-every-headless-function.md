@@ -6,7 +6,7 @@ Shared decisions: [spec](../spec.md), in particular its amendment of 2026-12-16 
 
 **Blocked by:** None (can start immediately). Tickets that add commands later (03, 08, 13, 15, 16) must keep this test passing.
 
-**Status:** ready-for-agent
+**Status:** done
 
 - [x] A unit test lists every subcommand and option the CLI parser knows and every tool the MCP server lists, and fails for each one the manual doesn't name, with the missing names; exceptions are few and each has a reason
 - [x] Every command group the manual misses today is documented with its purpose, options, exit codes and an example; each MCP tool with its arguments
