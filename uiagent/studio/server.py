@@ -196,7 +196,7 @@ class Handler(BaseHTTPRequestHandler):
         n = int(self.headers.get("Content-Length") or 0)
         if not n:
             return {}
-        return json.loads(self.rfile.read(n).decode("utf-8"))
+        return json.loads(self.rfile.read(n).decode("utf-8-sig"))
 
     def _sse_start(self):
         self.send_response(200)
@@ -337,6 +337,8 @@ class Handler(BaseHTTPRequestHandler):
         if p == ["apps"] and method == "POST":
             b = self._body()
             return self._json(J.after_add(self, S.save_app(b), b))   # a new app: research + Survey (studio/jobs.py)
+        if p == ["apps"] and method == "GET":
+            return self._json({"apps": S.apps()})
         if p == ["apps", "sample"] and method == "POST":
             return self._json(S.add_sample())
         if len(p) >= 2 and p[0] == "apps":
@@ -346,6 +348,13 @@ class Handler(BaseHTTPRequestHandler):
                 S.delete_app(a["id"])
                 self._convs().reset(a["id"])
                 return self._json({"ok": True})
+            if not sub and method == "GET":
+                from ..explore import first as EF
+                return self._json({**a, "profile": S.profile(a), "explore_first": EF.state(a)})
+            if sub == ["profile"]:
+                if method == "POST":
+                    S.save_profile(a, self._body().get("profile"))
+                return self._json({"profile": S.profile(a), "path": str(Path(a["model_dir"]) / "profile.json")})
             if sub == ["model"]:
                 return self._json(S.model_summary(a))
             if sub == ["model", "export"]:

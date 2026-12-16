@@ -41,7 +41,7 @@ def slug(s: str) -> str:
 
 def _load(p: Path, default):
     try:
-        return json.loads(p.read_text(encoding="utf-8"))
+        return json.loads(p.read_text(encoding="utf-8-sig"))
     except (OSError, ValueError):
         return default   # missing or broken: rebuilt, never fatal
 

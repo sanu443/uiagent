@@ -184,6 +184,28 @@ def start_uri(uri: str) -> None:
     os.startfile(uri.strip().strip('"'))
 
 
+COMMAND_LINES = ("new_instance", "open_project")       # profile.json keys that are a command line: a list of strings
+
+
+def profile(a: dict) -> dict:
+    """The app's profile.json (in its model_dir): how it is started and explored; {} when it has none."""
+    prof = _read_json(Path(a["model_dir"]) / "profile.json", {})
+    return prof if isinstance(prof, dict) else {}
+
+
+def save_profile(a: dict, prof) -> dict:
+    """Write the app's profile.json (UTF-8, no BOM) -> the profile. A command line must be a list of strings, since
+    `${...}` is filled in per item."""
+    if not isinstance(prof, dict):
+        raise ValueError("profile must be one JSON object: {\"new_instance\": [...], \"deny\": \"...\", ...}")
+    for k in COMMAND_LINES:
+        if k in prof and not (isinstance(prof[k], list) and prof[k] and all(isinstance(x, str) for x in prof[k])):
+            raise ValueError(f"{k} is a command line as a list of strings, e.g. [\"${{app_exe}}\", \"-multiInst\"]")
+    Path(a["model_dir"]).mkdir(parents=True, exist_ok=True)
+    _write_json(Path(a["model_dir"]) / "profile.json", prof)
+    return prof
+
+
 def delete_app(app_id: str) -> None:
     """Forget the app in Studio. Its App Model folder and Scripts stay on disk."""
     from ..explore import first

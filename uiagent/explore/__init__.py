@@ -27,7 +27,7 @@ def load_profile(model: AppModel, profile) -> dict:
         return profile
     p = Path(profile) if profile else model.dir / "profile.json"
     try:
-        return json.loads(p.read_text(encoding="utf-8"))
+        return json.loads(p.read_text(encoding="utf-8-sig"))
     except (OSError, ValueError):
         return {}
 

@@ -15,7 +15,7 @@ def read_json(p: Path, default, wait: float = 1):
     end = time.monotonic() + wait
     while True:
         try:
-            return json.loads(p.read_text(encoding="utf-8"))
+            return json.loads(p.read_text(encoding="utf-8-sig"))
         except PermissionError:
             if time.monotonic() > end:
                 return default
