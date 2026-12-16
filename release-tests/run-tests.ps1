@@ -695,7 +695,7 @@ function Call-Tool([string]$session, [string]$tool, $arguments, [int]$timeout = 
     $r = Api "POST" "/api/sessions/$session/call/$tool" @{ args = $arguments; timeout = $timeout } ($timeout + 30)
     $d = $r.data
     $res = Get-Field $d "result"
-    $okRes = -not ($res -is [System.Collections.IDictionary] -and $res.Contains("ok") -and -not $res["ok"])
+    $okRes = -not ($res -is [System.Collections.IDictionary] -and @($res.Keys) -contains "ok" -and -not $res["ok"])
     Check ($r.status -eq 200 -and (Get-Field $d "ok") -eq $true -and $okRes) `
         "POST /api/sessions/$session/call/$tool $(ConvertTo-Json $arguments -Compress -Depth 5) works" "status $($r.status): $(Hide-Private $r.text)"
     return $res
@@ -1174,10 +1174,7 @@ try {
         $tested++
         [void]$script:Apps.Add([ordered]@{ app = $a.id; status = "tested"; reason = "" })
         if ($tested -eq 1) {
-            Say "uiagent"
             Run-Test "uiagent" "engine" "the engine starts from the copy on this run's hidden desktop and answers its API (api 1)" { Start-Engine } | Out-Null
-            Say ""
-            Say "$($a.title)"
         }
         Write-AppFiles $a
         Save-Guards $a
