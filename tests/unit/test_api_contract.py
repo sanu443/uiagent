@@ -22,6 +22,7 @@ EXPECTED = {
     "no_playground": "confirm_real",
     "real_project": "confirm_real",
     "already_open": "new_instance",          # "use_open" when the body says user_desktop
+    "explore_first": "explore",
     "needs_app": "app_path",
     "needs_project": "project_path",
     "needs_app_model": None,

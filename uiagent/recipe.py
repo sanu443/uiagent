@@ -41,7 +41,7 @@ def load(src) -> dict:
         return src
     p = Path(src)
     if p.exists():
-        return json.loads(p.read_text(encoding="utf-8"))
+        return json.loads(p.read_text(encoding="utf-8-sig"))
     return json.loads(src)
 
 

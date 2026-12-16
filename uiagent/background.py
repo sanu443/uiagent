@@ -452,7 +452,9 @@ def check_open(app: dict, new_instance: bool = False, restart: bool = False) -> 
 def start(app: dict, new_instance: bool = False, command: Optional[list] = None) -> None:
     """Start a registered app (app.json / Studio's entry) on this desktop, or raise: `AlreadyOpen`, or RuntimeError
     when it can't start. `new_instance`: the user's answer; the app's profile.json `new_instance` is then the command
-    line, when there is one. `command`: the command line that starts it on a Project."""
+    line, when there is one. `command`: the command line that starts it on a Project. With neither, the profile's
+    own-settings command line (`runs.own_settings`) when there is one: an app started in the background never takes
+    the user's settings when the profile says how not to (Notepad++ rewrites its config.xml when it ends)."""
     from .studio import runs
     from .studio.store import is_uri
     if hidden() and is_uri(app.get("exe") or ""):
@@ -460,8 +462,8 @@ def start(app: dict, new_instance: bool = False, command: Optional[list] = None)
                            "opens it on your desktop: it can't run in the background")
     check_open(app, new_instance)
 
-    if not command and new_instance:
-        command = runs.new_instance_command(app)
+    if not command:
+        command = runs.new_instance_command(app) if new_instance else runs.own_settings(app)
     runs.launch(app, command)
     save()
 

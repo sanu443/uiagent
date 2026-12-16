@@ -7,7 +7,8 @@ what an agent may explore.
   which commands and tools start work (so are asked), what is never asked, and where the answers are kept.
 - **Called by:** `commands/explore.py` (`first`, `ask_first`, `first_option`: `chat new`, `author new`, `call ui_start`;
   `explore first` shows and changes the answer), `mcp_server.py` (`ui_start`, `ui_attach`; `ui_explore` and `ui_learn` are
-  refused before a yes), `studio/jobs.py` (`GET` / `POST .../explore-first`), `studio/store.py` (a chat's system prompt).
+  refused before a yes), `studio/relay.py` (`ask_before_start`: a session's `start` is 409 `explore_first` until the body
+  says `explore`), `studio/jobs.py` (`GET` / `POST .../explore-first`), `studio/store.py` (a chat's system prompt).
 - **Checks:** `tests/unit/test_command_explore_first.py`, `tests/unit/test_mcp_explore_first.py`,
   `tests/integration/test_explore_first_background.py` (a real Claude chat after "no").
 

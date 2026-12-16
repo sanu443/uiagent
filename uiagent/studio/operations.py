@@ -124,6 +124,18 @@ class Operation:
             i = n
             yield n, ev
 
+    def so_far(self, after: int = 0) -> dict:
+        """The events after the `after`-th that are there now, without waiting: {state, events: [{id, event}], next (the
+        number to pass as `after` next time)}; a `gap` first as in `numbered`. The number is beside the event, never in
+        it: a chat's `script` event has an `id` of its own."""
+        with self._cond:
+            i, out = max(0, after), []
+            if i < self.dropped:
+                out.append({"id": self.dropped, "event": {"type": "gap", "missed": self.dropped - i, "first": self.dropped + 1}})
+                i = self.dropped
+            out += [{"id": n, "event": ev} for n, ev in enumerate(self.events[i - self.dropped:], i + 1)]
+            return {"state": self.state, "events": out, "next": self.dropped + len(self.events)}
+
     def follow(self, after: int = 0) -> Iterator[dict]:
         """`numbered` without the numbers."""
         return (ev for _, ev in self.numbered(after))
@@ -132,6 +144,7 @@ class Operation:
         return {"id": self.id, "kind": self.kind, "title": self.title, "app": self.app, "state": self.state,
                 "cancelled": self.cancelled, "result": self.result,
                 "events": self.dropped + len(self.events), "dropped": self.dropped,
+                "last": self.events[-1] if self.events else None,
                 "started": _when(self.started), "ended": _when(self.ended_at)}
 
 
@@ -272,6 +285,8 @@ def route(h, method: str, rest: list, q: dict) -> None:
     if not sub and method == "GET":
         return h._json(op.view())
     if sub == ["events"] and method == "GET":
+        if q.get("follow") == "0":                  # the events so far, as JSON, at once (a shell that polls)
+            return h._json(op.so_far(after(h, q)))
         return stream_op(h, op, after(h, q))
     if sub == ["cancel"] and method == "POST":
         return h._json({"cancelled": op.cancel(), "operation": op.view()})

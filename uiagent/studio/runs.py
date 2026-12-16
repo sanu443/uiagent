@@ -166,7 +166,8 @@ def launch(a: dict, command: Optional[list] = None) -> None:
 def open_app(a: dict, command: Optional[list] = None, new_instance: bool = False) -> None:
     """`launch`, and on the hidden desktop (the engine runs there) under the rules of a background run: an app open on the
     user's desktop raises `background.AlreadyOpen` unless `new_instance`, and what starts is remembered, so that
-    `uiagent background close` closes it."""
+    `uiagent background close` closes it. There, with no command line, it starts with the profile's own settings
+    (`background.start`)."""
     from .. import background as B
     if B.hidden():
         return B.start(a, new_instance, command=command)
@@ -292,10 +293,11 @@ class Recorder:
 
     def event(self, ev: dict) -> None:
         if ev["type"] == "step":
-            self.rec["steps"].append({k: ev[k] for k in ("index", "text", "ok", "seconds", "expected", "found")
-                                      if k in ev})
+            self.rec["steps"].append({k: ev[k] for k in ("index", "text", "ok", "seconds", "expected", "found",
+                                                         "skipped", "output") if k in ev})
         elif ev["type"] == "done":
-            self.rec.update(ok=ev["ok"], failed_step=ev["failed_step"], seconds=ev["seconds"])
+            self.rec.update(ok=ev["ok"], failed_step=ev["failed_step"], seconds=ev["seconds"],
+                            outputs=ev.get("outputs") or {})
 
     def discard(self) -> None:
         """Not a run after all (the user is asked something first): remove the record."""
@@ -310,9 +312,9 @@ class Recorder:
 
 def play(op, rec: Recorder, script: dict, values: dict, backend) -> tuple:
     """Run `script`'s steps as the long operation `op` (studio/operations.py): each event recorded and emitted, the
-    run stopped after its current step when `op` is cancelled (then a `done` that says `cancelled`). -> (done event,
-    the finished run record)."""
-    gen = SC.run(script, values, backend)
+    run stopped after its current step when `op` is cancelled (then a `done` that says `cancelled`); a step that waits
+    ends at once on the cancel. -> (done event, the finished run record)."""
+    gen = SC.run(script, values, backend, stop=lambda: op.cancelled)
     done = {}
     try:
         for ev in gen:

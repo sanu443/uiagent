@@ -4,6 +4,7 @@ No GUI and no LLM: the server runs on a free port against temp folders, the prov
 recorded CLI lines.
 """
 import json
+from pathlib import Path
 import re
 import queue
 import sys
@@ -400,3 +401,37 @@ def test_a_chat_read_while_it_is_being_replaced_is_read_whole(dirs, monkeypatch)
         return real(self, *args, **kw)
     monkeypatch.setattr(Path, "read_text", busy)
     assert CH.get(a, chat["id"])["id"] == chat["id"] and len(refused) == 3
+
+
+def test_an_app_and_its_profile_over_http(server):
+    """An agent with only HTTP registers an app, reads where its things are, and writes its profile.json (gap 1)."""
+    code, a = call(server, "POST", "/api/apps", {"name": "Notepad++", "exe": r"C:\npp\notepad++.exe"})
+    assert code == 200 and a["id"] == "notepad" and a["model_dir"] and a["docs_dir"]
+    code, listed = call(server, "GET", "/api/apps")
+    assert code == 200 and [x["id"] for x in listed["apps"]] == ["notepad"]
+    code, one = call(server, "GET", "/api/apps/notepad")
+    assert code == 200 and one["model_dir"] == a["model_dir"] and one["profile"] == {}
+    assert one["explore_first"] == {"app_model": False, "answer": None}
+    prof = {"new_instance": ["${app_exe}", "-multiInst", "-settingsDir=${own_settings}"], "deny": "(?i)flash"}
+    code, out = call(server, "POST", "/api/apps/notepad/profile", {"profile": prof})
+    assert code == 200 and out["profile"] == prof
+    assert json.loads((Path(a["model_dir"]) / "profile.json").read_text(encoding="utf-8")) == prof
+    assert call(server, "GET", "/api/apps/notepad/profile")[1]["profile"] == prof
+    assert call(server, "GET", "/api/apps/notepad")[1]["profile"] == prof
+    code, out = call(server, "POST", "/api/apps/notepad/profile", {"profile": ["not", "an", "object"]})
+    assert code == 400 and "object" in out["error"]
+    code, out = call(server, "POST", "/api/apps/notepad/profile", {"profile": {"new_instance": "notepad++.exe -x"}})
+    assert code == 400 and "new_instance" in out["error"]
+    assert call(server, "GET", "/api/apps/nobody")[0] == 404
+
+
+def test_a_byte_order_mark_is_accepted_in_a_json_file_and_a_body(server):
+    """Windows PowerShell 5.1 writes UTF-8 with a BOM (`Set-Content -Encoding utf8`): uiagent reads it (gap 14)."""
+    a = call(server, "POST", "/api/apps", {"name": "Vflash", "exe": r"C:\v\vflash.exe"})[1]
+    (Path(a["model_dir"]) / "profile.json").write_text('{"deny": "(?i)flash|löschen"}', encoding="utf-8-sig")
+    assert call(server, "GET", "/api/apps/vflash/profile")[1]["profile"] == {"deny": "(?i)flash|löschen"}
+    req = urllib.request.Request(server + "/api/apps/vflash/profile", method="POST", headers={
+        "X-Studio": "1", "Content-Type": "application/json"},
+        data='\ufeff{"profile": {"deny": "Ä"}}'.encode("utf-8"))
+    with urllib.request.urlopen(req) as r:
+        assert json.loads(r.read())["profile"] == {"deny": "Ä"}

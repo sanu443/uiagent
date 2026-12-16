@@ -25,7 +25,9 @@ DENY = re.compile(r"delete|remove|exit|quit|restart|switch workspace|install|upd
                   r"\brun\b|debug|launch|profile|refactor|rename|move|format|commit|push|send|submit|"
                   r"print|save|revert|reset|restore|apply|finish|discard|terminate|kill|perform|marketplace|"
                   r"log ?out|sign ?out|shut ?down|check for|software|license|register|import|export|"
-                  r"close all|replace", re.I)
+                  r"close all|replace|"
+                  # what writes to a device (ECU-flashing tools such as vFlash, ticket 12 of http-api)
+                  r"flash|program|download|upload|erase|\bwrite|burn|unlock|calibrat", re.I)
 NEVER_IN_SURVEY = re.compile(r"^(ok|finish|apply|apply and close|yes|save|done|create)$", re.I)
 SYSTEM_TITLES = re.compile(r"^(open|open file|save as|save|browse for folder|select folder|choose folder|"
                            r"print|page setup|font|color|colour|select an archive.*|destination selection)$", re.I)

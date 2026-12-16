@@ -7,6 +7,7 @@ or an imported App Model counts; notes an agent wrote, Scripts, documentation or
 **Starting work**, so asked:
     uiagent chat new / author new     unless the chat is about an existing Script (commands/explore.py, `first`)
     uiagent call ui_start             the same question, before anything starts
+    POST /api/sessions/NAME/start     409 `explore_first` until `explore` is given (studio/relay.py `ask_before_start`)
     MCP ui_start, ui_attach           never blocked: the reply carries `note`, which tells the agent to ask the user
 **Never asked**: running, testing, importing or saving a Script, everything about an existing Script or chat, Projects,
 reading windows. They work from what is there.

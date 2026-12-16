@@ -129,11 +129,14 @@ def _py_log():
 PLACEHOLDER = re.compile(r"\$\{(\w+)\}")
 ACTION_STEPS = ("click", "invoke", "set_value", "type", "keys", "select", "toggle", "check", "uncheck", "expand",
                 "close")
-STEPS = ACTION_STEPS + ("menu", "context_menu", "wait", "expect")
+STEPS = ACTION_STEPS + ("menu", "context_menu", "wait", "expect", "read")
+READS = ("value", "name", "text", "range_value")      # what a `read` step reads (`what`; default: value, else name)
 STATES = ("exists", "gone", "enabled", "disabled", "checked", "unchecked", "selected", "expanded", "collapsed")
 
 # What a check may say besides `target` and `state`: the keys of `ui_verify` (Session.check), on the first match.
-CHECK_KEYS = ("count", "name", "name_contains", "value", "value_contains", "value_matches", "text_contains")
+CHECK_KEYS = ("count", "name", "name_contains", "value", "value_contains", "value_matches", "text_contains",
+              "range_value", "range_at_least")
+NUMBER_KEYS = ("range_value", "range_at_least")         # a range control's value (a progress bar): a number
 
 
 def placeholders(obj) -> set:
@@ -161,16 +164,27 @@ def fill(obj, values: dict):
 def _conditions(step: dict) -> list:
     if step.get("checks"):
         return [dict(c) for c in step["checks"]]
-    return [{k: v for k, v in step.items() if k not in ("do", "say", "danger", "each", "expect", "checks")}]
+    return [{k: v for k, v in step.items() if k not in ("do", "say", "danger", "each", "expect", "checks", "optional")}]
 
 
 def _bad_condition(c: dict) -> Optional[str]:
     """Why `c` can't be checked, or None: what is not understood must never count as passed."""
     if c.get("state", "exists") not in STATES:
         return f"{c.get('state')!r} is not a check uiagent knows: `state` is one of {', '.join(STATES)}"
+    for k in NUMBER_KEYS:
+        if k in c and not _number(c[k]):
+            return f"{k} is a number (a progress bar's value: 100), not {c[k]!r}"
     unknown = [k for k in c if k not in ("target", "state", "timeout", "say") + CHECK_KEYS]
     return (f"{', '.join(map(repr, unknown))} is not a check uiagent knows: use `state`, "
             + ", ".join(f"`{k}`" for k in CHECK_KEYS)) if unknown else None
+
+
+def _number(v) -> bool:
+    try:
+        float(v)
+    except (TypeError, ValueError):
+        return False
+    return not isinstance(v, bool)
 
 
 def check_conditions(script: dict) -> None:
@@ -231,6 +245,13 @@ def opened(script: dict) -> dict:
             raise ValueError(f"step {i}: a context_menu step needs `value` (the item path, New > Folder)")
         if s["do"] in ("type", "keys") and not str(s.get("value") or ""):
             raise ValueError(f"step {i}: a {s['do']} step needs a `value` (the text, or the keys: enter, f12)")
+        if s["do"] == "read" and not re.fullmatch(r"\w+", str(s.get("as") or "")):
+            raise ValueError(f"step {i}: a read step needs `as`, the name of the value in the run's result (letters, "
+                             "digits, _)")
+        if s["do"] == "read" and s.get("what", "value") not in READS:
+            raise ValueError(f"step {i}: a read step's `what` is one of {', '.join(READS)}")
+        if s.get("optional") and not s.get("target"):
+            raise ValueError(f"step {i}: an optional step needs a `target`: it is skipped when that does not appear")
         if s["do"] != "menu" and not s.get("target") and not s.get("checks"):
             raise ValueError(f"step {i}: a {s['do']} step needs a `target` selector")
     post = script.get("postcondition") or []
@@ -377,8 +398,9 @@ def _text(v) -> str:
 
 
 def concrete(script: dict, values: Optional[dict] = None) -> list:
-    """The steps a run executes with `values` (postcondition last): placeholders filled, an `each` step once per
-    ticked item, a check step with a value set to tick or untick."""
+    """The steps a run executes with `values` (postcondition last): placeholders filled (in a `type` step a value's
+    `{` and `}` doubled, so it is typed as text, never as key names), an `each` step once per ticked item, a check
+    step with a value set to tick or untick."""
     script = opened(script)
     vals = coerce(script, values)
     out = []
@@ -387,6 +409,8 @@ def concrete(script: dict, values: Optional[dict] = None) -> list:
         items = [{**vals, each: x} for x in vals.get(each) or []] if each else [vals]
         for v in items:
             step = fill({k: x for k, x in s.items() if k != "each"}, v)
+            if s.get("do") == "type" and "value" in s:      # a value is text, never key names: its braces doubled
+                step["value"] = fill(s["value"], {k: _text(x).replace("{", "{{").replace("}", "}}") for k, x in v.items()})
             if step.get("do") in ("check", "uncheck") and "value" in step:
                 on = str(step.pop("value")).strip().lower() in TRUE
                 step["do"] = "check" if on == (s["do"] == "check") else "uncheck"
@@ -432,7 +456,10 @@ def say(step: dict, values: Optional[dict] = None) -> str:
             "uncheck": f"Untick {name}" + (f" if {val}, else tick it" if "value" in step else ""),
             "expand": f"Expand {name}", "close": f"Close {name}",
             "wait": f"Wait for {name}" + (" to close" if step.get("state") == "gone" else ""),
-            "expect": "Check that " + " and ".join(_cond_text(c) for c in _conditions(step))}.get(do, str(do))
+            "expect": "Check that " + " and ".join(_cond_text(c) for c in _conditions(step)),
+            "read": f"Read the {step.get('what') or 'value'} of {name} as {step.get('as')}"}.get(do, str(do))
+    if step.get("optional"):
+        text += " (if it appears)"
     if step.get("each"):
         text += f" (for each ticked ${{{step['each']}}})"
     return _shown(text, values)
@@ -483,8 +510,15 @@ def _state_of(hits: list, cond: dict) -> Optional[str]:
         return "it is not selected"
     if state in ("expanded", "collapsed") and n.expand != state:
         return f"it is {n.expand}" if n.expand else f"it can't be {state}"
-    for key in CHECK_KEYS:
+    for key in NUMBER_KEYS:
         if key not in cond:
+            continue
+        have = n.range_value
+        if have is None or not (float(have) >= float(cond[key]) if key == "range_at_least" else
+                                abs(float(have) - float(cond[key])) < 1e-9):
+            return f"its range_value is {have!r}" if have is not None else "it has no range_value (not a range control)"
+    for key in CHECK_KEYS:
+        if key not in cond or key in NUMBER_KEYS or key == "count":
             continue
         what = key.split("_")[0]
         have, want = str({"name": n.name, "value": n.value, "text": n.text}[what] or ""), str(cond[key])
@@ -498,7 +532,7 @@ def _state_of(hits: list, cond: dict) -> Optional[str]:
 def _await(runner, cond: dict, timeout: Optional[float]) -> None:
     b = runner.b
     end = b.now() + (runner.timeout if timeout is None else float(timeout))
-    root, hits = runner.look(cond["target"])
+    root, hits = runner.look(cond["target"], end)
     before = root
     while True:
         found = _state_of(hits, cond)
@@ -507,8 +541,8 @@ def _await(runner, cond: dict, timeout: Optional[float]) -> None:
         if b.now() >= end:
             want = cond.get("state", "exists") + "".join(f" with {k} {cond[k]!r}" for k in CHECK_KEYS if k in cond)
             raise _Mismatch(f"{cond['target']} {want}", found, runner.report(before, root))
-        b.sleep(runner.poll)
-        root, hits = runner.look(cond["target"])
+        runner._pause()
+        root, hits = runner.look(cond["target"], end)
 
 
 def _windows(change: list) -> str:
@@ -527,8 +561,24 @@ def _expected(step: dict) -> str:
     return f"{step['target']} exists (to {do} it)"
 
 
-def _do(runner, step: dict) -> None:
+def _read(runner, step: dict) -> dict:
+    """A `read` step: {as: the target's value} (`what`: value, name, text or range_value; default the value, else
+    the name, which is what a status text shows)."""
+    node, root = runner.find(step["target"], step.get("timeout"))
+    if node is None:
+        raise _Mismatch(f"{step['target']} exists (to read it)", "not found", runner.report(root, root))
+    what = step.get("what")
+    have = getattr(node, what) if what else (node.value if node.value not in (None, "") else node.name)
+    if node.password and what in (None, "value"):
+        raise _Mismatch(f"{step['target']} can be read", "it is a password field: its value is never read")
+    return {step["as"]: "" if have is None else str(have)}
+
+
+def _do(runner, step: dict) -> Optional[dict]:
+    """Run one step; a `read` step answers {name: value}."""
     from .explore.practice import StepFailed
+    if step["do"] == "read":
+        return _read(runner, step)
     # A plain wait (exists, gone) is the Runner's; any other is waited for as a check, whose failure says what was found.
     if step["do"] == "expect" or step["do"] == "wait" and (
             step.get("state", "exists") not in ("exists", "gone") or set(_conditions(step)[0]) - {"target", "state", "timeout"}):
@@ -544,11 +594,14 @@ def _do(runner, step: dict) -> None:
 
 
 def run(script: dict, values: Optional[dict], backend, *, timeout: float = 10.0,
-        poll: float = 0.25, diagnose: bool = False) -> Iterator[dict]:
+        poll: float = 0.25, diagnose: bool = False, stop=None) -> Iterator[dict]:
     """Run a Script with `values` on `backend`, yielding step events (see the module docstring).
     `diagnose`: a failed step also carries `screen`, the app's controls at that moment (runlog.screen_of), for
-    the log of `uiagent test` and failure report (docs/run-log.md)."""
-    from .explore.practice import Runner
+    the log of `uiagent test` and failure report (docs/run-log.md). `stop()`: true ends a waiting step at once, as
+    failed with `found: "cancelled"` (the run's cancel). The values `read` steps read are the `done` event's `outputs`
+    (and the step's `output`). An `optional` step whose target does not appear within its timeout is skipped
+    (`skipped: true`, ok)."""
+    from .explore.practice import Cancelled, Runner
     script = opened(script)
     vals = coerce(script, values)
     steps = concrete(script, vals)
@@ -556,12 +609,21 @@ def run(script: dict, values: Optional[dict], backend, *, timeout: float = 10.0,
     yield {"type": "start", "title": script["title"], "total": len(steps), "values": vals,
            "steps": [say(s) for s in steps]}
     runner = Runner(backend, timeout=timeout, poll=poll, scoped=True)   # no deny list: the user runs their own Script
-    failed = None
+    runner.stop = stop
+    failed, outputs = None, {}
     for i, step in enumerate(steps):
         t = time.perf_counter()
         ev = {"type": "step", "index": i, "text": say(step), "ok": True}
         try:
-            _do(runner, step)
+            if step.get("optional") and runner.find(step["target"], step.get("timeout"))[0] is None:
+                ev["skipped"] = True
+            else:
+                got = _do(runner, step)
+                if got:
+                    outputs.update(got)
+                    ev["output"] = got
+        except Cancelled:
+            ev.update(ok=False, expected=_expected(step), found="cancelled", change=[])
         except _Mismatch as e:
             ev.update(ok=False, expected=e.expected, found=e.found, change=e.change)
         except Exception as e:  # noqa: BLE001 - any Backend error fails the step, the run stops
@@ -574,7 +636,7 @@ def run(script: dict, values: Optional[dict], backend, *, timeout: float = 10.0,
         if not ev["ok"]:
             failed = i
             break
-    yield {"type": "done", "ok": failed is None, "failed_step": failed,
+    yield {"type": "done", "ok": failed is None, "failed_step": failed, "outputs": outputs,
            "seconds": round(time.perf_counter() - t0, 3)}
 
 

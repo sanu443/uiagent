@@ -441,3 +441,14 @@ def test_a_survey_waits_out_an_app_that_is_busy_for_a_moment(tmp_path):
 def test_a_survey_of_an_app_that_stays_busy_fails_in_words(tmp_path):
     with pytest.raises(_uia.NotAnswering, match="does not answer"):
         explore("fake", busy_app(10**6), models=tmp_path)
+
+
+def test_commands_that_write_to_a_device_are_never_fired(tmp_path):
+    """An ECU-flashing app (vFlash): a Survey must not flash, program, download to, erase or write the device
+    (ticket 12), with no profile at all."""
+    words = ("Flash", "Program ECU", "Download", "Erase Memory", "Write Data", "Reprogram", "Unlock ECU", "Burn")
+    app = FakeApp(main=main_window(), menus={f"Device > {w}...": w for w in words},
+                  dialogs={w: dialog(w, btn("Start")) for w in words})
+    rep = explore("fake", app, models=tmp_path)
+    assert not [f for f in app.fired() if f.startswith("Device >")]
+    assert {f"Device > {w}..." for w in words} <= {s["label"] for s in rep["skipped"]}

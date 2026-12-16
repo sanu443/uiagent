@@ -59,9 +59,10 @@ builds its body with the key and nothing else. A new question is a row there and
 |---|---|---|---|
 | `danger` | `POST .../scripts/<sid>/run` | `confirm` | steps the App Model marks dangerous; `true` runs them. Data: `[{index, text, why}]` |
 | `project_open` | `POST .../scripts/<sid>/run` | `switch` | another or an unknown Project is open: `open`, `restart` or `here`. Data: `{open, target, can_open, warning, unknown?, started?}` |
-| `no_playground` | `POST .../scripts/<sid>/run` (Test run), `POST .../jobs/<jid>/start` | `confirm_real` | there is no playground Project (or no settings of uiagent's own): `true` goes on. Data: `{warning}` |
+| `no_playground` | `POST .../scripts/<sid>/run` (Test run), `POST .../jobs/<jid>/start`, `POST /api/sessions/<name>/start` (an app that would start with the user's own settings) | `confirm_real` | there is no playground Project (or no settings of uiagent's own): `true` goes on. Data: `{warning}` |
 | `real_project` | `POST .../scripts/<sid>/run` (Test run) | `confirm_real` | a Test run on a real Project: `true` goes on. Data: `{warning}` |
-| `already_open` | `POST .../scripts/<sid>/run`, `POST .../script/run`, `POST .../jobs/<jid>/start`, `POST /api/sessions/<name>/attach` and `/start` (there `new_instance` goes inside `args`), `POST /api/runs` (with `background`: `use_open` answers too) | `new_instance` | the app is open on the user's desktop. On an engine on the hidden desktop `new_instance: true` starts a second copy there; with `user_desktop: true` in the body (the engine is on the user's desktop too) the field is `use_open` (work in the open copy). Data: `true` |
+| `already_open` | `POST .../scripts/<sid>/run`, `POST .../script/run`, `POST .../jobs/<jid>/start`, `POST /api/sessions/<name>/attach` and `/start` (`new_instance` inside `args` or at the top level), `POST /api/runs` (with `background`: `use_open` answers too) | `new_instance` | the app is open on the user's desktop. On an engine on the hidden desktop `new_instance: true` starts a second copy there; with `user_desktop: true` in the body (the engine is on the user's desktop too) the field is `use_open` (work in the open copy). Data: `true` |
+| `explore_first` | `POST /api/sessions/<name>/start` | `explore` | the app has no App Model and nobody answered "explore this app first?": `false` goes on without, `true` starts nothing (plan an Exploration). Remembered per app, as `POST .../explore-first`. Data: `{app, app_model}` |
 | `needs_app` | `POST /api/scripts/import` | `app_path` | no registered app matches the Script: the app's exe, as a query parameter. Data: the manifest's app |
 | `needs_project` | `POST /api/scripts/import` | `project_path` | a Project Script with no matching Project: its folder, as a query parameter. Data: the manifest's Project |
 | `needs_app_model` | `POST .../scripts/<sid>/runs/<rid>/repair` | none | repair needs the App Model: import or explore it, then ask again. Data: `true` |
@@ -71,13 +72,13 @@ builds its body with the key and nothing else. A new question is a row there and
 The command line turns every 409 into exit 2 ([commands.md](commands.md)); with `--json` its object has the body's fields
 too, while `question` and `answer` there are the command's words and flag.
 
-**"Explore this app first?" is not a 409.** It is a standing question with a route of its own:
+**"Explore this app first?"** is a standing question with a route of its own:
 `GET /api/apps/<id>/explore-first` gives `{app_model, answer}`; it is asked when `app_model` is false and `answer` is null, and
-answered with `POST /api/apps/<id>/explore-first {answer: "yes" | "no" | null}` (null forgets the answer). No route refuses
-work because of it: a client that starts work on an app (a chat, a run) reads it first, as the commands do
-(`commands/explore.py` `first`, which turns it into exit 2), and the MCP tools refuse on their side
-([app-model/explore-first.md](app-model/explore-first.md)). Decision of http-api ticket 01: turning it into a 409 on the
-chat and run routes would change what the page gets; that waits for a ticket that changes the page with it.
+answered with `POST /api/apps/<id>/explore-first {answer: "yes" | "no" | null}` (null forgets the answer). Only a session's
+`start` refuses work because of it: 409 `explore_first` until the request says `explore` (true or false) or the app has an
+App Model or an answer (http-api ticket 12, `relay.ask_before_start`). The chat and run routes don't: a client reads it
+first, as the commands do (`commands/explore.py` `first`, which turns it into exit 2), and the MCP tools refuse on their side
+([app-model/explore-first.md](app-model/explore-first.md)); a 409 there would change what the page gets.
 
 ## Event streams
 

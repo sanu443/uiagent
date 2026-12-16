@@ -65,7 +65,8 @@ def test_a_registered_app_is_started_once_and_attached(app):
     err, out = tool(app, "ui_start", app="npp")
     assert not err and json.loads(out)["started"] is True and json.loads(out)["pid"] == 50
     err, out = tool(app, "ui_start", app="Notepad++")            # its name works too; it runs now
-    assert not err and json.loads(out)["started"] is False and app.started == [NPP["exe"]]
+    # started with the profile's own-settings command line: in the background never the user's settings (ticket 12)
+    assert not err and json.loads(out)["started"] is False and app.started == [[NPP["exe"], "-multiInst"]]
 
 
 def test_an_app_the_user_has_open_is_a_question_and_nothing_starts(app, desks):  # noqa: F811
@@ -179,7 +180,7 @@ def in_chat(app, monkeypatch, tmp_path):
 
 def test_a_chat_starts_only_its_own_app(in_chat):
     err, out = tool(in_chat, "ui_start", app="calculator")
-    assert not err and in_chat.started == [NPP["exe"]]
+    assert not err and in_chat.started == [[NPP["exe"], "-multiInst"]]     # the profile's own settings (ticket 12)
 
 
 def test_in_a_chat_a_second_instance_needs_the_users_approval(in_chat, desks, tmp_path):  # noqa: F811

@@ -23,6 +23,7 @@ The API comes first, the command line second (`test_manual.py` `API_FIRST` check
 | THE ENGINE | Finding it (`engine.json`) or starting it (`engine start`), a first session in four calls |
 | THE CONTRACT | Requests, errors, the 409 questions and their fields, event streams, long operations; the helper `api` in PowerShell (`Invoke-RestMethod`) and Python (`urllib`) that every example calls; `client.py` and `Session` from source |
 | API REFERENCE | Every route, by task (below) |
+| WORKED EXAMPLE: NOTEPAD++ OVER HTTP | The whole flow in PowerShell through the API only: register, own settings, a session, a Script, Test run, publish, a published run. `tests/blackbox/test_example.py` runs its blocks as printed on the build, so an edit there must still run |
 | MCP TOOLS | A table of every tool by purpose; their arguments stay in COMMAND REFERENCE, `call` |
 | THE COMMAND LINE, SYNOPSIS, WORKED EXAMPLEs, COMMANDS | The commands as a convenience over the API, two complete runs with real output |
 | COMMAND REFERENCE | The lookup: per group a section with first a paragraph on what the group is for, then its exit codes, then a code block with each command's usage, what it does and an example. `call` holds every MCP tool with its arguments |

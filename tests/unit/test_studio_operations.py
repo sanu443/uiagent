@@ -336,7 +336,8 @@ def test_a_reader_that_gets_done_finds_the_turn_ended():
     turn.finish("answered", {"seconds": 1})
     assert turn.events.running_at == [("text", True), ("done", False)]
     assert list(turn.follow(0))[-1] == {"type": "done", "stats": {"seconds": 1}, "ended": "answered"}
-    assert turn.state == "done" and turn.result == {"ended": "answered", "stats": {"seconds": 1}}
+    assert turn.state == "done" and turn.result == {"ended": "answered", "stats": {"seconds": 1}, "script": None,
+                                                    "script_error": None, "text": "hi"}
 
 
 def test_a_reader_woken_by_done_never_sees_the_turn_running():
@@ -431,3 +432,59 @@ def test_two_first_requests_get_the_same_registry():
     for t in readers:
         t.join(5)
     assert len(got) == 2 and got[0] is got[1] is server.operations
+
+
+def test_a_running_operation_is_polled_without_a_stream_that_blocks(studio):
+    """A shell that times out (PowerShell) polls: the state with its newest event, and the events so far as JSON
+    (`follow=0`), which answers at once also while the run waits in a step (gap 5)."""
+    base, handed, srv = studio
+    gate = threading.Event()
+    srv.backend_factory = held(handed, gate)
+    a, sid = script(base)
+    oid = start(base, a, sid)["id"]
+    time.sleep(0.3)
+    t = time.time()
+    code, now = call(base, "GET", f"/api/operations/{oid}/events?after=0&follow=0")
+    assert code == 200 and time.time() - t < 2 and now["state"] == "running"
+    assert [e["id"] for e in now["events"]] == list(range(1, len(now["events"]) + 1)) and now["next"] == len(now["events"])
+    op = call(base, "GET", f"/api/operations/{oid}")[1]
+    assert op["state"] == "running" and op["last"] == now["events"][-1]["event"]
+    gate.set()
+    wait_state(base, oid)
+    rest = call(base, "GET", f"/api/operations/{oid}/events?after={now['next']}&follow=0")[1]
+    assert rest["state"] == "done" and rest["events"][-1]["event"]["type"] == "done" and rest["events"][0]["id"] == now["next"] + 1
+
+
+def test_a_runs_read_values_are_its_result_and_kept_in_its_record(studio):
+    """A `read` step's value is the run's `result.outputs` and stays in the run's record; a skipped optional step
+    says so (ticket 12: the value an ECU-flashing run reads at its end)."""
+    base, handed, srv = studio
+    a = new_app(base)
+    steps = CREATE["steps"] + [{"do": "click", "target": 'window "Up to date" >> button "OK"', "optional": True,
+                                "timeout": 1},
+                               {"do": "read", "target": 'treeitem "${name}"', "as": "made", "what": "name"}]
+    sid = call(base, "POST", f"/api/apps/{a['id']}/scripts", {"script": {**CREATE, "steps": steps}})[1]["id"]
+    op = wait_state(base, start(base, a, sid)["id"])
+    assert op["state"] == "done" and op["result"]["ok"] and op["result"]["outputs"] == {"made": "Alpha"}
+    run = call(base, "GET", f"/api/apps/{a['id']}/scripts/{sid}/runs/{op['result']['run']}")[1]
+    assert run["outputs"] == {"made": "Alpha"}
+    assert run["steps"][5]["skipped"] is True and run["steps"][6]["output"] == {"made": "Alpha"}
+
+
+def test_a_turns_result_names_the_script_it_saved_and_its_last_words(chats):
+    """Over HTTP the flow polls the turn: its result says how it ended, which Script it saved (or why not) and the
+    answer's text, so nobody has to read the stream (gap 9)."""
+    from .test_studio_chats import answer as answer_with
+    a = chats("POST", "/api/apps", {"name": "Fake"})[1]["id"]
+    cid = chats("POST", f"/api/apps/{a}/chats", {"provider": "claude", "for_script": True})[1]["id"]
+    chats.fake.turns.append(answer_with({"title": "Hello", "steps": [{"do": "click", "target": 'button "OK"'}]},
+                                        "Here it is."))
+    r = chats("POST", f"/api/apps/{a}/chat", {"chat_id": cid, "message": "make it", "wait": False})[1]
+    op = wait_state(chats.base, r["id"])
+    assert op["result"]["ended"] == "answered" and op["result"]["script"]["id"] == "hello"
+    assert op["result"]["script"]["revision"] == 1 and op["result"]["script_error"] is None
+    assert op["result"]["text"].startswith("Here it is.")
+    chats.fake.turns.append(answer_with({"title": "Bad", "steps": []}, "Again."))
+    r = chats("POST", f"/api/apps/{a}/chat", {"chat_id": cid, "message": "again", "wait": False})[1]
+    op = wait_state(chats.base, r["id"])
+    assert op["result"]["script"] is None and "steps" in op["result"]["script_error"]

@@ -24,6 +24,7 @@ QUESTIONS = {
     "no_playground": Question("confirm_real", "a Test run with no playground Project: run on a real one"),
     "real_project": Question("confirm_real", "a Test run on a real Project: run there anyway"),
     "already_open": Question("new_instance", "the app is open on the user's desktop (use_open when user_desktop)"),
+    "explore_first": Question("explore", "a session's start on an app with no App Model: explore it first (true) or not"),
     "needs_app": Question("app_path", "an imported Script's app is not registered: its exe"),
     "needs_project": Question("project_path", "an imported Project Script has no matching Project: its folder"),
     "needs_app_model": Question(None, "repair needs the App Model: import or explore it first"),

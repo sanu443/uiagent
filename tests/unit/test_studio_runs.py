@@ -226,3 +226,23 @@ def test_a_file_dialog_is_not_opened_where_nobody_sees_it(studio, monkeypatch):
     monkeypatch.setattr(S.subprocess, "run", lambda *a, **k: pytest.fail("a dialog on the hidden desktop"))
     code, err = studio("POST", "/api/pick", {"kind": "file"})
     assert code == 400 and "type the path" in err["error"]
+
+
+def test_on_the_hidden_desktop_a_run_starts_the_app_with_its_own_settings(tmp_path, monkeypatch):
+    """The engine's own start of an app that is not running (a run, a Test run) uses the profile's own-settings
+    command line on the hidden desktop: never the user's settings when the profile says how to avoid them (ticket 12)."""
+    from uiagent import background as BG
+    from uiagent.studio import runs as RR
+    (tmp_path / "profile.json").write_text(json.dumps({"new_instance": ["${app_exe}", "-settingsDir=${own_settings}"]}),
+                                           encoding="utf-8")
+    a = {"id": "npp", "name": "Npp", "exe": r"C:\npp\npp.exe", "model_dir": str(tmp_path)}
+    seen = []
+    monkeypatch.setattr(BG, "hidden", lambda: True)
+    monkeypatch.setattr(BG, "check_open", lambda app, new_instance=False: None)
+    monkeypatch.setattr(BG, "save", lambda: None)
+    monkeypatch.setattr(RR, "launch", lambda app, command=None: seen.append(command))
+    monkeypatch.setenv("UIAGENT_STUDIO_DIR", str(tmp_path / "studio"))
+    RR.open_app(a)
+    assert seen[0][0] == r"C:\npp\npp.exe" and "-settingsDir=" in seen[0][1]
+    RR.open_app(a, ["x.exe", "--project", "p"])                 # a Project's start command stays as it is
+    assert seen[1] == ["x.exe", "--project", "p"]
