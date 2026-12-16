@@ -19,7 +19,7 @@ Shared decisions: [spec](../spec.md).
 ## Comments
 
 **2026-12-16, built (branch `exe-blackbox-tests-06`).** Group `mcp`: `tests/blackbox/test_mcp.py`; guide: `docs/blackbox-tests.md` (Groups).
-Run: `py -3 -m pytest tests/blackbox --group mcp` (~10 min; Eclipse ~2 min of it).
+Run: `py -3 -m pytest tests/blackbox --group mcp` (9 tests, 7.5 min; the Eclipse test ~2 min of it).
 
 - The client is `Mcp` in the group's file (JSON lines on the exe's stdio, every answer waited for at most 120 s so a hung server
   fails the test, not the run). The shared fixtures in `tests/blackbox/` are unchanged.
