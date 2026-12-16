@@ -46,10 +46,12 @@ class Turn(OP.Operation):
         self.ended: Optional[str] = None
         self.lock = threading.RLock()          # the turn's message is changed by the turn and the approval watcher
 
-    def end(self, ended: str, stats: dict) -> None:       # noqa: D401 - how the turn ended, as its last event
+    def finish(self, ended: str, stats: dict) -> None:
+        """How the turn ended: its state and its last event, `done`, in one step (`Operation.end`'s `last`), so a
+        reader that gets `done` finds the chat no longer answering."""
         self.ended = ended
-        self.emit({"type": "done", "stats": stats, "ended": ended})
-        super().end(self.STATE.get(ended, "done"), {"ended": ended, "stats": stats})
+        self.end(self.STATE.get(ended, "done"), {"ended": ended, "stats": stats},
+                 last={"type": "done", "stats": stats, "ended": ended})
 
 
 def ending(m: Optional[dict]) -> Optional[str]:

@@ -385,10 +385,9 @@ def _asks(h, app: dict, new_instance: bool, use_open: bool, real: bool):
             R.guard(app, use_open)
     except R.UsersApp as e:
         return {"error": e.fact, "already_open": True, "user_desktop": True}
-    except B.AlreadyOpen:
-        return {"error": f"{app['name']} is already open on your desktop, so it was not started in the background. Close "
-                         "it, or start a second one in the background (an app that allows only one may hand that start "
-                         "over to the open one)", "already_open": True}
+    except B.AlreadyOpen as e:
+        return {"error": f"{e.fact}. Close it, or start a second one in the background (an app that allows only one may "
+                         "hand that start over to the open one)", "already_open": True}
     if not real and not R.running_here(app) and not PJ.playground(app) and not R.own_settings(app):
         warning = no_own_settings(app)
         return {"error": warning, "no_playground": {"warning": warning}}

@@ -254,3 +254,44 @@ def test_the_watch_streams_when_asked_and_refuses_bad_values(server, pc):  # noq
     assert call(server, "POST", "/api/read/tree/watch", {"window": "Main", "interval": -1})[0] == 400
     code, out = call(server, "POST", "/api/read/tree/watch", {"window": "Nobody", "wait_window": 0})
     assert code == 200 and out["ok"] is False and "no window matches" in out["error"]
+
+
+def test_a_reader_that_gets_the_watchs_done_finds_it_ended(monkeypatch):
+    from uiagent.studio import operations as OPS
+    from uiagent.studio import treewatch as TW
+
+    from .test_studio_operations import SeenWhenAdded
+
+    def gone(name, op, args, timeout=None):
+        raise S.SessionError("ended")
+    monkeypatch.setattr(TW.S, "ask", gone)
+    monkeypatch.setattr(TW.S, "record", lambda name: {"ended": "its app was closed (pid 7)"})
+    op = OPS.Operation("watch")
+    op.events = SeenWhenAdded(op)
+    result = TW.watch(op, "s1", None, 0.05, 1)
+    assert op.events.running_at == [("done", False)] and op.state == "done" and op.result == result
+
+
+def test_a_hung_attach_holds_up_reads_of_that_app_only(monkeypatch):
+    from uiagent.studio import reads as RD
+    hung, entered, opened = threading.Event(), threading.Event(), []
+
+    def attach(name, args, background, idle, caller=None, timeout=None):
+        if args.get("process") == "hung.exe":
+            entered.set()
+            hung.wait(10)                               # UI Automation waits on the hung app
+        opened.append(args.get("process"))
+        return {"content": []}
+    monkeypatch.setattr(RD.S, "sessions", lambda: [])
+    monkeypatch.setattr(RD.S, "attach", attach)
+    first = threading.Thread(target=RD.session_for, args=({"process": "hung.exe"}, "tree"), daemon=True)
+    first.start()
+    assert entered.wait(5)
+    other = threading.Thread(target=RD.session_for, args=({"process": "notepad.exe"}, "tree"), daemon=True)
+    other.start()
+    other.join(3)
+    try:
+        assert opened == ["notepad.exe"]
+    finally:
+        hung.set()
+        first.join(5)

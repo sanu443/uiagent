@@ -395,8 +395,8 @@ class Handler(BaseHTTPRequestHandler):
             if sub == ["chat", "cancel"] and method == "POST":
                 cid = self._body().get("chat_id", "")
                 conv, turn = self._convs().peek(a["id"], cid), self._convs().current(a["id"], cid)
-                running = bool(turn and turn.cancel())          # its hooks: `_chat`
-                if conv:
+                running = bool(turn and turn.cancel())          # its hooks stop the conversation: `_chat`
+                if conv and not running:                        # no turn of this engine: stop the CLI anyway
                     conv.cancel()
                 return self._json({"ok": True, "running": running})
             if sub == ["chat", "reset"] and method == "POST":
@@ -609,27 +609,7 @@ class Handler(BaseHTTPRequestHandler):
             op.emit({"type": "status", "text": said})
 
         def work(op):                                   # the run belongs to the engine: only cancel stops it
-            gen = SC.run(script, prep["values"], backend)
-            done = {}
-            try:
-                for ev in gen:
-                    rec.event(ev)
-                    if ev["type"] == "done":
-                        done = ev = {**ev, "run": rec.rec["id"]}
-                    op.emit(ev)
-                    if op.cancelled and ev["type"] != "done":
-                        break
-            except Exception as e:
-                rec.finish(f"{type(e).__name__}: {e}")
-                raise
-            finally:
-                gen.close()
-            if op.cancelled and not done:
-                done = {"type": "done", "ok": False, "failed_step": None, "run": rec.rec["id"], "cancelled": True,
-                        "seconds": round(time.time() - op.started, 2)}
-                rec.rec.update(ok=False, failed_step=None, seconds=done["seconds"])
-                op.emit(done)
-            fin = rec.finish("cancelled" if op.cancelled else None)
+            done, fin = R.play(op, rec, script, prep["values"], backend)
             RP.run_passed(a, sid, fin)                  # a passing repair ends its chat's repair (studio/repair.py)
             if body.get("test") and not fin["ok"] and not op.cancelled:   # a failed Test run goes into the Script chat
                 chat = RP.chat_for(a, sid) or self._new_chat(a, {"script": sid, "title": f"Repair: {fin['title']}"})
@@ -650,7 +630,7 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("X-Operation", op.id)
         self.end_headers()
         self.close_connection = True
-        OP.stream(self, op.follow(), started=True)
+        OP.stream_op(self, op, started=True)
 
     # ------------------------------------------------------------ connecting Copilot (studio/connect.py)
     def _copilot(self, method: str, what: str, rest: list, q: dict):
@@ -778,7 +758,7 @@ class Handler(BaseHTTPRequestHandler):
         if turn is None:
             pending = [r for r in G.requests(AP.folder(a, cid)) if r["status"] == "pending"]
             return OP.stream(self, iter(T.replay(CH.get(a, cid), pending)[after:]), after + 1)
-        OP.stream(self, turn.follow(after), after + 1)
+        OP.stream_op(self, turn, after)
 
     def _prepare(self, a: dict, b: dict) -> tuple:
         """Before a turn starts: the chat with the user's message and an empty answer saved, and its CLI conversation.
@@ -874,7 +854,7 @@ class Handler(BaseHTTPRequestHandler):
                     save()
             if kept:
                 self._condense(a, chat, prov, model, save, host)
-            turn.end(ended, m.get("stats") or {"seconds": round(time.time() - t0, 1)})
+            turn.finish(ended, m.get("stats") or {"seconds": round(time.time() - t0, 1)})
 
     def _with_script(self, a: dict, chat: dict, conv, sent: str) -> str:
         """Prefix the Script this chat is about, unless this CLI conversation already saw that version."""

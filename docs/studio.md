@@ -338,7 +338,7 @@ before named sets becomes the Author set "Default".
 
 ### Running
 
-`POST .../run {set?, values?, published?, confirm?}` (`server._run_steps`, `studio/runs.py`):
+`POST .../run {set?, values?, published?, confirm?}` (`server._run_steps`, `studio/runs.py`; the steps: `runs.play`):
 
 1. `runs.prepare`: the values (as above), the errors (400 if any), the concrete steps (`script.concrete`:
    values filled in, `each` steps repeated) and the **dangerous** ones (`runs.danger`): a step carrying its

@@ -425,6 +425,15 @@ def choose(app: dict, use_open: bool = False) -> str:
     return name() if not found or name() in found else (USER_DESKTOP if USER_DESKTOP in found else next(iter(found)))
 
 
+def open_elsewhere(app: dict, found: dict, how: str = "in the background") -> str:
+    """The already-open fact every caller gives (`check_open`, a background file run, an Exploration): the first desktop
+    of `found` (`open_on`), the process and its pid."""
+    d, w = next(iter(found.items()))
+    where = "your desktop" if d == USER_DESKTOP else f"the desktop {d!r}"
+    return f"{app.get('name') or w['process']} is already open on {where} ({w['process']}, pid {w['pid']}), so it " \
+           f"was not started {how}"
+
+
 def check_open(app: dict, new_instance: bool = False, restart: bool = False) -> None:
     """Raise `AlreadyOpen` when the app runs on another desktop and not on this one (`restart`: or on both, since the copy
     here is about to be started anew)."""
@@ -433,10 +442,7 @@ def check_open(app: dict, new_instance: bool = False, restart: bool = False) -> 
         found.pop(here(), None)
     if new_instance or not found or here() in found:
         return
-    d, w = next(iter(found.items()))
-    where = "your desktop" if d == USER_DESKTOP else f"the desktop {d!r}"
-    raise AlreadyOpen(f"{app.get('name') or w['process']} is already open on {where} ({w['process']}, pid {w['pid']}), "
-                      f"so it was not started {'in the background' if hidden() else 'here'}",
+    raise AlreadyOpen(open_elsewhere(app, found, "in the background" if hidden() else "here"),
                       "Close it, or answer with a flag: "
                       f"--use-open works in the open one, where it is; --new-instance starts a second one in the "
                       "background (an app that allows only one may hand that start over to the open one)")

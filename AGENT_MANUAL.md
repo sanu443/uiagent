@@ -274,7 +274,9 @@ the engine, not to the request that started them. Start one with `"wait": false`
 answer is the event stream itself, with the id in the header `X-Operation`). Then read its events from any point
 (`GET /api/operations/ID/events?after=N`; each frame has `id: N`), its state (`running`, then `done`, `failed` or
 `cancelled`; `done` means it ran to its end, whether a Script passed is `result.ok`) and cancel it. A reader that goes
-away stops reading; only cancel stops the work. An ended operation is kept 30 minutes. A job has the same shape under
+away stops reading; only cancel stops the work. An operation keeps its last 10,000 events (at most 20 MB of them);
+a reader whose `after=N` is older gets one `gap` event `{type: gap, missed, first}` first, then the events from `first`
+on. An ended operation is kept 30 minutes (fewer when many big ones ended). A job has the same shape under
 its own routes (Exploration).
 
 **The helper `api`.** Every example in API REFERENCE is a call of this function. PowerShell 7 and Windows PowerShell 5.1:
@@ -498,13 +500,15 @@ GET /api/operations
     The operations the engine holds, newest first: {operations: [...]}, each as below.
     api GET /api/operations
 GET /api/operations/ID
-    {id, kind, title, app, state, cancelled, result, events, started, ended}. `kind`: run, python, file, turn, watch.
+    {id, kind, title, app, state, cancelled, result, events, dropped, started, ended}. `kind`: run, python, file, turn,
+    watch. `events`: how many it has had; `dropped`: how many of the oldest are no longer kept.
     `result`: a Script run {ok, failed_step, run, seconds}; a Python or file run {code, ok, seconds, ...}; a turn
     {ended, stats}; a watch its `done`. A failed one has `result.error`.
     api GET "/api/operations/$($r.id)"
 GET /api/operations/ID/events?after=N
     Its events after the N-th (or the header `Last-Event-ID: N`) as an event stream, each frame with `id: N`, live
-    until it ends. `after=0` or none: from the first.
+    until it ends. `after=0` or none: from the first. Events older than the last 10,000 (or 20 MB) are gone: such a
+    reader gets `{type: gap, missed, first}` (its id: the last one missed), then the events from `first` on.
     api GET "/api/operations/$($r.id)/events?after=0"
 POST /api/operations/ID/cancel
     Stops it: a run after its current step, a process at once: {cancelled, operation}; `cancelled` is false when it
@@ -2681,7 +2685,8 @@ When one of these applies, tell the user. Don't work around it silently.
 - When the app runs as administrator and uiagent doesn't, Windows blocks it. Running uiagent as administrator too is the user's decision.
 - An app that doesn't answer (its window hangs, or is busy for more than 2 s) can't be read or acted on: a read or an action says `does not answer` after
   at most about 2 s (14 s when it hangs in the middle of a read) instead of giving a shortened tree. Read again later. A tool call
-  that still waits on it: kill the session (API REFERENCE, Sessions).
+  that still waits on it: kill the session (API REFERENCE, Sessions). An Exploration (a Survey) waits up to 10 s for an app
+  that is busy for a moment (just started) before it fails with `does not answer`.
 
 **Actions**
 - No drag and drop, no drawing, no gestures. No Ctrl or Alt combinations without the `keyboard` policy: use the menu item instead.
