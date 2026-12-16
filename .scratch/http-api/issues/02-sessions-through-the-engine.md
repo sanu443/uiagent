@@ -6,7 +6,7 @@ Shared decisions: [spec](../spec.md).
 
 **Blocked by:** 01
 
-**Status:** ready-for-agent
+**Status:** done (merged into http-api)
 
 - [x] Routes (in a module of their own, plugged in like `engine.route`): open a session (attach to an app / start a registered app, background or not, input policy), list, call any MCP tool by name with its arguments, close, kill
 - [x] A session is the existing session process (`uiagent/sessions.py`); the engine relays over its pipe. The CLI's `call`/`session` keep working, and sessions opened either way are visible to both (or the doc says why not)
