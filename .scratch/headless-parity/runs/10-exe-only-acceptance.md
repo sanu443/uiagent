@@ -10,11 +10,12 @@ about focus or the cursor.
 | 1 ([report](10/round1.md)) | 0ea8b63 | FAILED: Notepad++ complete; Eclipse not found by `app find` | a857ac9: search on disk, missing files named, `selected`/`expanded`/`collapsed` in Scripts, manual |
 | 2 ([report](10/round2.md)) | a857ac9 | **PASSED**, 69 turns, 13.5 min, no refused call | 6e06fe0, 2a26454: the text area in the snapshot, a moment without windows, manual |
 | 3 ([report](10/round3.md)) | 2a26454 | **PASSED**, 82 turns, 15.8 min, one refused call (below) | c893113, f05d885: Script checks, `context_menu`, manual |
+| 4 | f05d885 | **NOT COMPLETED**: the Claude account's usage limit stopped it after the five Notepad++ tasks, before Eclipse was started | none |
 | 5 ([report](10/round5.md)) | 84176fd | **PASSED**, both apps, about 14 min | 2c9f681: window patterns escaped, the manual rewritten to need nothing else |
 | 6 ([report](10/round6.md)) | 2c9f681 | **PASSED**, both apps, also a Script written by hand for each | 19ad70d: checks judged alike everywhere, batch steps refused, quoting rules, messages |
-| 4 | f05d885 | **NOT COMPLETED**: the Claude account's usage limit stopped it after the five Notepad++ tasks, before Eclipse was started | none |
 
-So two agents finished unaided, but **no agent has done the Eclipse half on the last build**. What was run there instead, without an
+Four agents finished unaided (rounds 2, 3, 5 and 6). The fixes after round 6 were checked with commands only. After round 4
+**no agent had done the Eclipse half** on that build. What was run there instead, without an
 LLM, is under "Without the CLIs". To complete it: `.\acceptance-test.ps1 -Folder <new folder>`.
 
 - Transcripts of rounds 2 and 3: every command was `.\uiagent.exe ...`, every file tool stayed in the agent's folder. They never read
