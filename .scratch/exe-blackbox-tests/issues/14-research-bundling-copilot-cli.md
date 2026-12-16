@@ -8,7 +8,7 @@ Shared decisions: [spec](../spec.md), in particular its amendment of 2026-12-16 
 
 **Blocked by:** None (can start immediately)
 
-**Status:** ready-for-agent
+**Status:** done
 
 - [x] Which official forms of Copilot CLI exist for Windows x64 (standalone binary, npm package needing Node, winget), with version, size and download URL, from primary sources (GitHub docs, the CLI's repository and releases)
 - [x] What GitHub's license and terms allow: shipping the binary inside another exe, or only downloading it from GitHub on first use. Quote the clause. If unclear, say so; ticket 15 then downloads instead of embedding
