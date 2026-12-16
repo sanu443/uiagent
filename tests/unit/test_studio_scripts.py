@@ -156,7 +156,7 @@ def test_script_page_data_validation_parameter_file_and_guards(studio):
     assert renamed["id"] == s["id"] and renamed["script"]["title"] == "Make a project"
 
     evs = events(call(base, "POST", f"{url}/{s['id']}/run", {})[1])
-    assert evs[0]["type"] == "start" and evs[0]["values"] == {"name": "Saved"} and evs[-1]["ok"]
+    assert evs[1]["type"] == "start" and evs[1]["values"] == {"name": "Saved"} and evs[-1]["ok"]
     assert projects(handed[-1]) == ["Saved"]                        # the Parameter file's value was typed
 
     listed = call(base, "GET", url)[1]["scripts"]

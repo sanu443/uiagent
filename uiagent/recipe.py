@@ -26,6 +26,7 @@ import time
 from pathlib import Path
 from typing import Optional
 
+from .script import CHECK_KEYS
 from .session import ACTIONS, Session, TargetError
 
 CONTROL = {"attach", "wait", "expect", "sleep"}
@@ -68,6 +69,10 @@ def validate(recipe: dict) -> list:
                     parse(t)
                 except SelectorError as e:
                     errs.append(f"step {i}: bad selector {t!r}: {e}")
+        if do == "expect" and not s.get("checks"):
+            errs.append(f'step {i}: an expect step needs "checks": a list such as [{{"target": ..., "state": "exists"}}]')
+        if do == "wait" and not s.get("target"):
+            errs.append(f"step {i}: a wait step needs a 'target'")
         if do in ("set_value", "keys", "type", "set_range", "menu") and "value" not in s:
             errs.append(f"step {i}: '{do}' needs a 'value'")
         if do in ACTIONS - {"keys", "type", "menu"} and not s.get("target"):
@@ -127,7 +132,7 @@ def run(recipe, session: Optional[Session] = None, params: Optional[dict] = None
                 ok = True
             elif do == "wait":
                 r = s.expect([{"target": step["target"], "state": step.get("state", "exists"),
-                               **{k: v for k, v in step.items() if k in ("value", "value_contains", "name", "name_contains", "text_contains")}}],
+                               **{k: v for k, v in step.items() if k in CHECK_KEYS}}],
                              timeout=timeout)
                 ok, entry["result"] = r["ok"], r["results"]
             elif do == "expect":

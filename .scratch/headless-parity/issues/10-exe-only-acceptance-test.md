@@ -6,7 +6,7 @@ Shared decisions and probe evidence: [spec](../spec.md).
 
 **Blocked by:** 09 (Agent-made Scripts on Notepad++ and Eclipse)
 
-**Status:** ready-for-agent
+**Status:** done
 
 - [x] The exe runs with no Python, repo or workspace folder reachable, and with a fresh Studio data folder
 - [x] The agent registers an app, attaches, reads the tree, chats, creates, tests, publishes and runs a Script, and uses the MCP server, for both Notepad++ and Eclipse
@@ -25,3 +25,7 @@ Shared decisions and probe evidence: [spec](../spec.md).
 - Round 3 found that Scripts ignored unknown check keys (a false check passed). Fixed; Scripts made earlier should be rerun.
 - "Without the CLIs": the LLM features' messages were checked on build 0ea8b63, the rest on 6e06fe0 and f05d885.
 - Nothing was published.
+- Round 5 (build 84176fd) and round 6 (build 2c9f681, the manual rewritten so that it needs nothing else, with a Script written by hand as
+  an extra task) passed on both apps. What they got stuck on is fixed, among it: a `value` check judged differently by `ui_verify` and a
+  Script run, an `expect` batch step without `checks` that crashed, a window pattern that wasn't escaped. The fixes after round 6 were
+  checked with commands on the exe, not with another agent. The user then asked for the release.

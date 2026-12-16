@@ -401,8 +401,8 @@ placeholder (default `<PROJECT>`):
 ```
 # my project
 ProjectName
-VehicleName => <VEHICLE>
-EcuName => <ECU>
+CustomerName => <CUSTOMER>
+SiteName => <SITE>
 ```
 
 Every log line and every report line goes through it. Matching is case-insensitive, whole words.
@@ -750,7 +750,8 @@ call ui_goto --screen NAME [--timeout SECONDS]
   Open a screen of the map.
   uiagent.exe call ui_goto --screen Find
 call ui_batch --steps JSON [--[no-]stop-on-error]
-  Several steps, one report. A step: {"do": ACTION | "wait" | "expect" | "sleep", "target": ..., "value": ..., "expect": [...]}.
+  Several steps, one report. A step: {"do": ACTION | "wait" | "expect" | "sleep", "target": ..., "value": ..., "expect": [CHECKS]};
+  `wait` takes a check's keys itself, `expect` takes {"do": "expect", "checks": [CHECKS]}. Nothing runs when a step is written wrong.
   uiagent.exe call ui_batch --args "@steps.json"
 call ui_park --[no-]on
   Move the app's windows off the monitors, or back.
@@ -1175,6 +1176,8 @@ author status
 - A step that could lose or overwrite something is "dangerous", also when that is the point (answering No to "Save?"): `test-run` and
   `operator run` then exit 2 and list those steps. Read them, then give the command again with `--confirm`.
 - Writing the Script yourself instead of asking a chat: WORKED EXAMPLE: NOTEPAD++.
+- A chat on the playground starts the app when it needs it, and it stays open after the answer. A run says `Started APP`, or `APP was already running: the
+  run uses it as it is`: for the proof from a closed app, `background close` after the last chat turn.
 - A failed Test run leaves the app where it stopped, perhaps with a dialog open: `background close`, if needed `--force`, then run again.
 
 ### `profile.json`: how the app is started
@@ -1302,8 +1305,10 @@ Every MCP tool (see "The MCP tools" below) is a command with the same name, argu
 ```
 
 - `call --help` lists the tools, `call TOOL --help` their arguments: `max_nodes` is `--max-nodes`, a switch is
-  `--interactive-only` / `--no-interactive-only`. Selectors and JSON contain quotes that PowerShell may remove: put the
-  arguments in a file as one JSON object and give `--args "@FILE"`, or pipe it in with `--args -`. A value that starts
+  `--interactive-only` / `--no-interactive-only`.
+- **Quotes in PowerShell.** Write a selector in double quotes, with single quotes inside: `--target "tab[name='Project Explorer']"`,
+  `--target "window 'Find' >> button 'Count'"`. That works in every PowerShell and also for `snapshot --root`, `find` and `describe`. JSON, or
+  text that holds quotes itself: put all arguments in a file as one JSON object and give `--args "@FILE"` (only `call` has that), or pipe it in with `--args -`. A value that starts
   with `-` needs `=`: `--value=-5`.
 - **Exit codes: 0 done; 1 the tool failed, a check does not hold (its result is still printed), or the session is over;
   2 a question with the flag that answers it.** `--json`: `{"ok": true, "result": ...}` or `{"ok": false, "error": ...}`.
@@ -1326,6 +1331,7 @@ Every MCP tool (see "The MCP tools" below) is a command with the same name, argu
 uiagent.exe test notepad/replace --workspace D:\work\ws --start --new-instance --background
 uiagent.exe windows --background
 uiagent.exe snapshot --window "Notepad" --interactive --background
+uiagent.exe snapshot --window "Notepad" --root "window 'Replace'" --background
 uiagent.exe background list
 uiagent.exe background close
 ```
@@ -1362,7 +1368,7 @@ with the user, who can keep working. The reading commands need it too to see an 
 | `button "Finish"` | role and exact name (`&` mnemonics ignored) |
 | `edit#projectName` | role and AutomationId |
 | `edit[label="Project name"]` | the input labelled by that text |
-| `[name*="flash"]` `[name^="New"]` `[name$="..."]` `[name~="^v\d+"]` | contains, prefix, suffix, regex (case-insensitive) |
+| `[name*="report"]` `[name^="New"]` `[name$="..."]` `[name~="^v\d+"]` | contains, prefix, suffix, regex (case-insensitive) |
 | `window "Options" >> checkbox "Verify"` | descendant |
 | `menubar > menuitem "File"` | direct child |
 | `listitem:nth(0)` `:last` `:enabled` `:disabled` `:checked` `:visible` `:expanded` `:selected` | pseudos |
@@ -1371,8 +1377,8 @@ Roles: `appbar button calendar checkbox combobox custom datagrid dataitem docume
 listitem menu menubar menuitem pane progressbar radio scrollbar separator slider spinner splitbutton statusbar tab tabitem table text
 thumb titlebar toolbar tooltip tree treeitem window`.
 
-Attributes: `name id class value role help label text title accel`. Prefer AutomationId, then role +
-name, then `label=`; use `:nth` only when nothing else is unique.
+Attributes: `name id class value role help label text title accel`. Quotes may be `"` or `'`, and are
+needed when the text has a space. Prefer AutomationId, then role + name, then `label=`; use `:nth` only when nothing else is unique.
 
 ## SCRIPTS (deterministic step lists)
 
@@ -1410,8 +1416,9 @@ wait for the control or the check; default 10) and `each` (below). An action may
 
 **A check**: `{"target": SELECTOR, "state": STATE}`. States: `exists`, `gone`, `enabled`, `disabled`, `checked`, `unchecked`, `selected`,
 `expanded`, `collapsed`. Instead of `state`, or next to it: `name`, `value` (the exact text), `name_contains`, `value_contains`, `text_contains`,
-`value_matches` (a regular expression), `count` (how many controls match). These look at the first control that matches. A key or state
-that uiagent doesn't know is refused when the Script is saved.
+`value_matches` (a regular expression), `count` (how many controls match). These look at the first control that matches. A control
+without a value, such as an editor that shows its content as its name, counts with its text. A check may have a `say` too: `"say": "One tab is
+left"`. A key or state that uiagent doesn't know is refused when the Script is saved. `call ui_verify` judges the same checks the same way.
 
 **A Parameter**: `{"name": "file", "label": "File name", "kind": "text", "default": "a.txt", "required": true}`, used as `${file}` in any
 `target`, `value` or check.
@@ -1424,7 +1431,10 @@ that uiagent doesn't know is refused when the Script is saved.
 | `checklist` | several of its `options`; the step with `"each": "NAME"` runs once per chosen item, with `${NAME}` as that item |
 | `file`, `folder` | a path that exists |
 
-`"project": true` on a `file` or `folder` Parameter marks the one that names the Project to work on.
+A Parameter must be filled in unless it has `"required": false` (a checkbox or checklist may stay empty). `"project": true` on a `file` or `folder` Parameter
+marks the one that names the Project to work on. uiagent adds such a Parameter, `project_path`, to every Script made in a chat about a Project, also when
+no step uses it; leave its default. `script show` prints more keys that uiagent fills in itself: `scope`, `project`, `status`, and
+`target`, `screen`, `group`, `help` of a Parameter (where its field stands in the form). You needn't write them.
 
 **A good Script** waits for each window before it uses it, checks after each action that matters, works from a fresh start of the
 app, says in its title or description what it leaves behind, and has as Parameters only the values that the user wants to change.
@@ -1509,7 +1519,7 @@ the apps it started on the hidden desktop.
 Use only the uiagent tools. Attach to the window matching <TITLE REGEX> (ui_attach), then reach this goal:
 <TEST GOAL>. Call ui_log(kind=plan) first, ui_log(kind=step) before each attempt, ui_log(kind=finding)
 for what you learn about the app, and end with ui_log(kind=result, ok=true|false, text=why).
-Never press a control that writes to a device or deletes data (Flash, Program, Download, Start flashing,
+Never press a control that writes to a device or deletes data (Flash, Program, Download, Write, Format,
 Delete, Erase and the like) unless the goal asks for exactly that. Give up after 40 tool calls without
 progress and log the result as ok=false.
 ```
