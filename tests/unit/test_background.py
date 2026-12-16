@@ -340,6 +340,22 @@ def test_run_script_takes_background(desks, monkeypatch):
     assert got == [("x.zip", ["--param", "text=a"])] and len(desks.runs) == 1
 
 
+def test_run_py_takes_background(desks, monkeypatch, tmp_path):
+    desks.here = "Default"
+    f = tmp_path / "s.py"
+    f.write_text("import sys\nprint(sys.argv[1:])\n", encoding="utf-8")
+    args = ["run-py", str(f), "--param", "a=1", "--background"]
+    assert main(args) == 7
+    assert desks.runs == [(args, "uiagent")]
+    desks.here, seen = "uiagent", []
+    monkeypatch.setattr("sys.argv", list(__import__("sys").argv))       # run-py sets it: restored afterwards
+    monkeypatch.setattr("runpy.run_path", lambda path, run_name: seen.append((path, list(__import__("sys").argv))))
+    monkeypatch.setattr(B, "track", lambda: None)
+    monkeypatch.setattr(B, "save", lambda: None)
+    assert main(args) == 0
+    assert seen == [(str(f), [str(f), "--param", "a=1"])] and len(desks.runs) == 1
+
+
 def test_a_started_apps_own_helper_processes_are_not_listed_while_it_runs(record):
     f = B._records() / "run.json"
     f.write_text('[{"pid": 11, "since": 100, "process": "eclipse.exe", "parent": 5},'
@@ -400,3 +416,26 @@ def test_the_bundled_eclipse_has_no_second_instance_so_a_job_asks(tmp_path, monk
     a = _bundled("eclipse", tmp_path, monkeypatch)
     assert R.own_settings(a) is None and R.new_instance_command(a) is None
     assert PJ.start_command(a, {"path": r"D:\play"}) == [a["exe"], "-data", r"D:\play", "-nosplash"]
+
+
+# ---- the exe's shape (docs/release.md, "The build"): a folder build is one process and unpacks nothing
+
+def test_only_a_one_file_exe_unpacks_itself_to_a_temporary_folder():
+    from uiagent.frozen import unpacks_to_temp
+    assert unpacks_to_temp(r"C:\Users\me\AppData\Local\Temp\_MEI41322", r"C:\bin\uiagent.exe")
+    assert not unpacks_to_temp(r"C:\bin\_internal", r"C:\bin\uiagent.exe")
+    assert not unpacks_to_temp(r"C:\BIN\_internal", r"c:\bin\uiagent-studio.exe")
+
+
+def test_from_a_folder_build_a_process_is_neither_tied_to_its_parent_nor_told_to_unpack(monkeypatch):
+    from uiagent import frozen
+    monkeypatch.setattr(frozen, "FROZEN", True)
+    monkeypatch.setattr(frozen, "ONEFILE", False)
+
+    def no(*a):
+        raise AssertionError("a folder build has no unpacker to end with")
+    monkeypatch.setattr(B, "_process", no)
+    B.end_with_unpacker()
+    assert "PYINSTALLER_RESET_ENVIRONMENT" not in B._detached_env(None)
+    monkeypatch.setattr(frozen, "ONEFILE", True)
+    assert B._detached_env(None)["PYINSTALLER_RESET_ENVIRONMENT"] == "1"

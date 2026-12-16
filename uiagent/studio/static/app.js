@@ -75,6 +75,11 @@ const api = {
   del: p => api.call("DELETE", p),
   async stream(path, body, onEvent, signal) {
     const r = await fetch(path, { method: "POST", headers: { "Content-Type": "application/json", "X-Studio": "1" }, body: JSON.stringify(body), signal });
+    return api.read(r, onEvent);
+  },
+  // the events of a long operation the engine holds (a run): GET, read until it ends (docs/api.md "Long operations")
+  async follow(path, onEvent) { return api.read(await fetch(path), onEvent); },
+  async read(r, onEvent) {
     if (!r.ok) { const d = await r.json().catch(() => ({})); const e = new Error(d.error || r.statusText); e.status = r.status; e.data = d; throw e; }
     const reader = r.body.getReader(), dec = new TextDecoder();
     let buf = "";
@@ -888,7 +893,8 @@ async function runScript(newInstance) {
     const el = $("#runLog"); if (el) { el.innerHTML = runLogHtml(f); const c = $(".console", el); if (c) c.scrollTop = c.scrollHeight; }
   };
   try {
-    await api.stream(`/api/apps/${S.appId}/script/run`, { path: f.path, params: f.values, new_instance: newInstance === true, use_open: true }, ev => {
+    const op = await api.post(`/api/apps/${S.appId}/script/run`, { path: f.path, params: f.values, new_instance: newInstance === true, use_open: true, wait: false });
+    await api.follow(`/api/operations/${op.id}/events`, ev => {
       if (ev.type === "line") f.run.lines.push(ev.text);
       else if (ev.type === "step") f.run.steps.push(ev);
       else if (ev.type === "exit") { f.run.exit = ev.code; f.run.seconds = ev.seconds; }
@@ -1213,7 +1219,8 @@ async function runSteps(f, body) {
   let repairChat = null;
   try {
     // use_open: pressing Run in Studio is the user's own request to run in the app open on their desktop
-    await api.stream(`${scriptUrl(f.id)}/run`, { use_open: true, ...body }, ev => {
+    const op = await api.post(`${scriptUrl(f.id)}/run`, { use_open: true, ...body, wait: false });   // the run belongs to the engine
+    await api.follow(`/api/operations/${op.id}/events`, ev => {
       if (ev.type === "repair") repairChat = ev.chat;
       else if (ev.type === "status") f.run.status = ev.text;
       else if (ev.type === "start") { f.run.total = ev.total; f.run.texts = ev.steps; }

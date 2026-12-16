@@ -21,6 +21,10 @@ FAKE = r"""
 using System;
 class Fake {
     static int Main(string[] a) {
+        if (Environment.GetEnvironmentVariable("FAKE_NEEDS_INTERNAL") == "1" &&
+            !System.IO.File.Exists(System.IO.Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "_internal", "needed.txt"))) {
+            Console.Error.WriteLine("fake uiagent: no _internal folder beside me"); return 3;
+        }
         if (a.Length == 1 && a[0] == "--version") { Console.WriteLine("uiagent 1a2b3c4 A fake build (exe, built 2026-12-16 10:00 UTC)"); return 0; }
         if (a.Length == 1 && a[0] == "windows") { Console.Write(Environment.GetEnvironmentVariable("FAKE_USER_WINDOWS") ?? ""); return 0; }
         if (a.Length >= 1 && (a[0] == "windows" || a[0] == "background")) return 0;
@@ -90,6 +94,20 @@ def test_no_testable_app_fails_and_the_missing_app_is_skipped(shell, fake_exe, t
     md = (out / "report.md").read_text(encoding="utf-8-sig")
     assert md.startswith("# uiagent release tests: FAILED")
     assert "| eclipse | skipped |" in md
+
+
+def test_a_folder_build_is_tested_with_its_internal_folder(fake_exe, tmp_path):
+    # The release is a folder build (docs/release.md): uiagent.exe runs only with its `_internal\` beside it.
+    build = tmp_path / "build"
+    (build / "_internal").mkdir(parents=True)
+    (build / "_internal" / "needed.txt").write_text("x", encoding="ascii")
+    shutil.copy2(fake_exe, build / "uiagent.exe")
+    out = tmp_path / "results"
+    r = run(SHELLS[0], "-Exe", str(build / "uiagent.exe"), "-App", "eclipse", "-Eclipse", str(tmp_path / "none.exe"),
+            "-Out", str(out), env={"FAKE_NEEDS_INTERNAL": "1"})
+    assert r.returncode == 1, r.stdout + r.stderr
+    rep = json.loads((out / "report.json").read_text(encoding="utf-8-sig"))
+    assert {t["id"]: t["result"] for t in rep["tests"]}["version"] == "passed", rep
 
 
 def test_the_report_holds_no_user_name_or_home_path(fake_exe, tmp_path):

@@ -1,4 +1,5 @@
-"""The Box: one test's own world for the exe. A new folder with a copy of `uiagent.exe` and `AGENT_MANUAL.md`, its own data,
+"""The Box: one test's own world for the exe. A new folder with a copy of `uiagent.exe` (with its `_internal` folder: the
+release is a folder build) and `AGENT_MANUAL.md`, its own data,
 log, map and workspace folders, its own hidden desktop, port 0 (a free one) and its own LOCALAPPDATA (sessions and
 background records), in an environment without Python or the repo. Every process it starts is recorded by pid and creation
 time and ended at `close`, and only those. Tests drive Studio's functions through the engine's API (`box.api`, an engine
@@ -324,9 +325,11 @@ EXE = "uiagent.exe"
 
 def copy_build(build: Path, folder: Path) -> Path:
     """Put the build under test into a Box's folder; returns the exe to run there. The one place that knows the build's
-    shape (one file today), so a build of another shape changes only this function and `EXE`."""
+    shape: the exe, and the folder build's `_internal` beside it (the exe runs only with it)."""
     exe = Path(folder) / EXE
     shutil.copy2(build, exe)
+    if (Path(build).parent / "_internal").is_dir():
+        shutil.copytree(Path(build).parent / "_internal", Path(folder) / "_internal")
     return exe
 
 
@@ -355,7 +358,9 @@ def sweep(root: Path) -> list:
 
 
 def exe_problem(exe: Path, head: str):
-    """Why the suite must not run on this exe, with what to do; None when it is built from commit `head` (full hash)."""
+    """Why the suite must not run on this exe, with what to do; None when it is built from commit `head` (full hash).
+    `exe` is the build's `uiagent.exe` (default `dist\\uiagent\\uiagent.exe`, `_internal\\` beside it); its `--version`
+    must be an exe's line (`(exe`) naming that commit."""
     build = "Build it with .\\build-exe.ps1 in the repo root, or give another one with --exe PATH."
     if not Path(exe).is_file():
         return f"No uiagent.exe at {exe}. {build}"

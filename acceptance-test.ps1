@@ -1,15 +1,16 @@
-# The acceptance test before a release (docs/release.md): a new Claude agent gets only uiagent.exe and AGENT_MANUAL.md in an
-# empty folder and does the whole flow on Notepad++ and Eclipse, in the background. Prompt: docs/prompts/acceptance-test.md.
+# The acceptance test before a release (docs/release.md): a new Claude agent gets only uiagent.exe (with its _internal folder)
+# and AGENT_MANUAL.md in an empty folder and does the whole flow on Notepad++ and Eclipse, in the background. Prompt: docs/prompts/acceptance-test.md.
 # Usage: .\acceptance-test.ps1 -Folder <new folder> [-Model sonnet] [-Port 8790]. Build first (build-exe.ps1). Exit 0: its report
 # ends with ACCEPTANCE: PASSED. Next to the folder: <folder>.transcript.jsonl (everything it did) and <folder>.report.md.
 param([Parameter(Mandatory)][string]$Folder, [string]$Model = "sonnet", [int]$Port = 8790,
-      [string]$Exe = (Join-Path $PSScriptRoot "dist\uiagent.exe"))
+      [string]$Exe = (Join-Path $PSScriptRoot "dist\uiagent\uiagent.exe"))
 $ErrorActionPreference = "Stop"
 $Folder = [IO.Path]::GetFullPath($Folder)
 if (Test-Path $Folder) { throw "$Folder exists: the agent needs a new, empty folder" }
 if (Get-Process "notepad++", "eclipse" -ErrorAction SilentlyContinue) { throw "close Notepad++ and Eclipse first" }
 New-Item -ItemType Directory $Folder | Out-Null
 Copy-Item $Exe (Join-Path $Folder "uiagent.exe")
+Copy-Item (Join-Path (Split-Path $Exe) "_internal") $Folder -Recurse   # the folder build runs only with it (docs/release.md)
 Copy-Item (Join-Path $PSScriptRoot "AGENT_MANUAL.md") $Folder
 
 $text = Get-Content -Raw -Encoding utf8 (Join-Path $PSScriptRoot "docs\prompts\acceptance-test.md")

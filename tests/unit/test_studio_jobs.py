@@ -97,6 +97,18 @@ def test_general_exploration_shows_an_estimate_and_clicks_nothing_before_ok(stud
     assert studio("POST", f"/api/apps/{a['id']}/jobs/{job['id']}/start", {})[0] == 400   # runs once
 
 
+def test_a_jobs_events_are_numbered_and_read_again_from_any_point(studio):
+    from .test_studio_operations import frames
+    a = studio("POST", "/api/apps", {"name": "Fake"})[1]
+    job = studio("POST", f"/api/apps/{a['id']}/explore", {"mode": "general", "budget": {"actions": 2}})[1]["job"]
+    studio("POST", f"/api/apps/{a['id']}/jobs/{job['id']}/start", {})
+    every = frames(studio("GET", f"/api/apps/{a['id']}/jobs/{job['id']}/events")[1])
+    assert [n for n, _ in every] == list(range(1, len(every) + 1)) and every[-1][1]["type"] == "done"
+    assert frames(studio("GET", f"/api/apps/{a['id']}/jobs/{job['id']}/events?after=1")[1]) == every[1:]
+    assert frames(studio("GET", f"/api/apps/{a['id']}/jobs/{job['id']}/events",
+                         headers={"Last-Event-ID": str(len(every))})[1]) == []
+
+
 def test_a_cancelled_plan_never_runs(studio):
     a = studio("POST", "/api/apps", {"name": "Fake"})[1]
     job = studio("POST", f"/api/apps/{a['id']}/explore", {"mode": "general"})[1]["job"]

@@ -3,7 +3,7 @@
 `uiagent.exe` lets an agent (GitHub Copilot, Claude, a script) use Windows desktop apps for a person: read an app's controls, press,
 type and choose in it without showing it, turn the work into a Script that runs with no LLM, and report what went wrong. It finds
 controls by role, name, AutomationId or label in the app's UI Automation (accessibility) tree. It does not use screenshots or screen
-coordinates, and by default it never moves the mouse, presses keys or takes the focus. One file, no Python, no install.
+coordinates, and by default it never moves the mouse, presses keys or takes the focus. One folder, no Python, no install.
 
 **This file and the exe are all you need.** There is nothing else to read: no source code, no other documentation. Read the section
 of your task, not the whole file. Where the prompt you were given and this manual disagree, the prompt wins.
@@ -116,12 +116,12 @@ After the action it reads the tree again and prints the difference: `+` appeared
 
 | Part | Role |
 |---|---|
-| Python 3.15 | the language. The exe carries its own copy and unpacks it to `%TEMP%` at each start, hence some seconds per command |
+| Python 3.15 | the language. Its own copy is in `_internal\` beside the exe; a command starts in about 0.3 s |
 | pywinauto 0.6.9 | the Windows automation library that uiagent is built on: access to UIA, control wrappers, physical input |
 | comtypes, pywin32, six | what pywinauto needs: COM (UIA is a COM interface) and the Win32 functions (desktops, windows, menus, messages) |
 | uiagent | the tree as text, selectors, actions, Scripts, Exploration, the MCP server (written without an SDK), the engine and its GUI |
 | `bridge.exe` | a small .NET program: a second way to read UIA, used only with `UIAGENT_BACKEND=bridge` |
-| PyInstaller | the tool that packed all of this into one file |
+| PyInstaller | the tool that packed all of this into `uiagent.exe` and its `_internal\` folder, which it needs beside it |
 
 There is no LLM and no API key inside. What needs an LLM runs the `claude` or `copilot` command line program, with its own
 sign-in. Copilot CLI comes with uiagent: `provider install copilot` puts GitHub's own copy into uiagent's data folder once
@@ -371,37 +371,38 @@ Every release has fixed download URLs. The release `test-latest` always holds th
 
 | File | URL |
 |---|---|
-| The exe (every command and the MCP server, one file, about 16 MB) | `https://github.com/sanu443/uiagent/releases/download/test-latest/uiagent.exe` |
+| uiagent, one zip (about 23 MB): `uiagent.exe` (every command and the MCP server), `uiagent-studio.exe` (not for an agent) and `_internal\` | `https://github.com/sanu443/uiagent/releases/download/test-latest/uiagent.zip` |
 | This manual | `https://github.com/sanu443/uiagent/releases/download/test-latest/AGENT_MANUAL.md` |
 | SHA-256 of every file of the release | `https://github.com/sanu443/uiagent/releases/download/test-latest/SHA256SUMS.txt` |
-| The Studio exe (`uiagent-studio.exe`, about 16 MB): not for an agent | `https://github.com/sanu443/uiagent/releases/download/test-latest/uiagent-studio.exe` |
 
-**On the work PC download only `uiagent.exe`, this manual and the release tests** (`uiagent-tests.zip`, when the release has it), never the Studio exe. `uiagent-studio.exe` is the
+**`uiagent.exe` runs only with the `_internal\` folder beside it**: unpack the whole zip into one folder and move or copy that
+folder, never the exe alone. Everything in this manual is done with `uiagent.exe`. `uiagent-studio.exe` in the same folder is the
 same build as a window program with no console: a person double-clicks it to open Studio. It shares the data and the engine with
-`uiagent.exe` (what one makes, the other sees), and its `--version` is the same line with `studio exe`. Everything in this manual is
-done with `uiagent.exe`.
+`uiagent.exe` (what one makes, the other sees), and its `--version` is the same line with `studio exe`. On the work PC leave it alone.
 
-The repository is public: no sign-in, no `gh`, no git. `curl.exe` is built into Windows 10 and 11.
+The repository is public: no sign-in, no `gh`, no git. `curl.exe` and `tar.exe` are built into Windows 10 and 11.
 
-The exe alone, one command (PowerShell):
-
-```powershell
-curl.exe -fL --retry 3 --create-dirs -o "$env:LOCALAPPDATA\uiagent\bin\uiagent.exe" https://github.com/sanu443/uiagent/releases/download/test-latest/uiagent.exe
-```
-
-Exe and manual, one line:
+Download and unpack into `%LOCALAPPDATA%\uiagent\bin`, with the manual (PowerShell, one block):
 
 ```powershell
-foreach ($f in 'uiagent.exe','AGENT_MANUAL.md') { curl.exe -fL --retry 3 --create-dirs -o "$env:LOCALAPPDATA\uiagent\bin\$f" "https://github.com/sanu443/uiagent/releases/download/test-latest/$f" }
+$b = "$env:LOCALAPPDATA\uiagent\bin"; $r = "https://github.com/sanu443/uiagent/releases/download/test-latest"
+foreach ($f in 'uiagent.zip','AGENT_MANUAL.md') { curl.exe -fL --retry 3 --create-dirs -o "$b\$f" "$r/$f" }
+Remove-Item "$b\_internal" -Recurse -Force -ErrorAction SilentlyContinue      # the old version's files
+tar.exe -xf "$b\uiagent.zip" -C $b
+& "$b\uiagent.exe" --version
 ```
 
-If `curl.exe` is blocked, the same with PowerShell:
-`Invoke-WebRequest -UseBasicParsing -OutFile "$env:LOCALAPPDATA\uiagent\bin\uiagent.exe" <URL>`.
-With GitHub CLI: `gh release download test-latest -R sanu443/uiagent -p uiagent.exe -p AGENT_MANUAL.md -D "$env:LOCALAPPDATA\uiagent\bin" --clobber`.
+If `curl.exe` is blocked, the same with PowerShell: `Invoke-WebRequest -UseBasicParsing -OutFile "$b\uiagent.zip" <URL>`; if
+`tar.exe` is, `Expand-Archive -Force "$b\uiagent.zip" $b`. With GitHub CLI:
+`gh release download test-latest -R sanu443/uiagent -p uiagent.zip -p AGENT_MANUAL.md -D "$env:LOCALAPPDATA\uiagent\bin" --clobber`, then unpack.
 
-A download overwrites the old exe. It fails if the old exe is still running (an MCP server that an LLM
+Unpacking overwrites the old version. It fails if the old one is still running (an MCP server that an LLM
 client started, a Studio window, the engine: `uiagent.exe engine stop`, a session: `uiagent.exe session detach`): close that first (`Get-Process uiagent | Stop-Process` only if you
 started it).
+
+**Python on this PC instead?** With Python 3.12 or newer and pywinauto installed, a checkout of the uiagent repository runs the
+same commands as `py -m uiagent <command>` (from its folder), as fast as the exe. Only when your task says so: the release is the
+build above.
 
 ## CHECK THE VERSION
 
@@ -489,10 +490,52 @@ that field:
 "Explore this app first?" is no 409: `GET /api/apps/APP/explore-first` says `{app_model, answer}`, and
 `POST` the same route with `{"answer": "yes"}` or `"no"` answers it.
 
-**Event streams.** Long work (a Script run, a chat turn, a job) answers `text/event-stream`: lines `data: {JSON}`, the event's
-name in its `type`, ending with `done` (`exit` for a Python Script; a failed Test run adds `repair` after `done`). A chat
-turn and a job can be followed again by their id (`GET /api/apps/APP/chat/events?chat=ID`,
-`GET /api/apps/APP/jobs/JOB/events`), from their first event.
+**Event streams.** A stream answers `text/event-stream`: frames `data: {JSON}`, the event's name in its `type`. A stream of a
+long operation (below) also numbers its frames (`id: N`) and ends when the operation ends.
+
+**Long operations** (a Script run, a Python Script run, a Script file run, a chat turn, a job) belong to the engine, not to the
+request that started them: a reader that goes away stops reading, the work goes on; only cancel stops it. Each has an id:
+
+| Route | What |
+|---|---|
+| `POST` the route that starts it with `"wait": false` | `{id, operation}` at once. Without it the answer is the stream itself, with the id in the header `X-Operation` |
+| `GET /api/operations/ID` | `{id, kind, title, app, state, cancelled, result, events, started, ended}`; `state`: `running`, then `done`, `failed` or `cancelled`. `result`: a Script run `{ok, failed_step, run, seconds}`, a Python or file run `{code, ok, seconds, ...}`, a chat turn `{ended, stats}`. `done` means it ran to its end: whether the Script passed is `result.ok` |
+| `GET /api/operations/ID/events?after=N` | its events after the N-th (or the header `Last-Event-ID: N`), each frame with `id: N`, live until it ends. `after=0` or none: from the first |
+| `POST /api/operations/ID/cancel` | `{cancelled, operation}`; `cancelled` is false when it had ended. A run stops after its current step; a process is killed |
+| `GET /api/operations` | the ones the engine holds, newest first |
+
+An ended operation and its events are kept 30 minutes (at most 200); a Script run's record stays in its runs
+(`GET /api/apps/APP/scripts/SCRIPT/runs/RUN`). Kinds and how they start: `run` (`POST /api/apps/APP/scripts/SCRIPT/run`),
+`python` (`POST /api/apps/APP/script/run`), `file` (`POST /api/runs`), `turn` (`POST /api/apps/APP/chat`; also
+`GET /api/apps/APP/chat/events?chat=ID&after=N`, and `POST .../chat/cancel`). A job has routes of its own in the same shape:
+start `POST /api/apps/APP/jobs/JOB/start`, state `GET .../jobs/JOB`, events `GET .../jobs/JOB/events?after=N`, cancel
+`POST .../jobs/JOB/cancel`.
+
+```
+$h = @{ "X-Studio" = "1" }
+$r = Invoke-RestMethod -Method Post "$($e.url)/api/apps/notepad/scripts/new-tab/run" -Headers $h -ContentType application/json `
+     -Body '{"values": {"text": "Hi"}, "use_open": true, "wait": false}'
+Invoke-RestMethod "$($e.url)/api/operations/$($r.id)"                   # .state, .result once it ended
+Invoke-WebRequest "$($e.url)/api/operations/$($r.id)/events?after=0"     # every event, as text/event-stream
+Invoke-RestMethod -Method Post "$($e.url)/api/operations/$($r.id)/cancel" -Headers $h
+```
+
+**Run a Script file** (what `test`, `run-script` and `run-py` do, without a process of your own): `POST /api/runs` with
+`{command: "test" | "run-script" | "run-py", target, cwd?, params?: {NAME: VALUE}, set?, background?, new_instance?, use_open?,
+start?, goal?, strict?, names_only?, log?, wait?}`. `target` is the file (for `test` also `APP/SCRIPT` in the workspace), read
+from `cwd` (your folder) when relative; `set` is a Parameter file of a `run-script` zip; `start`, `goal`, `strict`,
+`names_only`, `log` are `test`'s options. Its events: `line {text}` per printed line, `step {index, ok, seconds, name}` per
+step, `exit {code, seconds}`; its `result`: `{code, ok, seconds, log?, report?, question?}`, with `test`'s sanitized
+`log` and, when it failed, its failure `report`; `code` is the command's exit code (0 passed, 1 a step failed, 2 not found or
+a question). 404: no such file or Script. 409 `already_open` before anything runs: with `background`, the app is open on the
+user's desktop (`new_instance` starts a second one on the hidden desktop, `use_open` works in the open one); without it, on an
+engine on the user's desktop, the app is open there (`use_open`). A `run-py` file names no app: its own run asks (exit 2,
+`result.question`).
+
+```
+Invoke-RestMethod -Method Post "$($e.url)/api/runs" -Headers $h -ContentType application/json `
+  -Body '{"command": "test", "target": "notepad-plus-plus/new-tab", "start": true, "background": true, "wait": false}'
+```
 
 ### Sessions: drive an app tool by tool (`/api/sessions`)
 
@@ -581,7 +624,7 @@ reason `closed` (the app ended), `time` (`--seconds` is over) or `stopped` (Ctrl
 counted in `unreadable`. No window for a moment gives `"windows":[]`. Each line is written out at once. To stop it, end the process you started; no
 last line then. It also ends when its output is closed.
 
-- One read (`read_seconds`) takes about 0.2 s on Notepad++ and 0.5 to 1.2 s on Eclipse; the exe needs about 3 s to start, so
+- One read (`read_seconds`) takes about 0.2 s on Notepad++ and 0.5 to 1.2 s on Eclipse; each start of the exe adds about 0.3 s, so
   use one `--watch` rather than many single reads. A state that lasts shorter than a read plus `--interval` can be missed. Check states that last, in order; don't conclude that
   nothing happened in between.
 - Start it before the app with `--wait SECONDS`. It follows one process: with two copies of a program, give `--pid` (see `windows`).
@@ -635,6 +678,8 @@ order mark before the first one (Windows PowerShell's piped input) is skipped.
 Replay a recorded recipe, or a Script exported from Studio. Exit 0 passed, 1 failed, 2 no app. `run-script` attaches to the
 app that is already running and starts nothing; with `--background`, to the one on the hidden desktop (started there before,
 e.g. by `call ui_start --app APP --new-instance --background`).
+`run-py FILE [ARGS] [--background]` runs a Python Script file (how the exe runs them); with `--background`, on the hidden
+desktop. The engine runs all three for you: `POST /api/runs` ([THE API](#the-api)).
 
 ### Studio from the terminal: `app`, `project`, `explore`, `model`, `engine`, `provider`, `settings`, `chat`, `script`, `params`, `operator`, `python`, `author`
 What the Studio GUI does, without it. `uiagent.exe <group> --help` and `uiagent.exe <group> <command> --help` list every
@@ -838,8 +883,8 @@ run RECIPE [--param NAME=VALUE]... [--json]
 run-script ZIP [--set NAME] [--param NAME=VALUE]... [--json] [--background]
   Run an exported Script in the running app, without Studio. --background: in the app on the hidden desktop.
   uiagent.exe run-script new-tab.uiagent-script.zip --param text=Hello --background
-run-py FILE [ARGUMENTS]...
-  Run a Python file with the uiagent package inside the exe.
+run-py FILE [ARGUMENTS]... [--background]
+  Run a Python file with the uiagent package inside the exe. --background: on the hidden desktop.
   uiagent.exe run-py say_hello.py --param who=Ana
 studio [--port N] [--no-window]
   The GUI. --no-window: only its server, until it is stopped.
@@ -1318,6 +1363,7 @@ operator preview APP SCRIPT [--draft] [--set SCOPE/ID] [--project PROJECT] [--ag
 operator run APP SCRIPT [--draft] [--set SCOPE/ID] [--project PROJECT] [--again RUN] [--params-file FILE] [--param NAME=VALUE]...
      [--confirm] [--switch open|restart|here] [--background] [--new-instance] [--use-open]
   Run it, one line per step; starts the app when needed. --use-open: in the copy open on the user's desktop (the engine is there).
+  The run belongs to the engine: Ctrl+C cancels it; the command's JSON names it as `operation` (THE API, Long operations).
   uiagent.exe operator run notepad new-tab --param text=Hi --background
   uiagent.exe operator run notepad new-tab --param text=Hi --use-open
 operator history APP SCRIPT [RUN]
@@ -1353,6 +1399,7 @@ python params APP PATH [--params-file FILE] [--param NAME=VALUE]...
   uiagent.exe python params notepad tests/say_hello.py --param who=Ana
 python run APP PATH [--params-file FILE] [--param NAME=VALUE]... [--background] [--new-instance] [--use-open]
   Run it and print its output. --use-open: in the copy open on the user's desktop (the engine is there).
+  Ctrl+C cancels the run, as for operator run.
   uiagent.exe python run notepad tests/say_hello.py --background
 python delete APP PATH
   Delete it with its values.
@@ -1967,9 +2014,10 @@ Download the release into a new folder, unpack the tests, run them (PowerShell, 
 
 ```powershell
 $d = "$env:LOCALAPPDATA\uiagent\release-test"
-foreach ($f in 'uiagent.exe','AGENT_MANUAL.md','uiagent-tests.zip','SHA256SUMS.txt') {
+foreach ($f in 'uiagent.zip','AGENT_MANUAL.md','uiagent-tests.zip','SHA256SUMS.txt') {
   curl.exe -fL --retry 3 --create-dirs -o "$d\$f" "https://github.com/sanu443/uiagent/releases/download/test-latest/$f"
 }
+tar.exe -xf "$d\uiagent.zip" -C $d
 Expand-Archive -Force "$d\uiagent-tests.zip" $d
 Set-Location $d
 powershell -NoProfile -ExecutionPolicy Bypass -File .\uiagent-tests\run-tests.ps1
@@ -1994,10 +2042,13 @@ Copy-paste into PowerShell. Downloads the newest exe and this manual, prints the
 Nothing here needs sign-in, `gh` or git; `curl.exe` is built into Windows.
 
 ```powershell
-# 1. Download the exe and the manual into %LOCALAPPDATA%\uiagent\bin (overwrites the old ones).
-foreach ($f in 'uiagent.exe','AGENT_MANUAL.md') {
-  curl.exe -fL --retry 3 --create-dirs -o "$env:LOCALAPPDATA\uiagent\bin\$f" "https://github.com/sanu443/uiagent/releases/download/test-latest/$f"
+# 1. Download uiagent and the manual into %LOCALAPPDATA%\uiagent\bin and unpack it (replaces the old version; GET IT).
+$b = "$env:LOCALAPPDATA\uiagent\bin"
+foreach ($f in 'uiagent.zip','AGENT_MANUAL.md') {
+  curl.exe -fL --retry 3 --create-dirs -o "$b\$f" "https://github.com/sanu443/uiagent/releases/download/test-latest/$f"
 }
+Remove-Item "$b\_internal" -Recurse -Force -ErrorAction SilentlyContinue
+tar.exe -xf "$b\uiagent.zip" -C $b
 
 # 2. Which build is this? Put this commit in the report.
 $u = "$env:LOCALAPPDATA\uiagent\bin\uiagent.exe"
@@ -2115,8 +2166,9 @@ one.
 | `curl: (22) … 404` | The release is being replaced (it takes a minute after a push). Wait 2 minutes, retry |
 | `curl: (35)` / certificate revocation error | Corporate TLS inspection: add `--ssl-no-revoke` |
 | exe deleted right after download, or "Access is denied" / "blocked by group policy" | Antivirus or AppLocker. Report it; do not try to get around it. The person may need an allow-list entry |
-| download fails with "being used by another process" | An old `uiagent.exe` (MCP server, Studio, engine) still runs: `uiagent.exe engine stop`, close the others |
-| first start takes 5-10 s | Normal: the one-file exe unpacks itself to `%TEMP%` |
+| download or unpacking fails with "being used by another process" | An old `uiagent.exe` (MCP server, Studio, engine) still runs: `uiagent.exe engine stop`, close the others |
+| `uiagent.exe` fails at once with "Failed to load Python DLL" or names `_internal` | The exe was copied without its `_internal\` folder: unpack the whole zip again (GET IT) |
+| first start after a download takes a few seconds | Normal: antivirus scans the new files once; later starts take about 0.3 s |
 | `no window matches` / `window not found` | Wrong title regex: run `windows`. The app may show a splash or a login dialog first: wait, then attach again |
 | tree is empty or `access denied` reading the app | The app runs elevated (as administrator) and uiagent does not. Run uiagent at the same level, or report it |
 | `ui_act` says ok but nothing changed | The control ignores the UIA pattern. Try `type` (posted keystrokes); with permission `ui_policy keyboard` |

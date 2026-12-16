@@ -1,6 +1,6 @@
 """The black-box suite's options, the check of the exe, and the `box` fixture. Guide: docs/blackbox-tests.md.
 
-    py -3 -m pytest tests/blackbox                      # every group, on dist\\uiagent.exe
+    py -3 -m pytest tests/blackbox                      # every group, on dist\\uiagent\\uiagent.exe
     py -3 -m pytest tests/blackbox --group reading      # one group (a file test_<group>.py); repeat or comma-separate
     py -3 -m pytest tests/blackbox --exe D:\\x\\uiagent.exe --keep
 """
@@ -24,7 +24,8 @@ _kept = []
 
 def pytest_addoption(parser):
     g = parser.getgroup("uiagent black-box")
-    g.addoption("--exe", default=str(ROOT / "dist" / "uiagent.exe"), help="the uiagent.exe to test (default dist\\uiagent.exe)")
+    g.addoption("--exe", default=str(ROOT / "dist" / "uiagent" / "uiagent.exe"),
+                help="the uiagent.exe to test, with its _internal folder beside it (default dist\\uiagent\\uiagent.exe)")
     g.addoption("--group", action="append", default=[], help="run only this group (test_<group>.py); repeatable")
     g.addoption("--keep", action="store_true", help="keep every test's folder, also when it passed")
     g.addoption("--runs-root", default=str(Path(tempfile.gettempdir()) / "uiagent-bb"),
