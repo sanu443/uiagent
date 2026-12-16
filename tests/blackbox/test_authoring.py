@@ -154,7 +154,7 @@ def test_typed_parameters_and_the_parameter_files_of_author_and_operator(box):
     api.post(f"{base}/sets", {"scope": "author", "name": ""}, ok=400)
     # a name the Script doesn't have, or a checkbox that is neither true nor false: refused when saved, nothing saved
     assert "txet" in api.post(f"{base}/sets", {"scope": "operator", "name": "Typo", "values": {"txet": "x"}}, ok=400)["error"]
-    assert "wrap" in api.post(f"{base}/sets/author/small", {"values": {"wrap": "maybe"}}, ok=400)["error"]
+    assert "wrap" in api.post(f"{base}/sets/author/small", {"values": {"wrap": "maybe"}}, ok=400)["error"].lower()
     assert {x["name"] for x in api.get(f"{base}/sets")["sets"]} == {"Tiny", "Mine", "Loud"}
     api.delete(f"{base}/sets/author/small")
     api.delete(f"{base}/sets/author/loud")
