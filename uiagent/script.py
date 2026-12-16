@@ -50,6 +50,9 @@ import time
 from contextlib import contextmanager
 from typing import Iterator, Optional
 
+BUSY_NOTE = ("sent; the app is busy with it and answers no message: never run this step again; the next step waits for "
+             "the app to answer within its timeout (give a `wait` step one long enough)")
+
 HEADER = re.compile(r"^#\s*uiagent-script:\s*(\{.*\})\s*$")
 
 
@@ -614,6 +617,7 @@ def run(script: dict, values: Optional[dict], backend, *, timeout: float = 10.0,
     for i, step in enumerate(steps):
         t = time.perf_counter()
         ev = {"type": "step", "index": i, "text": say(step), "ok": True}
+        runner.busy = False
         try:
             if step.get("optional") and runner.find(step["target"], step.get("timeout"))[0] is None:
                 ev["skipped"] = True
@@ -622,6 +626,8 @@ def run(script: dict, values: Optional[dict], backend, *, timeout: float = 10.0,
                 if got:
                     outputs.update(got)
                     ev["output"] = got
+                if runner.busy:
+                    ev.update(busy=True, note=BUSY_NOTE)
         except Cancelled:
             ev.update(ok=False, expected=_expected(step), found="cancelled", change=[])
         except _Mismatch as e:

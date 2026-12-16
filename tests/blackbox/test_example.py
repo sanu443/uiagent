@@ -48,13 +48,13 @@ def test_the_worked_example_runs_as_printed(box):
     assert (work / "test.txt").read_text(encoding="utf-8") == "From the Test run"
     assert (work / "published.txt").read_text(encoding="utf-8") == "From the published run"
     api = box.api
-    assert [a["id"] for a in api.get("/api/apps")["apps"]] == ["notepad"]
-    app = api.get("/api/apps/notepad")
+    assert [a["id"] for a in api.get("/api/apps")["apps"]] == ["npp"]
+    app = api.get("/api/apps/npp")
     assert app["explore_first"] == {"app_model": False, "answer": "no"} and "-multiInst" in app["profile"]["new_instance"]
-    prof = api.get("/api/apps/notepad/profile")
+    prof = api.get("/api/apps/npp/profile")
     assert prof["profile"] == app["profile"] and prof["path"].endswith("profile.json")
-    assert api.post("/api/apps/notepad/profile", {"profile": prof["profile"]})["profile"] == prof["profile"]
-    runs = api.get("/api/apps/notepad/scripts/save-a-text-as-a-file/runs")["runs"]
+    assert api.post("/api/apps/npp/profile", {"profile": prof["profile"]})["profile"] == prof["profile"]
+    runs = api.get("/api/apps/npp/scripts/save-a-text-as-a-file/runs")["runs"]
     assert [(r["test"], r["ok"]) for r in runs] == [(False, True), (True, True)], runs
     assert box.background() == []                   # block 8 closed what it started
 

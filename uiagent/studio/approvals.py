@@ -16,6 +16,9 @@ Each chat runs its uiagent MCP server with `mcp_env(app, chat)`:
 `open_playground`: a chat on the playground with the app not running starts it there (profile `open_project`; or its
 `new_instance`, which also starts beside a copy the user has open, `projects.starts_apart`).
 
+In `sandbox` a dangerous action (explore/gate.py `Gate.dangerous`: device words, the profile's `deny`, a Screen card's
+danger, a step's `danger`) still files an approval request and waits, exactly as in `ask`.
+
 `safety_mode`: `sandbox` only when the chat's Project (`chat_project`: a Script chat's is its Script's Project, else
 the chat's `project`) is the app's playground (studio/projects.py, `playground: true`) AND the running app shows it
 now (`shows_on`: the run's attach and `project_probe`, else a window title with its path or name, else the instance
@@ -51,7 +54,9 @@ BRIEF = {
            "says it needs approval, tell the user in one line what you want to press and why, and try again after "
            "they approve.",
     "sandbox": "Safety: this chat works in a Sandbox (the app's playground Project): you may act freely, including "
-               "OK/Finish/Save, to try workflows end to end.",
+               "OK/Finish/Save, to try workflows end to end. A dangerous action still waits for the user's approval: "
+               "one that flashes, programs, writes, erases or downloads to a device, one on the app profile's deny "
+               "list or a Screen card's danger list. The playground copies the Project, not the device it writes to.",
 }
 HIDDEN = ("This chat works in the background: its app runs on a hidden desktop, where the user doesn't see it and you don't "
           "see the user's windows. Start it with ui_start. If the user has it open, ask what to do, never decide it.")

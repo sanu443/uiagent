@@ -65,7 +65,10 @@ Safety (in Studio): on a real Project, an action that changes the app's state (O
 Save, Delete, Run, Flash, a menu entry like those, Enter/Ctrl keys, a Screen card's dangerous control,
 and every ui_goto and ui_learn call, since those act on the app by themselves) is refused until the user
 approves that exact action; then try it again. Opening dialogs, typing into
-fields, Cancel and reading are always fine. In a Sandbox (a playground Project) everything runs.
+fields, Cancel and reading are always fine. In a Sandbox (a playground Project) everything runs except a
+dangerous action (a control or menu entry that flashes, programs, writes, erases or downloads to a device, one on
+the app profile's deny list or a Screen card's danger list, a step with "danger"): it asks there too, since the
+playground copies the Project, not the device.
 
 Slow path: ui_snapshot -> ui_act -> ui_verify, one step at a time.
 - Prefer click: it opens, presses and picks through UIA (Invoke, Toggle, SelectionItem, ExpandCollapse), with
@@ -320,7 +323,8 @@ class Server:
             do = st.get("do") or st.get("action")
             if do in ("wait", "expect", "sleep", None):
                 continue
-            used.append(gate.check(name, do, self._label(st.get("target")) if do != "menu" else "", st.get("value")))
+            used.append(gate.check(name, do, self._label(st.get("target")) if do != "menu" else "", st.get("value"),
+                                   st.get("danger")))
         return gate, used
 
     def _reattach(self, name: str) -> None:

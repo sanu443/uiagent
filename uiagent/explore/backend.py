@@ -33,7 +33,9 @@ class Backend(Protocol):
     def snapshot(self) -> Node: ...                                   # root.children = top-level windows
     def menu_items(self, window: Node) -> list: ...                   # [MenuItem] leaves of the native menu
     def invoke_menu(self, window: Node, path: str) -> None: ...
-    def act(self, node: Node, action: str, value: Optional[str] = None) -> None: ...
+    def act(self, node: Node, action: str, value: Optional[str] = None) -> Optional[str]: ...
+    # answers "busy" when the action was sent and the app stopped answering while it works on it (a handler that
+    # blocks its UI thread): the step counts as done and is never sent again; else None
     # action: invoke | select | toggle | expand | set_value | close (close = the window's own close)
     # toggle's value "on" / "off": the state wanted (a three-state checkbox may need two toggles); may be ignored
     # optional: context_menu(node, path) -> method - open node's context menu and fire path (uiagent/contextmenu.py)
@@ -220,14 +222,16 @@ class PywinautoBackend:
         from .. import contextmenu
         return contextmenu.choose(node, path, snapshot=self.snapshot, act=self.act)
 
-    def act(self, node: Node, action: str, value: Optional[str] = None) -> None:
+    def act(self, node: Node, action: str, value: Optional[str] = None) -> Optional[str]:
         from .. import actions as A
         from .. import nativemenu
+        from .._uia import not_answering
         if action in ("invoke", "expand") and A.is_menubar_item(node) \
                 and not nativemenu.has_menu(A._top_hwnd(node)):
             A.open_drawn_menu(node, "no-input")      # an app-drawn menu bar (WinUI, WPF): its UIA pattern, as Session
         elif action == "invoke":
-            A.click(node)
+            if A.click(node).endswith(A.BUSY) and not_answering(self.pid):   # the press blocks the app: sent, busy
+                return "busy"
         elif action == "select":
             A.select(node)
         elif action == "toggle":

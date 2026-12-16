@@ -4,7 +4,9 @@
 # a list, a status label, a password field, a long text and a modal dialog, i.e. the shapes classic apps are made of.
 # -HangAfter N: after N seconds its UI thread blocks for two minutes in a handler (a hung app, for UIA's timeouts).
 # -Items N: N rows in the list (a big tree).
-param([string]$Title = "uiagent demo", [int]$HangAfter = 0, [int]$Items = 0)
+# -BusyClick N: a button "Flash" whose click handler blocks the UI thread for N seconds (a flash run synchronously), then
+#   sets the status to "Flashed K" (K = presses so far).
+param([string]$Title = "uiagent demo", [int]$HangAfter = 0, [int]$Items = 0, [int]$BusyClick = 0)
 
 Add-Type -AssemblyName System.Windows.Forms
 [System.Windows.Forms.Application]::EnableVisualStyles()
@@ -91,6 +93,18 @@ $form.Menu = $menu
 
 $form.Controls.AddRange(@($lblName, $txtName, $lblKind, $cmbKind, $chk, $btnAdd, $btnAbout, $lst, $status,
     $lblPassword, $txtPassword, $lblNote))
+if ($BusyClick -gt 0) {
+    $script:flashes = 0
+    $btnFlash = New-Object System.Windows.Forms.Button
+    $btnFlash.Name = "flash"; $btnFlash.Text = "Flash"; $btnFlash.Left = 300; $btnFlash.Top = 110
+    $btnFlash.Add_Click({
+        $status.Text = "Flashing..."
+        [System.Threading.Thread]::Sleep($BusyClick * 1000)
+        $script:flashes++
+        $status.Text = "Flashed $($script:flashes)"
+    })
+    $form.Controls.Add($btnFlash)
+}
 if ($HangAfter -gt 0) {
     $hang = New-Object System.Windows.Forms.Timer
     $hang.Interval = $HangAfter * 1000

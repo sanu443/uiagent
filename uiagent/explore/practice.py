@@ -210,6 +210,7 @@ class Runner:
         self.scoped = scoped
         self._partial = weakref.WeakSet()       # trees read by `look` that hold only some windows
         self.stop = None
+        self.busy = False           # the last step's action left the app busy (the Backend's `act` answered "busy")
 
     def _pause(self) -> None:
         """The poll's sleep in a wait, or `Cancelled` when the run was cancelled."""
@@ -323,6 +324,7 @@ class Runner:
 
     def run_step(self, step: dict) -> None:
         do = step.get("do")
+        self.busy = False
         # the tree before the step: the whole app for a menu, else what `look` reads for the step's target
         before = self.snap() if do == "menu" or not step.get("target") else self.look(step["target"])[0]
         if do == "menu":
@@ -361,7 +363,7 @@ class Runner:
             if self.deny is not None and ACTIONS[do] == "invoke" and self.deny.search(lab) \
                     and not NEVER_IN_SURVEY.match(lab):              # OK/Finish/Apply: allowed in a Sandbox
                 raise StepFailed(f"refused: {lab!r} is on the deny list", self.report(before, root))
-            self.b.act(node, ACTIONS[do], value)
+            self.busy = self.b.act(node, ACTIONS[do], value) == "busy"   # sent; the next step's reads wait for it
             if ACTIONS[do] == "set_value" and value:
                 self._rewrite_if_lost(step["target"], value)
         else:
