@@ -20,8 +20,12 @@ recorded clicks and menu entries to a screen) and `ui_learn` (explores and pract
 always gated in `ask`); or when it starts a second instance of an app the user has open (`new_instance`) or any command line (`ui_attach`, `launch`; the label is that command line). Typing into a field, selecting, expanding, closing a dialog and reading
 never do.
 
+With `wait` (a Studio chat: UIAGENT_APPROVAL_WAIT) `check` waits that long for the answer: the agent's tool call
+stays open while Studio shows the request; approved passes, denied refuses, and no answer in time counts as a no
+(status `expired`). Without it the action is refused at once and the agent tries again after the approval.
+
 Approval requests are files in the approvals folder, `<id>.json` = `{id, tool, action, label, value, text, status:
-pending|approved|denied|used, at}`; `id` is a hash of the action, so asking again for the same action finds the
+pending|approved|denied|used|expired, at}`; `id` is a hash of the action, so asking again for the same action finds the
 same request. `requests(folder)` lists them, `decide(folder, id, approve)` records the user's answer.
 """
 from __future__ import annotations
@@ -41,6 +45,7 @@ MODES = ("sandbox", "ask")
 EXTRA = re.compile(r"flash|erase|download|upload|overwrite|program|burn|write|deploy|activate|confirm", re.I)
 PRESSES = {"click", "double_click", "right_click", "invoke", "toggle", "check", "uncheck"}
 COMMIT_KEYS = re.compile(r"enter|return|ctrl|control|alt|del\b|delete|\{enter\}|~", re.I)
+POLL = 0.2         # seconds between two looks at a waiting request
 QUOTED = re.compile(r'"((?:[^"\\]|\\.)*)"')
 
 
@@ -57,10 +62,11 @@ def label_from(target) -> str:
 
 
 class Gate:
-    def __init__(self, mode: str = "ask", approvals: Optional[Path] = None, model=None):
+    def __init__(self, mode: str = "ask", approvals: Optional[Path] = None, model=None, wait: float = 0):
         if mode not in MODES:
             raise ValueError(f"safety mode must be one of {MODES}")
         self.mode, self.approvals, self.model = mode, Path(approvals) if approvals else None, model
+        self.wait = wait            # seconds `check` waits for the user's answer; 0: refuse at once
 
     @classmethod
     def from_env(cls, model=None) -> Optional["Gate"]:
@@ -68,7 +74,11 @@ class Gate:
         mode = os.environ.get("UIAGENT_SAFETY", "").lower()
         if not mode:
             return None
-        return cls(mode, os.environ.get("UIAGENT_APPROVALS") or None, model)
+        try:
+            wait = float(os.environ.get("UIAGENT_APPROVAL_WAIT") or 0)
+        except ValueError:
+            wait = 0
+        return cls(mode, os.environ.get("UIAGENT_APPROVALS") or None, model, wait)
 
     # ------------------------------------------------------------------ classification
     def dangerous_names(self) -> list:
@@ -128,10 +138,34 @@ class Gate:
         req = {"id": rid, "tool": tool, "action": action, "label": label, "value": value, "text": text,
                "status": "pending", "at": time.strftime("%Y-%m-%d %H:%M:%S")}
         _write(self.approvals / f"{rid}.json", req)
+        if self.wait > 0:
+            return self._await(rid, text)
         raise NeedsApproval(f"refused for now: {text} changes the app's state on a real Project and needs the user's "
                             f"approval (request {rid}). Studio shows it to the user; tell the user what you want to "
                             "do and why, and try the same action again once they approve.", req)
 
+
+    def _await(self, rid: str, text: str) -> str:
+        """Wait for the user's answer to request `rid`: approved passes, denied refuses; no answer within `wait`
+        seconds counts as a no (status `expired`)."""
+        p = self.approvals / f"{rid}.json"
+        end = time.monotonic() + self.wait
+        while time.monotonic() < end:
+            req = _read(p) or {}
+            if req.get("status") == "approved":
+                return rid
+            if req.get("status") not in (None, "pending"):
+                raise NeedsApproval(f"refused: the user said no to {text}. Don't try it again; find another way or ask.",
+                                    req)
+            time.sleep(POLL)
+        req = _read(p) or {}
+        if req.get("status") == "approved":
+            return rid
+        req.update(status="expired", decided=time.strftime("%Y-%m-%d %H:%M:%S"))
+        _write(p, req)
+        raise NeedsApproval(f"refused: the user did not answer the request for {text} within {self.wait:g} s, which "
+                            "counts as a no. Tell the user what you wanted to do; they can approve it if you try again.",
+                            req)
 
     def spend(self, rids) -> None:
         """Mark these approvals used: the actions they allowed ran (one approval, one action)."""
@@ -157,6 +191,8 @@ def decide(folder, rid: str, approve: bool) -> dict:
     req = _read(p)
     if not req:
         raise KeyError(f"unknown approval request {rid!r}")
+    if req.get("status") in ("used", "expired"):
+        raise ValueError(f"approval request {rid} is {req['status']}: it no longer waits for an answer")
     req.update(status="approved" if approve else "denied", decided=time.strftime("%Y-%m-%d %H:%M:%S"))
     _write(p, req)
     return req

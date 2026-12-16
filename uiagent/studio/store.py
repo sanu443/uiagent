@@ -97,10 +97,11 @@ def slug(s: str) -> str:
 
 # tools: uiagent MCP tools a new chat starts with (read-only ones). sidebar: "left" (default) or "right".
 # chat_context_chars: past this many characters of history a chat's older turns are condensed (chats.condense).
+# approval_wait: seconds an agent's action waits for the user's Approval before it counts as a no (studio/approvals.py).
 # docs_root: the one folder holding every app's documentation (`<docs_root>/<app id>`); see docs_root().
 DEFAULT_SETTINGS = {"provider": "copilot", "models": {"copilot": None, "claude": "sonnet"},
                     "copilot_host": "", "tools": None, "sidebar": "left", "chat_context_chars": 200000,
-                    "docs_root": ""}
+                    "approval_wait": 300, "docs_root": ""}
 
 
 def settings() -> dict:

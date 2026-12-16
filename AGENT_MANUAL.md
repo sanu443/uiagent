@@ -18,6 +18,7 @@ of your task, not the whole file. Where the prompt you were given and this manua
 | run a Script that exists, with no LLM | `test`, `operator run` | COMMANDS |
 | write a Script yourself | `call`, `script save`, `script test-run`, `script publish` | WORKED EXAMPLE, SCRIPTS |
 | have an LLM chat write it | `app`, `project`, `chat`, `script`, `params`, `author` | THE WHOLE FLOW |
+| hold that chat by its id: send, wait, answer its Approvals | `chat` | A CONVERSATION BY ID |
 | let uiagent learn the app's screens first | `explore`, `model` | EXPLORATION AND THE APP MODEL |
 | let an LLM client drive the app over MCP | `mcp-config`, `mcp` | COPILOT |
 | keep all of it off the user's screen | `--background`, `background` | BACKGROUND |
@@ -550,7 +551,7 @@ uiagent.exe script revisions editor new-tab           # also: compare editor new
 uiagent.exe params create editor new-tab "Small" --param name=A --default   # a Parameter file; --scope operator: this PC
 uiagent.exe params change editor new-tab author/small --param name=B        # what you leave out stays
 uiagent.exe chat new editor --for-script --provider claude      # then chat say, show, change, reset, delete
-uiagent.exe chat cancel editor CHAT                   # from another terminal: stop the answer in progress (its `say` may then exit 1)
+uiagent.exe chat cancel editor CHAT                   # from another terminal: stop the answer in progress (ended: cancelled)
 ```
 
 `operator` runs the **published** revision of a Script (`--draft`: the current draft):
@@ -962,11 +963,15 @@ settings tools
 
 ### `chat`
 
-Exit 1 from `say`: the turn ended in an error (its text says which). Exit 2 from `new`: "explore this app first?".
+Exit 1 from `say` and `wait`: the turn ended in an error (its text says which), or the engine stopped in the middle of it
+(`ended` `interrupted`); also a second message to a chat that is still answering. Exit 2 from `new`: "explore this app first?".
+A whole conversation, its JSON and how a turn ends: A CONVERSATION BY ID.
 
 ```
-chat list APP [--script SCRIPT]
-  The app's chats, or those about one Script.
+chat list [APP] [--script SCRIPT]
+  Without APP: every app's chats, a Script's too, with app, id, last change, title and state (answering, or how the
+  last turn ended). With APP: the app's own chats, or those about one Script.
+  uiagent.exe chat list
   uiagent.exe chat list notepad --script new-tab
 chat new APP [--script SCRIPT | --project PROJECT | --playground] [--for-script] [--title TEXT] [--provider claude|copilot]
      [--model NAME] [--tools all|read|none|NAMES] [--[no-]background] [--[no-]explore]
@@ -975,14 +980,30 @@ chat new APP [--script SCRIPT | --project PROJECT | --playground] [--for-script]
 chat show APP CHAT
   Everything said in it, and a failed run that waits to be sent.
   uiagent.exe chat show notepad 4c1ba3d44b3b
-chat say APP CHAT TEXT
-  Send a message and print the answer as it comes. "" sends the failed run that waits.
+chat say APP CHAT [TEXT] [--file FILE] [--no-wait]
+  Send a message and print the answer as it comes, until the turn ends or the agent waits for an Approval. "" sends the
+  failed run that waits. --file: the message from a file, - for stdin (UTF-8 or UTF-16), unchanged. --no-wait: return
+  once the engine has it; `chat wait` prints the answer. Stopping the command doesn't stop the answer.
   uiagent.exe chat say notepad 4c1ba3d44b3b "Make a Script that opens a new tab and types a text"
+  Get-Content -Raw msg.txt | uiagent.exe chat say notepad 4c1ba3d44b3b --file - --no-wait
+chat wait APP CHAT [--timeout SECONDS]
+  Print the chat's answer from its start: the turn in progress until it ends or waits for an Approval, else the last
+  one (also after the engine was restarted). --timeout: return after that long with what was said so far.
+  uiagent.exe chat wait notepad 4c1ba3d44b3b --timeout 100
+chat approvals APP CHAT
+  The Approval requests that wait for an answer: an action the agent wants to do on a real Project.
+  uiagent.exe chat approvals notepad 4c1ba3d44b3b
+chat approve APP CHAT [REQUEST]
+  Allow that action once (default: the only waiting request). The agent's turn goes on: `chat wait`.
+  uiagent.exe chat approve notepad 4c1ba3d44b3b
+chat deny APP CHAT [REQUEST]
+  Refuse it; the agent is told no and goes on.
+  uiagent.exe chat deny notepad 4c1ba3d44b3b 1f2e3d4c5b
 chat change APP CHAT [--title TEXT] [--provider claude|copilot] [--model NAME] [--tools all|read|none|NAMES] [--[no-]background]
   Change what you name.
   uiagent.exe chat change notepad 4c1ba3d44b3b --model sonnet
 chat cancel APP CHAT
-  Stop the answer in progress (from another terminal).
+  Stop the answer in progress (from another terminal); a waiting Approval counts as a no. Its `ended` is `cancelled`.
   uiagent.exe chat cancel notepad 4c1ba3d44b3b
 chat reset APP CHAT
   A fresh conversation that is told what was said.
@@ -1111,8 +1132,7 @@ python delete APP PATH
 ### `author`
 
 The chat and Script commands for one current chat, remembered between calls (`--state FILE` before the command: in that file).
-`approvals`, `approve` and `deny` exist only here: for a chat of `chat new`, first `author use CHAT --app APP`.
-Exit codes as `chat` and `script`.
+They share the code of `chat say`, `chat wait` and `chat approvals | approve | deny`. Exit codes as `chat` and `script`.
 
 ```
 author apps
@@ -1129,13 +1149,16 @@ author use CHAT [--app APP]
   Make this chat the current one.
   uiagent.exe author use 4c1ba3d44b3b --app notepad
 author say TEXT
-  Send a message and print the answer, Script drafts and approval requests.
+  Send a message and print the answer, Script drafts and approval requests, as `chat say`.
   uiagent.exe author say "Make a Script that opens a new tab"
+author wait [--timeout SECONDS]
+  The current chat's answer, as `chat wait`.
+  uiagent.exe author wait --timeout 100
 author approvals
   What the agent was refused and asks for: a chat that does not work on the playground needs a yes for each change.
   uiagent.exe author approvals
 author approve [REQUEST]
-  Allow that action once; then `author say "Approved, go on"`.
+  Allow that action once; the agent's turn goes on: `author wait`.
   uiagent.exe author approve
 author deny [REQUEST]
   Refuse it.
@@ -1177,7 +1200,8 @@ author status
 & $u engine stop
 ```
 
-- A turn of `chat say` that drives the app takes one to five minutes: give the command a long timeout. Say exactly what the result
+- A turn of `chat say` that drives the app takes one to five minutes: give the command a long timeout, or send with `--no-wait`
+  and collect the answer with `chat wait --timeout 100` as often as needed (A CONVERSATION BY ID). Say exactly what the result
   must be and what to leave as it was. No draft in the answer, or `The Script in this answer was not saved`: tell the agent what was
   said, in the same chat.
 - PowerShell fills in `$...` and `${...}` inside double quotes. Put a message that contains them in single quotes: `'... ${text} ...'`.
@@ -1211,6 +1235,67 @@ launcher. To start it on data of its own, write `profile.json` (UTF-8) into the 
 `call ui_start --app APP --new-instance --background` uses `new_instance`; without `--new-instance` it starts the app plainly. An
 app that isn't registered, in PowerShell: `call ui_attach --launch '"C:\...\app.exe" ARGUMENTS' --background`. Name the `.exe`:
 with a script, a shortcut or PowerShell in its place uiagent can't tell which app starts, and asks (exit 2, `--new-instance`).
+
+## A CONVERSATION BY ID (send, wait, answer Approvals)
+
+Every chat has an id; every command names the app and the chat, so you can hold several chats and pick one up later. A turn
+(the agent's answer to one message) belongs to the engine, not to your command: if your shell stops `chat say` or `chat wait`,
+the agent goes on, and nothing it said is lost. Only `chat cancel` (or Stop in Studio's page) stops it. A chat answers one
+message at a time: a second `chat say` while it answers exits 1 ("still answering").
+
+The whole conversation, command by command (`$u` is the exe; `--json` gives one object per command):
+
+```powershell
+& $u chat list --json                                              # every app's chats: app, id, title, updated, answering, ended
+& $u chat new notepad --for-script --no-explore --json             # {"ok": true, "chat": {"id": "4c1ba3d44b3b", ...}}
+Set-Content -Encoding utf8 msg.txt 'Make a Script that opens a new tab and types "${text}". Try the steps first.'
+& $u chat say notepad 4c1ba3d44b3b --file msg.txt --no-wait --json  # returns at once: "answering": true
+& $u chat wait notepad 4c1ba3d44b3b --timeout 100 --json           # "ended": null and "answering": true: run it again
+& $u chat wait notepad 4c1ba3d44b3b --timeout 100 --json           # "ended": "approval": the agent waits for you
+& $u chat approvals notepad 4c1ba3d44b3b                           # 1f2e3d4c5b: ui_act: click Finish
+& $u chat approve notepad 4c1ba3d44b3b 1f2e3d4c5b                  # or deny; the agent's turn goes on
+& $u chat wait notepad 4c1ba3d44b3b --timeout 100 --json           # "ended": "answered", "script": {"id": ...}
+& $u chat say notepad 4c1ba3d44b3b "Call the Parameter text, not value." --json   # the next message, waiting for it
+& $u chat show notepad 4c1ba3d44b3b                                # everything said so far
+```
+
+The JSON of `chat say` and `chat wait` (also `author say` and `author wait`):
+
+```json
+{
+ "ok": true,
+ "chat": "4c1ba3d44b3b",
+ "ended": "approval",
+ "answering": true,
+ "text": "I need to press Finish to create the project. ",
+ "script": null,
+ "approvals": [{"id": "1f2e3d4c5b", "tool": "ui_act", "action": "click", "label": "Finish", "value": null,
+                "text": "ui_act: click Finish", "status": "pending", "at": "2026-12-16 10:02:11"}],
+ "events": [{"type": "tool", "id": "t1", "name": "ui_find", "status": "done", "input": {"query": "Finish"}}]
+}
+```
+
+- `text`: everything the agent said in this turn, from its start (`chat wait` prints it again each time).
+- `script`: the Script draft this turn saved, `{"id", "title", "revision", "created"}`, else null. Then `script test-run`.
+- `approvals`: the chat's Approval requests that wait for an answer now.
+- `events`: the tool calls and other events of the turn, without the text.
+- `answering`: whether the turn still runs.
+- `ended`, how the turn ended:
+
+| `ended` | means | exit | next |
+|---|---|---|---|
+| `answered` | the agent finished its answer | 0 | read `text` and `script`; send the next message |
+| `approval` | with `answering` true: the agent waits for an Approval; false: the turn ended with one open | 0 | `chat approve` or `chat deny`, then `chat wait` (true) or a new message (false) |
+| `cancelled` | `chat cancel` stopped it | 0 | a new message |
+| `failed` | an error ended it; `error` says which | 1 | read the error; a new message |
+| `interrupted` | the engine stopped in the middle of it; what was said is kept | 1 | send the message again |
+| null | with `answering` true: still answering (`--no-wait`, `--timeout`); false: no message yet | 0 | `chat wait` |
+
+**Approvals.** On a Project that is not the playground, an action that changes the app (OK, Finish, Save, Delete, keys
+that commit ...) needs the user's yes. The agent's tool call then waits; `chat say` and `chat wait` return with `ended`
+`approval`. Answer within 300 s (setting `approval_wait`, `settings set approval_wait=500`, at most 540; 0: refused at once) or it counts as a
+no and the request's status becomes `expired`. One approval allows that exact action once. Decide as the user would:
+if the user did not tell you that the agent may do it, ask the user first.
 
 ## EXPLORATION AND THE APP MODEL
 

@@ -13,6 +13,8 @@
   py -m uiagent author say "TEXT"                             send a message; prints the streamed answer, one line
                                                               per tool call, a Script draft or script_error, and
                                                               Approval requests
+  py -m uiagent author wait [--timeout S]                     the current chat's answer: the turn in progress (until it
+                                                              ends or waits for an Approval), else the last one
   py -m uiagent author approvals                              the current chat's pending Approval requests
   py -m uiagent author approve [RID] | deny [RID]             answer one (default: the only pending one)
   py -m uiagent author script [--code]                        the current Script: steps in plain words, revision,
@@ -37,6 +39,7 @@ import argparse
 import json
 import os
 import sys
+import threading
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Optional, TextIO
@@ -44,7 +47,7 @@ from typing import Optional, TextIO
 from ..commands import Failed, Parser, background_options, finish, pairs
 from ..commands._runs import run_script
 from ..commands.params import typed
-from .client import Client
+from .client import Client, Stop
 
 
 # ------------------------------------------------------------------------------------------------- state
@@ -72,6 +75,39 @@ def _short(v, n: int = 100) -> str:
     s = v if isinstance(v, str) else json.dumps(v, ensure_ascii=False)
     s = " ".join(s.split())
     return s if len(s) <= n else s[: n - 1] + "…"
+
+
+def message_text(a) -> str:
+    """A message given as text, or read from a file or stdin ("-") with `--file`: bytes decoded as UTF-8, UTF-16 or
+    UTF-32 with or without a BOM (what PowerShell writes), nothing else changed."""
+    path = getattr(a, "file", None)
+    if path is None:
+        if a.text is None:
+            raise Failed("give the message: TEXT, or --file FILE (- for stdin)")
+        return a.text
+    if a.text is not None:
+        raise Failed("give the message once: TEXT or --file, not both")
+    if path == "-":
+        raw = getattr(sys.stdin, "buffer", sys.stdin).read() if sys.stdin else b""
+    else:
+        try:
+            with open(path, "rb") as f:
+                raw = f.read()
+        except OSError as e:
+            raise Failed(f"can't read {path}: {e.strerror or e}") from None
+    if isinstance(raw, str):
+        return raw
+    try:
+        return raw.decode(json.detect_encoding(raw))
+    except (UnicodeDecodeError, LookupError) as e:
+        raise Failed(f"{'stdin' if path == '-' else path} is not UTF-8 or UTF-16 text: {e}") from None
+
+
+def _keep(box: dict, start, on) -> None:
+    try:
+        start(on)
+    except BaseException as e:      # noqa: BLE001 - given to the waiting thread
+        box["error"] = e
 
 
 def playground(client: Client, app: str) -> dict:
@@ -149,10 +185,34 @@ class Author:
         return {"chat": chat}
 
     def say(self, a) -> dict:
+        """Send a message (`a.text`, or a file or stdin with `a.file`): with `a.wait` false, return as soon as the engine
+        took it; else print the answer as it comes (`_read`)."""
         self.need("app", "chat")
-        state = {"text": False, "failed": None}
+        text = message_text(a)
+        body = {"chat_id": self.st["chat"], "message": text}
+        if getattr(a, "wait", True) is False:
+            self.c.post("/api/apps/{}/chat", self.st["app"], body={**body, "wait": False})
+            self.p(f"sent; the agent is answering: uiagent chat wait {self.st['app']} {self.st['chat']}")
+            return {"chat": self.st["chat"], "ended": None, "answering": True, "text": "", "script": None,
+                    "approvals": [], "events": []}
+        return self._read(lambda on: self.c.stream("/api/apps/{}/chat", self.st["app"], body=body, on_event=on))
+
+    def wait(self, a) -> dict:
+        """Print the chat's turn from its start: the one in progress until it ends or waits for an Approval, else the
+        last one. `a.timeout` seconds at most: then what was said so far, `answering` true."""
+        self.need("app", "chat")
+        return self._read(lambda on: self.c.follow("/api/apps/{}/chat/events", self.st["app"],
+                                                   query={"chat": self.st["chat"]}, on_event=on),
+                          getattr(a, "timeout", None))
+
+    def _read(self, start, timeout=None) -> dict:
+        """Read a turn's events (`start(on_event)`), printing them; stop at its end or at an Approval it waits for.
+        The result: `chat`, `ended` (studio/turns.py; None: still answering), `answering`, `text`, `script`, the open
+        `approvals` and the other `events`."""
+        state = {"text": False, "failed": None, "ended": None, "done": False, "closed": False}
         events, saved = [], {}
         inputs: dict = {}                       # a tool's input comes with its first event (ACP), not its last
+        app, cid = self.st["app"], self.st["chat"]
 
         def end_text():
             if state["text"]:
@@ -160,6 +220,8 @@ class Author:
                 state["text"] = False
 
         def on(ev: dict) -> None:
+            if state["closed"]:
+                raise Stop()
             t = ev.get("type")
             events.append(ev)
             if t == "text":
@@ -187,26 +249,55 @@ class Author:
                 self.p(f"!! The Script in this answer was not saved: {ev.get('error')}")
             elif t == "approval":
                 r = ev["request"]
-                self.p(f"== Approval needed {r['id']}: {r.get('text')}  (approve / deny)")
+                if any(x["id"] == r["id"] for x in self._pending()):      # it still waits: so does the agent
+                    self.p(f"== Approval needed {r['id']}: {r.get('text')}")
+                    state["ended"] = "approval"
+                    raise Stop()
             elif t == "explore":
                 self.p(f"== Exploration plan {ev['job'].get('id')}: {_short(ev['job'].get('estimate') or ev['job'])}")
             elif t in ("error", "explore_error"):
                 state["failed"] = str(ev.get("text") or ev.get("error"))
                 self.p(f"!! {state['failed']}")
             elif t == "done":
+                state["done"], state["ended"] = True, ev.get("ended", "answered")   # None: no message yet
                 s = ev.get("stats") or {}
                 if s.get("seconds") is not None:
                     self.p(f"-- turn done in {s['seconds']:.1f} s")
 
-        self.c.stream("/api/apps/{}/chat", self.st["app"], body={"chat_id": self.st["chat"], "message": a.text},
-                      on_event=on)
+        if timeout is None:
+            start(on)
+        else:
+            box: dict = {}
+            th = threading.Thread(target=lambda: _keep(box, start, on), daemon=True)
+            th.start()
+            th.join(timeout)
+            state["closed"] = th.is_alive()
+            if "error" in box:
+                raise box["error"]
         end_text()
-        data = {"text": "".join(e.get("text") or "" for e in events if e.get("type") == "text"),
-                "script": saved or None, "approvals": [e["request"] for e in events if e.get("type") == "approval"],
+        ended = state["ended"]
+        answering = self._answering() if ended == "approval" else not state["done"]
+        pending = self._pending()
+        data = {"chat": cid, "ended": ended, "answering": answering,
+                "text": "".join(e.get("text") or "" for e in events if e.get("type") == "text"),
+                "script": saved or None, "approvals": pending,
                 "events": [e for e in events if e.get("type") not in ("text", "thought")]}
-        if state["failed"]:
-            raise Failed("the turn had an error: " + state["failed"], **data)
+        if ended is None:
+            self.p(f"-- still answering: uiagent chat wait {app} {cid}" if answering else "-- no message in this chat yet")
+        elif ended == "approval":
+            self.p(f"-- the agent waits for your answer: uiagent chat approve {app} {cid} (or deny), "
+                   f"then {'uiagent chat wait' if answering else 'a new message to'} {app} {cid}")
+        elif ended == "cancelled":
+            self.p("-- the answer was stopped")
+        if ended == "failed" or state["failed"]:
+            raise Failed("the turn had an error: " + (state["failed"] or "unknown"), **data)
+        if ended == "interrupted":
+            raise Failed("the engine stopped in the middle of this answer: what was said is kept; send the message "
+                         "again", **data)
         return data
+
+    def _answering(self) -> bool:
+        return bool(self.c.get("/api/apps/{}/chats/{}", self.st["app"], self.st["chat"]).get("answering"))
 
     # -- approvals
     def _pending(self) -> list:
@@ -233,7 +324,7 @@ class Author:
             rid = pend[0]["id"]
         r = self.c.post("/api/apps/{}/approvals/{}", self.st["app"], rid,
                         body={"chat": self.st["chat"], "approve": yes})
-        self.p(f"{rid}: {r['request']['status']}")
+        self.p(f"{rid}: {r['request']['status']}; the agent goes on (uiagent chat wait {self.st['app']} {self.st['chat']})")
         return {"request": r["request"]}
 
     # -- the Script
@@ -328,6 +419,7 @@ def parser() -> argparse.ArgumentParser:
     u.add_argument("--app")
     s = sub.add_parser("say")
     s.add_argument("text")
+    sub.add_parser("wait").add_argument("--timeout", type=float)
     sub.add_parser("approvals")
     for name in ("approve", "deny"):
         sub.add_parser(name).add_argument("request", nargs="?")
@@ -349,7 +441,7 @@ def main(argv=None, out: Optional[TextIO] = None) -> int:
     path = a.state or default_state()
     st = load(path)
     au = Author(Client(a.url), st, out, a.json)
-    handler = {"apps": au.apps, "projects": au.projects, "new": au.new, "use": au.use, "say": au.say,
+    handler = {"apps": au.apps, "projects": au.projects, "new": au.new, "use": au.use, "say": au.say, "wait": au.wait,
                "approvals": au.approvals, "approve": lambda x: au.decide(x, True),
                "deny": lambda x: au.decide(x, False), "script": au.script, "test-run": au.test_run,
                "publish": au.publish, "status": au.status}[a.cmd]
