@@ -6,7 +6,7 @@ Shared decisions: [spec](../spec.md).
 
 **Blocked by:** 04 (The suite, with the reading commands)
 
-**Status:** ready-for-agent
+**Status:** done
 
 - [x] The tools the server lists are the tools the manual lists, and each is called at least once
 - [x] Over MCP: start Notepad++, read its tree, type, read it back; the witness agrees
