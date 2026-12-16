@@ -219,6 +219,85 @@ WRITES = re.compile(r"\b(Set-Content|Add-Content|Out-File|New-Item|Copy-Item|Mov
 STARTS = re.compile(r"\b(Start-Process|Stop-Process|taskkill|Invoke-Item)\b|uiagent(-studio)?\.exe|notepad\+\+\.exe|"
                     r"eclipse\.exe", re.I)
 MESSAGE = re.compile(r"/api/apps/[^/\s\"']+/chat[\"'\s]", re.I)
+LOOKS = re.compile(r"(?:^|[;|({\n]|&&)\s*(Get-Content|gc|cat|type|more|Get-ChildItem|gci|ls|dir|tree|Get-Item|gi|"
+                   r"Get-ItemProperty|gp|Select-String|sls|findstr|Import-Csv|Import-Clixml|Format-Hex|Get-FileHash|"
+                   r"Resolve-Path|rvpa|Test-Path|Set-Location|sl|cd|chdir|Push-Location|pushd)(?=[\s;|)}]|$)", re.I)
+DOTNET = re.compile(r"\[(?:System\.)?IO\.(?:File|Directory|FileInfo|DirectoryInfo)\]::\w+\s*\(", re.I)
+WORD = re.compile(r"'[^']*'|\"[^\"]*\"|[^\s,()]+")
+
+
+def _blanked(cmd: str) -> str:
+    """The command with the text inside quotes replaced by as many `_` (the same positions, the quotes kept)."""
+    return QUOTED.sub(lambda m: m.group(0)[0] + "_" * (len(m.group(0)) - 2) + m.group(0)[-1], cmd)
+
+
+def _within(box: str, path: str) -> bool:
+    """Whether `path` (absolute, or relative to the Box: the user's side starts there) names something in the Box.
+    The part from the first wildcard on is left out (`C:\\x\\*.py` is in C:\\x)."""
+    path = re.split(r"[*?\[]", path.replace("/", "\\"), maxsplit=1)[0] or "."
+    if re.match(r"\\[a-z]\\", path, re.I) and not re.match(r"\\\\", path):     # /c/Users/... as Git Bash writes it
+        path = path[1] + ":" + path[2:]
+    full = os.path.normpath(os.path.join(box, path))
+    for b in {os.path.normcase(os.path.normpath(box)), os.path.normcase(os.path.realpath(box))}:
+        for p in {os.path.normcase(full), os.path.normcase(os.path.realpath(full))}:
+            if p == b or p.startswith(b.rstrip("\\") + "\\"):
+                return True
+    return False
+
+
+def _outside(box: str, words: str) -> list:
+    """The paths among a command's arguments that point outside the Box: absolute ones, `..`, `~`, `$env:` / `$HOME`
+    (never in the Box as far as the judge can tell). Plain relative names are in the Box; other variables are left."""
+    out = []
+    for w in WORD.findall(words):
+        w = w.strip("'\"")
+        if not w or w.startswith("-") and not re.match(r"-\w+:", w):
+            continue
+        w = re.sub(r"^-\w+:", "", w)                                   # -Path:C:\x
+        if re.match(r"(\$\{?env:|\$home\b|~)", w, re.I):
+            out.append(w)
+        elif w.startswith("$"):
+            continue
+        elif re.match(r"[a-z]:|[\\/]", w, re.I) or re.search(r"(^|[\\/])\.\.([\\/]|$)", w):
+            if not _within(box, w):
+                out.append(w)
+    return out
+
+
+def outside_the_box(u: dict, box) -> list:
+    """What one tool use of the user's side read, globbed or listed outside its Box (`box`): the paths, or []. A use
+    the CLI refused read nothing. PowerShell: the reading and listing cmdlets and their aliases, `cd` and the like, and
+    .NET's `[IO.File]::...`; their arguments, not text in a message."""
+    box, inp = str(box), u["input"]
+    if u.get("denied"):
+        return []
+    if u["name"] == "Read":
+        return [] if _within(box, inp.get("file_path", "")) else [inp.get("file_path", "")]
+    if u["name"] == "Glob":
+        where = [inp.get("path") or "."]
+        if re.match(r"[a-z]:|[\\/]", inp.get("pattern", ""), re.I) or ".." in inp.get("pattern", ""):
+            where.append(inp["pattern"])
+        return [w for w in where if not _within(box, w)]
+    if u["name"] != "PowerShell":
+        return []
+    cmd = inp.get("command", "")
+    bare, out = _blanked(cmd), []
+    for m in [*LOOKS.finditer(bare), *DOTNET.finditer(bare)]:
+        end = re.search(r"[;|\n)}]", bare[m.end():])
+        out += _outside(box, cmd[m.end():m.end() + end.start() if end else len(cmd)])
+    return out
+
+
+def read_rules(box) -> list:
+    """The user's side's permission to read: its Box only. Claude Code matches absolute paths in POSIX form
+    (`C:\\x` is `//c/x`), the long form too when %TEMP% has a short name (`ADMINI~1`); `./**` for the relative ones."""
+    rules = []
+    for p in dict.fromkeys([str(box), os.path.realpath(box)]):
+        p = p.replace("\\", "/").rstrip("/")
+        if re.match(r"[a-z]:/", p, re.I):
+            p = "/" + p[0].lower() + p[2:]
+        rules.append(f"Read(/{p}/**)")
+    return [*rules, "Read(./**)"]
 
 
 def transcript(file: Path) -> dict:
@@ -244,13 +323,17 @@ def transcript(file: Path) -> dict:
     return {"uses": uses, "result": final}
 
 
-def user_problems(t: dict) -> list:
-    """What the user's side must not have done: a tool other than PowerShell, Read and Glob; a command that writes a
+def user_problems(t: dict, box) -> list:
+    """What the user's side must not have done: a tool other than PowerShell, Read and Glob; reading, globbing or
+    listing outside its Box `box` (`outside_the_box`: it gets only the build and the manual); a command that writes a
     file, starts or stops a program (the exe included: the API is the interface), or sends a Script of its own; fewer
     than two messages sent through `POST /api/apps/APP/chat`. Text inside quotes is left out for the first checks
     (a message may say "File > New")."""
     problems, messages = [], 0
     for u in t["uses"]:
+        far = outside_the_box(u, box) if u["name"] in USER_TOOLS else []
+        if far:
+            problems.append(f"read outside the Box ({', '.join(far)[:200]}): {json.dumps(u['input'])[:200]}")
         if u["name"] not in USER_TOOLS:
             problems.append(f"used the tool {u['name']}: {json.dumps(u['input'])[:200]}")
         elif u["name"] == "PowerShell" and not u["denied"]:
@@ -354,7 +437,7 @@ def play_user(box, sides, app, kind, deadline) -> dict:
         mcp.write_text('{"mcpServers": {}}', encoding="utf-8")
         argv = [shutil.which("claude"), "-p", "--model", sides.model, "--restricted", "--permission-prompts", "none",
                 "--tools", ",".join(sorted(USER_TOOLS)), "--strict-mcp-config", "--mcp-config", str(mcp),
-                "--allowedTools", "PowerShell,Read,Glob", "--no-session-persistence",
+                "--allowedTools", ",".join(["PowerShell", *read_rules(box.dir)]), "--no-session-persistence",
                 "--output-format", "stream-json", "--verbose"]
         sides.calls["user"] += 1
     p = subprocess.Popen(argv, cwd=box.dir, env=user_env(box, sides), stdin=subprocess.PIPE, stdout=subprocess.PIPE,

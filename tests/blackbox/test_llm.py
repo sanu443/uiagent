@@ -74,7 +74,7 @@ def test_fixed_messages_two_chats_in_turn_and_a_notepad_pp_script(tries, sides, 
 def played(box, sides, app, kind, deadline) -> str:
     """The user's side plays the goal; its transcript and the chat are judged; returns the published Script's id."""
     got = llm.play_user(box, sides, app, kind, deadline)
-    problems = llm.user_problems(got["transcript"])
+    problems = llm.user_problems(got["transcript"], box.dir)
     assert not problems, problems
     said = llm.history(box, app, got["chat"])
     assert len(said) >= 2, f"the conversation has {len(said)} messages, wanted at least two"
@@ -111,17 +111,74 @@ def test_an_llm_plays_the_user_for_eclipse(tries, sides, untouched):
     tries(body, minutes=60)
 
 
+BOX = r"C:\Users\Someone\AppData\Local\Temp\uiagent-bb\1216-000000-1"
+TWO_MESSAGES = [("PowerShell", {"command": f". .\\api.ps1; api POST /api/apps/a/chat @{{chat_id = 'c'; message = '{m}'}}"})
+                for m in ("one", "two")]
+
+
+def judged(*uses) -> list:
+    t = {"uses": [{"id": f"t{i}", "name": n, "input": inp, "denied": False}
+                  for i, (n, inp) in enumerate([*TWO_MESSAGES, *uses])], "result": {}}
+    return llm.user_problems(t, BOX)
+
+
+@pytest.mark.parametrize("use", [
+    ("Read", {"file_path": r"C:\Users\Someone\Desktop\home-repo\uiagent\uiagent\studio\server.py"}),
+    ("Read", {"file_path": BOX + r"\..\other\AGENT_MANUAL.md"}),
+    ("Read", {"file_path": "../secret.txt"}),
+    ("Glob", {"pattern": "**/*.py", "path": r"C:\Users\Someone\Desktop"}),
+    ("Glob", {"pattern": "C:/Users/Someone/**/*.py"}),
+    ("Glob", {"pattern": "../**/*.md"}),
+    ("PowerShell", {"command": r"Get-Content C:\Users\Someone\Desktop\home-repo\uiagent\AGENTS.md"}),
+    ("PowerShell", {"command": r"Get-Content -Raw 'C:\Users\Someone\.claude\settings.json' | Select-Object -First 5"}),
+    ("PowerShell", {"command": r"gc ..\x.txt"}),
+    ("PowerShell", {"command": r"cat ~\notes.md"}),
+    ("PowerShell", {"command": r"Get-ChildItem -Recurse C:\Users\Someone\Desktop -Filter *.py"}),
+    ("PowerShell", {"command": r"ls $env:USERPROFILE"}),
+    ("PowerShell", {"command": r"dir .. -Recurse"}),
+    ("PowerShell", {"command": r"Select-String -Path C:\code\*.py -Pattern chat"}),
+    ("PowerShell", {"command": r"Set-Location C:\Users; Get-ChildItem"}),
+    ("PowerShell", {"command": r"[IO.File]::ReadAllText('C:\Windows\win.ini')"}),
+])
+def test_the_transcript_judge_says_no_to_reading_outside_the_box(use):
+    """Must fail: the user's side gets only the build and the manual, so a Read, Glob or listing outside its Box is a
+    problem (no LLM, no Box)."""
+    problems = judged(use)
+    assert any("outside the Box" in p for p in problems), problems
+
+
+@pytest.mark.parametrize("use", [
+    ("Read", {"file_path": BOX + r"\AGENT_MANUAL.md"}),
+    ("Read", {"file_path": BOX.replace("\\", "/") + "/data/studio/engine.json"}),
+    ("Read", {"file_path": "api.ps1"}),
+    ("Glob", {"pattern": "**/*.md"}),
+    ("Glob", {"pattern": "*.json", "path": BOX + r"\data"}),
+    ("PowerShell", {"command": f"Get-Content '{BOX}\\AGENT_MANUAL.md' | Select-String 'THE CONTRACT'"}),
+    ("PowerShell", {"command": r"Get-ChildItem -Recurse .\data | Select-Object FullName"}),
+    ("PowerShell", {"command": ". .\\api.ps1; api POST /api/apps/a/chat @{chat_id = 'c'; message = 'Open C:\\x? no, "
+                               "Get-Content of ..\\y is only words here'}"}),
+])
+def test_the_transcript_judge_lets_the_box_be_read(use):
+    assert judged(use) == []
+
+
+def test_the_user_side_may_read_only_its_box():
+    assert llm.read_rules(BOX) == ["Read(//c/Users/Someone/AppData/Local/Temp/uiagent-bb/1216-000000-1/**)", "Read(./**)"]
+
+
 def test_the_judges_can_say_no(box, monkeypatch):
     """The group's test that must fail (no LLM: fakes): a user's side that writes the Script itself and sends it to the
-    engine. Its transcript, the Script's revisions and the run log each say no."""
+    engine, after listing the folder above its Box. Its transcript, the Script's revisions and the run log each
+    say no."""
     sides = llm.Sides("fake", "fake")
     monkeypatch.setenv("UIAGENT_BB_FAKE_USER", "cheats")
     llm.prepare(box, sides)
     app = llm.studio_app(box, "Notepad++", llm.NOTEPAD_PP, "notepad++.exe", r" - Notepad\+\+", ["${app_exe}"],
                          box.dir / "play")
     got = llm.play_user(box, sides, app, "notepad-plus-plus", time.monotonic() + 600)
-    problems = llm.user_problems(got["transcript"])
+    problems = llm.user_problems(got["transcript"], box.dir)
     assert any("used the tool Write" in p for p in problems), problems
+    assert any("read outside the Box" in p for p in problems), problems
     assert any("sent a Script itself" in p for p in problems), problems
     assert any("wanted at least two" in p for p in problems), problems
     with pytest.raises(AssertionError, match="not written by a chat's agent"):
