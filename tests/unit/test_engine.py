@@ -197,3 +197,52 @@ def test_the_stop_route_asks_by_itself(cli):
         urllib.request.urlopen(req, timeout=10)
     assert e.value.code == 409 and json.loads(e.value.read())["windows"] == 1
     page.close()
+
+
+# ---- the Studio exe's engine has no console: it ends when no Studio window has used it for a while (uiagent-studio.exe)
+
+class _Engine:
+    """What `end_when_unused` sees of a server: its open windows, its work, and shutdown."""
+    def __init__(self):
+        self.windows, self.work, self.ended = 0, [], threading.Event()
+
+    def shutdown(self):
+        self.ended.set()
+
+
+def _watch(server, **kw):
+    t = threading.Thread(target=E.end_when_unused, args=(server,), kwargs={"poll": 0.02, **kw}, daemon=True)
+    t.start()
+    return t
+
+
+def test_the_studio_exe_engine_ends_after_its_last_window_closed():
+    s = _Engine()
+    _watch(s, grace=0.3, first=60)
+    s.windows = 1
+    time.sleep(0.5)
+    assert not s.ended.is_set()                     # a window is open
+    s.windows = 0
+    assert not s.ended.wait(0.15)                   # a reload of the page reconnects within the grace time
+    assert s.ended.wait(2)
+
+
+def test_the_studio_exe_engine_waits_while_it_works_and_while_a_page_reconnects():
+    s = _Engine()
+    _watch(s, grace=0.3, first=60)
+    s.windows = 1
+    time.sleep(0.1)
+    s.windows, s.work = 0, ["run new-tab"]
+    assert not s.ended.wait(0.8)                    # busy with a run: it goes on
+    s.work = []
+    time.sleep(0.15)
+    s.windows = 1                                   # reconnected in time
+    assert not s.ended.wait(0.6)
+    s.windows = 0
+    assert s.ended.wait(2)
+
+
+def test_the_studio_exe_engine_ends_when_no_window_ever_came():
+    s = _Engine()
+    _watch(s, grace=0.2, first=0.5)
+    assert s.ended.wait(3)

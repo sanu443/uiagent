@@ -932,6 +932,9 @@ def main(argv=None) -> int:
         print(f"uiagent Studio {VERSION} on {url}  (Ctrl+C to stop)", flush=True)
         if not (a.no_window or a.auto):
             print("opened in", open_window(url), flush=True)
+        from ..frozen import STUDIO_EXE
+        if STUDIO_EXE and not a.auto:               # no console to stop it with: it ends with its last window
+            threading.Thread(target=E.end_when_unused, args=(httpd,), daemon=True).start()
         try:
             httpd.serve_forever()
         except KeyboardInterrupt:

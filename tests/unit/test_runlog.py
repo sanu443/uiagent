@@ -284,3 +284,26 @@ def test_version_prints_the_commit():
     p = subprocess.run([sys.executable, "-m", "uiagent", "--version"], cwd=ROOT, env=env, capture_output=True,
                        text=True, timeout=60, encoding="utf-8")
     assert p.returncode == 0 and p.stdout.startswith("uiagent ") and "(source" in p.stdout, p.stdout + p.stderr
+
+
+def test_version_says_which_of_the_two_exes_it_is(monkeypatch):
+    from uiagent import frozen as F
+    monkeypatch.setattr(F, "build_info", lambda: {"commit": "abc1234 x", "built": "2026-12-16 09:00 UTC"})
+    monkeypatch.setattr(F, "FROZEN", True)
+    monkeypatch.setattr("uiagent.runlog.commit", lambda: "abc1234 x")
+    console = F.version_line()
+    monkeypatch.setattr(F, "STUDIO_EXE", True)
+    assert console == "uiagent abc1234 x (exe, built 2026-12-16 09:00 UTC)"
+    assert F.version_line() == "uiagent abc1234 x (studio exe, built 2026-12-16 09:00 UTC)"
+
+
+def test_the_window_exe_can_print_with_no_console(monkeypatch):
+    """Double-clicked, uiagent-studio.exe has no standard streams: Python gives None, and a write would fail."""
+    from uiagent import frozen as F
+    for name in ("stdin", "stdout", "stderr"):
+        monkeypatch.setattr(sys, name, None)
+    F.windowed_stdio()
+    sys.stdout.write("opened\n")
+    sys.stderr.write("note\n")
+    sys.stdout.flush()
+    assert sys.stdin.read() == ""
