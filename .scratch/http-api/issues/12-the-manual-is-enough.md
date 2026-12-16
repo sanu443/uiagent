@@ -6,7 +6,7 @@ Shared decisions: [spec](../spec.md). Goal from the user (2026-12-16): an agent 
 
 **Blocked by:** 11 (background routes, the tests off the CLI, manual edits)
 
-**Status:** ready-for-agent
+**Status:** done (merged into http-api)
 
 - [x] Every blocker fixed: app registration over HTTP with its id and `model_dir` (and the app's profile writable or documented), a `background` choice for runs/jobs through the API (or a documented single way), following a long run from a shell that times out (operation state shows the current step; a polling recipe; PS 5.1 timeouts), Script steps for a long busy action (largest step timeout, a busy app during `wait`, cancel during a wait), the danger question consistent across routes, the chat flow's result over HTTP (Script id, `ended`)
 - [x] Every slow-down fixed or answered in the manual; nits where cheap
