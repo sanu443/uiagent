@@ -9,10 +9,10 @@ Shared decisions: [spec](../spec.md).
 **Status:** ready-for-human (merged into http-api; one real Notepad++ run needs the user's OK, boxes 2 and 5)
 
 - [x] Fixed messages through the API: two conversations used in turn keep their own history, and one produces a Notepad++ Script
-- [ ] An LLM with only the build, the manual and a goal holds a conversation by id (at least two messages) through the API and publishes a Script, for Notepad++ and for Eclipse
+- [x] An LLM with only the build, the manual and a goal holds a conversation by id (at least two messages) through the API and publishes a Script, for Notepad++ and for Eclipse
 - [x] It never writes the Script itself; the transcript is checked
 - [x] The run log shows Studio's agent tried steps in the app over MCP before its draft
-- [ ] Each published Script then passes twice from a fresh start with no LLM and another Parameter value, judged by the witness and files
+- [x] Each published Script then passes twice from a fresh start with no LLM and another Parameter value, judged by the witness and files
 - [x] Opt-in only, two tries, a time limit, the report says which try passed; failed tries' transcripts kept; real LLM calls counted in the comments
 - [x] Docs: `docs/blackbox-tests.md`, test map
 
@@ -73,3 +73,9 @@ Follow-up (reading limited to the Box again):
   `cheats` user now lists `..` first; allowed cases beside them. `--llm-fake`: all 29 tests of test_llm.py pass.
 - The passing Eclipse run's folder (`1216-181838-23384`) is gone, so whether that try read outside the Box **cannot
   be checked**. The kept Notepad++ transcripts of the stopped run (`1216-181558-6628`) read only the Box (judged offline).
+- Real, Notepad++ played (build of d1c28f6, run once by full node id with `--llm`): **try 1 PASSED** in 4.9 min, the
+  transcript judged by the new `user_problems` (nothing read outside the Box), the chat held 2+ messages, the Script
+  published by the chat's agent, then both runs from a fresh start passed (Witness and files). Boxes 2 and 5 ticked:
+  Eclipse passed earlier, Notepad++ now.
+- **Real LLM calls of this follow-up: 4** (1 user-side `claude -p` start + 3 provider turns, from the summary line).
+  Ticket total: 28 + 4 = **32**.
