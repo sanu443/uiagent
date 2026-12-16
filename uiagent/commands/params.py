@@ -2,33 +2,27 @@
 from __future__ import annotations
 
 from ..script import TRUE, coerce_value
-from . import Failed, pairs, read_json
+from . import Failed, pairs, read_json, script_args
 
 FALSE = ("false", "0", "no", "off", "")
 
 
 def register(group) -> None:
-    _script(group.command("list", list_files, "both scopes' files: author/... ship with the Script, operator/... stay here"))
-    c = _script(group.command("create", create, "a new Parameter file; a value left out comes from the Script's default"))
+    script_args(group.command("list", list_files, "both scopes' files: author/... ship with the Script, operator/... stay here"))
+    c = script_args(group.command("create", create, "a new Parameter file; a value left out comes from the Script's default"))
     c.add_argument("name")
     c.add_argument("--scope", choices=("author", "operator"), default="author",
                    help="author (default): ships with the Script; operator: stays on this PC")
     _values(c)
-    c = _script(group.command("change", change, "change values, the name or the default; what you leave out stays"))
+    c = script_args(group.command("change", change, "change values, the name or the default; what you leave out stays"))
     c.add_argument("parameter_file", metavar="SCOPE/ID", help="as `params list` shows it, for example author/small")
     c.add_argument("--name", help="rename it (its id stays)")
     _values(c)
     c.add_argument("--unset", action="append", default=[], metavar="NAME", help="back to the Script's default")
     c.add_argument("--default-here", action="store_true",
                    help="use it by default on this PC (the Operator's choice, which wins over the Author's)")
-    c = _script(group.command("delete", delete, "delete a Parameter file"))
+    c = script_args(group.command("delete", delete, "delete a Parameter file"))
     c.add_argument("parameter_file", metavar="SCOPE/ID")
-
-
-def _script(c):
-    c.add_argument("app")
-    c.add_argument("script", help="the Script's id")
-    return c
 
 
 def _values(c) -> None:

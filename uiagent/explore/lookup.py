@@ -25,9 +25,9 @@ def words(text: str) -> set:
     return out
 
 
-def lookup(app: str, query: str, models: Optional[Path] = None) -> dict:
-    """Verified Capabilities matching `query`, best first; or none plus the nearest area/State."""
-    model = AppModel(app, models or models_dir())
+def lookup(app: str, query: str, models: Optional[Path] = None, folder: Optional[Path] = None) -> dict:
+    """Verified Capabilities matching `query`, best first; or none plus the nearest area/State. `folder`: as `explore()`."""
+    model = AppModel.at(folder, app) if folder else AppModel(app, models or models_dir())
     q = words(query)
     found = []
     for cap in model.capabilities.values():
@@ -66,11 +66,12 @@ def nearest(model: AppModel, q: set) -> dict:
 
 
 def fill_gap(app: str, query: str, backend, agent, *, sandbox=None, models: Optional[Path] = None,
-             profile=None, budget: Optional[Budget] = None, retries: int = 2) -> dict:
+             profile=None, budget: Optional[Budget] = None, retries: int = 2,
+             folder: Optional[Path] = None) -> dict:
     """Lookup; if nothing is verified, explore just the gap's branch for Goal=query, then Practice."""
     from . import explore
     from .practice import practice
-    first = lookup(app, query, models)
+    first = lookup(app, query, models, folder)
     if first["found"]:
         return {"explored": False, **first}
     near = first["nearest"]
@@ -83,7 +84,8 @@ def fill_gap(app: str, query: str, backend, agent, *, sandbox=None, models: Opti
             in_branch = _branch is not None and _branch in (st.get("dialog"), item["state"])
             return in_branch or m.area_of_item(item) == _area
     rep = explore(app, backend, agent=agent, models=models, profile=profile, goal=query, scope=scope,
-                  budget=budget or Budget(actions=30))
-    prac = practice(app, backend, agent, query, sandbox=sandbox, models=models, profile=profile, retries=retries)
+                  budget=budget or Budget(actions=30), folder=folder)
+    prac = practice(app, backend, agent, query, sandbox=sandbox, models=models, profile=profile, retries=retries,
+                    folder=folder)
     return {"explored": True, "nearest": near, "exploration": rep, **prac,
-            "found": lookup(app, query, models)["found"]}
+            "found": lookup(app, query, models, folder)["found"]}

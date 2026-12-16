@@ -47,13 +47,13 @@ class SessionError(RuntimeError):
     """There is no such session (any more), or it can't start."""
 
 
-B._proto(B._k32.CreateNamedPipeW, W.HANDLE, W.LPCWSTR, *[W.DWORD] * 6, ctypes.POINTER(B._SecurityAttributes))
-B._proto(B._k32.GetNamedPipeServerProcessId, W.BOOL, W.HANDLE, ctypes.POINTER(W.DWORD))
-B._proto(B._k32.LocalFree, ctypes.c_void_p, ctypes.c_void_p)
-B._proto(_adv.OpenProcessToken, W.BOOL, W.HANDLE, W.DWORD, ctypes.POINTER(W.HANDLE))
-B._proto(_adv.GetTokenInformation, W.BOOL, W.HANDLE, ctypes.c_int, ctypes.c_void_p, W.DWORD, ctypes.POINTER(W.DWORD))
-B._proto(_adv.ConvertSidToStringSidW, W.BOOL, ctypes.c_void_p, ctypes.POINTER(ctypes.c_void_p))
-B._proto(_adv.ConvertStringSecurityDescriptorToSecurityDescriptorW, W.BOOL, W.LPCWSTR, W.DWORD,
+B.prototype(B.kernel32.CreateNamedPipeW, W.HANDLE, W.LPCWSTR, *[W.DWORD] * 6, ctypes.POINTER(B.SecurityAttributes))
+B.prototype(B.kernel32.GetNamedPipeServerProcessId, W.BOOL, W.HANDLE, ctypes.POINTER(W.DWORD))
+B.prototype(B.kernel32.LocalFree, ctypes.c_void_p, ctypes.c_void_p)
+B.prototype(_adv.OpenProcessToken, W.BOOL, W.HANDLE, W.DWORD, ctypes.POINTER(W.HANDLE))
+B.prototype(_adv.GetTokenInformation, W.BOOL, W.HANDLE, ctypes.c_int, ctypes.c_void_p, W.DWORD, ctypes.POINTER(W.DWORD))
+B.prototype(_adv.ConvertSidToStringSidW, W.BOOL, ctypes.c_void_p, ctypes.POINTER(ctypes.c_void_p))
+B.prototype(_adv.ConvertStringSecurityDescriptorToSecurityDescriptorW, W.BOOL, W.LPCWSTR, W.DWORD,
          ctypes.POINTER(ctypes.c_void_p), ctypes.c_void_p)
 
 
@@ -67,15 +67,15 @@ def _ok(done):
 def user_sid() -> str:
     """The Windows id of the user this process runs as."""
     token, size, text = W.HANDLE(), W.DWORD(), ctypes.c_void_p()
-    _ok(_adv.OpenProcessToken(B._k32.GetCurrentProcess(), 0x0008, ctypes.byref(token)))      # TOKEN_QUERY
+    _ok(_adv.OpenProcessToken(B.kernel32.GetCurrentProcess(), 0x0008, ctypes.byref(token)))      # TOKEN_QUERY
     try:
         buf = ctypes.create_string_buffer(256)                                             # TOKEN_USER
         _ok(_adv.GetTokenInformation(token, 1, buf, len(buf), ctypes.byref(size)))
     finally:
-        B._k32.CloseHandle(token)
+        B.kernel32.CloseHandle(token)
     _ok(_adv.ConvertSidToStringSidW(ctypes.c_void_p.from_buffer(buf), ctypes.byref(text)))
     sid = ctypes.wstring_at(text.value)
-    B._k32.LocalFree(text)
+    B.kernel32.LocalFree(text)
     return sid
 
 
@@ -91,19 +91,19 @@ class _Listener(C.PipeListener):
         _ok(_adv.ConvertStringSecurityDescriptorToSecurityDescriptorW(f"D:P(A;;GA;;;{user_sid()})", 1,
                                                                       ctypes.byref(sd), None))
         try:
-            sa = B._SecurityAttributes(ctypes.sizeof(B._SecurityAttributes), sd, False)
+            sa = B.SecurityAttributes(ctypes.sizeof(B.SecurityAttributes), sd, False)
             flags = 0x3 | 0x40000000 | (0x80000 if first else 0)    # DUPLEX | OVERLAPPED | FIRST_PIPE_INSTANCE
             mode = 0x4 | 0x2 | 0x8                                  # message type, message read, REJECT_REMOTE_CLIENTS
-            h = B._k32.CreateNamedPipeW(self._address, flags, mode, 255, 8192, 8192, 0, ctypes.byref(sa))
+            h = B.kernel32.CreateNamedPipeW(self._address, flags, mode, 255, 8192, 8192, 0, ctypes.byref(sa))
             _ok(h and h != W.HANDLE(-1).value)
             return h
         finally:
-            B._k32.LocalFree(sd)
+            B.kernel32.LocalFree(sd)
 
 
 def _server_pid(conn) -> int:
     pid = W.DWORD()
-    B._k32.GetNamedPipeServerProcessId(conn.fileno(), ctypes.byref(pid))
+    B.kernel32.GetNamedPipeServerProcessId(conn.fileno(), ctypes.byref(pid))
     return pid.value
 
 
@@ -246,7 +246,7 @@ def detach(name: str) -> dict:
         while (running := (record(name) or {}).get("running")) and time.monotonic() < end:
             time.sleep(0.05)
         if running:
-            B._kill(rec["pid"])
+            B.kill(rec["pid"])
     _file(name).unlink(missing_ok=True)
     _drop_log(name)
     return rec
@@ -267,11 +267,11 @@ class _App:
     """The attached app's process, to know when it is gone."""
 
     def __init__(self, pid: int):
-        self.pid, self.since, self.process = pid, B.running_since(pid), B._process_name(pid)
+        self.pid, self.since, self.process = pid, B.running_since(pid), B.process_name(pid)
 
     def gone(self) -> bool:
         if self.since is None:                          # an elevated app tells a normal process nothing
-            return self.pid not in B._parents()
+            return self.pid not in B.parents()
         return B.running_since(self.pid) != self.since
 
 
@@ -295,7 +295,7 @@ def _listen(listener, inbox: queue.Queue) -> None:
 def serve(name: str, pipe: str, idle: float = IDLE, server=None) -> int:
     """Run the session until it ends. `server`: an MCP Server (tests pass a fake one)."""
     from .studio.store import _write_json
-    hidden = B.here() == B.name()
+    hidden = B.hidden()
     if hidden:
         B.track()                                       # apps started from here can be closed with `background close`
     if server is None:
@@ -398,9 +398,8 @@ def _tool(server, msg: dict) -> dict:
         if os.path.isdir(msg["cwd"]):
             os.chdir(msg["cwd"])
         reply = server._tool(msg["tool"], msg["args"])
-        if reply.get("isError") and reply["content"][0].get("text", "").startswith("AlreadyOpen: "):   # registered.py
-            reply["question"] = "--new-instance"
-        return reply
+        asked = (reply.get("_meta") or {}).get("question")      # the argument that answers it, as this command's option
+        return {**reply, "question": "--" + asked.replace("_", "-")} if asked else reply
     finally:
         os.chdir(home)                                  # don't keep the caller's folder in use
         if own is None:

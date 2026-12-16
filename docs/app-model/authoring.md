@@ -10,7 +10,7 @@ Part of the [App Model guide](../app-model.md). Read it to change how an authori
 
 `explore/lookup.py`.
 
-- `lookup(app, query)` answers from the App Model only: verified Capabilities whose name/Goal cover at
+- `lookup(app, query)` (`folder`: a registered app's own App Model, which the MCP tools pass) answers from the App Model only: verified Capabilities whose name/Goal cover at
   least two thirds of the query's words (one shared word is no match; best first, with `params`, `file`, `verified_on`), or `found: []` plus
   `nearest` = the State/area whose title, purpose or area name best matches.
 - `fill_gap(app, query, backend, agent, sandbox=…)` does nothing if lookup finds one (`explored:

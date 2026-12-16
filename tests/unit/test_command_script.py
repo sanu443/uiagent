@@ -135,6 +135,8 @@ def test_a_test_run_takes_values_and_a_parameter_file_and_asks_with_the_flag(cli
     assert projects(studio.pc.app) == ["Typed"] and "Library" in typed(studio.pc.app).values()
     code, data = cli.json("script", "test-run", app, sid, "--param", "name")
     assert code == 1 and "NAME=VALUE" in data["error"]
+    code, data = cli.json("script", "test-run", app, sid, "--param", "nmae=Typo")      # not dropped silently
+    assert code == 1 and "nmae" in data["error"]
     (dirs / "real").mkdir()
     real = studio("POST", f"/api/apps/{app}/projects", {"path": str(dirs / "real")})[1]["id"]
     code, data = cli.json("script", "test-run", app, sid, "--project", real)
@@ -147,7 +149,7 @@ def test_a_failed_test_run_is_repaired_and_needs_a_passing_run_before_publish(cl
     assert code == 1 and data["done"]["failed_step"] == 4                # counted from 0, as in every event
     run = data["done"]["run"]
     studio.fresh()
-    assert "FAILED at step 5" in cli("script", "test-run", app, sid)[1]      # for a person: from 1
+    assert "FAILED at step 5" in cli("script", "test-run", app, sid)[2]      # for a person: from 1
     code, data = cli.json("script", "repair", app, sid, run)
     cid = data["chat"]["id"]
     assert code == 0 and data["chat"]["script"] == sid and 'button "Create"' in data["chat"]["pending"]

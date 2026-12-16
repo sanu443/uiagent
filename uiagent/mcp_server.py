@@ -116,8 +116,10 @@ CHECK = {"type": "object", "properties": {
 TOOLS = [
     ("ui_windows", "List top-level windows (title, process, pid).", _schema({"filter": S})),
     ("ui_attach", "Choose the application to work on: by window title regex, process name or pid. "
-                  "Optionally launch it first (launch = command line). In a Studio chat it always attaches to the "
-                  "chat's app (its window pattern and process), never to another window. new_instance=true: with launch, only "
+                  "Optionally launch it first (launch = command line; name the program's .exe itself: what a script or shortcut "
+                  "starts can't be checked in the background). In a Studio chat it always attaches to the "
+                  "chat's app (its window pattern and process), never to another window, and launch needs the user's approval of that command line; "
+                  "prefer ui_start. new_instance=true: with launch, only "
                   "after the user chose a second instance of an app that is open on their desktop. explore: the user's answer to "
                   "'explore this app first?' (true or false), only after you asked; it is remembered.",
      _schema({"window": S, "process": S, "pid": {"type": "integer"}, "launch": S, "timeout": N, "new_instance": B,
@@ -251,8 +253,12 @@ class Server:
 
     def _model(self):
         from .explore.appmodel import AppModel
-        folder = self._folder()
+        folder = self._model_folder()
         return AppModel.at(folder) if folder else AppModel(self.s.app_name())
+
+    def _model_folder(self):
+        """The App Model folder of the app this server works on: the chat's, else the registered app's own."""
+        return self._folder() or (self.app or {}).get("model_dir")
 
     def _label(self, target) -> str:
         import re
@@ -266,7 +272,8 @@ class Server:
 
     def _guard(self, name: str, a: dict):
         """Refuse a state-changing action outside a Sandbox until the user approved it (explore/gate.py; ui_goto and
-        ui_learn always count as one, as they act by themselves); keep recipe files inside the App Model (the agent
+        ui_learn always count as one, as they act by themselves; so do `ui_attach(launch=…)` of anything but the chat's
+        app as it is, and a second instance); keep recipe files inside the App Model (the agent
         has no general file write). Returns (gate, approvals the call relies on) for `call` to spend once it ran."""
         from pathlib import Path
         if name == "ui_recipe_save" and self._folder():
@@ -276,13 +283,19 @@ class Server:
                 raise PermissionError("recipes are saved inside the App Model (recipes/): give a file name only")
             a["path"] = str(p)
             return None, []
-        if name not in GATED or not os.environ.get("UIAGENT_SAFETY") or (
-                name in ("ui_start", "ui_attach") and not a.get("new_instance")):
+        if name not in GATED or not os.environ.get("UIAGENT_SAFETY"):
             return None, []
+        command = a.get("launch") if name == "ui_attach" else None
+        if name in ("ui_start", "ui_attach") and not a.get("new_instance"):
+            from .registered import plain
+            if not command or plain(command):       # the chat's own app, as it is: the already-open rule is enough
+                return None, []
         from .explore.gate import Gate
         gate = Gate.from_env(self._model())
         if name in ("ui_goto", "ui_learn"):         # tools that act by themselves: the whole call is the action
             return gate, [gate.check(name, name[3:], str(a.get("screen") or a.get("goal") or ""))]
+        if command:                                 # the user decides about this very command line
+            return gate, [gate.check(name, "new_instance" if a.get("new_instance") else "launch", f"`{command}`")]
         if name in ("ui_start", "ui_attach"):
             return gate, [gate.check(name, "new_instance", os.environ.get("UIAGENT_APP_NAME") or "instance of the app")]
         if name == "ui_act":
@@ -321,12 +334,13 @@ class Server:
 
     # ---- tool implementations -------------------------------------------------
     def call(self, name: str, a: dict):
+        from . import background as BG
         self._reattach(name)
         gate, approvals = self._guard(name, a)
         try:
             out = self._call(name, a)
-        except (LookupError, PermissionError, SelectorError):   # nothing was pressed (not attached, no such
-            raise                                   # control, refused by input policy, a malformed selector): kept
+        except (LookupError, PermissionError, SelectorError, BG.AlreadyOpen):   # nothing was pressed (not attached, no such
+            raise                   # control, refused by input policy, a malformed selector) or started: kept
         except Exception:
             if gate:
                 gate.spend([r for r in approvals if r])
@@ -420,7 +434,7 @@ class Server:
             return s.park(a["on"])
         if name == "ui_capability":
             from .explore import lookup
-            r = lookup(s.app_name(), a["query"])
+            r = lookup(s.app_name(), a["query"], folder=self._model_folder())
             if r["found"]:
                 return r
             n = r["nearest"]
@@ -433,7 +447,7 @@ class Server:
             if agent is None:
                 raise RuntimeError("no agent configured: set UIAGENT_AGENT (see docs/app-model/agent.md)")
             return fill_gap(s.app_name(), a["goal"], make_backend(s.pid), agent,
-                            budget=Budget(actions=a.get("actions", 30)))
+                            budget=Budget(actions=a.get("actions", 30)), folder=self._model_folder())
         if name == "ui_log":
             if not self.log:
                 return "not logged: this server runs with the run log off (UIAGENT_LOG=off)"
@@ -481,6 +495,7 @@ class Server:
             return None
         try:
             if method == "initialize":
+                from . import background as BG
                 want = (msg.get("params") or {}).get("protocolVersion")
                 ver = want if want in PROTOCOL_VERSIONS else PROTOCOL_VERSIONS[0]
                 if self.log:
@@ -489,7 +504,7 @@ class Server:
                                    strict=self.log.san.strict, names_only=self.log.san.names_only)
                 res = {"protocolVersion": ver, "capabilities": {"tools": {"listChanged": False}},
                        "serverInfo": {"name": "uiagent", "version": __version__},
-                       "instructions": INSTRUCTIONS + (BACKGROUND if hidden() else "")}
+                       "instructions": INSTRUCTIONS + (BACKGROUND if BG.hidden() else "")}
             elif method == "ping":
                 res = {}
             elif method == "tools/list":
@@ -506,6 +521,7 @@ class Server:
     def _tool(self, name, args):
         if name not in {t[0] for t in TOOLS}:
             return {"content": [{"type": "text", "text": f"unknown tool {name}"}], "isError": True}
+        from . import background as BG
         t = time.perf_counter()
         try:
             out = self.call(name, args)
@@ -517,7 +533,10 @@ class Server:
                                error=text, **extra)
             if not isinstance(e, (LookupError, ValueError, RuntimeError, PermissionError)):
                 text += "\n" + traceback.format_exc(limit=3)
-            return {"content": [{"type": "text", "text": text}], "isError": True}
+            out = {"content": [{"type": "text", "text": text}], "isError": True}
+            if isinstance(e, BG.AlreadyOpen):           # a question, answered by this argument (uiagent call: exit 2)
+                out["_meta"] = {"question": "new_instance"}
+            return out
         if self.log and name != "ui_log":                  # ui_log wrote its own agent.* event
             shown = "<image>" if isinstance(out, dict) and "__image__" in out else out
             self.log.event("mcp.call", tool=name, args=args, ok=True, seconds=round(time.perf_counter() - t, 3),
@@ -528,11 +547,6 @@ class Server:
         text = out if isinstance(out, str) else json.dumps(out, indent=1, ensure_ascii=False)
         return {"content": [{"type": "text", "text": text}], "isError": False}
 
-
-def hidden() -> bool:
-    """Whether this server is on the hidden desktop."""
-    from . import background as BG
-    return BG.here() == BG.name()
 
 
 def default_log():

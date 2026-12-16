@@ -103,3 +103,14 @@ def test_nearest_area_is_the_best_matching_one(tmp_path):
     m = AppModel("fake", tmp_path)
     m.knowledge["areas"] = {"Projects": {"summary": "projects"}, "Settings": {"summary": "fonts and colors settings"}}
     assert nearest(m, words("project fonts colors"))["area"] == "Settings"
+
+
+def test_a_registered_app_is_looked_up_in_its_own_app_model(tmp_path, monkeypatch):
+    """Its folder need not be named after its process."""
+    monkeypatch.setenv("UIAGENT_MODEL_DIR", str(tmp_path / "other"))
+    monkeypatch.delenv("UIAGENT_APP_MODEL", raising=False)
+    write_cap(tmp_path, "create-java-project", "create a Java project")
+    srv = Server(FakeSession())
+    assert "none" in srv._tool("ui_capability", {"query": "new Java project"})["content"][0]["text"]
+    srv.app = {"id": "my-app", "model_dir": str(tmp_path / "fake")}
+    assert "create-java-project" in srv._tool("ui_capability", {"query": "new Java project"})["content"][0]["text"]

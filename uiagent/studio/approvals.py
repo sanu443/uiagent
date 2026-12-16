@@ -68,7 +68,7 @@ def chat_project(a: dict, chat: dict):
 def elsewhere(chat: dict) -> bool:
     """The chat acts on the hidden desktop and this engine is on another one."""
     from .. import background as B
-    return bool(chat.get("background")) and B.here() != B.name()
+    return bool(chat.get("background")) and not B.hidden()
 
 
 def safety_mode(a: dict, chat: dict, shows=None) -> str:

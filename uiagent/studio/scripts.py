@@ -26,11 +26,12 @@ Hand-written Python Scripts (`scripts/<group>/<name>.py`, store.py) stay as they
 
 Interface: `list_scripts`, `get`, `save` (create when `sid` is None), `delete`, `save_values`, `values`,
 `sets`, `save_set`, `delete_set`, `set_values`, `local_dir`,
-`code` (the generated Python), `revisions`, `revision`, `compare`, `rollback`, `publish`, `published`. Every `sid` goes through `_dir`, which refuses anything but a plain id.
+`code` (the generated Python), `content` (a hash), `revisions`, `revision`, `compare`, `rollback`, `publish`, `published`. Every `sid` goes through `_dir`, which refuses anything but a plain id.
 """
 from __future__ import annotations
 
 import difflib
+import hashlib
 import json
 import re
 import shutil
@@ -339,9 +340,16 @@ def compare(a: dict, sid: str, x, y) -> dict:
     return {"a": int(x), "b": int(y) if y not in (None, "") else _head(_dir(a, sid)), "diff": out}
 
 
+def content(script: dict) -> str:
+    """The same for two Scripts with the same content: what a run record proves something about (repair.py)."""
+    return hashlib.sha256(json.dumps(SC.normalize(script), sort_keys=True).encode()).hexdigest()
+
+
 def rollback(a: dict, sid: str, n) -> dict:
-    """Make revision n the current draft again, as a new revision."""
-    return save(a, _rev(a, sid, n)["script"], sid, source="rollback", **{"from": int(n)})
+    """Make revision n the current draft again, as a new revision (an agent's repair stays one)."""
+    rev = _rev(a, sid, n)
+    return save(a, rev["script"], sid, source="rollback", **{"from": int(n)},
+                **({"repair": rev["repair"]} if rev.get("repair") else {}))
 
 
 @locked

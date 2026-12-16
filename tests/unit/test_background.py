@@ -31,6 +31,14 @@ def desks(monkeypatch):
     return FakeDesktops(monkeypatch)
 
 
+@pytest.fixture
+def started(monkeypatch):
+    """The command lines that started an app (None: its exe alone)."""
+    out = []
+    monkeypatch.setattr("uiagent.studio.runs.launch", lambda app, command=None: out.append(command))
+    return out
+
+
 # ------------------------------------------------------------------ the already-open rule
 
 def test_an_app_open_on_the_users_desktop_is_a_question_naming_the_flags(desks):
@@ -71,26 +79,24 @@ def test_an_app_known_only_by_its_window_title_is_matched_on_it(desks):
 
 # ------------------------------------------------------------------ starting an app
 
-def test_start_refuses_an_app_open_elsewhere_and_starts_nothing(desks):
-    started = []
+def test_start_refuses_an_app_open_elsewhere_and_starts_nothing(desks, started):
     desks.add("Default")
     with pytest.raises(B.AlreadyOpen):
-        B.start(NPP, launch=lambda a, command=None: started.append(command))
+        B.start(NPP)
     assert started == []
 
 
-def test_start_new_instance_uses_the_profiles_command(desks, tmp_path):
+def test_start_new_instance_uses_the_profiles_command(desks, tmp_path, started):
     (tmp_path / "profile.json").write_text('{"new_instance": ["${app_exe}", "-multiInst"]}', encoding="utf-8")
-    started = []
     desks.add("Default")
-    B.start({**NPP, "model_dir": str(tmp_path)}, new_instance=True,
-            launch=lambda a, command=None: started.append(command))
+    B.start({**NPP, "model_dir": str(tmp_path)}, new_instance=True)
     assert started == [[NPP["exe"], "-multiInst"]]
 
 
-def test_a_uri_app_cannot_start_in_the_background(desks):
+def test_a_uri_app_cannot_start_in_the_background(desks, started):
     with pytest.raises(RuntimeError, match="ms-settings:"):
-        B.start({"name": "Settings", "exe": "ms-settings:"}, launch=lambda a, command=None: None)
+        B.start({"name": "Settings", "exe": "ms-settings:"})
+    assert started == []
 
 
 # ------------------------------------------------------------------ what was started, and closing it
@@ -115,21 +121,80 @@ def test_started_lists_only_recorded_apps_that_still_run(record, desks):
     assert B.started() == [{"pid": 11, "process": "notepad++.exe", "windows": ["notes.txt - Notepad++"]}]
 
 
-def test_close_asks_only_what_was_started(record, monkeypatch):
+def test_close_asks_only_what_was_started(record, desks, monkeypatch):
+    for pid in (11, 12, 99):
+        desks.add("uiagent", pid=pid)
     asked = []
-    monkeypatch.setattr(B, "_ask_to_close", lambda pid: (asked.append(pid), record.pop(pid)))
+    monkeypatch.setattr(B, "_ask_to_close", lambda hwnd: (asked.append(hwnd), record.pop(hwnd // 10)))
     closed, still = B.close()
-    assert asked == [11, 12] and still == [] and [a["pid"] for a in closed] == [11, 12]
+    assert asked == [110, 120] and still == [] and [a["pid"] for a in closed] == [11, 12]
 
 
-def test_an_app_that_does_not_close_is_exit_2_and_force_ends_it(record, monkeypatch, capsys):
-    monkeypatch.setattr(B, "_ask_to_close", lambda pid: record.pop(pid) if pid == 12 else None)
-    monkeypatch.setattr(B, "_kill", record.pop)
+def test_a_window_behind_a_dialog_is_asked_once_the_dialog_is_gone(record, desks, monkeypatch):
+    """Notepad++'s "Update Available" disables the main window: one `close` used to end only the dialog."""
+    del record[12]
+    desks.add("uiagent", pid=11)
+    main = desks.list[0]
+    desks.list.append({**main, "hwnd": 111, "title": "Update Available"})
+    main["enabled"] = False
+    asked = []
+
+    def ask(hwnd):
+        asked.append(hwnd)
+        if hwnd == 111:
+            desks.list.pop()
+            main["enabled"] = True
+        else:
+            del record[11]
+    monkeypatch.setattr(B, "_ask_to_close", ask)
+    assert B.close(timeout=5)[1] == [] and asked == [111, 110]
+
+
+def test_a_question_that_comes_up_on_closing_is_left_to_the_user(record, desks, monkeypatch):
+    del record[12]
+    desks.add("uiagent", pid=11)
+    main, asked = desks.list[0], []
+
+    def ask(hwnd):
+        asked.append(hwnd)
+        main["enabled"] = False
+        desks.list.append({**main, "hwnd": 111, "title": "Save", "enabled": True})
+    monkeypatch.setattr(B, "_ask_to_close", ask)
+    assert [a["pid"] for a in B.close(timeout=1)[1]] == [11] and asked == [110]
+
+
+def test_helpers_started_at_the_same_moment_may_both_leave_the_job(monkeypatch):
+    allowed = []
+    monkeypatch.setattr(B, "_let_leave", allowed.append)
+    with B.outside():
+        with B.outside():                       # as another thread does
+            pass
+        assert allowed[-1] is True              # the first one has not started its process yet
+    assert allowed[-1] is False
+
+
+def test_an_app_that_does_not_close_is_exit_2_and_force_ends_it(record, desks, monkeypatch, capsys):
+    desks.add("uiagent", pid=11)
+    desks.add("uiagent", pid=12)
+    monkeypatch.setattr(B, "_ask_to_close", lambda hwnd: record.pop(12) if hwnd == 120 else None)
+    monkeypatch.setattr(B, "kill", record.pop)
     assert B.main(["close", "--timeout", "0"]) == 2
     out = capsys.readouterr()
     assert "closed eclipse.exe" in out.out and "still open: notepad++.exe" in out.out and "--force" in out.err
     assert B.main(["close", "--timeout", "0", "--force"]) == 0
     assert B.started() == []
+
+
+def test_restarting_asks_when_the_user_opened_a_copy_meanwhile(record, desks, monkeypatch, tmp_path, started):
+    """The new start could be handed over to the user's copy; nothing is closed before the answer."""
+    from uiagent.studio import projects as PJ
+    desks.add("uiagent", pid=11)
+    desks.add("Default", pid=99)
+    asked = []
+    monkeypatch.setattr(B, "_ask_to_close", asked.append)
+    with pytest.raises(B.AlreadyOpen, match="pid 99"):
+        PJ.restart({**NPP, "model_dir": str(tmp_path)}, {"path": r"C:\work"})
+    assert asked == [] and started == []
 
 
 def test_restarting_on_another_project_leaves_the_users_copy_alone(record, desks, monkeypatch, tmp_path):
@@ -138,17 +203,17 @@ def test_restarting_on_another_project_leaves_the_users_copy_alone(record, desks
     desks.add("Default", pid=99)
     asked, started = [], []
 
-    def ask(pid):
-        asked.append(pid)
-        record.pop(pid)
-        desks.list = [w for w in desks.list if w["pid"] != pid]
+    def ask(hwnd):
+        asked.append(hwnd)
+        record.pop(hwnd // 10)
+        desks.list = [w for w in desks.list if w["hwnd"] != hwnd]
     monkeypatch.setattr(B, "_ask_to_close", ask)
     monkeypatch.setattr("uiagent.studio.runs.launch", lambda app, command=None: started.append(command))
     monkeypatch.setattr(PJ.subprocess, "run", lambda *a, **k: pytest.fail("taskkill would close the user's copy"))
     exe = r"C:\npp\notepad++.exe"
     PJ.restart({"name": "Notepad++", "exe": exe, "process": "notepad++.exe", "model_dir": str(tmp_path)},
-               {"path": r"C:\work"})
-    assert asked == [11] and started == [[exe, r"C:\work"]]
+               {"path": r"C:\work"}, new_instance=True)
+    assert asked == [110] and started == [[exe, r"C:\work"]]
 
 
 def test_restarting_closes_an_app_recorded_under_its_launcher(record, desks, monkeypatch, tmp_path):
@@ -160,9 +225,10 @@ def test_restarting_closes_an_app_recorded_under_its_launcher(record, desks, mon
     (tmp_path / "uiagent" / "background" / "uiagent" / "run.json").unlink()
     desks.add("uiagent", pid=13)
 
-    def ask(pid):
-        record.pop(pid, None)
-        desks.list = [w for w in desks.list if w["pid"] != pid]
+    def ask(hwnd):
+        record.pop(11)                                      # the .cmd ends with it
+        record.pop(13)
+        desks.list = [w for w in desks.list if w["hwnd"] != hwnd]
     monkeypatch.setattr(B, "_ask_to_close", ask)
     B.close_here(NPP)
     assert desks.list == [] and set(record) == {12}
@@ -278,6 +344,6 @@ def test_an_app_started_through_a_wrapper_that_stays_is_closed_with_it(record, d
     assert B.started() == [{"pid": 11, "process": "cmd.exe", "windows": ["App"]}]
     asked = []
     monkeypatch.setattr(B, "_ask_to_close", asked.append)
-    monkeypatch.setattr(B, "_kill", record.pop)
+    monkeypatch.setattr(B, "kill", record.pop)
     closed, still = B.close(force=True, timeout=0)
-    assert sorted(asked) == [11, 12] and [a["pid"] for a in closed] == [11] and still == [] and B.started() == []
+    assert asked == [120] and [a["pid"] for a in closed] == [11] and still == [] and B.started() == []

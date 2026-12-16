@@ -202,3 +202,68 @@ def test_launch_takes_the_users_answer_too(app, desks):  # noqa: F811
     desks.add("Default")
     assert not tool(app, "ui_attach", launch=r'"C:\npp\notepad++.exe" a.txt', new_instance=True)[0]
     assert app.started == [r'"C:\npp\notepad++.exe" a.txt']
+
+
+# ------------------------------------------------------------------ what a command line starts
+
+@pytest.mark.parametrize("command", [
+    "cmd /c start notepad++.exe", r'cmd.exe /d /c "C:\npp\notepad++.exe" a.txt', r'cmd /c start "" /min "C:\npp\notepad++.exe"',
+    r"C:\npp\notepad++ a.txt", r"C:\my tools\run npp.cmd"])
+def test_launch_sees_the_open_app_behind_a_shell_or_its_registered_wrapper(app, desks, tmp_path, command):  # noqa: F811
+    d = tmp_path / "ws" / "apps" / "wrapped"
+    d.mkdir()
+    (d / "app.json").write_text(json.dumps({"id": "wrapped", "name": "Wrapped", "exe": r"C:\my tools\run npp.cmd",
+                                            "process": "notepad++.exe"}), encoding="utf-8")
+    desks.add("Default")
+    err, out = tool(app, "ui_attach", launch=command)
+    assert err and "already open on your desktop" in out and app.started == []
+    desks.list.clear()
+    assert not tool(app, "ui_attach", launch=command)[0] and app.started == [command]
+
+
+@pytest.mark.parametrize("command", [
+    r"C:\tools\editor.cmd", "cmd /c C:\\tools\\a.bat", "cmd /c start editor && start other", "powershell -File x.ps1",
+    'powershell -Command "start notepad++"', "cmd /c start some-word", r"C:\tools\editor.lnk"])
+def test_launch_of_something_nobody_can_see_through_is_a_question(app, command):
+    err, out = tool(app, "ui_attach", launch=command)
+    assert err and "can't tell which program" in out and "new_instance=true" in out and app.started == []
+    assert not tool(app, "ui_attach", launch=command, new_instance=True)[0] and app.started == [command]
+
+
+@pytest.mark.parametrize("command", ["ms-settings:display", r"explorer.exe C:\npp", "cmd /c start ms-settings:"])
+def test_launch_through_the_windows_shell_is_refused_in_the_background(app, command):
+    for args in ({}, {"new_instance": True}):
+        err, out = tool(app, "ui_attach", launch=command, **args)
+        assert err and "on the user's desktop" in out and app.started == []
+
+
+def test_in_a_chat_launch_needs_approval_of_the_exact_command(in_chat, desks, tmp_path):  # noqa: F811
+    from uiagent.explore import gate as G
+    folder, command = tmp_path / "approvals", r'"C:\npp\notepad++.exe" -multiInst a.txt'
+    err, out = tool(in_chat, "ui_attach", launch=command)
+    assert err and "approval" in out and in_chat.started == []
+    [req] = G.requests(folder)
+    assert command in req["text"]                                       # what the user decides about
+    G.decide(folder, req["id"], True)
+    assert tool(in_chat, "ui_attach", launch=command + " b.txt")[0] and in_chat.started == []       # not this one
+    desks.add("Default")                                                # the user opened it meanwhile: nothing started
+    assert "already open" in tool(in_chat, "ui_attach", launch=command)[1]
+    assert {r["id"]: r["status"] for r in G.requests(folder)}[req["id"]] == "approved"
+    err, out = tool(in_chat, "ui_attach", launch=command, new_instance=True)
+    assert err and "approval" in out                                    # a second instance is another question
+    [second] = [r for r in G.requests(folder) if "second" in r["text"]]
+    assert command in second["text"]
+    G.decide(folder, second["id"], True)
+    assert not tool(in_chat, "ui_attach", launch=command, new_instance=True)[0] and in_chat.started == [command]
+
+
+def test_in_a_chat_launching_just_the_chats_app_is_like_ui_start(in_chat):
+    assert not tool(in_chat, "ui_attach", launch=f'"{NPP["exe"]}"')[0] and len(in_chat.started) == 1
+
+
+def test_a_sandbox_chat_never_launches(in_chat, desks, monkeypatch):  # noqa: F811
+    monkeypatch.setenv("UIAGENT_SAFETY", "sandbox")
+    for desks.here in ("uiagent", "Default"):
+        for args in ({}, {"new_instance": True}):
+            err, out = tool(in_chat, "ui_attach", launch=NPP["exe"], **args)
+            assert err and "playground" in out and in_chat.started == []

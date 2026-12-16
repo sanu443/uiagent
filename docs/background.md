@@ -1,9 +1,8 @@
 # Background mode: apps on a hidden desktop
 
 Read this before changing or reusing `--background`. The code is `uiagent/background.py` (its docstring is the
-interface). Its callers: `headless.py` (`uiagent test`), `__main__.py` (the reading commands, `mcp`), `registered.py` (the
-MCP tool `ui_start`), `sessions.py` (`uiagent call`), `studio/engine.py`, and Exploration jobs in an engine on the hidden
-desktop (`studio/jobs.py`, `default_backend`). Why it exists:
+interface). `grep -rn background uiagent` finds its callers: the commands that take
+`--background`, the MCP server, sessions, and the Studio engine with what it starts. Why it exists:
 headless actions never take the mouse or focus, but the app's own windows still open on the user's screen.
 
 ## How it works
@@ -57,21 +56,25 @@ passes stdio through to the server on the hidden desktop, and that one ends when
 
 - `ui_start` (`registered.py`) finds an app by id or name (Studio's apps, then the workspace's), attaches when it runs
   there, else starts it under the already-open rule. `AlreadyOpen` goes back to the model as a tool error that tells it
-  to ask the user; `new_instance=true` is the one answer it can give. `ui_attach(launch=…)` follows the rule too.
+  to ask the user; `new_instance=true` is the one answer it can give. `ui_attach(launch=…)` follows the rule too: the
+  program is read from the command line (`registered._starts`, also behind `cmd /c start`, a `.lnk`, or a registered
+  app's `.cmd`). When it can't be known (a script, PowerShell), nothing starts and the same question is asked; what the
+  Windows shell would open on the user's desktop (a URI, `explorer`) is refused.
   An app without an App Model is another question, in the reply: [explore-first.md](app-model/explore-first.md).
 - The server calls `track` at the first app it starts and `save` after that app's window is up and when it ends.
 - **A Studio chat** has `background: true` (its Tools menu, `author new --background`). Only its MCP server is on the
   hidden desktop (`approvals.mcp_env`); the engine can stay where the user's Studio is. What that engine sees of the app is
   then another desktop's, so the chat is always in `ask` mode and no playground is opened for it. With `uiagent
   engine start --background` both look at the same desktop and a playground chat can be a Sandbox.
-- In a chat `ui_start` starts only the chat's app; `new_instance` needs the user's approval in `ask` mode; in `sandbox`
-  mode it never starts one, since a fresh instance may open a real Project.
+- In a chat `ui_start` starts only the chat's app; `new_instance` needs the user's approval in `ask` mode. So does
+  `ui_attach(launch=…)` of anything but that app's bare `.exe`: the request shows the whole command line, and an approval
+  holds for that one only. In `sandbox` mode neither starts anything, since a fresh instance may open a real Project.
 
 ## What a run started
 
 Who calls `track`: a run, a session process, the MCP server at the first app it starts, and an engine on the hidden desktop when
 it starts (`studio/server.py` `main`); `start_or_attach` then calls `save`. A helper such as a provider CLI is started
-inside `outside()`, which keeps it out of the record, so `close` never ends it.
+inside `outside()`, which keeps it out of the record, so `close` never ends it (several threads may be in it at once).
 
 `track()` puts the uiagent process in a Win32 job object, so whatever it starts is known, also through a launcher that
 exits. `save()` writes the ones still running to `%LOCALAPPDATA%\uiagent\background\<desktop>\<run>.json`, with
@@ -81,7 +84,8 @@ open after a run, so the next one attaches quickly; `uiagent test` prints an `::
 A Python Script that an engine there runs starts `outside()` it, as `run-py`, which tracks and saves its own apps.
 
 `close` posts `WM_CLOSE`, like a click on X, to the app and the recorded processes it started (a `.cmd` that waits for the
-real program). An app that then asks something stays open: exit 2, and `--force` ends it.
+real program). Each window open at that moment is asked once; one that a dialog blocks is asked when the dialog is gone.
+An app that then asks something stays open: exit 2, and `--force` ends it.
 
 ## Limits
 

@@ -876,7 +876,7 @@ async function deleteScript() {
   try { await api.del(`/api/apps/${S.appId}/script?path=${encodeURIComponent(f.path)}`); } catch (e) { return toast(e.message, "bad"); }
   S.openScript = null; S.view = "chat"; await loadScripts(); render(); toast("Script deleted");
 }
-async function runScript() {
+async function runScript(newInstance) {
   const f = S.openScript; if (!f) return;
   if (f.dirty) await saveScript();
   if (!f.path) return;
@@ -888,13 +888,20 @@ async function runScript() {
     const el = $("#runLog"); if (el) { el.innerHTML = runLogHtml(f); const c = $(".console", el); if (c) c.scrollTop = c.scrollHeight; }
   };
   try {
-    await api.stream(`/api/apps/${S.appId}/script/run`, { path: f.path, params: f.values }, ev => {
+    await api.stream(`/api/apps/${S.appId}/script/run`, { path: f.path, params: f.values, new_instance: newInstance === true }, ev => {
       if (ev.type === "line") f.run.lines.push(ev.text);
       else if (ev.type === "step") f.run.steps.push(ev);
       else if (ev.type === "exit") { f.run.exit = ev.code; f.run.seconds = ev.seconds; }
       upd();
     });
-  } catch (e) { f.run.lines.push(String(e.message)); f.run.exit = -1; f.run.seconds = 0; }
+  } catch (e) {
+    if (e.data?.already_open) {
+      f.running = false; f.run = null; renderScriptView();
+      if (secondInstance(e)) runScript(true);
+      return;
+    }
+    f.run.lines.push(String(e.message)); f.run.exit = -1; f.run.seconds = 0;
+  }
   f.running = false;
   if (S.openScript === f && S.view === "script") renderScriptView();
 }
@@ -1192,6 +1199,12 @@ async function showStepsCode() {
     if (S.openSteps === f && S.view === "steps") renderStepsView();
   }
 }
+// This engine runs on the hidden desktop and the app is open on the user's (docs/background.md): true when the user wants
+// a second one there.
+const secondInstance = e => e.status === 409 && !!e.data?.already_open && confirm(
+  `${e.message}.\n\nStart a second one in the background? (An app that allows only one may hand the start over to the open one.) ` +
+  "To work in the open one instead, end this engine (uiagent engine stop) and open Studio again.");
+
 async function runSteps(f, body) {
   if (!f || f.running) return;
   f.running = true; f.runOpen = false; f.run = { steps: [], texts: f.steps, total: f.steps.length, done: null, status: "" };
@@ -1213,6 +1226,11 @@ async function runSteps(f, body) {
       if (e.data.project_open) return askProjectSwitch(f, body, e.data.project_open);
       const warn = (e.data.no_playground || e.data.real_project).warning;
       if (confirm(`${warn}\n\nRun the Test anyway?`)) runSteps(f, { ...body, confirm_real: true });
+      return;
+    }
+    if (e.data?.already_open) {
+      f.running = false; f.run = null; renderStepsView();
+      if (secondInstance(e)) runSteps(f, { ...body, new_instance: true });
       return;
     }
     f.run.done = { ok: false, error: e.message, seconds: 0 };
@@ -1664,9 +1682,12 @@ function openExplore() {
   };
 }
 const jobUrl = (job, rest = "") => `/api/apps/${encodeURIComponent(job.app)}/jobs/${encodeURIComponent(job.id)}${rest ? "/" + rest : ""}`;
-async function startJob(job) {
-  try { const r = await api.post(jobUrl(job, "start")); followJob(r.job); }
-  catch (e) { toast(e.message, "bad"); }
+async function startJob(job, newInstance = false) {
+  try { const r = await api.post(jobUrl(job, "start"), { new_instance: newInstance }); followJob(r.job); }
+  catch (e) {
+    if (e.data?.already_open) { if (secondInstance(e)) await startJob(job, true); return; }
+    toast(e.message, "bad");
+  }
 }
 function followJob(job) {
   S.job = job; showJobLine(job.line);

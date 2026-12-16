@@ -95,7 +95,7 @@ def change(ctx, a) -> dict:
 def explore(ctx, a) -> dict:
     job = ctx.api.post("/api/apps/{}/projects/{}/explore", a.app, a.project)["job"]
     if a.follow:
-        return ended(follow(ctx, a.app, job["id"]))
+        return ended(ctx, follow(ctx, a.app, job["id"]))
     say_started(ctx, job)
     return {"job": job}
 

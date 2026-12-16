@@ -71,3 +71,15 @@ def test_a_reading_command_says_what_it_did_not_find_without_a_traceback(monkeyp
     assert main(["snapshot", "--window", "No such app 4711"]) == 1
     said = capsys.readouterr()
     assert said.out == "" and said.err.startswith("no window matches") and "Traceback" not in said.err
+
+
+def test_an_installed_uiagent_has_every_package_and_data_file():
+    import tomllib
+    from pathlib import Path
+    root = Path(__file__).resolve().parents[2]
+    cfg = tomllib.loads((root / "pyproject.toml").read_text(encoding="utf-8"))["tool"]["setuptools"]
+    found = {".".join(p.parent.relative_to(root).parts): p.parent for p in (root / "uiagent").rglob("__init__.py")}
+    assert sorted(cfg["packages"]) == sorted(found)
+    packed = {f for pkg, globs in cfg["package-data"].items() for g in globs for f in found[pkg].glob(g)}
+    data = {f for f in (root / "uiagent").rglob("*") if f.is_file() and f.suffix not in (".py", ".pyc", ".exe")}
+    assert sorted(map(str, data - packed)) == []

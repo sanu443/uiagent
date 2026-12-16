@@ -160,6 +160,7 @@ from . import providers as P
 from . import runs as R
 from . import scripts as SS
 from . import store as S
+from .client import ApiError
 
 STATIC = Path(__file__).resolve().parent / "static"
 VERSION = "0.1.0"
@@ -360,6 +361,8 @@ class Handler(BaseHTTPRequestHandler):
             return self._json({"programs": S.find_programs(q.get("q", ""))})
         if p == ["pick"] and method == "POST":
             b = self._body()
+            if B.hidden():
+                raise RuntimeError("this Studio runs in the background, where a file dialog would not be seen: type the path")
             return self._json({"path": S.pick(b.get("kind", "file"), b.get("start", ""))})
 
         # --- providers
@@ -434,7 +437,9 @@ class Handler(BaseHTTPRequestHandler):
                 b = self._body()
                 return self._json(S.save_param_file(a, b["path"], b.get("values") or {}))
             if sub == ["script", "run"] and method == "POST":
-                return self._run_script(a, self._body())
+                b = self._body()
+                with E.working(self.server, f"a run of {b.get('path')}"):
+                    return self._run_script(a, b)
             if sub == ["chats"]:
                 if method == "POST":
                     return self._json(self._new_chat(a, self._body()))
@@ -450,7 +455,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json(CH.patch(a, sub[1], self._body()))
             if sub == ["chat"] and method == "POST":
                 b = self._body()
-                with self._convs().turn(a["id"], b.get("chat_id") or ""):
+                with self._convs().turn(a["id"], b.get("chat_id") or ""), E.working(self.server, "a chat turn"):
                     return self._chat(a, b)
             if sub == ["chat", "cancel"] and method == "POST":
                 cid = self._body().get("chat_id", "")
@@ -599,7 +604,8 @@ class Handler(BaseHTTPRequestHandler):
         if len(rest) == 2 and rest[0] == "runs":
             return self._json(R.get_run(a, sid, rest[1]))
         if rest == ["run"] and method == "POST":
-            return self._run_steps(a, sid, self._body())
+            with E.working(self.server, f"a run of {SS.get(a, sid)['script']['title']}"):
+                return self._run_steps(a, sid, self._body())
         raise KeyError("no such API: " + "/".join(["scripts", sid] + rest))
 
     def _run_steps(self, a: dict, sid: str, body: dict):
@@ -638,7 +644,8 @@ class Handler(BaseHTTPRequestHandler):
                     reattach=lambda: R.start_or_attach(a, script, attach, lambda app: None)[0],
                     probe=getattr(self.server, "project_probe", None) or PJ.detect,
                     opener=getattr(self.server, "project_opener", None) or PJ.open_in_app,
-                    restarter=getattr(self.server, "app_restarter", None) or PJ.restart,
+                    restarter=getattr(self.server, "app_restarter", None) or (
+                        lambda app, p: PJ.restart(app, p, bool(body.get("new_instance")))),
                     started=started, started_on_project=started and bool(command))
         except PJ.Ask as e:
             rec.discard()
@@ -739,7 +746,7 @@ class Handler(BaseHTTPRequestHandler):
         m = CH.assistant_message(prov, model)
         chat["messages"].append(m)
         chat["updated"] = CH._now()
-        CH.save(a, chat)
+        save = CH.turn_saver(a, chat)                  # the user may rename, change or delete the chat meanwhile
         self._sse_start()
         t0 = time.time()
         sent, gone = message, False
@@ -756,7 +763,7 @@ class Handler(BaseHTTPRequestHandler):
             for ev in conv.send(sent):
                 CH.add_event(m, ev)
                 if (ev.get("type") == "tool" and ev.get("status") != "running") or time.time() - saved > 2:
-                    CH.save(a, chat)                   # on disk as it goes: a killed turn keeps what was done
+                    save()                             # on disk as it goes: a killed turn keeps what was done
                     saved = time.time()
                 if ev.get("type") != "done" and not gone and not self._sse(ev):
                     gone = True
@@ -766,11 +773,12 @@ class Handler(BaseHTTPRequestHandler):
             CH.add_event(m, {"type": "error", "text": str(e)})
             self._sse({"type": "error", "text": str(e)})
         CH.finish(m)
-        self._take_script(a, chat, m)
-        J.take_plan(self, a, chat, m)                  # an ```uiagent-explore block: a plan awaiting the OK
-        AP.announce(self, a, chat, m)                  # actions waiting for the user's approval
-        CH.save(a, chat)
-        self._condense(a, chat, prov, model)
+        if save():                                     # else the user deleted it: nothing is kept of this turn
+            self._take_script(a, chat, m)
+            J.take_plan(self, a, chat, m)              # an ```uiagent-explore block: a plan awaiting the OK
+            AP.announce(self, a, chat, m)              # actions waiting for the user's approval
+            save()
+            self._condense(a, chat, prov, model, save)
         self._sse({"type": "done", "stats": m.get("stats") or {"seconds": round(time.time() - t0, 1)}})
 
     def _with_script(self, a: dict, chat: dict, conv, sent: str) -> str:
@@ -809,7 +817,7 @@ class Handler(BaseHTTPRequestHandler):
         self._sse({"type": "script", "id": view["id"], "title": view["script"]["title"],
                    "revision": view.get("revision"), "created": created})
 
-    def _condense(self, a: dict, chat: dict, prov: str, model) -> None:
+    def _condense(self, a: dict, chat: dict, prov: str, model, save) -> None:
         """Past the context limit, fold older turns into the chat's summary (one provider call) and restart its
         CLI conversation, so the next message sends summary + recent turns."""
         limit = int(S.settings().get("chat_context_chars") or 0)
@@ -828,12 +836,12 @@ class Handler(BaseHTTPRequestHandler):
             finally:
                 conv.close()
         if CH.condense(chat, limit, summarise):
-            CH.save(a, chat)
+            save()
             self._convs().reset(a["id"], chat["id"])
 
     def _run_script(self, a: dict, b: dict):
         cmd = S.script_command(a, b["path"], b.get("params") or {})
-        if B.here() == B.name():                        # on the hidden desktop: studio/runs.py `open_app`
+        if B.hidden():                                  # on the hidden desktop: studio/runs.py `open_app`
             try:
                 B.check_open(a, bool(b.get("new_instance")))
             except B.AlreadyOpen as e:
@@ -904,6 +912,12 @@ def main(argv=None) -> int:
     a = ap.parse_args(argv)
     port = a.port or E.default_port()
     lock = E.claim()
+    if lock is None and not a.auto:
+        info = E.running()
+        if info and E.out_of_sight(info):
+            lock = _replace(info)
+            if lock is None:
+                return 1
     if lock is None:                                # one engine per data folder
         return 0 if a.auto else _use_running(a)
     try:
@@ -912,7 +926,7 @@ def main(argv=None) -> int:
         except OSError as e:
             print(f"port {port} is taken ({e}): choose another with --port", flush=True)
             return 1
-        if B.here() == B.name():
+        if B.hidden():
             B.track()                               # the apps this engine starts can be closed: `uiagent background close`
         url = E.announce(httpd, a.auto)["url"] + "/"
         print(f"uiagent Studio {VERSION} on {url}  (Ctrl+C to stop)", flush=True)
@@ -928,6 +942,24 @@ def main(argv=None) -> int:
         return 0
     finally:
         E.retire(lock)
+
+
+def _replace(info: dict):
+    """End an engine on the hidden desktop, where this window's runs and dialogs would not be seen, and take its place: the
+    lock. None when something uses it, or another engine came first."""
+    try:
+        E.stop(info)
+    except (ApiError, E.EngineError) as e:
+        why = e.data.get("error") if isinstance(e, ApiError) and isinstance(e.data, dict) else e
+        print(f"the Studio engine of this data folder runs on the hidden desktop ({info['url']}), where you would not see what "
+              f"it starts, and it was not ended: {why}.\nEnd it with `uiagent engine stop --force`, then open Studio again",
+              flush=True)
+        return None
+    print("ended the idle Studio engine on the hidden desktop; this one takes its place", flush=True)
+    lock = E.claim(15)
+    if lock is None:
+        print("another engine started meanwhile: open Studio again", flush=True)
+    return lock
 
 
 def _use_running(a) -> int:

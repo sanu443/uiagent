@@ -172,6 +172,10 @@ class Jobs:
             items = list(self._items.values())
         return [j for j in reversed(items) if j.app["id"] == app_id]
 
+    def running(self) -> list:
+        with self._cond:
+            return [j for j in self._items.values() if j.status == "running"]
+
     def emit(self, job: Job, ev: dict) -> None:
         with self._cond:
             if ev.get("line"):
@@ -325,6 +329,11 @@ def _jobs(h) -> Jobs:
     return getattr(h.server, "jobs", None) or JOBS
 
 
+def busy(h) -> list:
+    """What the running jobs of this server do, for "stopping it also ends …" (engine.py)."""
+    return [j.title for j in _jobs(h).running()]
+
+
 def _agent(h, app):
     return (getattr(h.server, "explore_agent", None) or default_agent)(app)
 
@@ -338,7 +347,7 @@ def _work(h, kind: str, new_instance: bool = False):
 def _already_open(h, app: dict) -> str:
     """Why the app can't be started in the background ("" when it can): it is open on another desktop."""
     from .. import background as B
-    if getattr(h.server, "explore_backend", None) or B.here() != B.name():
+    if getattr(h.server, "explore_backend", None) or not B.hidden():
         return ""
     try:
         B.check_open(app)

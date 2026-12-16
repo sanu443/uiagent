@@ -76,6 +76,13 @@ def pairs(items: list) -> dict:
     return dict(x.split("=", 1) for x in items)
 
 
+def script_args(c):
+    """The arguments of a command about one Script."""
+    c.add_argument("app")
+    c.add_argument("script", help="the Script's id")
+    return c
+
+
 class Parser(argparse.ArgumentParser):
     """argparse exits 2 on wrong usage, which here means "a question": exit 1. A token typed as an argument by
     mistake is not repeated in the message."""
@@ -110,7 +117,6 @@ def background_options(c) -> None:
 def run_in_background(ctx: Context, a, data: dict):
     """Around a run with `background_options`: the engine on the hidden desktop, the already-open question, and at the
     end which apps stay open there (also in `data`)."""
-    from .. import background as B
     if a.background:
         ctx.api.in_background()
     elif a.new_instance:
@@ -128,9 +134,15 @@ def run_in_background(ctx: Context, a, data: dict):
                        "engine stop`, then run without --background.", "--background --new-instance",
                        already_open=True) from None
     finally:
-        data["still_open"] = B.started() if a.background else []
-        for x in data["still_open"]:
-            ctx.say(f"still running in the background: {B.line(x)}; `uiagent background close` closes it")
+        say_still_open(ctx, data)
+
+
+def say_still_open(ctx: Context, data: dict) -> None:
+    """Which apps stay open on the hidden desktop, when the engine is there (with or without --background)."""
+    from .. import background as B
+    data["still_open"] = B.started() if ctx.api.hidden() else []
+    for x in data["still_open"]:
+        ctx.say(f"still running in the background: {B.line(x)}; `uiagent background close` closes it")
 
 
 class Group:
@@ -150,7 +162,7 @@ class Group:
 
 def names() -> list:
     """The command groups there are."""
-    return sorted(m.name.replace("_", "-") for m in pkgutil.iter_modules(__path__))
+    return sorted(m.name.replace("_", "-") for m in pkgutil.iter_modules(__path__) if not m.name.startswith("_"))
 
 
 def parser(name: str) -> Parser:

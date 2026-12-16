@@ -379,13 +379,15 @@ def start_command(a: dict, project: dict) -> Optional[list]:
     return [re.sub(r"\$\{(\w+)\}", lambda m: str(vals.get(m.group(1), m.group(0))), str(x)) for x in cmd]
 
 
-def restart(a: dict, project: dict) -> None:
+def restart(a: dict, project: dict, new_instance: bool = False) -> None:
     """Close the app and start it on the Project (the fallback, after the user accepted losing unsaved work): with
-    the profile's start command, else the Project path as the only argument."""
+    the profile's start command, else the Project path as the only argument. On the hidden desktop an app that the user
+    has open too raises `background.AlreadyOpen` unless `new_instance`, before anything is closed."""
     proc, exe = a.get("process") or "", a.get("exe") or ""
-    if B.here() == B.name():
+    if B.hidden():
+        B.check_open(a, new_instance, restart=True)
         B.close_here(a)
-        return B.start(a, new_instance=True, command=start_command(a, project) or [exe, project["path"]])
+        return B.start(a, new_instance, command=start_command(a, project) or [exe, project["path"]])
     if proc:
         subprocess.run(["taskkill", "/IM", proc], capture_output=True)
         time.sleep(3)

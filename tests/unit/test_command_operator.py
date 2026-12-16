@@ -125,6 +125,27 @@ def test_each_step_is_printed_before_the_next_one_runs(cli, studio, monkeypatch)
     assert cli("operator", "run", a, sid)[0] == 0 and in_time and all(in_time)
 
 
+def test_the_engine_is_not_stopped_under_a_run_or_a_chat_turn(cli, studio):
+    a, sid = published(studio, TWO)
+    attach, stops = studio.pc.attach, []
+
+    def stop():
+        stops.append(studio("POST", "/api/engine/stop", {}))
+
+    def during(app, script):
+        stop()
+        return attach(app, script)
+    studio.httpd.backend_factory = during
+    assert cli("operator", "run", a, sid)[0] == 0
+    chat = studio("POST", f"/api/apps/{a}/chats", {"provider": "claude"})[1]
+    studio.fake.turns.append([stop, {"type": "text", "text": "Done."}])
+    studio.say(a, chat["id"], "hi")
+    (code, run), (code2, turn) = stops[0], stops[-1]
+    assert (code, code2) == (409, 409) and run["busy"] == ["a run of Create a project"]
+    assert turn["busy"] == ["a chat turn"] and "a chat turn" in turn["error"]
+    assert cli.json("engine", "status")[1]["busy"] == []
+
+
 def test_invalid_values_stop_the_run_and_name_the_field(cli, studio, tmp_path):
     a, sid = published(studio, MORE)
     for command in ("preview", "run"):
@@ -253,7 +274,7 @@ def hidden(studio, monkeypatch):
     monkeypatch.setattr(B, "windows", lambda: h.windows)
     monkeypatch.setattr(B, "started", lambda: [{"pid": 7, "process": "fake.exe", "windows": []}] if h.opened else [])
 
-    def start_there(app, new_instance=False, launch=None, command=None):
+    def start_there(app, new_instance=False, command=None):
         B.check_open(app, new_instance)
         h.opened.append(new_instance)
         studio.pc.running = True
@@ -283,6 +304,49 @@ def test_an_app_open_on_the_users_desktop_is_a_question_and_nothing_is_started(c
     assert code == 2 and data["answer"] == "--background --new-instance" and "already open on your desktop" in data["question"]
     assert hidden.opened == [] and cli.json("operator", "history", a, sid)[1]["runs"] == []
     assert cli("operator", "run", a, sid, "--background", "--new-instance")[0] == 0 and hidden.opened == [True]
+
+
+def test_a_run_on_a_hidden_engine_says_what_stays_open_without_the_flag_too(cli, studio, hidden):
+    a, sid = published(studio, TWO)
+    code, out, _ = cli("operator", "run", a, sid)
+    assert code == 0 and "fake.exe (pid 7)" in out and "uiagent background close" in out
+
+
+def test_a_test_run_in_the_background_asks_and_says_what_stays_open(cli, studio, hidden):
+    a, sid = published(studio, TWO)
+    hidden.windows.append({"desktop": "Default", "hwnd": 1, "pid": 5, "process": "fake.exe", "title": "Main",
+                           "visible": True, "enabled": True})
+    code, data = cli.json("script", "test-run", a, sid, "--real", "--background")
+    assert code == 2 and data["answer"] == "--background --new-instance" and hidden.opened == []
+    code, data = cli.json("script", "test-run", a, sid, "--real", "--background", "--new-instance")
+    assert code == 0 and hidden.opened == [True] and data["still_open"][0]["pid"] == 7
+
+
+def test_switching_by_a_restart_asks_when_the_user_has_the_app_open(dirs, capsys, monkeypatch):  # noqa: F811
+    studio = Proj(FakeProvider(), ProjectPC())
+    try:
+        cli = Cli(studio.base, capsys)
+        a, alpha, beta = two_projects(studio, dirs, capability=False)
+        studio.pc.app.main.root.name = f"Fake - {alpha['path']}"
+        sid = studio("POST", f"/api/apps/{a['id']}/scripts", {"script": GENERAL})[1]["id"]
+        windows = [{"desktop": d, "hwnd": pid, "pid": pid, "process": "fake.exe", "title": "Main", "visible": True,
+                    "enabled": True} for d, pid in (("uiagent", 7), ("Default", 5))]
+        monkeypatch.delenv("UIAGENT_DESKTOP", raising=False)
+        monkeypatch.setattr(B, "here", B.name)
+        monkeypatch.setattr(B, "windows", lambda: list(windows))
+        monkeypatch.setattr(B, "started", lambda: [])
+        monkeypatch.setattr(B, "close_here", lambda app: windows.pop(0))
+        monkeypatch.setattr("uiagent.studio.runs.launch", lambda app, command=None: studio.pc.launch(app, command))
+        studio.httpd.engine = {"desktop": B.name()}
+        studio.httpd.app_restarter = None
+        go = ("operator", "run", a["id"], sid, "--draft", "--project", beta["id"], "--background", "--switch", "restart")
+        code, data = cli.json(*go)
+        assert code == 2 and "--new-instance" in data["answer"] and "your desktop" in data["question"]
+        assert len(windows) == 2 and studio.pc.launches == []
+        assert cli(*go, "--new-instance")[0] == 0
+        assert projects(studio.pc.app) == ["Demo"] and len(windows) == 1
+    finally:
+        studio.httpd.shutdown()
 
 
 def test_background_refuses_an_engine_on_the_users_desktop(cli, studio):

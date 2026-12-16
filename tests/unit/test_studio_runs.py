@@ -216,3 +216,12 @@ def test_an_app_whose_executable_is_a_uri_is_opened_by_the_shell_and_names_no_pr
     assert not S.is_uri(r"C:\Windows\ImmersiveControlPanel\SystemSettings.exe") and S.is_uri('"ms-settings:"')
     with pytest.raises(RuntimeError):            # a missing program path still fails as before
         R.launch({"exe": r"C:\nope\missing.exe"})
+
+
+def test_a_file_dialog_is_not_opened_where_nobody_sees_it(studio, monkeypatch):
+    from uiagent import background as B
+    from uiagent.studio import store as S
+    monkeypatch.setattr(B, "here", B.name)
+    monkeypatch.setattr(S.subprocess, "run", lambda *a, **k: pytest.fail("a dialog on the hidden desktop"))
+    code, err = studio("POST", "/api/pick", {"kind": "file"})
+    assert code == 400 and "type the path" in err["error"]

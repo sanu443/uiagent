@@ -222,6 +222,7 @@ def test_a_chat_attaches_only_to_its_apps_window(model, monkeypatch):
     assert not err and s.done[-1] == ("attach", "^play - Fake$", None, "fake.exe")
     tool(Server(s), "ui_attach", pid=99)
     assert s.done[-1] == ("attach", "^play - Fake$", 99, "fake.exe")      # a pid of another window: no match
+    monkeypatch.setenv("UIAGENT_APP_EXE", "fake.exe")
     tool(Server(s), "ui_attach", launch="fake.exe")
     assert s.done[-1] == ("launch", "fake.exe", "^play - Fake$")
 

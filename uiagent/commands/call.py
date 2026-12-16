@@ -124,7 +124,7 @@ def run(ctx, a) -> dict:
             reply = S.attach(a.session, args, a.background, a.idle, a.tool,
                              say=lambda text: print(text, file=sys.stderr, flush=True))
         elif a.tool in ALONE and not (S.record(a.session) or {}).get("running"):
-            if a.background and B.here() != B.name():
+            if a.background and not B.hidden():
                 raise SystemExit(B.run(["call", a.tool, "--args", json.dumps(args), "--session", a.session,
                                         "--background", *(["--json"] if a.json else [])]))
             reply = Server()._tool(a.tool, args)

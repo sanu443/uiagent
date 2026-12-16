@@ -76,6 +76,8 @@ def test_a_running_job_is_listed_followed_and_cancelled_from_other_commands(cli,
     assert code == 0 and data["job"]["status"] == "running" and gate.reached.wait(10)
     assert [(j["id"], j["status"]) for j in cli.json("explore", "list", "fake")[1]["jobs"]] == [(jid, "running")]
     assert jid in cli("explore", "list", "fake")[1]
+    code, data = cli.json("engine", "stop")                               # it would end the job
+    assert code == 2 and data["answer"] == "--force" and "Survey of Fake" in data["question"]
     code, out, _ = cli("explore", "cancel", "fake", jid)
     assert code == 0 and "after its current action" in out
     gate.open.set()
@@ -201,6 +203,15 @@ def test_a_background_exploration_starts_the_app_there(cli, hidden):
     code, data = cli.json("explore", "plan", "npp", "--mode", "survey", "--yes", "--follow")
     assert code == 0 and data["job"]["report"]["states_found"] >= 2
     assert hidden.launched == [None]
+
+
+def test_an_exploration_in_the_background_says_what_stays_open(cli, studio, hidden, monkeypatch):
+    from uiagent import background as B
+    studio.httpd.engine = {"desktop": B.name()}
+    monkeypatch.setattr(B, "started", lambda: [{"pid": 9, "process": "notepad++.exe", "windows": []}])
+    code, out, _ = cli("explore", "plan", "npp", "--mode", "survey", "--yes", "--follow")
+    assert code == 0 and "notepad++.exe (pid 9)" in out
+    assert cli.json("explore", "plan", "npp", "--mode", "survey", "--yes", "--follow")[1]["still_open"][0]["pid"] == 9
 
 
 def test_an_app_open_on_the_users_desktop_is_a_question_before_anything_runs(cli, hidden):

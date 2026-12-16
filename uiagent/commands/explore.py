@@ -6,7 +6,7 @@ import json
 import sys
 from typing import Callable, Optional
 
-from . import Failed, Question
+from . import Failed, Question, say_still_open
 from ..explore import first as EF
 from ..studio.client import ApiError, EngineError
 
@@ -147,21 +147,24 @@ def follow(ctx, app: str, jid: str) -> dict:
         return _get(ctx, app, jid)
 
 
-def ended(job: dict) -> dict:
+def ended(ctx, job: dict) -> dict:
     """The answer of a command that waited for `job`: exit 1 unless it did its work."""
+    data = {"job": job}
+    say_still_open(ctx, data)
     if job["status"] != "done":
-        raise Failed(job["line"], job=job)
-    return {"job": job}
+        raise Failed(job["line"], **data)
+    return data
 
 
 def say_started(ctx, job: dict) -> None:
-    ctx.say(f"started: {job['title']}. Its progress: uiagent explore follow {job['app']} {job['id']}")
+    ctx.say(f"started: {job['title']}. Its progress: uiagent explore follow {job['app']} {job['id']}"
+            + (". It runs on the hidden desktop: `uiagent background list` shows the apps it leaves open" if ctx.api.hidden() else ""))
 
 
 def follow_job(ctx, a) -> dict:
     if _get(ctx, a.app, a.job)["status"] == "awaiting_ok":
         raise Failed(f"this plan was not started: uiagent explore start {a.app} {a.job}")
-    return ended(follow(ctx, a.app, a.job))
+    return ended(ctx, follow(ctx, a.app, a.job))
 
 
 def plan(ctx, a) -> dict:
@@ -189,7 +192,7 @@ def _start(ctx, a, jid: str) -> dict:
             raise Question(e.data["error"], "--new-instance", job=e.data["job"]) from None
         raise
     if a.follow:
-        return ended(follow(ctx, a.app, jid))
+        return ended(ctx, follow(ctx, a.app, jid))
     say_started(ctx, job)
     return {"job": job}
 
