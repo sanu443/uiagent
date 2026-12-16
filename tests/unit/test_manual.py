@@ -1,5 +1,7 @@
-"""AGENT_MANUAL.md is all an agent with only the exe has: its COMMAND REFERENCE holds every command the parsers accept, with
-its options, what it does, an example that those parsers take, and the exit codes of its group."""
+"""AGENT_MANUAL.md is all an agent with only the exe has. It puts the API first: finding the engine, the contract, the API
+REFERENCE (each route with what it does and an example; that every route is in it: test_api_reference.py), the MCP tools,
+then the command line. Its COMMAND REFERENCE holds every command the parsers accept, with its options, what it does, an
+example that those parsers take, and the exit codes of its group."""
 import argparse
 import json
 import re
@@ -13,6 +15,8 @@ from uiagent import background, commands, headless
 from uiagent import script as SC
 from uiagent.studio import author
 
+from . import routes as R
+
 MANUAL = (Path(__file__).resolve().parents[2] / "AGENT_MANUAL.md").read_text(encoding="utf-8")
 OWN = {"test": headless.test_parser, "report": headless.report_parser, "mcp-config": headless.mcp_config_parser,
        "background": background.parser, "author": author.parser}          # __main__ hands these their arguments unread
@@ -22,7 +26,7 @@ INTERNAL = {"session serve"}
 
 
 HIDDEN = {"studio": {"--auto": "only the engine starts Studio with it (no window, no question); docs/commands.md"}}
-MCP_SECTION = "### The MCP tools"
+MCP_SECTION = "## MCP TOOLS"
 
 
 def M_TOOLS() -> list:
@@ -113,11 +117,11 @@ def mcp_problems(manual: str, tools: list) -> list:
     """Each tool is named in the prose section The MCP tools, and its `call` entry names each of its arguments as an option
     (`interactive_only` = `--interactive-only`)."""
     written, _ = reference(manual)
-    prose = manual.split(f"\n{MCP_SECTION}", 1)[-1].split("\n## ", 1)[0].split("\n### ", 1)[0] if MCP_SECTION in manual else ""
+    prose = manual.split(f"\n{MCP_SECTION}\n", 1)[-1].split("\n## ", 1)[0] if MCP_SECTION in manual else ""
     out = []
     for name, _, schema in tools:
         if not re.search(rf"`{name}`", prose):
-            out.append(f"{name}: not in the manual's section {MCP_SECTION[4:]}")
+            out.append(f"{name}: not in the manual's section {MCP_SECTION[3:]}")
         entry = written.get(f"call {name}")
         if entry is None:
             out.append(f"{name}: no `call {name}` in the COMMAND REFERENCE")
@@ -169,7 +173,7 @@ def test_an_mcp_tool_or_argument_the_manual_leaves_out_is_found():
     tools = [*M_TOOLS(), ("ui_brand_new", "", {"properties": {"x": {}}}),
              ("ui_windows", "", {"properties": {"filter": {}, "fast_mode": {}}})]
     assert mcp_problems(MANUAL, tools) == [
-        "ui_brand_new: not in the manual's section The MCP tools",
+        "ui_brand_new: not in the manual's section MCP TOOLS",
         "ui_brand_new: no `call ui_brand_new` in the COMMAND REFERENCE",
         "ui_windows: argument fast_mode (--fast-mode) is not in the usage of `call ui_windows`"]
 
@@ -210,3 +214,33 @@ def test_the_manual_shows_the_lowest_input_policy_by_its_name_of_today():
     """The old name is only said where the manual explains that it still works; `Headless` is another word."""
     said = [x for x in MANUAL.splitlines() if re.search(r"`headless`|--policy headless|policy is headless", x)]
     assert all("old name" in x for x in said) and len(said) == 1
+
+
+API_FIRST = ("WHAT TO READ", "THE ENGINE", "THE CONTRACT", "API REFERENCE", "MCP TOOLS", "THE COMMAND LINE", "COMMAND REFERENCE")
+
+
+def order_problems(manual: str) -> list:
+    """The parts in the order the manual promises: the API, then the MCP tools, then the command line."""
+    headings = re.findall(r"^## (.+)$", manual, flags=re.M)
+    at = {p: next((i for i, h in enumerate(headings) if h.startswith(p)), None) for p in API_FIRST}
+    out = [f"no section {p}" for p, i in at.items() if i is None]
+    found = [i for i in at.values() if i is not None]
+    return out + ([f"the sections should come in this order: {', '.join(API_FIRST)}"] if found != sorted(found) else [])
+
+
+def test_the_manual_puts_the_api_first():
+    assert order_problems(MANUAL) == []
+    contract = MANUAL.split("\n## THE CONTRACT\n", 1)[1].split("\n## ", 1)[0]
+    assert "Invoke-RestMethod" in contract and "urllib" in contract      # the helper the examples call, in both
+
+
+def test_the_api_reference_is_in_its_form():
+    """Each route: `METHOD /api/path` at the margin, what it does, and an example `api METHOD /api/...` of itself; each
+    section opens with what its routes are for."""
+    assert R.reference_problems(MANUAL) == []
+
+
+def test_a_manual_out_of_order_is_found():
+    parts = ["WHAT TO READ", "THE CONTRACT", "THE ENGINE: FIND", "API REFERENCE", "THE COMMAND LINE", "COMMAND REFERENCE"]
+    assert order_problems("".join(f"\n## {p}\n" for p in parts)) == [
+        "no section MCP TOOLS", "the sections should come in this order: " + ", ".join(API_FIRST)]

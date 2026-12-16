@@ -180,6 +180,152 @@ def page_routes(js: str = None) -> set:
                          if f.name != "sw.js"))
 
 
+# ------------------------------------------------------------------------------------------------- the manual
+
+MANUAL = ROOT / "AGENT_MANUAL.md"
+REFERENCE = "\n## API REFERENCE\n"
+METHODS = ("GET", "POST", "DELETE")
+_ENTRY = re.compile(r"^(GET|POST|DELETE) (/api/\S*)(.*)$")
+
+
+def documented_path(path: str, canonical: bool = True) -> str:
+    """The manual's path as a route: no query string, a word in CAPITALS (APP, SCRIPT, ...) is a value: `{}`; a named
+    provider too, unless `canonical` is false (the engine's dispatch compares with the name)."""
+    path = "/".join("{}" if re.fullmatch(r"[A-Z][A-Z_]*", x) else x for x in path.split("?", 1)[0].split("/"))
+    return _canonical(path) if canonical else path
+
+
+def documented(manual: str = None, canonical: bool = True) -> set:
+    """The routes of the API REFERENCE, "METHOD /api/path"."""
+    written, _ = api_reference(manual)
+    return {f"{m.group(1)} {documented_path(m.group(2), canonical)}"
+            for entries in written.values() for head, *_ in entries if (m := _ENTRY.match(head))}
+
+
+def api_reference(manual: str = None) -> tuple:
+    """({route: (usage line, what it does, [example, ...], section)}, {section title: its text}) of the manual's
+    API REFERENCE. In its code blocks a route is a line at the margin, `METHOD /api/path[?query] [body]`, and what
+    belongs to it is indented: lines that say what it does, and examples that start with `api ` (the helper the
+    reference defines first). A route written twice is reported by `reference_problems`."""
+    manual = MANUAL.read_text(encoding="utf-8") if manual is None else manual
+    body = re.split(r"^## ", manual.split(REFERENCE, 1)[1], flags=re.M)[0] if REFERENCE in manual else ""
+    sections = {s.split("\n", 1)[0].strip(): s for s in re.split(r"^### ", body, flags=re.M)[1:]}
+    out: dict = {}
+    for title, text in sections.items():
+        for block in re.findall(r"^```\n(.*?)^```", text, flags=re.M | re.S):
+            for entry in re.split(r"\n(?=\S)", block.strip("\n")):
+                head, *rest = entry.splitlines()
+                m = _ENTRY.match(head)
+                key = f"{m.group(1)} {documented_path(m.group(2))}" if m else head
+                rest = [x.strip() for x in rest]
+                out.setdefault(key, []).append((head, " ".join(x for x in rest if not x.startswith("api ")),
+                                                [x for x in rest if x.startswith("api ")], title))
+    return out, sections
+
+
+def example_route(example: str):
+    """`api POST /api/apps/notepad/scripts @{...}` -> ("POST", "/api/apps/notepad/scripts")."""
+    words = example.split()
+    if len(words) < 3 or words[1] not in METHODS:
+        return None
+    return words[1], words[2].strip("\"'").split("?", 1)[0]
+
+
+def matches(route: str, method: str, path: str) -> bool:
+    """Does an example's concrete path fit a route's template (`{}` takes any one segment, `$x` too)?"""
+    want_method, template = route.split(" ", 1)
+    t, p = template.split("/"), _canonical(path).split("/")
+    return method == want_method and len(t) == len(p) and all(a == "{}" or a == b for a, b in zip(t, p))
+
+
+def reference_problems(manual: str = None) -> list:
+    """What is wrong with the API REFERENCE's form: a line at the margin that is no route, a route twice, one with
+    no sentence on what it does or no example of itself, a section without its purpose first."""
+    written, sections = api_reference(manual)
+    out = []
+    if not sections:
+        return ["the manual has no API REFERENCE with ### sections"]
+    for key, entries in sorted(written.items()):
+        if not _ENTRY.match(entries[0][0]):
+            out.append(f"API REFERENCE: {key!r} is no route (METHOD /api/...)")
+            continue
+        if len(entries) > 1:
+            out.append(f"{key}: written {len(entries)} times")
+        head, does, examples, _ = entries[0]
+        if len(does) < 10:
+            out.append(f"{key}: what does it do?")
+        if not any((r := example_route(e)) and matches(key, *r) for e in examples):
+            out.append(f"{key}: no example (`api {key.split()[0]} /api/...`)")
+    for title, text in sections.items():
+        first = text.split("\n", 1)[-1].strip().split("\n\n", 1)[0]
+        if not first or first.startswith("```"):
+            out.append(f"section {title}: its first paragraph should say what its routes are for")
+    return out
+
+
+# ------------------------------------------------------------------------------------------------- the engine
+
+STUDIO = ROOT / "uiagent" / "studio"
+# Where the engine decides which route a request is: each function and the path its comparisons are relative to.
+DISPATCH = {
+    ("server.py", "_api"): "/api",
+    ("server.py", "_copilot"): "/api/providers/{}",
+    ("server.py", "_project"): "/api/apps/{}/projects",
+    ("server.py", "_step_script"): "/api/apps/{}/scripts/{}",
+    ("engine.py", "route"): "/api/engine",
+    ("operations.py", "route"): "/api/operations",
+    ("runfiles.py", "route"): "/api/runs",
+    ("relay.py", "route"): "/api/sessions",
+    ("reads.py", "route"): "/api/read",
+    ("jobs.py", "route"): "/api/apps/{}",
+    ("approvals.py", "route"): "/api/apps/{}",
+    ("projectprofile.py", "route"): "/api/apps/{}/projects",
+}
+PATH_NAMES = {"p", "sub", "rest", "what", "prov"}      # the names a dispatch function gives the path's parts
+
+
+def served(sources: dict = None) -> dict:
+    """What the engine's dispatch compares the path and the method with, read from its source:
+    {(file, function): (prefix, {path word}, {method})}. Only comparisons that involve a path name (`p`, `sub`,
+    `rest`, `what`, `prov`) or `method` count, so `mode == "focused"` is no route."""
+    out = {}
+    for (file, func), prefix in DISPATCH.items():
+        source = (sources or {}).get(file)
+        if source is None:
+            source = (STUDIO / file).read_text(encoding="utf-8")
+        fn = next((n for n in ast.walk(ast.parse(source)) if isinstance(n, ast.FunctionDef) and n.name == func), None)
+        if fn is None:
+            raise Unreadable(f"{file}: no function {func}: update DISPATCH in tests/unit/routes.py")
+        words, methods = set(), set()
+        for node in ast.walk(fn):
+            if not isinstance(node, ast.Compare):
+                continue
+            names = {n.id for side in [node.left, *node.comparators] for n in ast.walk(side) if isinstance(n, ast.Name)}
+            strings = {n.value for side in [node.left, *node.comparators] for n in ast.walk(side)
+                       if isinstance(n, ast.Constant) and isinstance(n.value, str)}
+            if "method" in names:
+                methods |= strings
+            elif names & PATH_NAMES:
+                words |= strings
+        out[(file, func)] = (prefix, words, methods)
+    return out
+
+
+def undocumented_served(routes: set, sources: dict = None) -> list:
+    """Each path word and method the dispatch compares with that no documented route under its prefix has.
+    `routes`: `documented(canonical=False)`, so that a named provider (`copilot`) counts as a word."""
+    out = []
+    for (file, func), (prefix, words, methods) in served(sources).items():
+        pattern = re.compile(re.escape(prefix).replace(r"\{\}", r"[^/]+") + "(/|$)")
+        under = [r.split(" ", 1) for r in routes if pattern.match(r.split(" ", 1)[1])]
+        have = {x for _, path in under for x in path.split("/")[prefix.count("/") + 1:] if x}
+        out += [f"{file} {func}: the engine serves {prefix}/...{w}..., the manual's API REFERENCE has no such route"
+                for w in sorted(words - have)]
+        out += [f"{file} {func}: the engine serves {m} {prefix}/..., the manual's API REFERENCE has no such route"
+                for m in sorted(methods - {m for m, _ in under})]
+    return out
+
+
 # ------------------------------------------------------------------------------------------------- the commands
 
 def command_routes(sources: list = None) -> dict:
