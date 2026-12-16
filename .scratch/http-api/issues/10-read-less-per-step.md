@@ -13,8 +13,8 @@ Shared decisions: [spec](../spec.md), section "Amendment: architecture review".
 - [x] After an action, a caller can ask for no change report (`changes: false` or similar in `ui_act`/the session route), saving the second read; default behaviour unchanged
 - [x] Waits (`expect`, resolving a missing target) re-read only the scope they wait on
 - [x] UIA change events (StructureChanged, property changes) tried as a wake-up for waits and the tree watch, behind a switch, with polling as the fallback; kept only if measured reliable on the three apps, else written up as rejected with the evidence
-- [ ] (from ticket 03) Actions and tool calls also check `_uia.check_answering` before reading, so a hung app fails fast there too
-- [ ] (from ticket 03) Measure whether `IUIAutomation2.AutoSetFocus = false` keeps pattern calls from moving the focus (the `no-input` promise); turn it off if it does and nothing breaks
+- [x] (from ticket 03) Actions and tool calls also check `_uia.check_answering` before reading, so a hung app fails fast there too
+- [x] (from ticket 03) Measure whether `IUIAutomation2.AutoSetFocus = false` keeps pattern calls from moving the focus (the `no-input` promise); turn it off if it does and nothing breaks
 - [x] After numbers recorded beside the baseline; no test weakened; `ASSUMPTIONS.md` A4 updated
 - [x] Documented: `docs/limitations.md`, `docs/workflow.md`, tool descriptions / `INSTRUCTIONS` / README / manual for any new option
 
@@ -42,4 +42,10 @@ Shared decisions: [spec](../spec.md), section "Amendment: architecture review".
   hidden desktop. Not tried on the user's desktop (RULES: hidden desktop only).
 - Changed in the read path only: `snapshot.refresh`, `snapshot.window_elements` (new), `Session.act` / `_locate` /
   `_ref_alone` / `_refs_alone` / `expect`, `Runner.look` / `report` / `find` / `wait` / `run_step` /
-  `_rewrite_if_lost`, `script._await`, `PywinautoBackend.snapshot` / `snapshot_scope`. `_uia.py` untouched.
+  `_rewrite_if_lost`, `script._await`, `PywinautoBackend.snapshot` / `snapshot_scope`.
+- After merging ticket 03: `snapshot.check_answering` (wraps `_uia.check_answering`) is called by `Session.act` before
+  anything, by `Session.snap` and `_ref_alone`, and by `PywinautoBackend.snapshot` / `snapshot_scope`; a Script step
+  waits it out like an unreadable moment, then fails in words. `_uia._with_timeouts` sets `AutoSetFocus` off
+  (`UIAGENT_UIA_AUTO_SET_FOCUS=1` back on): pattern calls 0.3 s instead of 1.8-2.3 s on all three apps, Eclipse's focus
+  moved 2 of 3 times instead of 3 of 3 (the rest is SWT itself); the demo and Notepad++ had no focus on the hidden
+  desktop. Baseline and after were both re-taken on the merged code (`http-api` 7a2353a vs this branch).

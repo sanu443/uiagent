@@ -45,24 +45,25 @@ known cost or gap; **risk** = may misbehave, not proven either way. Evidence for
   reports the changes inside those windows and the open windows of a whole read. Practice keeps whole reads.
 - **Measured 2026-12-16** with `tests/integration/measure_reads.py` (median of 3, seconds, on its own hidden
   desktop; the WinForms demo with 5,000 rows, Notepad++ and Eclipse on new settings/workspace). Before = branch
-  `http-api` at 8ae4ec2, after = this change. Each Script step runs as its own Script run, so a run's one-time cost
-  (reading the main window's menu, about 0.5 s on Notepad++) is in every step number; `close+expect` is mostly the
-  click itself (an Invoke that closes a modal box returns late), the same on every app.
+  `http-api` at 7a2353a (UIA timeouts of ticket 03 in), after = this change (scoped reads, `changes: false`,
+  `AutoSetFocus` off, see "A hung app"), one run after the other. Each Script step runs as its own Script run, so a
+  run's one-time cost (reading the main window's menu, about 0.5 s on Notepad++) is in every step number.
 
   | Case | demo 5,032 before → after | Notepad++ 71 | Eclipse 141 |
   |---|---|---|---|
-  | one whole read | 5.4 | 0.17 → 0.14 | 0.58 → 0.42 |
-  | `ui_act` click by selector | 9.9 → 10.0; `changes: false` 4.6 | 0.64 → 0.60; 0.48 | 1.38 → 1.20; 0.77 |
-  | `ui_act` by ref (demo, Notepad++: click; Eclipse: focus) | 10.8 → 1.8 with `changes: false` | 4.1 → 1.8 | 3.2 → 2.7 |
-  | Script step + `expect` (menu Help > About, expect the box) | 10.9 → 6.3 | 1.26 → 1.18 | 2.0 → 1.5 |
-  | Script `wait` for the box's button | 5.2 → 1.6 | 0.91 → 0.75 | 1.1 → 0.7 |
-  | `ui_wait` (by selector, unchanged) | 5.2 → 4.7 | 0.22 → 0.18 | 0.79 → 0.54 |
-  | Script click + `expect` gone | 19.4 → 9.4 | 3.3 → 3.1 | 4.5 → 3.7 |
+  | one whole read | 3.6 → 3.5 | 0.11 → 0.11 | 0.34 → 0.65 |
+  | `ui_act` click by selector | 7.0 → 8.4; `changes: false` 3.9 | 0.57 → 0.56; 0.43 | 0.96 → 1.62; 1.04 |
+  | `ui_act` by ref (demo, Notepad++: click; Eclipse: focus) | 8.5 → 7.3; `changes: false` 0.31 | 4.1 → 0.54; 0.31 | 2.95 → 3.53; 2.97 |
+  | Script step + `expect` (menu Help > About, expect the box) | 7.1 → 5.4 | 1.06 → 1.05 | 1.5 → 1.7 |
+  | Script `wait` for the box's button | 3.4 → 1.1 | 0.56 → 0.67 | 0.64 → 1.08 |
+  | `ui_wait` (by selector, unchanged) | 3.8 → 4.2 | 0.13 → 0.14 | 0.40 → 0.86 |
+  | Script click + `expect` gone | 13.6 → 2.7 | 2.9 → 1.0 | 3.3 → 1.75 |
 
-  Only the demo's Script steps and the `changes: false` rows changed by design; the rest moves with the PC's load
-  (Eclipse's whole read itself went from 0.58 to 0.42 s). The by-ref rows were measured in one run (the baseline's
-  by-ref case was a menu bar item, which has no runtime id); the click (Notepad++'s tab, the demo's checkbox) and
-  Eclipse's focus take 1.5–2.5 s themselves. A Script step's first read stays whole (the size is known from it).
+  What changed by design: the demo's Script steps (its windows read alone), the `changes: false` rows (the ref read
+  alone: 0.31 s on a 5,000-element app), and every action (AutoSetFocus off: a pattern call 0.3 s instead of about 2 s,
+  which is the click + `expect` gone row and Notepad++'s by-ref row). Eclipse's numbers moved with the PC's load in the
+  after run (its whole read itself went from 0.34 to 0.65 s); its focus by ref is the focus call itself (about 2.5 s,
+  not the reads). A Script step's first read stays whole (the size is known from it).
 - **UIA change events as a wake-up for waits and `tree --watch`: tried and rejected** (2026-12-16, on the hidden
   desktop, StructureChanged, WindowOpened/Closed and Name/IsEnabled/IsOffscreen changes on the app's windows, About
   box opened and closed by menu 5 times each). The WinForms demo raised events in 10 of 10 changes, 0.01–0.32 s
