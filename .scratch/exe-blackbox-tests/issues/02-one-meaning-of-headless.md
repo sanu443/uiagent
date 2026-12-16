@@ -6,7 +6,7 @@ Shared decisions: [spec](../spec.md).
 
 **Blocked by:** 01 (One baseline)
 
-**Status:** ready-for-agent
+**Status:** done
 
 - [x] `no-input` works in every place that takes a policy: tools, commands, `UIAGENT_MAX_POLICY`, saved Scripts and recipes
 - [x] The old value `headless` still works in all of them, and the current policy is always shown as `no-input`
