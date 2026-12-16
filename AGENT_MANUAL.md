@@ -60,7 +60,8 @@ In this manual `$u` is the exe: `$u = "$env:LOCALAPPDATA\uiagent\bin\uiagent.exe
 2. **Never guess a selector in a Script.** Do the step by hand with `call` first, then copy the selector that worked.
 3. **Stay in the background** (`--background`), so that the user can go on working. Close what you started: `background close`.
 4. **Exit code 2 is usually a question for the user**, and nothing was done. Ask, then repeat the command with the flag it names.
-   Don't add `--confirm`, `--force`, `--new-instance` or `--real` on your own unless your task already answers the question.
+   Don't add `--confirm`, `--force`, `--new-instance`, `--use-open` or `--real` on your own unless your task already answers
+   the question. `--use-open` works in the copy of the app the user has open on their screen: only when they said so.
 5. **The user's data is theirs.** Give the app a project, workspace or settings folder of its own (`profile.json`). Never close an
    app or a dialog that you didn't open.
 6. **Ask before anything that can't be undone** or that reaches a device, another person or a server: writing to hardware,
@@ -943,18 +944,24 @@ project forget APP PROJECT
 
 Explorations and other background jobs: plan one, start it, follow it, cancel it, list them; the answer to "explore this app first?".
 
-Exit 1 from `follow` and --follow: the job failed or was cancelled.
+Exit 1 from `follow` and --follow: the job failed or was cancelled. Exit 2 from `start` and `plan --yes`: nothing ran and the
+plan is kept. The app is open on the user's desktop: with an engine there, --use-open explores in that copy (or use
+--background); with the engine on the hidden desktop, --new-instance starts a second one there. Or nothing says how to start the
+app with settings of its own (no playground Project, no `new_instance` in profile.json): --real starts it with the user's own
+settings. See EXPLORATION AND THE APP MODEL.
 
 ```
-explore plan APP [--mode general|survey|research] [--actions N] [--minutes N] [--depth N] [--yes] [--follow] [--new-instance]
-  Estimate an Exploration and print the command that starts it; --yes starts it at once.
-  uiagent.exe explore plan notepad --mode survey --actions 10 --yes --follow
+explore plan APP [--mode general|survey|research] [--actions N] [--minutes N] [--depth N] [--yes] [--follow] [--background]
+     [--new-instance] [--use-open] [--real]
+  Estimate an Exploration and print the command that starts it; --yes starts it at once. --background: on the engine on the
+  hidden desktop (started there when none runs).
+  uiagent.exe explore plan notepad --mode survey --actions 10 --yes --follow --background --new-instance
 explore first APP [yes|no|ask]
   The answer to "explore this app first?": show it, or set it.
   uiagent.exe explore first notepad no
-explore start APP JOB [--follow] [--new-instance]
-  Run a plan.
-  uiagent.exe explore start notepad 1f2e3d --follow
+explore start APP JOB [--follow] [--background] [--new-instance] [--use-open] [--real]
+  Run a plan. The answers as for `plan`.
+  uiagent.exe explore start notepad 1f2e3d --follow --use-open
 explore list APP
   Its plans and jobs, newest first.
   uiagent.exe explore list notepad
@@ -1139,7 +1146,8 @@ chat delete APP CHAT
 Step-list Scripts as the Author makes them: save from JSON, show, revisions, test runs, repair, publish.
 
 Exit 1 from `test-run`: the run failed. Exit 2 from `test-run`: dangerous steps (--confirm), no playground or a real Project
-(--real), another Project is open (--switch), with --background the app is open on the user's desktop (--new-instance). `publish` is refused (1) until a run of an agent's repair has passed.
+(--real), another Project is open (--switch), with --background the app is open on the user's desktop (--new-instance), without
+it the engine is on the user's desktop and the app is open there (--use-open). `publish` is refused (1) until a run of an agent's repair has passed.
 
 ```
 script list APP
@@ -1170,8 +1178,9 @@ script publish APP SCRIPT [--revision N]
   Make the draft, or revision N, the one `operator` runs.
   uiagent.exe script publish notepad new-tab
 script test-run APP SCRIPT [--param NAME=VALUE]... [--set SCOPE/ID] [--project PROJECT] [--confirm] [--real]
-     [--switch open|restart|here] [--background [--new-instance]]
-  Run the draft on the playground Project, step by step; prints the run's id.
+     [--switch open|restart|here] [--background [--new-instance] | --use-open]
+  Run the draft on the playground Project, step by step; prints the run's id. --use-open: in the copy open on the user's
+  desktop, when the engine is there too (else exit 2).
   uiagent.exe script test-run notepad new-tab --param text=Hello
 script repair APP SCRIPT RUN [--provider claude|copilot]
   Put a failed run into a new chat, set up like the Script's last chat; then `chat say APP CHAT ""`. Needs an App Model.
@@ -1204,7 +1213,8 @@ params delete APP SCRIPT SCOPE/ID
 Running published Scripts: list, show, preview, run, history, export to a zip, import.
 
 Exit 1 from `run`: a value is wrong, the Script is not published (nothing ran), or a step failed. Exit 2: dangerous steps
-(--confirm), another Project is open (--switch), or the app is open on the user's desktop (--new-instance).
+(--confirm), another Project is open (--switch), or the app is open on the user's desktop: with --background --new-instance
+starts a second one there; with the engine on the user's desktop, --use-open runs in that copy.
 
 ```
 operator list APP
@@ -1217,9 +1227,10 @@ operator preview APP SCRIPT [--draft] [--set SCOPE/ID] [--project PROJECT] [--ag
   The steps with the values filled in, and what would stop the run. Nothing runs.
   uiagent.exe operator preview notepad new-tab --param text=Hi
 operator run APP SCRIPT [--draft] [--set SCOPE/ID] [--project PROJECT] [--again RUN] [--params-file FILE] [--param NAME=VALUE]...
-     [--confirm] [--switch open|restart|here] [--background] [--new-instance]
-  Run it, one line per step; starts the app when needed.
+     [--confirm] [--switch open|restart|here] [--background] [--new-instance] [--use-open]
+  Run it, one line per step; starts the app when needed. --use-open: in the copy open on the user's desktop (the engine is there).
   uiagent.exe operator run notepad new-tab --param text=Hi --background
+  uiagent.exe operator run notepad new-tab --param text=Hi --use-open
 operator history APP SCRIPT [RUN]
   This PC's runs, or one of them with its values and steps.
   uiagent.exe operator history notepad new-tab
@@ -1236,6 +1247,7 @@ operator import ZIP [--app APP] [--app-path EXE] [--project-path PATH]
 Python Scripts of an app (`.py` files): list, show, save, their Parameters, run, delete.
 
 PATH as `python list` shows it. Exit 1 from `run`: the Script failed. Exit 2 from `save`: the app has that Script (--path replaces it).
+Exit 2 from `run`: the app is open on the user's desktop, as for `operator run` (--background --new-instance, or --use-open).
 
 ```
 python list APP
@@ -1250,8 +1262,8 @@ python save APP FILE [--path PATH] [--title TEXT] [--group TEXT] [--status TEXT]
 python params APP PATH [--params-file FILE] [--param NAME=VALUE]...
   Its values; with options, change them.
   uiagent.exe python params notepad tests/say_hello.py --param who=Ana
-python run APP PATH [--params-file FILE] [--param NAME=VALUE]... [--background] [--new-instance]
-  Run it and print its output.
+python run APP PATH [--params-file FILE] [--param NAME=VALUE]... [--background] [--new-instance] [--use-open]
+  Run it and print its output. --use-open: in the copy open on the user's desktop (the engine is there).
   uiagent.exe python run notepad tests/say_hello.py --background
 python delete APP PATH
   Delete it with its values.
@@ -1298,7 +1310,7 @@ author script [--code]
   The current Script in plain words, or as Python.
   uiagent.exe author script
 author test-run [--param NAME=VALUE]... [--set SCOPE/ID] [--confirm] [--real] [--switch open|restart|here]
-     [--background [--new-instance]]
+     [--background [--new-instance] | --use-open]
   Run its draft, as `script test-run`.
   uiagent.exe author test-run --param text=Hi
 author publish [--revision N]
@@ -1484,17 +1496,27 @@ are closed untouched. When a dialog can't be closed, it stops.
 
 **What it may do.** It opens the app's dialogs and types into their fields. In an app whose settings apply at once (Notepad++
 Preferences) that can change the user's settings, and it knows dangerous items by their **English** names only. So ask the user
-first, and give the app a settings folder or a playground of its own. An app that isn't running is started on its playground
-Project when `profile.json` has a start command; without a playground Project it is started plainly, with the user's own
-settings. **If the app is already running, the Exploration works on that copy.** An engine that a command started by itself
-runs on the user's desktop, so there it explores the copy the user has open. To keep it off the user's app and screen:
+first, and give the app a settings folder or a playground of its own.
+
+**It never takes the user's own copy or settings unasked.** Before it starts, `explore start` (and `plan --yes`) checks, and
+asks (exit 2, nothing runs, the plan is kept) when:
+
+- the engine is on the user's desktop (a command started it, without `--background`) and the app is open there:
+  `--use-open` explores in that copy, where the user sees it; or `uiagent engine stop`, then again with `--background`;
+- the engine is on the hidden desktop and the app is open on the user's desktop: `--new-instance` starts a second one there;
+- the app isn't running and nothing says how to start it with settings of its own: neither a playground Project (with a start
+  command in `profile.json`) nor a `new_instance` command line in `profile.json`. `--real` starts it plainly, with the user's own
+  settings; better import a playground (`project import APP FOLDER --playground`) or add `new_instance`.
+
+An app that isn't running is started on its playground Project when `profile.json` has a start command, else with its
+`new_instance` command line. One already running on the engine's own hidden desktop is used as it is. The safe way, off the
+user's app and screen:
 
 ```
 uiagent.exe engine start --background                                  # first: the engine and its apps on the hidden desktop
 uiagent.exe app add Notepad++ --exe "C:\Program Files\Notepad++\notepad++.exe" --model-dir D:\m\npp
 #   D:\m\npp\profile.json: {"new_instance": ["${app_exe}", "-multiInst", "-nosession", "-settingsDir=D:\m\npp-settings"]}
-uiagent.exe project import notepad D:\m\playground --playground        # so the Survey starts it by profile.json
-uiagent.exe explore plan notepad --mode survey --actions 6 --yes --new-instance --follow
+uiagent.exe explore plan notepad --mode survey --actions 6 --yes --new-instance --follow --background
 ```
 
 **Keys of `profile.json` for Exploration** (how the app is started: see `profile.json` under THE WHOLE FLOW):
@@ -1589,6 +1611,15 @@ with the user, who can keep working. The reading commands need it too to see an 
   background**, `chat new APP --background`, or `author new APP --background`. Afterwards `background list` / `close` as for a run.
 - `engine start --background` puts the whole Studio engine there. A chat in the background needs that only to work freely
   on a playground Project; otherwise each state-changing action waits for the user's approval.
+- **Which desktop the engine is on**: the one of the command that started it. A command with `--background` (`operator run`,
+  `script test-run`, `python run`, `explore plan|start`, `engine start`) starts it on the hidden desktop, and refuses (exit 1) an
+  engine already running on the user's desktop: `engine stop` first. Any other command starts it where the command runs: on
+  the user's desktop from a terminal, on the hidden one from a process that runs there (an MCP server with `--background`).
+  `engine status` says where it is.
+- **An engine on the user's desktop never works in the user's own copy unasked.** When the app is open there, a run through
+  it (`operator run`, `script test-run`, `author test-run`, `python run` without `--background`) and an Exploration stop with
+  exit 2 and name `--use-open` (work in that copy) and `--background`. `test` without `--background` is not an engine's work:
+  it runs in what is open, as you asked.
 - Apps that start through a URI (`ms-settings:`) can't run in the background. The input policies `keyboard` and
   `mouse` don't work there.
 

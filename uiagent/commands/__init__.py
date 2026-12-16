@@ -111,12 +111,17 @@ def background_options(c) -> None:
                         "stopped first), and the app stays open there afterwards")
     c.add_argument("--new-instance", action="store_true",
                    help="with --background, when the app is open on your desktop: start a second one in the background")
+    c.add_argument("--use-open", action="store_true",
+                   help="without --background, when the engine is on your desktop and the app is open there: run in that "
+                        "copy (else that is a question, exit 2)")
 
 
 @contextmanager
 def run_in_background(ctx: Context, a, data: dict):
     """Around a run with `background_options`: the engine on the hidden desktop, the already-open question, and at the
     end which apps stay open there (also in `data`)."""
+    if a.background and a.use_open:
+        raise Failed("--use-open works in the copy open on your desktop, --background never does: give one of them")
     if a.background:
         ctx.api.in_background()
     elif a.new_instance:
@@ -129,6 +134,9 @@ def run_in_background(ctx: Context, a, data: dict):
     except ApiError as e:                               # also without --background, on an engine that is there
         if not (isinstance(e.data, dict) and e.data.get("already_open")):
             raise
+        if e.data.get("user_desktop"):                  # the engine is on the user's desktop (studio/runs.py `guard`)
+            from ..studio.runs import USE_OPEN
+            raise Question(f"{e.data['error']}. {USE_OPEN}", "--use-open", already_open=True, user_desktop=True) from None
         raise Question(f"{e.data['error']}. Close it, or start a second one in the background with --new-instance (an app "
                        "that allows only one may hand that over to the open one). To work in the open one: `uiagent "
                        "engine stop`, then run without --background.", "--background --new-instance",

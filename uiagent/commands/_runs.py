@@ -37,7 +37,8 @@ def run_script(ctx, a, app: str, script: str, request: Callable[[], dict],
             data["done"] = ev
 
     with run_in_background(ctx, a, data):
-        body = {**request(), "confirm": a.confirm, "switch": a.switch, "new_instance": a.new_instance}
+        body = {**request(), "confirm": a.confirm, "switch": a.switch, "new_instance": a.new_instance,
+                "use_open": a.use_open}
         try:
             ctx.api.stream("/api/apps/{}/scripts/{}/run", app, script, body=body, on_event=on)
         except ApiError as e:

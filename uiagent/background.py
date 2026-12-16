@@ -15,6 +15,7 @@ and do the normal thing there.
                                             whether this process is on that one
     start(app, new_instance=False)          start a registered app on this desktop, under the already-open rule
     check_open(app, new_instance=False)     only the rule: `AlreadyOpen` when the app is open on another desktop
+    open_on(app)                            {desktop: its first window} of the app, on every desktop
     choose(app, use_open=False)             the desktop a run should be on (--use-open: where the app is open)
     track()                                 from now on remember the apps this process starts (also through launchers)
     outside()                               start a helper process that is not one of those apps
@@ -409,7 +410,7 @@ def _is_app(app: dict, w: dict) -> bool:
     return bool(app.get("window") and re.search(app["window"], w["title"], re.I))
 
 
-def _open_on(app: dict) -> dict:
+def open_on(app: dict) -> dict:
     """{desktop: its first window (a visible one first)} of the running app."""
     out = {}
     for w in sorted((w for w in windows() if _is_app(app, w)), key=lambda w: not (w["visible"] and w["title"])):
@@ -420,14 +421,14 @@ def _open_on(app: dict) -> dict:
 def choose(app: dict, use_open: bool = False) -> str:
     """The desktop a background run of `app` should be on: the hidden one, or with `use_open` (the user's answer
     `--use-open`) the one the app is open on, unless it is on the hidden one already."""
-    found = _open_on(app) if use_open else {}
+    found = open_on(app) if use_open else {}
     return name() if not found or name() in found else (USER_DESKTOP if USER_DESKTOP in found else next(iter(found)))
 
 
 def check_open(app: dict, new_instance: bool = False, restart: bool = False) -> None:
     """Raise `AlreadyOpen` when the app runs on another desktop and not on this one (`restart`: or on both, since the copy
     here is about to be started anew)."""
-    found = _open_on(app)
+    found = open_on(app)
     if restart:
         found.pop(here(), None)
     if new_instance or not found or here() in found:
@@ -452,9 +453,8 @@ def start(app: dict, new_instance: bool = False, command: Optional[list] = None)
                            "opens it on your desktop: it can't run in the background")
     check_open(app, new_instance)
 
-    if not command and new_instance and app.get("model_dir") and (Path(app["model_dir"]) / "profile.json").is_file():
-        prof = json.loads((Path(app["model_dir"]) / "profile.json").read_text(encoding="utf-8-sig"))
-        command = [str(x).replace("${app_exe}", app["exe"]) for x in prof.get("new_instance") or []] or None
+    if not command and new_instance:
+        command = runs.own_settings(app)
     runs.launch(app, command)
     save()
 

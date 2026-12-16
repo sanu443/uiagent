@@ -888,7 +888,7 @@ async function runScript(newInstance) {
     const el = $("#runLog"); if (el) { el.innerHTML = runLogHtml(f); const c = $(".console", el); if (c) c.scrollTop = c.scrollHeight; }
   };
   try {
-    await api.stream(`/api/apps/${S.appId}/script/run`, { path: f.path, params: f.values, new_instance: newInstance === true }, ev => {
+    await api.stream(`/api/apps/${S.appId}/script/run`, { path: f.path, params: f.values, new_instance: newInstance === true, use_open: true }, ev => {
       if (ev.type === "line") f.run.lines.push(ev.text);
       else if (ev.type === "step") f.run.steps.push(ev);
       else if (ev.type === "exit") { f.run.exit = ev.code; f.run.seconds = ev.seconds; }
@@ -1212,7 +1212,8 @@ async function runSteps(f, body) {
   renderStepsView();
   let repairChat = null;
   try {
-    await api.stream(`${scriptUrl(f.id)}/run`, body, ev => {
+    // use_open: pressing Run in Studio is the user's own request to run in the app open on their desktop
+    await api.stream(`${scriptUrl(f.id)}/run`, { use_open: true, ...body }, ev => {
       if (ev.type === "repair") repairChat = ev.chat;
       else if (ev.type === "status") f.run.status = ev.text;
       else if (ev.type === "start") { f.run.total = ev.total; f.run.texts = ev.steps; }
@@ -1751,10 +1752,23 @@ function openExplore() {
   };
 }
 const jobUrl = (job, rest = "") => `/api/apps/${encodeURIComponent(job.app)}/jobs/${encodeURIComponent(job.id)}${rest ? "/" + rest : ""}`;
-async function startJob(job, newInstance = false) {
-  try { const r = await api.post(jobUrl(job, "start"), { new_instance: newInstance }); followJob(r.job); }
+// An Exploration asks before it works in the user's own copy or starts the app with the user's own settings
+// (studio/jobs.py `_asks`, docs/background.md "Jobs never take the user's app").
+async function startJob(job, answers = {}) {
+  try { const r = await api.post(jobUrl(job, "start"), answers); followJob(r.job); }
   catch (e) {
-    if (e.data?.already_open) { if (secondInstance(e)) await startJob(job, true); return; }
+    if (e.data?.user_desktop) {
+      if (confirm(`${e.message}.\n\nExplore in that copy anyway? It clicks through its menus and dialogs, and may change ` +
+                  "what is open there. (To explore away from your screen, end this engine and start one with uiagent " +
+                  "engine start --background.)")) await startJob(job, { ...answers, use_open: true });
+      return;
+    }
+    if (e.data?.already_open) { if (secondInstance(e)) await startJob(job, { ...answers, new_instance: true }); return; }
+    if (e.data?.no_playground) {
+      if (confirm(`${e.data.no_playground.warning}.\n\nStart it with your own settings anyway?`))
+        await startJob(job, { ...answers, confirm_real: true });
+      return;
+    }
     toast(e.message, "bad");
   }
 }

@@ -51,6 +51,40 @@ playground chats, Exploration): the run routes answer 409 `already_open` and `--
 `--use-open`: that engine can't reach the user's desktop. Restarting an app on another Project closes only the copy on
 the hidden desktop (`close_here`).
 
+## Which desktop an engine is on
+
+`studio/engine.py` `ensure` starts the engine on the desktop of the command that needs it (`_spawn`): from a terminal that is
+the user's desktop, from a process on the hidden desktop (an MCP server with `--background`, a `background.run` child) the
+hidden one. A command with `--background` (`background_options`: `operator run`, `script test-run`, `author test-run`,
+`python run`; `explore plan|start`; `engine start`) asks for the one on the hidden desktop (`Client.in_background`), starts it
+there when none runs, and fails (exit 1, "stop it first") when this data folder's engine runs on the user's desktop. The
+engine writes its desktop into `engine.json` (`announce`); `engine status` prints it ("on your desktop" / "on the hidden
+desktop"), and `Client.hidden` reads it.
+
+## Jobs never take the user's app
+
+Work an engine does by itself (an Exploration or research job, a Script run through it, a Python Script run) never goes into
+the copy of the app the user has open, and never starts the app with the user's own settings, unless the request says so.
+Code: `studio/runs.py` `guard`, `own_settings`, `running_here`; `studio/jobs.py` `_asks`, `default_backend`.
+
+| Engine on | App open on the user's desktop | Answer |
+|---|---|---|
+| the user's desktop | `runs.guard` raises `UsersApp` (an `AlreadyOpen`): 409 `{already_open, user_desktop}`, exit 2 naming `--use-open` (and `--background`) | `use_open` (`--use-open`): work in that copy |
+| the hidden desktop | the already-open rule above: 409 `{already_open}`, exit 2 naming `--new-instance` | `new_instance` |
+
+An Exploration also asks before it starts an app that isn't running (`_asks`): it starts it on the playground Project when
+the profile has a start command, else with the profile's `new_instance` command line (`runs.own_settings`); with neither it is
+409 `{no_playground: {warning}}`, exit 2 naming `--real` and `project import APP FOLDER --playground`. `default_backend` applies
+the same checks again inside the job (a research job that `app add --research` starts has no route to ask in: it fails with
+the reason on its line). A Script run that starts a closed app still starts it plainly or on its Project, as the Operator
+asked (a Test run has its own playground question, studio/repair.py).
+
+Who counts as asking: a command's `--use-open`, `--new-instance`, `--real`; the page's Explore Start asks with a confirm and
+sends the same fields (app.js `startJob`); the page's Run and Test buttons always send `use_open`: the user pressed Run in
+front of their own app. A chat's agent is not covered by the rule: it reads the app it is attached to, and in `ask` mode
+every change waits for the user's Approval (studio/approvals.py). `uiagent test` without `--background` is not an engine's
+work and runs in what is open. Limits: [limitations.md](limitations.md#safety).
+
 ## An agent in the background (MCP)
 
 `uiagent mcp --background`, or `UIAGENT_MCP_BACKGROUND=1`, is `run` like any command: the process the client started
@@ -102,6 +136,10 @@ An app that then asks something stays open: exit 2, and `--force` ends it.
 ## Tests
 
 `tests/unit/test_background.py` (the rule, the record, the commands, with faked desktops).
+`tests/unit/test_command_explore.py` (engine on the hidden and on the user's desktop: the questions, `--use-open`, `--real`,
+the profile's command line), `test_command_operator.py` and `test_command_python.py` (`..._never_goes_into_the_users_copy_unasked`):
+the rule for jobs, with faked desktops. `tests/blackbox/test_users_app.py` (group `users_app`): a Survey with a stand-in "user"
+Notepad++ open on the user's desktop leaves it alone.
 `tests/integration/test_operator.py` (same variables): `operator` and `python` through a real engine on the hidden
 desktop: the Operator's flow on Notepad++ with export into a clean Studio, the question and `--new-instance`, Eclipse.
 `tests/integration/test_background.py` (`UIAGENT_BACKGROUND=1`, about 80 s; `UIAGENT_EXE=<path>` runs the built exe):

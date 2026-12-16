@@ -34,10 +34,11 @@ Exploration and App Model, conversations (no LLM), Studio's other commands, LLM.
 | `test_mcp.py` | MCP and sessions: `mcp` driven by a scripted client (`Mcp`, JSON lines on its stdio, no LLM): the tools it lists are the manual's and each is called once (demo app), Notepad++ typed and read back with the Witness agreeing, a byte order mark before the first message; `call` with refs kept between commands, two sessions on Notepad++ and Eclipse at once, the input policy's caps (`UIAGENT_MAX_POLICY`, the hidden desktop) with the app unchanged, a closed app and an unknown session (exit 1), a server started from the `mcp-config` entry and `report` on its failed call |
 | `test_scripts.py` | Scripts run by `test` (and `run-script --background` from an exported zip) on Notepad++ and Eclipse started anew, judged by the Witness and the files: a new tab then its text; the right workspace, the wizard, then the project (and its `.project` on disk); twice each with other Parameter values; a wrong selector and a false expected value fail at that step (exit 1, the report names it); a Script that passes but does something else is caught; an app open on another desktop is exit 2 with the flags; the user's Notepad++ settings and Eclipse workspaces unchanged. Its Scripts: `scripts/<app>/<name>/script.json` |
 | `test_exploration.py` | "Explore this app first?" (exit 2 naming both flags, `--no-explore` remembered), a Survey of Notepad++ planned then started, the App Model's pages against the dialogs the Witness saw, its settings and document unchanged, `explore follow` / `cancel` from other commands, `model export` / `import` into a clean data folder, and what `chat say`, `author say` and `explore plan` say with no LLM provider. About 7 min, most of it the Survey |
+| `test_users_app.py` | A job never takes the user's own app (ticket 18): a stand-in "user" Notepad++ with its own settings, started by the test on the user's desktop (by pid; the real user's copy may be open too and is never touched); a Survey asks first with the engine on the user's desktop (`--use-open`) and on the hidden one (`--new-instance`), asks for a playground or `--real` when nothing says how to start the app with settings of its own, then runs in its own copy on the hidden desktop; the stand-in's title and settings unchanged. About 2 min |
 
 Each group has a test that must fail (in `test_reading.py`: `test_the_witness_can_say_no`; in `test_mcp.py`:
 `test_the_client_can_say_no`; in `test_scripts.py`: `test_a_script_that_passes_but_does_something_else_is_caught`; in
-`test_exploration.py`: `test_the_app_model_check_can_say_no`), so that a check that can't fail is noticed.
+`test_exploration.py`: `test_the_app_model_check_can_say_no`; in `test_users_app.py`: `test_the_stand_in_check_can_say_no`), so that a check that can't fail is noticed.
 
 ## The Box: one test's world (`box.py`)
 
@@ -100,8 +101,9 @@ until the next one, as `npp_new_tab_with_text` does (the tab without the full te
    own? Put them in `box.dir`. Need another app? Add a starter to `Box` next to the others (`launch` does the work).
 4. Don't import uiagent, don't end processes yourself (record them with `box.own(pid)`), and add a test that must fail
    when you start a group.
-   A test that lets the engine start an app (Exploration, `operator run`) must first run `engine start --background`:
-   an engine that a command starts by itself runs on the user's desktop and attaches to the user's own copy of the app.
-   For an Exploration also give the app a playground Project (`project import APP FOLDER --playground`), else its
-   `profile.json` start command is not used (`test_exploration.py` shows the setup).
+   A test that lets the engine start an app (Exploration, `operator run`) runs it on the hidden desktop (`engine start
+   --background`, or the command's `--background`): an engine that a command starts by itself runs on the user's desktop,
+   where a job asks before it goes into an app open there ([background.md](background.md#jobs-never-take-the-users-app)).
+   For an Exploration give the app a playground Project or a `new_instance` command line in its `profile.json` with a
+   settings folder of its own (`test_exploration.py`, `test_users_app.py` show the setup).
 5. Run the group, then `py -3 -m pytest tests/unit/test_docs.py -q`.

@@ -50,8 +50,17 @@ def _positive(text: str) -> int:
 
 
 def _new_instance(c) -> None:
+    """The answers to what a job asks before it starts (docs/background.md "Jobs never take the user's app")."""
+    c.add_argument("--background", action="store_true",
+                   help="on the hidden desktop: the engine starts there (one already running on your desktop has to be "
+                        "stopped first), and the app it starts stays there")
     c.add_argument("--new-instance", action="store_true",
                    help="in the background, when the app is open on your desktop: start a second one")
+    c.add_argument("--use-open", action="store_true",
+                   help="when the engine is on your desktop and the app is open there: explore in that copy")
+    c.add_argument("--real", action="store_true",
+                   help="without a playground Project or a profile with settings of its own: start the app with your own "
+                        "settings anyway")
 
 
 def _job_args(c) -> None:
@@ -170,6 +179,8 @@ def follow_job(ctx, a) -> dict:
 def plan(ctx, a) -> dict:
     if a.follow and not a.yes:
         raise Failed("--follow needs --yes: a plan does not run by itself")
+    if a.background:
+        ctx.api.in_background()
     budget = {"actions": a.actions, "depth": a.depth, "seconds": a.minutes and 60 * a.minutes}
     job = _plan(ctx, a.app, a.mode, {k: v for k, v in budget.items() if v}, hint=not a.yes)
     return _start(ctx, a, job["id"]) if a.yes else {"job": job}
@@ -184,13 +195,21 @@ def _plan(ctx, app: str, mode: str, budget: dict, hint: bool = True) -> dict:
 
 
 def _start(ctx, a, jid: str) -> dict:
+    from ..studio.runs import USE_OPEN
+    body = {"new_instance": a.new_instance, "use_open": a.use_open, "confirm_real": a.real}
     try:
-        job = ctx.api.post("/api/apps/{}/jobs/{}/start", a.app, jid, body={"new_instance": a.new_instance})["job"]
+        job = ctx.api.post("/api/apps/{}/jobs/{}/start", a.app, jid, body=body)["job"]
     except ApiError as e:
-        if e.status == 409 and e.data.get("already_open"):
-            ctx.say(f"The plan is kept: uiagent explore start {a.app} {jid}")
-            raise Question(e.data["error"], "--new-instance", job=e.data["job"]) from None
-        raise
+        d = e.data if isinstance(e.data, dict) else {}
+        if e.status != 409 or not (d.get("already_open") or d.get("no_playground")):
+            raise
+        ctx.say(f"The plan is kept: uiagent explore start {a.app} {jid}")
+        if d.get("user_desktop"):
+            raise Question(f"{d['error']}. {USE_OPEN}", "--use-open", job=d["job"], user_desktop=True) from None
+        if d.get("no_playground"):
+            raise Question(f"{d['error']}. --real starts it with your own settings anyway", "--real", job=d["job"],
+                           no_playground=d["no_playground"]) from None
+        raise Question(d["error"], "--new-instance", job=d["job"]) from None
     if a.follow:
         return ended(ctx, follow(ctx, a.app, jid))
     say_started(ctx, job)
@@ -198,6 +217,8 @@ def _start(ctx, a, jid: str) -> dict:
 
 
 def start(ctx, a) -> dict:
+    if a.background:
+        ctx.api.in_background()
     return _start(ctx, a, a.job)
 
 

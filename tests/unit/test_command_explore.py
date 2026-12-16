@@ -181,6 +181,7 @@ def hidden(studio, monkeypatch):
     from uiagent import script as SC
     from uiagent.studio import runs as R
     desks = FakeDesktops(monkeypatch)
+    desks.monkeypatch = monkeypatch
     desks.launched = []
     studio.httpd.explore_backend = None
 
@@ -199,10 +200,10 @@ def hidden(studio, monkeypatch):
     return desks
 
 
-def test_a_background_exploration_starts_the_app_there(cli, hidden):
+def test_a_background_exploration_starts_the_app_there_with_settings_of_its_own(cli, hidden):
     code, data = cli.json("explore", "plan", "npp", "--mode", "survey", "--yes", "--follow")
     assert code == 0 and data["job"]["report"]["states_found"] >= 2
-    assert hidden.launched == [None]
+    assert hidden.launched == [[r"C:\npp\notepad++.exe", "-multiInst"]]      # the profile's new_instance (ticket 18)
 
 
 def test_an_exploration_in_the_background_says_what_stays_open(cli, studio, hidden, monkeypatch):
@@ -236,3 +237,59 @@ def test_an_exploration_starts_a_closed_app_on_its_playground(cli, studio, hidde
     code, data = cli.json("explore", "plan", "npp", "--mode", "survey", "--yes", "--follow")
     assert code == 0 and data["job"]["report"]["states_found"] >= 2
     assert hidden.launched == [[r"C:\npp\notepad++.exe", "-data", str(play)]]
+
+
+# ------------------------------------------------------------------ an engine on the user's desktop (ticket 18)
+
+@pytest.fixture
+def users(hidden):
+    """The same, with the engine on the user's desktop: what is open there is the user's own app. `attach` finds the app
+    when it was started or has a window on this desktop."""
+    from uiagent import script as SC
+    hidden.here = "Default"
+    hidden.attached = []
+
+    def attach(script):
+        if not hidden.launched and not any(w["desktop"] == hidden.here for w in hidden.list):
+            raise SC.AppNotRunning("not running")
+        hidden.attached.append(script)
+        return make_app()
+    import uiagent.script
+    hidden.monkeypatch.setattr(uiagent.script, "backend_for", attach)
+    return hidden
+
+
+def test_an_app_open_on_the_users_desktop_is_never_explored_without_use_open(cli, users):
+    users.add("Default")
+    code, data = cli.json("explore", "plan", "npp", "--mode", "survey", "--yes", "--follow")
+    assert code == 2 and data["answer"] == "--use-open" and data["user_desktop"] is True
+    assert "--background" in data["question"] and "your desktop" in data["question"]
+    assert users.attached == [] and users.launched == []           # nothing touched, nothing started
+    code, data = cli.json("explore", "start", "npp", data["job"]["id"], "--use-open", "--follow")
+    assert code == 0 and users.attached and users.launched == []   # the user said so: it works in the open one
+
+
+def test_on_the_users_desktop_a_closed_app_starts_with_the_profiles_own_settings(cli, users):
+    code, data = cli.json("explore", "plan", "npp", "--mode", "survey", "--yes", "--follow")
+    assert code == 0 and users.launched == [[r"C:\npp\notepad++.exe", "-multiInst"]]
+
+
+@pytest.mark.parametrize("where", ["Default", "uiagent"])
+def test_without_a_playground_or_own_settings_nothing_starts_until_real(cli, users, studio, where):
+    import os
+    users.here = where
+    [app] = [a for a in cli.json("app", "list")[1]["apps"] if a["id"] == "npp"]
+    os.remove(f"{app['model_dir']}/profile.json")
+    code, data = cli.json("explore", "plan", "npp", "--mode", "survey", "--yes", "--follow")
+    assert code == 2 and data["answer"] == "--real" and users.launched == []
+    assert "uiagent project import npp FOLDER --playground" in data["question"] and "your own settings" in data["question"]
+    code, data = cli.json("explore", "start", "npp", data["job"]["id"], "--real", "--follow")
+    assert code == 0 and users.launched == [None]                   # the user said so: started plainly
+
+
+def test_background_needs_the_engine_on_the_hidden_desktop(cli, studio, users):
+    studio.httpd.engine = {"desktop": "Default"}
+    code, out, err = cli("explore", "plan", "npp", "--mode", "survey", "--background")
+    assert code == 1 and "uiagent engine stop" in err
+    studio.httpd.engine = {"desktop": "uiagent"}
+    assert cli("explore", "plan", "npp", "--mode", "survey", "--background")[0] == 0

@@ -160,6 +160,14 @@ Found by the end-to-end Eclipse runs (2026-12-11, `.scratch/semantic-exploration
   Sandbox too; an instance the user started (or Studio's after it was closed and the pid reused) counts as an
   unknown Project, as before (`ask`, `switch: here`); and the check attaches to the first window matching the app's
   pattern, so with the user's own Excel open beside it the chat may stay in `ask` (the safe side).
+- An engine's own work (an Exploration, a Script run through it) never takes the user's copy of the app or starts it with the
+  user's settings unasked ([background.md](background.md#jobs-never-take-the-users-app)). Limits: the app is recognised by
+  its process or exe name (by window title only when neither is known), so another program with the same exe name counts as
+  the user's copy (the safe side); a copy the user opens *while* a job runs is not checked again; Studio's Run and Test
+  buttons count as the user's own request (`use_open`); a chat's agent is not stopped by the rule: it reads the user's copy
+  freely and each change there waits for the user's Approval (`ask`), as before; `test` without `--background` runs in what
+  is open, as asked. The settings an app's `new_instance` command line uses are whatever `profile.json` says: the bundled
+  Notepad++ profile has `-multiInst -nosession` but no `-settingsDir`, so it still shares the user's settings folder.
 - UI text goes straight into the model's context: document contents, web pages in embedded browsers,
   and file names are all read by the model. Text written to look like instructions (prompt
   injection) can reach it this way.

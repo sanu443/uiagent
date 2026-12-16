@@ -15,6 +15,10 @@
   is the step's window).
 - `start_or_attach(a, script, attach, launch)`: attach to the running app, else start it from its path and attach
   once it is up. `attach(app, script)` raises `uiagent.script.AppNotRunning` when it isn't running.
+- The user's own app (docs/background.md "Jobs never take the user's app"): `guard(a, use_open)` before an engine's
+  Exploration or Script run attaches: on the user's desktop an app open there is a question (`UsersApp`) unless the
+  request said `use_open`. `own_settings(a)`: the profile's `new_instance` command line, which starts the app with
+  settings of its own; `running_here(a)`: the app has a window on the engine's desktop.
 - Run records on this PC (`scripts.local_dir(..)/runs/<id>.json`): `Recorder` collects one run's events;
   `list_runs`, `get_run`.
 
@@ -166,6 +170,43 @@ def open_app(a: dict, command: Optional[list] = None, new_instance: bool = False
     if B.hidden():
         return B.start(a, new_instance, command=command)
     return launch(a, command)
+
+
+class UsersApp(B.AlreadyOpen):
+    """The app is open on the user's desktop, where this engine is: work it does by itself doesn't go into the user's
+    own copy unless the request says `use_open` (the command's `--use-open`, the page's OK)."""
+
+
+USE_OPEN = ("--use-open works in it, where it is (it may change what is open there); --background runs on the hidden "
+            "desktop instead, with --new-instance a second copy there (an engine on your desktop has to be stopped "
+            "first: uiagent engine stop)")
+
+
+def guard(a: dict, use_open: bool = False) -> None:
+    """Raise `UsersApp` when this engine is on the user's desktop (not the hidden one) and `a` has a window there,
+    unless `use_open`. On the hidden desktop the already-open rule of `open_app` applies instead."""
+    if use_open or B.hidden():
+        return
+    w = B.open_on(a).get(B.here())
+    if w:
+        raise UsersApp(f"{a.get('name') or w['process']} is open on your desktop ({w['process']}, pid {w['pid']}), so "
+                       "nothing was done in it: work that uiagent's engine does by itself never takes your own copy",
+                       USE_OPEN)
+
+
+def running_here(a: dict) -> bool:
+    """`a` has a window on this engine's desktop."""
+    return B.here() in B.open_on(a)
+
+
+def own_settings(a: dict) -> Optional[list]:
+    """The command line of the App Model profile's `new_instance` (profile.json), which starts the app beside any other
+    copy with settings of its own; None when the profile has none."""
+    prof = _read_json(Path(a.get("model_dir") or ".") / "profile.json", {}) if a.get("model_dir") else {}
+    cmd = prof.get("new_instance") if isinstance(prof, dict) else None
+    if not isinstance(cmd, list) or not cmd:
+        return None
+    return [str(x).replace("${app_exe}", a.get("exe") or "") for x in cmd]
 
 
 def start_or_attach(a: dict, script: dict, attach: Callable, start: Callable = launch,

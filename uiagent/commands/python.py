@@ -136,7 +136,8 @@ def _run(ctx, a, data: dict) -> dict:
             data.update(exit=ev["code"], seconds=ev["seconds"])
 
     ctx.api.stream("/api/apps/{}/script/run", a.app, on_event=on,
-                   body={"path": a.path, "params": given, "new_instance": a.new_instance})
+                   body={"path": a.path, "params": given, "new_instance": a.new_instance,
+                         "use_open": a.use_open})
     if data["exit"]:
         raise Failed(f"FAILED (its exit code: {data['exit']})", **data)
     ctx.say(f"PASSED in {data['seconds']:.1f} s")

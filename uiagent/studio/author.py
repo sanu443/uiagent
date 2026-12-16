@@ -115,7 +115,8 @@ def playground(client: Client, app: str) -> dict:
     for x in client.get("/api/apps/{}/projects", app)["projects"]:
         if x.get("playground"):
             return x
-    raise Failed(f"{app} has no playground Project (add one in Studio, or POST .../projects)")
+    raise Failed(f"{app} has no playground Project: add one with `uiagent project import {app} FOLDER --playground` "
+                 "(FOLDER: a throwaway copy that the agent and Test runs may change freely), or in Studio")
 
 
 class Author:

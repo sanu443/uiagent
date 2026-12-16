@@ -126,9 +126,9 @@ docstring; that list is the reference.
 | `uiagent/studio/projects.py` | Projects: `list_projects`, `get`, `save` (import / rename / playground), `delete`, `playground`, `page` (`scripts_of`, `recent`); scope: `scoped` (the agent's Script → general or a Project's, with the marked Project Parameter), `project_param`, `context` (tells the agent the chat's Project); running: `run_body`, `form`, `from_values` / `by_path` (the run's target from the marked Parameter), `detect`, `shows`, `capability`, `open_in_app`, `start_command`, `restart`, `ensure_open`, `Ask` (a 409 question) |
 | `uiagent/studio/exchange.py` | Script export/import: `export_script` (the zip), `read` (zip guard, format check), `import_script` (`NeedsInput` = a 409 question for the app or Project path), `not_verified` / `view` (`not_verified_on_version`), `installed_version`, `run_zip` (`py -m uiagent run-script`) |
 | `uiagent/studio/repair.py` | Test runs and repair: `test_body` (playground or a warning), `failure` (a failed run as the agent's message), `seed` / `chat_for` / `take_pending`, `revision_extra`, `needs_run` / `view`, `run_passed`, `check_publish`, `has_model` |
-| `uiagent/studio/jobs.py` | Exploration and research jobs: `Jobs` (registry, `start`, `cancel`, `stream`), `Job`, `estimate` (A14 figures), `plan`, `run_exploration`, `run_research`, `after_add` (a new app's research job), `extract_plan` / `take_plan` (the agent's `uiagent-explore` block), `route`, `BRIEF`, `default_backend` / `default_agent` |
+| `uiagent/studio/jobs.py` | Exploration and research jobs: `Jobs` (registry, `start`, `cancel`, `stream`), `Job`, `estimate` (A14 figures), `plan`, `run_exploration`, `run_research`, `after_add` (a new app's research job), `extract_plan` / `take_plan` (the agent's `uiagent-explore` block), `route`, `BRIEF`, `default_backend` / `default_agent`, `_asks` / `no_own_settings` (what a job asks before it starts) |
 | `uiagent/studio/approvals.py` | Safety per chat: `safety_mode` (playground Project or `sandbox: true` → `sandbox`, else `ask`), `mcp_env` / `for_chat`, `brief`, `announce` (approval events, during and after a turn), `settle` / `open_in` (each request's answer at the turn's end), `approval_wait`, `route` |
-| `uiagent/studio/runs.py` | Run controller: `form`, `resolve` (measured options, required), `prepare` (values, errors, preview, `danger`), `start_or_attach`, `launch`, `Recorder`, `list_runs`, `get_run` |
+| `uiagent/studio/runs.py` | Run controller: `form`, `resolve` (measured options, required), `prepare` (values, errors, preview, `danger`), `start_or_attach`, `launch`, `open_app`, `guard` / `UsersApp` / `own_settings` / `running_here` (the user's own app: [background.md](background.md#jobs-never-take-the-users-app)), `Recorder`, `list_runs`, `get_run` |
 | `uiagent/studio/providers.py` | The two CLI conversations and their event mapping; the tool list (`all_tools`: read, learn or act, from `mcp_server.TOOLS`; `READ_TOOLS`, `LEARN_TOOLS`), `mcp_server_spec` (with the chat's `mcp_env`) and the CLI flags that enforce a chat's tools; `status`, `login`, `login_with_token`, `logout` |
 | `uiagent/studio/store.py` | Studio state, App Model reading (`model_summary`, `read_page`), Script and Parameter file CRUD, `pick`, `system_prompt(app, tools)` |
 | `uiagent/studio/static/` | The UI. `app.js`: state `S`, one render function per region (`renderSidebar` (with `quickRun`, the ▶ one-click Run), `renderChatView`/`renderComposer`, `renderStepsView` (step-list Script; `openStepsMenu` is its ⋯ menu; its Values (`valuesHtml`/`fieldHtml`, `openSetMenu`), Chats, Revisions and Runs panels, `openRunConfirm` (preview), `runSteps`) / `renderScriptView` (Python Script: `renderScriptRunPage`, the code editor behind Edit code), `renderModel`, `renderRunSidebar` (Run view, `S.mode`)), chats loaded from and saved by the server; `md.js`: escaping Markdown renderer |
@@ -339,7 +339,10 @@ before named sets becomes the Author set "Default".
    own `danger`, or an action on a control that a Screen card lists under `danger` (knowledge.json
    `cards[<state>].danger`, for the State whose title is the step's window). Any dangerous step and no
    `confirm: true` → 409 `{danger}`; nothing runs.
-2. `runs.start_or_attach`: attach (the `backend_factory`); if the app is not running (`AppNotRunning`),
+2. `runs.guard`: with the engine on the user's desktop and the app open there, 409 `{already_open, user_desktop}`
+   unless `use_open: true` (the page's Run and Test send it; a command sends it with `--use-open`):
+   [background.md](background.md#jobs-never-take-the-users-app).
+   `runs.start_or_attach`: attach (the `backend_factory`); if the app is not running (`AppNotRunning`),
    start it from its path (the server's `app_launcher(app)`, default `runs.launch`: the app's `exe`) and
    attach once it is up (the app's `start_timeout`, default 60 s; while it comes up any attach error counts as
    "not up yet": a just-started Excel failed its first UIA call with a COM error). The stream then begins with `status`
@@ -565,11 +568,12 @@ clicked or asked before the user's OK**.
   only `start`, or `plan --yes`, runs it. `follow` prints each `line` until the job ends (and reconnects when the
   engine ends the stream after an hour); `cancel` works from any other command. Exit 1 when the job failed or was
   cancelled. Plans made in a chat and the jobs of `project import` / `app add --research` are listed and started the same way.
-- **An app that isn't running is started on its playground Project** when its `profile.json` has a start command
-  (`open_project`, else `new_instance`), as a Test run does; without a playground it starts plainly.
-- **An engine on the hidden desktop** ([background.md](background.md)) starts the app there (`default_backend`). When the
-  app is open on the user's desktop, `POST .../start` answers 409 `already_open` before anything runs, until
-  `{new_instance: true}` (`--new-instance`: the `new_instance` command line of the App Model's `profile.json`).
+- **It never takes the user's copy or settings unasked** ([background.md](background.md#jobs-never-take-the-users-app)):
+  an app that isn't running is started on its playground Project when its `profile.json` has a start command
+  (`open_project`, else `new_instance`), else with the profile's `new_instance` command line, else `POST .../start`
+  answers 409 `no_playground` until `confirm_real` (`--real`). An app open on the user's desktop is 409 `already_open`
+  before anything runs: with the engine on the hidden desktop until `new_instance` (`--new-instance`), with the engine on
+  the user's desktop (`user_desktop`) until `use_open` (`--use-open`). The page's Start asks each with a confirm (`startJob`).
 - **Progress**: `GET .../jobs/<jid>/events` (SSE, read with an EventSource) replays every event and follows the
   job: `status`, `progress {actions, budget, states}`, `done {ok, error?}`, each with `line`. The page shows only
   that line, at the bottom of the window; a click opens the job (`GET .../jobs/<jid>`: the line, Stop while

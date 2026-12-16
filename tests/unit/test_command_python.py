@@ -114,3 +114,17 @@ def test_a_run_ends_with_its_script_though_a_program_it_started_stays_open(cli, 
         assert code == 0 and "left it open" in out and time.monotonic() - start < 15
     finally:
         stop.touch()
+
+
+def test_on_the_users_desktop_a_run_never_goes_into_the_users_copy_unasked(cli, source, monkeypatch):
+    """Ticket 18: the engine is on the user's desktop and the app is open there."""
+    from uiagent import background as B
+    cli("python", "save", "fake", str(source))
+    monkeypatch.delenv("UIAGENT_DESKTOP", raising=False)
+    monkeypatch.setattr(B, "here", lambda: "Default")
+    open_one = {"desktop": "Default", "hwnd": 1, "pid": 5, "process": "fake.exe", "title": "Main", "visible": True}
+    monkeypatch.setattr(B, "windows", lambda: [open_one])
+    code, data = cli.json("python", "run", "fake", "tests/say_hello.py")
+    assert code == 2 and data["answer"] == "--use-open" and not data.get("output")
+    code, out, _ = cli("python", "run", "fake", "tests/say_hello.py", "--use-open")
+    assert code == 0 and "hello World 1" in out

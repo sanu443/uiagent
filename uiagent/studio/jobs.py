@@ -7,9 +7,13 @@ added app runs on a thread; its events stream to the page, which shows one progr
                                              (research: web research, then a Survey)
     GET  /api/apps/<id>/jobs                 the app's jobs, newest first (no report)
     GET  /api/apps/<id>/jobs/<jid>           one job with its report
-    POST /api/apps/<id>/jobs/<jid>/start     {new_instance?} the user's OK: runs the plan (400 unless it is awaiting_ok;
-                                             409 {already_open} when this engine is on the hidden desktop and the
-                                             app is open on the user's, until new_instance)
+    POST /api/apps/<id>/jobs/<jid>/start     {new_instance?, use_open?, confirm_real?} the user's OK: runs the plan
+                                             (400 unless it is awaiting_ok). 409, nothing runs (`_asks`):
+                                             {already_open} when this engine is on the hidden desktop and the app is
+                                             open on the user's, until new_instance; {already_open, user_desktop} when
+                                             this engine is on the user's desktop and the app is open there, until
+                                             use_open; {no_playground: {warning}} when it would start the app with the
+                                             user's own settings, until confirm_real (`default_backend`)
     POST /api/apps/<id>/jobs/<jid>/cancel    a plan never runs; a running job stops after its current action
     GET  /api/apps/<id>/jobs/<jid>/events    text/event-stream: every event so far, then live until the job ends
 
@@ -83,22 +87,40 @@ def default_agent(app: dict):
     return None
 
 
-def default_backend(app: dict, new_instance: bool = False):
-    """Start or attach to the app as a Script run does (studio/runs.py). An engine on the hidden desktop starts it there,
-    under the already-open rule (uiagent/background.py; `new_instance`: the user's answer). An app that isn't running is
-    started on its playground Project when its profile says how (projects.py `start_command`): started plainly, Eclipse
-    stops at its launcher, which offers the user's own workspace."""
+def default_backend(app: dict, new_instance: bool = False, use_open: bool = False, real: bool = False):
+    """Start or attach to the app as a Script run does (studio/runs.py), never in the user's own copy and never with the
+    user's own settings unless the request said so (docs/background.md "Jobs never take the user's app"):
+
+    - On the user's desktop an app open there raises `runs.UsersApp` unless `use_open`.
+    - On the hidden desktop it starts there, under the already-open rule (uiagent/background.py; `new_instance`: the
+      user's answer).
+    - An app that isn't running is started on its playground Project when its profile says how (projects.py
+      `start_command`), else with the profile's `new_instance` command line (settings of its own, `runs.own_settings`),
+      else plainly only with `real`, else RuntimeError (`no_own_settings`). Started plainly, Notepad++ uses the user's
+      settings and Eclipse stops at its launcher, which offers the user's own workspace."""
     from .. import script as SC
     from . import projects as PJ
     from . import runs as R
+    R.guard(app, use_open)
     script = {"app": {"window": app.get("window") or "", "process": app.get("process") or ""}}
     project = PJ.playground(app)
-    command = PJ.start_command(app, project) if project else None
-    backend, started = R.start_or_attach(app, script, lambda a, s: SC.backend_for(s),
-                                         lambda a: R.open_app(a, command, new_instance))
-    if started and command:
+    command = (PJ.start_command(app, project) if project else None) or R.own_settings(app)
+
+    def start(a):
+        if not command and not real:
+            raise RuntimeError(no_own_settings(a))
+        R.open_app(a, command, new_instance)
+    backend, started = R.start_or_attach(app, script, lambda a, s: SC.backend_for(s), start)
+    if started and project and PJ.start_command(app, project):
         PJ.note_started(app, project, getattr(backend, "pid", None))
     return backend
+
+
+def no_own_settings(app: dict) -> str:
+    """Why an Exploration doesn't start `app`: nothing says how to start it with settings of its own."""
+    return (f"{app['name']} has no playground Project and its profile.json has no new_instance command line, so "
+            f"starting it would use your own settings. Import a playground: uiagent project import {app['id']} FOLDER "
+            "--playground (or give profile.json a new_instance command line with a settings folder of its own)")
 
 
 def estimate(budget: dict, agent: bool) -> dict:
@@ -338,24 +360,37 @@ def _agent(h, app):
     return (getattr(h.server, "explore_agent", None) or default_agent)(app)
 
 
-def _work(h, kind: str, new_instance: bool = False):
-    backend = getattr(h.server, "explore_backend", None) or (lambda app: default_backend(app, new_instance))
+def _work(h, kind: str, new_instance: bool = False, use_open: bool = False, real: bool = False):
+    backend = getattr(h.server, "explore_backend", None) or (
+        lambda app: default_backend(app, new_instance, use_open, real))
     return run_research(backend, getattr(h.server, "web_search", None)) if kind == "research" \
         else run_exploration(backend)
 
 
-def _already_open(h, app: dict) -> str:
-    """Why the app can't be started in the background ("" when it can): it is open on another desktop."""
+def _asks(h, app: dict, new_instance: bool, use_open: bool, real: bool):
+    """What the user decides before the job may start, as a 409 answer (None: nothing): the app is open on the user's
+    desktop (`already_open`; `user_desktop` when this engine is there too), or nothing says how to start it with
+    settings of its own (`no_playground`). Not with an injected Backend (tests)."""
     from .. import background as B
-    if getattr(h.server, "explore_backend", None) or not B.hidden():
-        return ""
+    from . import projects as PJ
+    from . import runs as R
+    if getattr(h.server, "explore_backend", None):
+        return None
     try:
-        B.check_open(app)
+        if B.hidden():
+            B.check_open(app, new_instance)
+        else:
+            R.guard(app, use_open)
+    except R.UsersApp as e:
+        return {"error": e.fact, "already_open": True, "user_desktop": True}
     except B.AlreadyOpen:
-        return (f"{app['name']} is already open on your desktop, so it was not started in the background. Close it, or "
-                "start a second one in the background (an app that allows only one may hand that start over to the "
-                "open one)")
-    return ""
+        return {"error": f"{app['name']} is already open on your desktop, so it was not started in the background. Close "
+                         "it, or start a second one in the background (an app that allows only one may hand that start "
+                         "over to the open one)", "already_open": True}
+    if not real and not R.running_here(app) and not PJ.playground(app) and not R.own_settings(app):
+        warning = no_own_settings(app)
+        return {"error": warning, "no_playground": {"warning": warning}}
+    return None
 
 
 def plan(h, app: dict, kind: str, goal=None, skip=None, budget=None) -> Job:
@@ -407,11 +442,13 @@ def route(h, a: dict, method: str, sub: list, q: dict) -> None:
         if not rest:
             return h._json({"job": job.view(full=True)})
         if rest == ["start"] and method == "POST":
-            new_instance = h._body().get("new_instance") is True
-            asked = "" if new_instance else _already_open(h, a)
+            b = h._body()
+            flags = {k: b.get(k) is True for k in ("new_instance", "use_open")}
+            flags["real"] = b.get("confirm_real") is True
+            asked = _asks(h, a, **flags)
             if asked:
-                return h._json({"error": asked, "already_open": True, "job": job.view()}, 409)
-            jobs.start(job, _work(h, job.kind, new_instance))
+                return h._json({**asked, "job": job.view()}, 409)
+            jobs.start(job, _work(h, job.kind, **flags))
             return h._json({"job": job.view()})
         if rest == ["cancel"] and method == "POST":
             jobs.cancel(job)

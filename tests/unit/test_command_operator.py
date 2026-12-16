@@ -355,3 +355,21 @@ def test_background_refuses_an_engine_on_the_users_desktop(cli, studio):
     code, data = cli.json("operator", "run", a, sid, "--background")
     assert code == 1 and "engine stop" in data["error"] and studio.pc.apps == []
     assert "--background" in cli("operator", "run", a, sid, "--new-instance")[2]
+
+
+# ------------------------------------------------------------------ an engine on the user's desktop (ticket 18)
+
+@pytest.mark.parametrize("command", [("operator", "run"), ("script", "test-run")])
+def test_on_the_users_desktop_a_run_never_goes_into_the_users_copy_unasked(cli, studio, monkeypatch, command):
+    a, sid = published(studio, TWO)
+    monkeypatch.delenv("UIAGENT_DESKTOP", raising=False)
+    monkeypatch.setattr(B, "here", lambda: "Default")
+    monkeypatch.setattr(B, "windows", lambda: [{"desktop": "Default", "hwnd": 1, "pid": 5, "process": "fake.exe",
+                                                "title": "Main", "visible": True, "enabled": True}])
+    real = ["--real"] if command[0] == "script" else []
+    code, data = cli.json(*command, a, sid, *real)
+    assert code == 2 and data["answer"] == "--use-open" and data["user_desktop"] is True
+    assert "open on your desktop" in data["question"] and "--background" in data["question"]
+    assert studio.pc.apps == [] and cli.json("operator", "history", a, sid)[1]["runs"] == []
+    assert cli(*command, a, sid, *real, "--use-open")[0] == 0 and studio.pc.apps
+    assert "--background" in cli(*command, a, sid, *real, "--use-open", "--background")[2]

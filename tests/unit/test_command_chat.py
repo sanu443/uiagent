@@ -133,3 +133,9 @@ def test_a_chat_is_put_in_the_background_and_back(studio, cli):
     chat = cli.json("chat", "new", a["id"], "--provider", "claude", "--background", "--no-explore")[1]["chat"]
     assert chat["background"] is True
     assert cli.json("chat", "change", a["id"], chat["id"], "--no-background")[1]["chat"]["background"] is False
+
+
+def test_a_playground_chat_without_a_playground_names_the_command_that_adds_one(cli, app):
+    code, data = cli.json("chat", "new", app, "--no-explore", "--playground")
+    assert code == 1 and f"uiagent project import {app} FOLDER --playground" in data["error"]
+    assert "POST" not in data["error"]
