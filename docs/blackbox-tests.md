@@ -57,6 +57,28 @@ in `test_studio.py`: `test_settings_are_changed_and_a_wrong_one_changes_nothing`
 `test_a_script_that_is_not_published_does_not_run`; in `test_cli.py`: `test_a_failure_and_wrong_usage_are_exit_1_with_the_error`;
 in `test_suite.py`: `test_a_missing_or_old_exe_says_what_to_do`), so that a check that can't fail is noticed.
 
+## Times (http-api ticket 05, 2026-12-16, this PC)
+
+Minutes per group (setup + call + teardown, from `--durations=0`). Before: the one-file exe, every Studio function through a
+command (the groups of `exe-blackbox-tests-09` for the ported ones). After: the folder build (ticket 04) and Studio through
+`box.api`. The reading group changed nothing but the build, so its drop is the build's share; the ported groups' drop is
+mostly the API (one command start per step before, a few ms per request now).
+
+| Group | Before | After |
+|---|---|---|
+| reading | 8.6 | 2.8 |
+| scripts | 8.2 | 5.5 |
+| mcp | 7.3 | 3.0 |
+| exploration | 7.7 | 2.8 |
+| users_app | 1.6 | 0.6 |
+| suite | 1.2 | 0.6 |
+| studio | 3.9 | 0.3 |
+| chats | 2.6 | 0.3 |
+| authoring (before: also the Author client, 2.2) | 7.9 | 2.1 |
+| operator | 2.6 | 0.7 |
+| cli | — | 0.2 |
+| **Whole suite** | 34.7 + 17.0 | 19.1 (67 tests) |
+
 ## The Box: one test's world (`box.py`)
 
 Ask for the `box` fixture. Each test gets a new folder under `%TEMP%\uiagent-bb\<run>\<test>` (`--runs-root`) with:
