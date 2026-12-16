@@ -149,7 +149,7 @@ What decides that a build may be published: tests of **the exact files staged**,
 - Closed: `.release\` is removed, so nothing can be published by mistake; the check folder keeps the reports and logs. Open: the
   copy of the build in the check folder is removed, the reports stay.
 - Close Notepad++, Notepad and Eclipse first: the release tests skip an app the user has open.
-- Times on this PC (2026-12-16): the release tests 4.6 minutes, the suite about 25 minutes with the LLM group on fakes (19 minutes
+- Times on this PC (2026-12-16): the release tests 4.6 minutes, the suite 23 minutes with the LLM group on fakes (105 tests; 19 minutes
   without it; [blackbox-tests.md](blackbox-tests.md#times-http-api-ticket-05-2026-12-16-this-pc)).
 
 **Which tests when.** Unit tests (`py -3 -m pytest tests/unit -q`, about 6 minutes): every change. A black-box group
