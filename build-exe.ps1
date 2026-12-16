@@ -50,6 +50,8 @@ $common = @("--noconfirm", "--onefile", "--paths", $PSScriptRoot,
     "--add-data", "$PSScriptRoot\workspace\apps;workspace\apps",
     "--specpath", "build", "--workpath", "build\pyinstaller", "--distpath", "dist")
 $failed = $false
+# Never leave a pair from two builds: a failed run leaves neither exe.
+Remove-Item dist\uiagent.exe, dist\uiagent-studio.exe -ErrorAction SilentlyContinue
 foreach ($exe in @(@{ Name = "uiagent"; Mode = "--console"; Entry = $entry; Clean = @("--clean") },
                    @{ Name = "uiagent-studio"; Mode = "--windowed"; Entry = $studioEntry; Clean = @() })) {
     & $py -m PyInstaller @common @($exe.Clean) $exe.Mode --name $exe.Name $exe.Entry

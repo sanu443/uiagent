@@ -45,4 +45,7 @@ What was seen:
   showed only Edge's own dialog "an existing instance is running with elevated privileges" (the user's Edge runs elevated), so the
   page itself was not seen; `uiagent.exe` with no arguments opens the same way. A page stream held and closed by hand: the engine
   ended 30 s later and both processes of the exe were gone.
+- After the merge of `exe-blackbox-tests` (52e0031): unit suite 863 passed; rebuilt, `test_studio_exe.py` 4 passed. A build that
+  stopped halfway once left an old Studio exe beside a new `uiagent.exe`, and the version test caught it; `build-exe.ps1` now
+  deletes both exes before building (that line was only parsed, not run in a full build).
 - Not done: a published release (not allowed here); the page rendered in an app window on a PC without an elevated Edge.
