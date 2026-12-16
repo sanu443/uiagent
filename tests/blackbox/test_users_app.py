@@ -11,6 +11,7 @@ import re
 import subprocess
 import time
 
+from .api import Api
 from .box import NOTEPAD_PP, need
 
 NPP_CONFIG = ('<?xml version="1.0" encoding="UTF-8" ?>\n<NotepadPlus><GUIConfigs>'
@@ -86,7 +87,8 @@ def test_a_survey_leaves_the_users_notepad_plus_plus_alone(box):
     assert "--background" in asked["question"] and "your desktop" in asked["question"]
     engine = box.run("engine", "status", "--json").json()
     assert engine["desktop"] == "Default" and engine["started_by"] == "command", engine
-    assert box.run("explore", "list", app, "--json").json()["jobs"][0]["status"] == "awaiting_ok"
+    jobs = Api(engine["url"]).get(f"/api/apps/{app}/jobs")["jobs"]          # that engine, through its API
+    assert jobs[0]["status"] == "awaiting_ok"
     assert set(_windows(box)) <= others and not changed(before, _look(box, user_settings), pid)
     box.run("engine", "stop", "--force")
 

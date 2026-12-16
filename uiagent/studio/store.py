@@ -124,6 +124,28 @@ def docs_root() -> Path:
     return Path(root or Path(os.environ.get("LOCALAPPDATA") or Path.home()) / "uiagent" / "docs")
 
 
+SETTING_CHOICES = {"provider": ("copilot", "claude"), "sidebar": ("left", "right"), "copilot_signin": ("own", "shared")}
+
+
+def check_settings(patch: dict) -> None:
+    """A patch from outside (POST /api/settings, `settings set`): ValueError naming the first key that is unknown or
+    has a value it can't take, so that nothing is saved."""
+    for k, v in patch.items():
+        if k not in DEFAULT_SETTINGS:
+            raise ValueError(f"no setting {k!r}; there are: {', '.join(DEFAULT_SETTINGS)}")
+        if k in SETTING_CHOICES and v not in SETTING_CHOICES[k]:
+            raise ValueError(f"{k} is one of: {', '.join(SETTING_CHOICES[k])}")
+        if k == "models":
+            if not isinstance(v, dict):
+                raise ValueError("models is {provider: model}")
+            for other in set(v) - set(DEFAULT_SETTINGS["models"]):
+                raise ValueError(f"models.{other}: no such provider; there are: {', '.join(DEFAULT_SETTINGS['models'])}")
+        if isinstance(DEFAULT_SETTINGS[k], int) and (not isinstance(v, int) or isinstance(v, bool)):
+            raise ValueError(f"{k} is a number")
+        if k == "tools" and not (v is None or isinstance(v, list) and all(isinstance(x, str) for x in v)):
+            raise ValueError("tools is a list of tool names")
+
+
 def save_settings(patch: dict) -> dict:
     s = settings()
     for k, v in patch.items():
