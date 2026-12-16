@@ -145,11 +145,13 @@ until the next one, as `npp_new_tab_with_text` does (the tab without the full te
 
 `test_llm.py`, its tools in `llm.py`, its fakes in `fakes/` (`fake_claude.py`, `fake_user.py`). The three tests marked
 `llm` are deselected unless the run says `--llm` (real Claude on both sides; `--llm-model`, default sonnet) or
-`--llm-fake`; a plain run of the suite or of `--group llm` runs only `test_the_judges_can_say_no`, which needs no LLM.
+`--llm-fake`; a plain run of the suite or of `--group llm` runs only the tests that need no LLM:
+`test_the_judges_can_say_no` and the transcript judge's own cases (reading outside the Box must fail, inside must not).
 Decisions: the spec's Testing Decisions and http-api ticket 08's comments.
 
 - **Two sides.** The user's side (`play_user`) is `claude -p` started in the Box with `USER_PROMPT` (the goal, what is
-  set up, the rules): only the tools `PowerShell`, `Read` and `Glob`, no MCP. It drives the engine's HTTP API from its
+  set up, the rules): only the tools `PowerShell`, `Read` and `Glob`, no MCP, and reading only in its Box
+  (`read_rules`: `Read(//c/...Box/**)` in the short and the long form of the path, which also bounds `Glob`). It drives the engine's HTTP API from its
   shell as the manual's examples do: `api.ps1` in the Box is the manual's helper `api` (THE CONTRACT), cut out of the
   Box's `AGENT_MANUAL.md` by `api_ps1` with `$e` set to the Box's engine.json, and every command dot-sources it (the
   tool keeps no shell state). Its stream-json transcript is `user.transcript.jsonl`. Studio's provider is the engine's
@@ -162,7 +164,9 @@ Decisions: the spec's Testing Decisions and http-api ticket 08's comments.
   folder is kept (transcripts, run logs, chats, trees), and the test passes if either try passes. The summary section
   "LLM tries" names each try, PASSED or FAILED, the reason, and its real LLM calls: the user's side started, and the
   provider turns, counted as the user messages stored in the Box's chats before it closes (`messages_sent`).
-- **Judges, never an LLM**: `user_problems` (the transcript: only those tools; no command that writes a file, starts or
+- **Judges, never an LLM**: `user_problems` (the transcript: only those tools; nothing read, globbed or listed outside
+  the Box, by `Read`, `Glob` or PowerShell's reading and listing cmdlets, `cd` and `[IO.File]::` (`outside_the_box`;
+  `$env:` and `~` count as outside; other variables are not followed); no command that writes a file, starts or
   stops a program, the exe included, or sends a Script; at least two messages through `POST /api/apps/APP/chat`),
   `made_by_chats` (every revision has `source` `agent` and a chat), `tried_before_draft` (an acting MCP tool that
   worked in the run log before the first draft's time), `history` (each chat holds only its own messages), and
@@ -171,7 +175,7 @@ Decisions: the spec's Testing Decisions and http-api ticket 08's comments.
 - **The fakes** (`--llm-fake`, and the must-fail test): `fake_claude.py`, built into `claude.exe` by `fake_exe` (pip's
   script launcher: arguments arrive unchanged, which a `.cmd` would not do), speaks the provider's stream-json, starts
   the MCP server from `--mcp-config`, fires one menu entry and answers with the group's own Scripts as drafts;
-  `fake_user.py` runs a fixed list of PowerShell commands through `api.ps1` (`plays`, or `cheats`: writes the Script
+  `fake_user.py` runs a fixed list of PowerShell commands through `api.ps1` (`plays`, or `cheats`: lists the folder above its Box, writes the Script
   itself and sends it with `POST /api/apps/APP/scripts`).
 - Times and what real runs found: ticket 08's comments.
 

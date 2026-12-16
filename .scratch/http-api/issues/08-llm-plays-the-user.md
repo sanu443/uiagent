@@ -6,13 +6,13 @@ Shared decisions: [spec](../spec.md).
 
 **Blocked by:** 05, 07
 
-**Status:** ready-for-human (merged into http-api; one real Notepad++ run needs the user's OK, boxes 2 and 5)
+**Status:** done (merged into http-api; 32 real LLM calls in all)
 
 - [x] Fixed messages through the API: two conversations used in turn keep their own history, and one produces a Notepad++ Script
-- [ ] An LLM with only the build, the manual and a goal holds a conversation by id (at least two messages) through the API and publishes a Script, for Notepad++ and for Eclipse
+- [x] An LLM with only the build, the manual and a goal holds a conversation by id (at least two messages) through the API and publishes a Script, for Notepad++ and for Eclipse
 - [x] It never writes the Script itself; the transcript is checked
 - [x] The run log shows Studio's agent tried steps in the app over MCP before its draft
-- [ ] Each published Script then passes twice from a fresh start with no LLM and another Parameter value, judged by the witness and files
+- [x] Each published Script then passes twice from a fresh start with no LLM and another Parameter value, judged by the witness and files
 - [x] Opt-in only, two tries, a time limit, the report says which try passed; failed tries' transcripts kept; real LLM calls counted in the comments
 - [x] Docs: `docs/blackbox-tests.md`, test map
 
@@ -61,3 +61,21 @@ Notepad++ settings / new Eclipse workspace + configuration):
   test_an_llm_plays_the_user_for_notepad_pp --llm` once.
 - **Real LLM calls: 28** = 3 user-side `claude -p` starts (Notepad++ played 2: its try 1, and its try 2, which started before the stop and sent one message; Eclipse 1) + 25 provider turns (fixed run 1: 8; run 2: 8; a fixed run started by mistake through `-k notepad_pp` and stopped: 4; Notepad++ played: 2 + 1; Eclipse: 2), counted from the summary lines, the kept chats and transcripts. A turn is one `claude -p` message (several model calls inside).
 - Box 2 and box 5 are open for the Notepad++ half only (above). Kept transcripts of failed tries: `%TEMP%\uiagent-bb\1216-180307-20712`, `1216-180712-25524`, `1216-181558-6628` (the stopped Notepad++ run).
+
+Follow-up (reading limited to the Box again):
+- b32eaf7 had widened the user side's `Read(./**)` to any `Read`. The kept transcript shows why `./**` refused: the
+  side read the Box by its 8.3 path (`C:\Users\ADMINI~1\...`). Now `read_rules` allows `Read(//c/.../Box/**)` in the
+  short and the long form plus `Read(./**)`; plain `Glob` is no longer allowed (Read rules bound it).
+- `user_problems(t, box)` fails a try whose transcript reads, globs or lists outside the Box (`outside_the_box`: `Read`,
+  `Glob`, PowerShell `Get-Content`/`gc`/`cat`/`type`, `Get-ChildItem`/`ls`/`dir`, `Get-Item`, `Select-String`, `cd`
+  and the like, `[IO.File]::`; `$env:` and `~` count as outside; other variables are not followed; a refused use read
+  nothing). Must-fail cases in `test_the_transcript_judge_says_no_to_reading_outside_the_box` (16) and the fake
+  `cheats` user now lists `..` first; allowed cases beside them. `--llm-fake`: all 29 tests of test_llm.py pass.
+- The passing Eclipse run's folder (`1216-181838-23384`) is gone, so whether that try read outside the Box **cannot
+  be checked**. The kept Notepad++ transcripts of the stopped run (`1216-181558-6628`) read only the Box (judged offline).
+- Real, Notepad++ played (build of d1c28f6, run once by full node id with `--llm`): **try 1 PASSED** in 4.9 min, the
+  transcript judged by the new `user_problems` (nothing read outside the Box), the chat held 2+ messages, the Script
+  published by the chat's agent, then both runs from a fresh start passed (Witness and files). Boxes 2 and 5 ticked:
+  Eclipse passed earlier, Notepad++ now.
+- **Real LLM calls of this follow-up: 4** (1 user-side `claude -p` start + 3 provider turns, from the summary line).
+  Ticket total: 28 + 4 = **32**.
