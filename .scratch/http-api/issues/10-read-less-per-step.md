@@ -13,5 +13,7 @@ Shared decisions: [spec](../spec.md), section "Amendment: architecture review".
 - [ ] After an action, a caller can ask for no change report (`changes: false` or similar in `ui_act`/the session route), saving the second read; default behaviour unchanged
 - [ ] Waits (`expect`, resolving a missing target) re-read only the scope they wait on
 - [ ] UIA change events (StructureChanged, property changes) tried as a wake-up for waits and the tree watch, behind a switch, with polling as the fallback; kept only if measured reliable on the three apps, else written up as rejected with the evidence
+- [ ] (from ticket 03) Actions and tool calls also check `_uia.check_answering` before reading, so a hung app fails fast there too
+- [ ] (from ticket 03) Measure whether `IUIAutomation2.AutoSetFocus = false` keeps pattern calls from moving the focus (the `no-input` promise); turn it off if it does and nothing breaks
 - [ ] After numbers recorded beside the baseline; no test weakened; `ASSUMPTIONS.md` A4 updated
 - [ ] Documented: `docs/limitations.md`, `docs/workflow.md`, tool descriptions / `INSTRUCTIONS` / README / manual for any new option

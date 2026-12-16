@@ -6,6 +6,8 @@ no command came for `idle` minutes, or when its record is gone.
 
     attach(name, args, background, idle, ...)  `ui_attach` (or `ui_start`) in that session; starts its process when there is none
     call(name, tool, args) -> reply            the tool's MCP result: {content, isError, ended?, question?}
+    ask(name, op, fields)                      any operation of `OPS` (`read`, `tree_changed`: the engine's reads)
+    ensure(name, background, idle)             the session, started with no app when it isn't running
     kill(name)                                 end its process at once (a call that hangs); the app stays open
     record(name) / sessions()                  one / every session: {name, running, desktop, process, app_pid, window,
                                                ended: why}
@@ -172,6 +174,8 @@ def _ask(rec: dict, msg: dict, timeout: Optional[float] = None, caller: Optional
             while not conn.poll(0.5):
                 if end is not None and time.monotonic() > end:
                     raise TimeoutError
+                if not (record(rec["name"]) or {}).get("running"):     # it ended just as this message came in
+                    raise EOFError
             return json.loads(conn.recv_bytes())
         finally:
             conn.close()
@@ -221,6 +225,12 @@ def attach(name: str, args: dict, background: bool = False, idle: float = IDLE, 
         say(f"session {name!r} started{' in the background' if background else ''}; it ends when the app closes, after "
             f"{idle:g} minutes without a command, or with: uiagent session detach {name}")
     return out
+
+
+def ensure(name: str, background: bool = False, idle: float = IDLE) -> dict:
+    """The session `name`, started with no app when it isn't running (a read of the desktop's windows). Its record."""
+    rec = record(name)
+    return rec if rec and rec["running"] else _start(name, B.name() if background else B.USER_DESKTOP, idle)
 
 
 def _start(name: str, desktop: str, idle: float) -> dict:
@@ -368,6 +378,10 @@ def serve(name: str, pipe: str, idle: float = IDLE, server=None) -> int:
             else:
                 reply = OPS[msg["op"]](server, msg)
                 pid = getattr(server.s, "pid", None)
+                if pid is None and msg["op"] != "call":     # a read with no app (windows): nothing to watch yet
+                    _answer(conn, reply)
+                    used = time.monotonic()
+                    continue
                 if pid is None:                         # the first attach failed: nothing to keep
                     file.unlink(missing_ok=True)
                     _answer(conn, reply)
@@ -436,7 +450,33 @@ def _tool(server, msg: dict) -> dict:
             os.environ["UIAGENT_MAX_POLICY"] = own
 
 
+def _read(server, msg: dict) -> dict:
+    """A reading command's answer (`reads.read`) as JSON text: msg {what, args}. Read-only, so no folder or cap."""
+    from . import reads
+    return _data(lambda: reads.read(server.s, msg.get("what", ""), msg.get("args") or {}))
+
+
+def _tree_changed(server, msg: dict) -> dict:
+    """One read of the watch on the tree (`reads.tree_if_changed`): msg {seen: digest of the last tree sent}."""
+    from . import reads
+    return _data(lambda: reads.tree_if_changed(server.s, msg.get("seen") or ""))
+
+
+def _data(get) -> dict:
+    """`get()` as an MCP-like reply; its error as text, with `unreadable` for a moment in which the tree can't be read."""
+    import comtypes
+    try:
+        value = get()
+    except (LookupError, ValueError, comtypes.COMError, OSError) as e:
+        unreadable = isinstance(e, (comtypes.COMError, OSError)) or type(e) is ValueError and "NULL" in str(e)
+        plain = isinstance(e, (LookupError, ValueError, TimeoutError)) and not isinstance(e, comtypes.COMError)
+        text = str(e) if plain and (not unreadable or isinstance(e, TimeoutError)) else f"{type(e).__name__}: {e}"
+        return {"isError": True, "content": [{"type": "text", "text": text.strip("'\"")}],
+                **({"unreadable": True} if unreadable else {})}
+    return {"isError": False, "content": [{"type": "text", "text": json.dumps(value, ensure_ascii=False)}]}
+
+
 # What a session's process does with a message, by its `op` ("end" is the loop's own). Each takes the MCP `Server` and the
 # message (with the caller's `cwd` and `cap`) and returns a reply {content, isError, ...}. A new operation is a row here
-# and a function beside `_tool`.
-OPS = {"call": _tool}
+# and a function beside `_tool`. `read` and `tree_changed`: the engine's read routes (studio/reads.py).
+OPS = {"call": _tool, "read": _read, "tree_changed": _tree_changed}

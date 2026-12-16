@@ -12,7 +12,9 @@ bar); Edge can also install it as an app (it is a PWA). API (JSON unless noted):
                                           .../<oid>/events?after=N  text/event-stream with `id:` lines; .../<oid>/cancel
   POST /api/runs                          {command: test|run-script|run-py, target, ...} a Script file run by the engine
                                           (studio/runfiles.py) -> a long operation
-  GET|POST|DELETE /api/sessions/...       sessions on target apps: open, list, call a tool, close, kill (studio/relay.py)
+  GET|POST|DELETE /api/sessions/...       sessions on target apps: open, list, call a tool, read, close, kill (studio/relay.py)
+  POST /api/read/<what>[/watch]           windows|snapshot|find|describe|menu|tree of an app named in the body, through
+                                          its warm read session; tree/watch: a long operation (studio/reads.py)
   POST /api/settings                      patch settings; 400 naming the key when one is unknown or its value
                                           wrong (store.check_settings), and then nothing is saved
   GET  /api/providers/<p>/status?deep=1   sign-in state; deep opens a session to prove it (Copilot)
@@ -182,6 +184,7 @@ from . import chats as CH
 from . import connect as K
 from . import engine as E
 from . import relay as RL
+from . import reads as RD
 from . import jobs as J
 from . import projectprofile as PP
 from . import operations as OP
@@ -404,6 +407,8 @@ class Handler(BaseHTTPRequestHandler):
             return RF.route(self, method, p[1:], q)
         if p[:1] == ["sessions"]:                              # sessions on target apps (studio/relay.py)
             return RL.route(self, method, p[1:], q)
+        if p[:1] == ["read"]:                                  # reads and the tree, by naming the app (studio/reads.py)
+            return RD.route(self, method, p[1:], q)
         if p == ["settings"] and method == "POST":
             b = self._body()
             S.check_settings(b)                                 # nothing is saved when one key is wrong

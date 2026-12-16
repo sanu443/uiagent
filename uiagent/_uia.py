@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import contextlib
 import ctypes
+import os
 import re
 import sys
 import threading
@@ -35,6 +36,92 @@ with warnings.catch_warnings():
 import comtypes  # noqa: E402
 
 U = IUIA().UIA_dll
+
+# UI Automation's own limits on a provider that doesn't answer (IUIAutomation2), in seconds: `connection` for reaching
+# it, `transaction` for one request to it (a whole-window CacheRequest is one). Windows' defaults are 2 and 20.
+# UIAGENT_UIA_CONNECTION_TIMEOUT / UIAGENT_UIA_TRANSACTION_TIMEOUT override them (docs/limitations.md, "A hung app").
+TIMEOUTS = {"connection": 2.0, "transaction": 10.0}
+
+
+def _seconds(name: str, default: float) -> float:
+    try:
+        x = float(os.environ.get(name, ""))
+    except ValueError:
+        return default
+    return x if 0 < x < 3600 else default
+
+
+def _with_timeouts() -> None:
+    """Replace pywinauto's client (CUIAutomation, which has no timeouts) by a CUIAutomation8 one with ours, before any
+    element is read, so every read and action, pywinauto's too, goes through it. Windows before 8 keeps the old one."""
+    ia = IUIA()
+    try:
+        client = comtypes.CoCreateInstance(U.CUIAutomation8._reg_clsid_, interface=U.IUIAutomation2,
+                                           clsctx=comtypes.CLSCTX_INPROC_SERVER)
+    except (OSError, AttributeError, comtypes.COMError):
+        return
+    for key, var in (("connection", "UIAGENT_UIA_CONNECTION_TIMEOUT"), ("transaction", "UIAGENT_UIA_TRANSACTION_TIMEOUT")):
+        TIMEOUTS[key] = _seconds(var, TIMEOUTS[key])
+    client.ConnectionTimeout = round(TIMEOUTS["connection"] * 1000)
+    client.TransactionTimeout = round(TIMEOUTS["transaction"] * 1000)
+    ia.iuia = client
+    ia.true_condition = client.CreateTrueCondition()
+    ia.root = client.GetRootElement()
+    ia.get_focused_element = client.GetFocusedElement
+
+
+_with_timeouts()
+
+
+def timeouts() -> dict:
+    """The timeouts in force, in seconds, as the client reports them."""
+    try:
+        c = IUIA().iuia.QueryInterface(U.IUIAutomation2)
+    except (comtypes.COMError, AttributeError):
+        return {}
+    return {"connection": c.ConnectionTimeout / 1000, "transaction": c.TransactionTimeout / 1000}
+
+
+class NotAnswering(TimeoutError):
+    """The app's windows don't process messages: UI Automation would answer from what it can see without the app
+    (fewer elements, no error) or wait out its timeouts. A read refuses instead (docs/limitations.md, "A hung app")."""
+
+
+def not_answering(pid: int, wait: float = 0.0) -> list:
+    """The top-level windows of process `pid` (on this desktop) that don't answer a message within `wait` seconds
+    (default: the connection timeout). Responsive windows answer in microseconds."""
+    from ctypes import wintypes as W
+    u32 = ctypes.windll.user32
+    ms = round((wait or TIMEOUTS["connection"]) * 1000)
+    mine, hung = [], []
+    proc = ctypes.WINFUNCTYPE(W.BOOL, W.HWND, W.LPARAM)
+
+    def each(hwnd, _):
+        owner = W.DWORD()
+        u32.GetWindowThreadProcessId(hwnd, ctypes.byref(owner))
+        if owner.value == pid:
+            mine.append(hwnd)
+        return True
+    u32.EnumWindows(proc(each), 0)
+    seen_threads = set()
+    for hwnd in mine:
+        thread = u32.GetWindowThreadProcessId(hwnd, None)
+        if thread in seen_threads:                      # one window per thread tells for all of them
+            continue
+        seen_threads.add(thread)
+        result = ctypes.c_size_t()
+        if not u32.SendMessageTimeoutW(W.HWND(hwnd), 0, 0, 0, 0x0002 | 0x0001, ms, ctypes.byref(result)):
+            hung.append(hwnd)                           # WM_NULL, SMTO_ABORTIFHUNG | SMTO_BLOCK
+    return hung
+
+
+def check_answering(pid: int, process: str = "") -> None:
+    """NotAnswering when a window of `pid` doesn't answer (see `not_answering`)."""
+    hung = not_answering(pid)
+    if hung:
+        raise NotAnswering(f"{process or 'the app'} (pid {pid}) does not answer: its window {hung[0]:#x} handled no "
+                           f"message within {TIMEOUTS['connection']:g} s (hung, or busy). Nothing was read; read again "
+                           "when it answers")
 
 
 def uia():
