@@ -431,3 +431,24 @@ def test_two_first_requests_get_the_same_registry():
     for t in readers:
         t.join(5)
     assert len(got) == 2 and got[0] is got[1] is server.operations
+
+
+def test_a_running_operation_is_polled_without_a_stream_that_blocks(studio):
+    """A shell that times out (PowerShell) polls: the state with its newest event, and the events so far as JSON
+    (`follow=0`), which answers at once also while the run waits in a step (gap 5)."""
+    base, handed, srv = studio
+    gate = threading.Event()
+    srv.backend_factory = held(handed, gate)
+    a, sid = script(base)
+    oid = start(base, a, sid)["id"]
+    time.sleep(0.3)
+    t = time.time()
+    code, now = call(base, "GET", f"/api/operations/{oid}/events?after=0&follow=0")
+    assert code == 200 and time.time() - t < 2 and now["state"] == "running"
+    assert [e["id"] for e in now["events"]] == list(range(1, len(now["events"]) + 1)) and now["next"] == len(now["events"])
+    op = call(base, "GET", f"/api/operations/{oid}")[1]
+    assert op["state"] == "running" and op["last"] == now["events"][-1]["event"]
+    gate.set()
+    wait_state(base, oid)
+    rest = call(base, "GET", f"/api/operations/{oid}/events?after={now['next']}&follow=0")[1]
+    assert rest["state"] == "done" and rest["events"][-1]["event"]["type"] == "done" and rest["events"][0]["id"] == now["next"] + 1
