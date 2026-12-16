@@ -9,13 +9,13 @@ Shared decisions: [spec](../spec.md).
 **Status:** ready-for-agent
 
 - [x] Notepad++: a Script opens a new tab and types a text; the witness saw the tab, then the text
-- [ ] Eclipse: a Script starts on the given workspace and creates a project; the witness saw the right workspace, the wizard and the project, in that order, and the project is on disk
-- [ ] Each passes twice from a fresh start with different Parameter values
+- [x] Eclipse: a Script starts on the given workspace and creates a project; the witness saw the right workspace, the wizard and the project, in that order, and the project is on disk
+- [x] Each passes twice from a fresh start with different Parameter values
 - [x] A Script with one wrong selector, and one with a false expected value, fail at that step with exit 1 and a report that names it
 - [x] A Script that passes but does something else than the test expects is caught by the witness
 - [x] An app already open on another desktop gives exit 2 and the flags that answer
 - [x] An exported Script runs from its zip
-- [ ] The user's Notepad++ settings and Eclipse workspaces are unchanged
+- [x] The user's Notepad++ settings and Eclipse workspaces are unchanged
 
 ## Comments
 
@@ -51,3 +51,6 @@ Shared decisions: [spec](../spec.md).
 - Shared fixtures, backwards compatible: `Witness.until(..., after=i)`, `Box.eclipse_app`, `Box.add_script`.
 - For ticket 10: judge an LLM-made Script with `checks.npp_new_tab_with_text(w, text)` / `checks.eclipse_new_project(w, ws,
   name)` + `eclipse_project_on_disk`, generic order with `checks.in_order`.
+- Run at c84f19d (after merging the tip of `exe-blackbox-tests`): `py -3 -m pytest tests/blackbox -q --group scripts` = 9 passed in
+  8 min 45 s (each Eclipse test ~3 min); `tests/unit` = 962 passed. The first Eclipse attempt failed on the UIA name `Eclipse SDK`
+  (fixed: the check reads the window `title`).
