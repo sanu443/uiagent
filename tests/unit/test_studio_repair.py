@@ -133,6 +133,56 @@ def test_a_failed_test_run_goes_into_the_script_chat_and_the_repair_stays_a_draf
     assert studio("POST", f"{url}/publish", {})[1]["published"] == 3
 
 
+def repaired(studio, dirs):  # noqa: F811
+    """A Script whose revision 2 is the agent's repair, not run yet: (app, its folders, its URL)."""
+    a, ps = app(studio, dirs)
+    sid, cid = drafted(studio, a, BROKEN)
+    url = f"/api/apps/{a['id']}/scripts/{sid}"
+    studio("POST", f"{url}/run", {"test": True, "values": {"name": "T"}})
+    studio.fake.turns.append(answer(TWO, "The button is Finish."))
+    studio.say(a["id"], cid, "")
+    studio.pc.app = project_app(ps["play"]["path"])
+    return a, ps, url
+
+
+def passes(studio, ps, url):
+    studio.pc.app = project_app(ps["play"]["path"])
+    assert events(studio("POST", f"{url}/run", {"test": True, "values": {"name": "T"}})[1])[-1]["ok"]
+
+
+def test_a_run_of_a_deleted_script_proves_nothing_about_a_new_one_with_its_name(studio, dirs):  # noqa: F811
+    a, ps = app(studio, dirs)
+    sid, _ = drafted(studio, a, TWO)
+    url = f"/api/apps/{a['id']}/scripts/{sid}"
+    studio("POST", url, {"script": dict(TWO, description="again")})
+    passes(studio, ps, url)                                                 # revision 2 of the first Script
+    studio("DELETE", url)
+    assert drafted(studio, a, BROKEN)[0] == sid
+    chat = studio("GET", f"{url}/chats")[1]["chats"][0]["id"]
+    studio.pc.app = project_app(ps["play"]["path"])
+    studio("POST", f"{url}/run", {"test": True, "values": {"name": "T"}})
+    studio.fake.turns.append(answer(dict(TWO, description="repaired"), "Fixed."))
+    studio.say(a["id"], chat, "")
+    view = studio("GET", url)[1]
+    assert view["revision"] == 2 and view["needs_passing_run"] is True
+    code, err = studio("POST", f"{url}/publish", {})
+    assert code == 400 and "passing run" in err["error"]
+    passes(studio, ps, url)
+    assert studio("POST", f"{url}/publish", {})[1]["published"] == 2
+
+
+def test_rolling_back_to_an_unproven_repair_does_not_prove_it(studio, dirs):  # noqa: F811
+    a, ps, url = repaired(studio, dirs)
+    assert studio("POST", f"{url}/rollback", {"revision": 2})[1]["revision"] == 3
+    assert studio("GET", url)[1]["needs_passing_run"] is True
+    code, err = studio("POST", f"{url}/publish", {})
+    assert code == 400 and "passing run" in err["error"]
+    passes(studio, ps, url)
+    assert studio("POST", f"{url}/publish", {})[0] == 200
+    assert studio("POST", f"{url}/rollback", {"revision": 2})[1]["revision"] == 4        # proven by now: the same content
+    assert studio("POST", f"{url}/publish", {})[1]["published"] == 4
+
+
 def test_repair_with_agent_opens_a_script_chat_seeded_with_the_failure(studio, dirs):  # noqa: F811
     a, ps = app(studio, dirs)
     sid = studio("POST", f"/api/apps/{a['id']}/scripts", {"script": BROKEN})[1]["id"]

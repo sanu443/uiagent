@@ -10,8 +10,10 @@ repaired Script stays a draft until a run passes.
   with an empty message sends it (`take_pending`). A failed Test run seeds the Script's most recent chat by itself
   (`chat_for`); "Repair with agent" (`POST .../runs/<rid>/repair`) seeds a new one, or is refused when this PC has no
   App Model (`has_model`): the agent would have nothing to repair from.
-- A revision the agent makes in a repair chat carries `repair` (`revision_extra`). `needs_run(a, sid)`: the current
-  draft is such a revision and no run of it passed on this PC; `check_publish` refuses to publish such a revision.
+- A revision the agent makes in a repair chat carries `repair` (`revision_extra`), and so does a rollback to it.
+  `needs_run(a, sid)`: the current draft is such a revision and no run with the same content (`scripts.content`, in the run
+  record) passed on this PC; `check_publish` refuses to publish such a revision. The revision's number proves nothing:
+  run records outlive a deleted Script, and a new one may get its id.
   Once a run of a repair revision passes (`run_passed`), its chat's `repair` mark is cleared, so the chat's later
   revisions are ordinary drafts. Nothing is ever published by itself.
 """
@@ -101,7 +103,7 @@ def run_passed(a: dict, sid: str, rec: dict) -> None:
         chat = CH.get(a, rev["chat"]) if rev.get("repair") and rev.get("chat") else None
     except (KeyError, ValueError, PermissionError):
         return
-    if chat and chat.get("repair") == rev["repair"]:
+    if chat and chat.get("repair") == rev["repair"] and rec.get("content") == SS.content(rev["script"]):
         chat.pop("repair", None)
         CH.save(a, chat)
 
@@ -114,14 +116,18 @@ def revision_extra(chat: dict) -> dict:
     return {"repair": chat["repair"]} if chat.get("repair") else {}
 
 
-def _passed(a: dict, sid: str, n) -> bool:
-    return any(r.get("ok") and r.get("revision") == n for r in R.list_runs(a, sid))
+def _unproven(a: dict, sid: str, n) -> bool:
+    """Revision n is an agent's repair and what it holds never passed a run."""
+    rev = SS.revision(a, sid, n)
+    if not rev.get("repair"):
+        return False
+    content = SS.content(rev["script"])
+    return not any(r.get("ok") and r.get("content") == content for r in R.list_runs(a, sid))
 
 
 def needs_run(a: dict, sid: str) -> bool:
-    view = SS.get(a, sid)
-    n = view["revision"]
-    return bool(n and SS.revision(a, sid, n).get("repair") and not _passed(a, sid, n))
+    n = SS.get(a, sid)["revision"]
+    return bool(n and _unproven(a, sid, n))
 
 
 def view(a: dict, v: dict) -> dict:
@@ -130,5 +136,5 @@ def view(a: dict, v: dict) -> dict:
 
 def check_publish(a: dict, sid: str, n=None) -> None:
     n = n if n not in (None, "") else SS.get(a, sid)["revision"]
-    if n and SS.revision(a, sid, n).get("repair") and not _passed(a, sid, int(n)):
+    if n and _unproven(a, sid, n):
         raise ValueError(f"revision {n} is the agent's repair: it needs a passing run before it can be published")

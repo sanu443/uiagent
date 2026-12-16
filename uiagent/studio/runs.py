@@ -209,6 +209,7 @@ class Recorder:
             rid = f"{stamp}-{ms:04d}" if ms > 999 else f"{stamp}-{ms:03d}"
         self.rec = {"id": rid, "at": time.strftime("%Y-%m-%d %H:%M:%S"), "script": sid,
                     "title": prep["script"]["title"], "revision": prep["revision"], "published": prep["published"],
+                    "content": SS.content(prep["script"]),
                     "set": prep["set"], "values": prep["values"], "project": prep.get("project"),
                     "test": bool(prep.get("test")), "started_app": False,
                     "ok": False, "failed_step": None, "seconds": 0, "steps": []}

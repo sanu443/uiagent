@@ -420,8 +420,9 @@ Test run. Run, ▶ and the Operator's Run view run normally (no `test`).
   setting of the Script's last chat (`repair.like_last_chat`; `{provider}` in the body, `script repair --provider`,
   chooses another one; without an earlier chat: the settings). When this PC has no App Model (no
   `index.md`, `graph.json`, `knowledge.json` or Capability), 409 `{needs_app_model: true}` with the reason, and no chat.
-- **Stays a draft**: a revision the agent makes in such a chat carries `repair`. Until a run of that revision passes
-  on this PC, `GET .../scripts/<sid>` says `needs_passing_run: true` (shown in Revisions) and Publish of it is
+- **Stays a draft**: a revision the agent makes in such a chat carries `repair`, and a rollback to it does too. Until a
+  run of the same content passes on this PC (a run record keeps `content`, a hash of what ran; the number alone
+  proves nothing, since records outlive a deleted Script), `GET .../scripts/<sid>` says `needs_passing_run: true` (shown in Revisions) and Publish of it is
   refused (400). Nothing is published by itself. Once a run of it passes, the chat's `repair` mark is cleared
   (`repair.run_passed`), so the chat's later revisions are ordinary drafts.
 
