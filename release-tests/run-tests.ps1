@@ -28,8 +28,17 @@ param(
 )
 $ErrorActionPreference = "Stop"
 $Here = $PSScriptRoot
-if (-not $Here) { $Here = (Get-Location).Path }       # run as a script block (GUIDE.md, when scripts may not run)
+if (-not $Here) {                                       # run as a script block (GUIDE.md, when scripts may not run)
+    $Here = (Get-Location).Path
+    if (Test-Path -LiteralPath (Join-Path $Here "uiagent-tests")) { $Here = Join-Path $Here "uiagent-tests" }
+}
 $RunStart = Get-Date
+if ($PSVersionTable.PSVersion.Major -lt 6) {
+    # Started from PowerShell 7, Windows PowerShell inherits PS 7's module path and then can't load its own modules
+    # (Get-CimInstance ...). This process only: its own default path.
+    $env:PSModulePath = (@("$([Environment]::GetFolderPath('MyDocuments'))\WindowsPowerShell\Modules",
+        "$env:ProgramFiles\WindowsPowerShell\Modules", "$env:SystemRoot\System32\WindowsPowerShell\v1.0\Modules") -join ";")
+}
 $Utf8 = New-Object System.Text.UTF8Encoding($false)
 try { [Console]::OutputEncoding = $Utf8 } catch { }
 
@@ -191,7 +200,7 @@ function Invoke-U([string[]]$argv, [int]$timeout = 120, [string]$stdin = $null) 
     $psi.StandardOutputEncoding = $Utf8; $psi.StandardErrorEncoding = $Utf8
     $psi.CreateNoWindow = $true
     $p = [System.Diagnostics.Process]::Start($psi)
-    $script:Ours[$p.Id] = $true
+    Remember-Pid $p.Id
     if ($stdin) { $p.StandardInput.Write($stdin) }
     $p.StandardInput.Close()
     $o = $p.StandardOutput.ReadToEndAsync(); $e = $p.StandardError.ReadToEndAsync()
@@ -208,7 +217,7 @@ function Start-U([string[]]$argv, [string]$stdout) {
     # Start the exe and go on (the witness): its output goes to a file.
     $p = Start-Process -FilePath $script:U -ArgumentList (Join-Args $argv) -NoNewWindow -PassThru `
         -RedirectStandardOutput $stdout -RedirectStandardError ($stdout + ".err")
-    $script:Ours[$p.Id] = $true
+    Remember-Pid $p.Id
     return $p
 }
 
@@ -227,39 +236,53 @@ function Stop-Witness($w, [int]$seconds = 20) {
 
 $script:Ours = @{}          # pids this run started or was told about (the apps' pids from uiagent)
 
-function Get-Procs { return @(Get-CimInstance Win32_Process -Property ProcessId, ParentProcessId, CreationDate, ExecutablePath, Name) }
+function Get-Procs {
+    $me = (Get-Process -Id $PID).SessionId
+    return @(Get-CimInstance Win32_Process -Property ProcessId, ParentProcessId, CreationDate, ExecutablePath, Name, SessionId |
+             Where-Object { $_.SessionId -eq $me })
+}
+
+function Remember-Pid([int]$id) {
+    # A pid is this run's only together with its start time: an ended process's pid can be given to another one.
+    try { $script:Ours[$id] = (Get-Process -Id $id -ErrorAction Stop).StartTime } catch { }
+}
+
+function Same-Start($a, $b) { return $a -and $b -and [math]::Abs(($a - $b).TotalSeconds) -lt 1 }
 
 function Find-Ours {
-    # Processes of this run: started after it began and either known, or from our copy of the exe, or descended from those.
-    $all = Get-Procs
+    # Processes of this run: in this session, started after it began, and either known (same pid and start time), or from our
+    # copy of the exe, or started by one of those after it (a child starts after its parent; an older one only has its pid).
     $since = $RunStart.AddSeconds(-1)
-    $young = @($all | Where-Object { $_.CreationDate -and $_.CreationDate -ge $since -and $_.ProcessId -ne $PID })
+    $young = @(Get-Procs | Where-Object { $_.CreationDate -and $_.CreationDate -ge $since -and $_.ProcessId -ne $PID })
     $mine = @{}
     foreach ($p in $young) {
-        if ($script:Ours.ContainsKey([int]$p.ProcessId) -or ($p.ExecutablePath -and $p.ExecutablePath -eq $script:U)) {
-            $mine[[int]$p.ProcessId] = $p
-        }
+        $id = [int]$p.ProcessId
+        if (($script:Ours.ContainsKey($id) -and (Same-Start $script:Ours[$id] $p.CreationDate)) -or
+            ($p.ExecutablePath -and $p.ExecutablePath -eq $script:U)) { $mine[$id] = $p }
     }
     do {
         $more = $false
         foreach ($p in $young) {
-            if (-not $mine.ContainsKey([int]$p.ProcessId) -and $mine.ContainsKey([int]$p.ParentProcessId)) {
-                $mine[[int]$p.ProcessId] = $p; $more = $true
-            }
+            $parent = [int]$p.ParentProcessId
+            if (-not $mine.ContainsKey([int]$p.ProcessId) -and $mine.ContainsKey($parent) -and
+                $p.CreationDate -ge $mine[$parent].CreationDate) { $mine[[int]$p.ProcessId] = $p; $more = $true }
         }
     } while ($more)
     return @($mine.Values)
 }
 
 function Stop-Tree([int]$id) {
+    # One process this run started, and what it started after it.
     $all = Get-Procs
-    $kill = @($id); $i = 0
+    $top = @($all | Where-Object { $_.ProcessId -eq $id })
+    if (-not $top.Count) { return }
+    $kill = @($top[0]); $i = 0
     while ($i -lt $kill.Count) {
-        $kill += @($all | Where-Object { $_.ParentProcessId -eq $kill[$i] -and $_.CreationDate -ge $RunStart.AddSeconds(-1) } |
-                   ForEach-Object { [int]$_.ProcessId })
+        $k = $kill[$i]
+        $kill += @($all | Where-Object { $_.ParentProcessId -eq $k.ProcessId -and $_.CreationDate -ge $k.CreationDate })
         $i++
     }
-    foreach ($k in $kill) { Stop-Process -Id $k -Force -ErrorAction SilentlyContinue }
+    foreach ($k in $kill) { Stop-Process -Id ([int]$k.ProcessId) -Force -ErrorAction SilentlyContinue }
 }
 
 function Stop-Ours([string]$processName = "") {
@@ -291,13 +314,19 @@ function Close-App($a, [string]$session = "") {
 
 # ---------------------------------------------------------------- the user's folders an app writes to anyway
 
+function Get-Sha256([string]$path) {
+    $sha = [Security.Cryptography.SHA256]::Create()
+    $fs = [IO.File]::Open($path, [IO.FileMode]::Open, [IO.FileAccess]::Read, [IO.FileShare]::ReadWrite)
+    try { return (($sha.ComputeHash($fs) | ForEach-Object { $_.ToString("x2") }) -join "") } finally { $fs.Dispose(); $sha.Dispose() }
+}
+
 function List-Files([string]$dir, [bool]$hash) {
     $m = @{}
     if (-not (Test-Path -LiteralPath $dir)) { return $m }
     foreach ($f in @(Get-ChildItem -LiteralPath $dir -Recurse -File -Force -ErrorAction SilentlyContinue)) {
         $k = $f.FullName.Substring($dir.Length)
         if ($hash) {
-            try { $h = (Get-FileHash -LiteralPath $f.FullName -Algorithm SHA256).Hash } catch { $h = "locked" }
+            try { $h = Get-Sha256 $f.FullName } catch { $h = "locked" }
             $m[$k] = "$($f.Length)|$h"
         } else { $m[$k] = "$($f.Length)|$($f.LastWriteTimeUtc.Ticks)" }
     }
@@ -423,7 +452,8 @@ function Set-NotepadFlavor($a, [bool]$modern) {
     $a.write = "set_value"
     if ($modern) {
         $a.editor = 'document "Text editor"'; $a.editorClass = "RichEditD2DPT"; $a.content = "value"
-        $a.newTab = @(@{ action = "click"; target = 'button#AddButton' }, @{ wait = 'tabitem[name^="Untitled"]' })
+        # For about 0.5 s after a new tab the tree still shows the old tab's editor, and text typed then goes there: pause.
+        $a.newTab = @(@{ action = "click"; target = 'button#AddButton' }, @{ wait = 'tabitem[name^="Untitled"]' }, @{ pause = 2 })
         $a.saveOpen = @(@{ action = "click"; target = 'menuitem#File' }, @{ action = "click"; target = 'menuitem "Save as"' })
         $a.dialog = "Save as"; $a.menu = $null
     } else {
@@ -519,6 +549,7 @@ function Assert-Seen($a, $w, [object[]]$stages) {
 function Stage-Editor($a, [string]$say, [string]$text) { return @{ kind = "editor"; say = $say; text = $text } }
 
 function Stage-Saved($a, [string]$file) {
+    $script:Known.Add([IO.Path]::GetFileName($file))       # a title with it may be shown; Hide-Private hides its folder
     return @{ kind = "saved"; text = [IO.Path]::GetFileNameWithoutExtension($file)
               say = "a window titled with the saved file's name ($([IO.Path]::GetFileName($file)))" }
 }
@@ -540,6 +571,7 @@ function Call-Steps($a, [string]$session, [string]$text, [string]$file) {
         @{ action = "click"; target = "window `"$($a.dialog)`" >> button `"Save`"" },
         @{ wait = "window `"$($a.dialog)`""; state = "gone" })
     foreach ($s in $steps) {
+        if ($s.ContainsKey("pause")) { Start-Sleep -Seconds $s.pause; continue }
         if ($s.ContainsKey("wait")) {
             $argv = @("call", "ui_wait", "--session", $session, "--target", $s.wait, "--timeout", "20")
             if ($s.ContainsKey("state")) { $argv += @("--state", $s.state) }
@@ -556,6 +588,7 @@ function Call-Steps($a, [string]$session, [string]$text, [string]$file) {
 function Script-Steps($a, [bool]$broken) {
     $steps = @()
     foreach ($s in $a.newTab) {
+        if ($s.ContainsKey("pause")) { continue }               # the Script writes with set_value, which the Runner repeats
         if ($s.ContainsKey("wait")) { $steps += @{ do = "wait"; target = $s.wait } }
         else { $steps += @{ do = $s.action; target = $s.target; say = "Open a new tab" } }
     }
@@ -604,7 +637,7 @@ function Test-Editor($a) {
         $m = [regex]::Match($r.out, '"pid":\s*(\d+)')
         Check $m.Success "ui_start names the app's pid" $r.out
         $script:pidOf = [int]$m.Groups[1].Value
-        $script:Ours[$script:pidOf] = $true
+        Remember-Pid $script:pidOf
         $p = "$($script:pidOf)"
         $t = Invoke-U @("tree", "--pid", $p, "--background", "--wait", "20") 90
         Check ($t.code -eq 0) "tree --pid exits 0" "exit $($t.code): $($t.err.Trim())"
@@ -713,7 +746,7 @@ function Test-Mcp($a, [string]$text, [string]$log) {
     $psi.RedirectStandardInput = $true; $psi.RedirectStandardOutput = $true; $psi.RedirectStandardError = $true
     $psi.StandardOutputEncoding = $Utf8; $psi.StandardErrorEncoding = $Utf8
     $p = [System.Diagnostics.Process]::Start($psi)
-    $script:Ours[$p.Id] = $true
+    Remember-Pid $p.Id
     $errTask = $p.StandardError.ReadToEndAsync()
     $in = New-Object System.IO.StreamWriter($p.StandardInput.BaseStream, $Utf8)
     $in.AutoFlush = $true
@@ -760,8 +793,9 @@ function Test-Mcp($a, [string]$text, [string]$log) {
         $m = [regex]::Match($started, '"pid":\s*(\d+)')
         Check $m.Success "ui_start names the pid" $started
         $appPid = [int]$m.Groups[1].Value
-        $script:Ours[$appPid] = $true
+        Remember-Pid $appPid
         foreach ($s in $a.newTab) {
+            if ($s.ContainsKey("pause")) { Start-Sleep -Seconds $s.pause; continue }
             if ($s.ContainsKey("wait")) { & $tool "ui_wait" ([ordered]@{ target = $s.wait; timeout = 20 }) | Out-Null }
             else { & $tool "ui_act" ([ordered]@{ action = $s.action; target = $s.target }) | Out-Null }
         }
@@ -917,7 +951,7 @@ $script:Transcript = New-Object System.Collections.Generic.List[string]
 # A copy of the exe: every process from this file is this run's, and nothing else uses it.
 $script:U = Join-Path $script:Work "uiagent.exe"
 Copy-Item -LiteralPath $Exe -Destination $script:U -Force
-$sha = (Get-FileHash -LiteralPath $script:U -Algorithm SHA256).Hash.ToLower()
+$sha = Get-Sha256 $script:U
 
 # This process's environment, which every command inherits: uiagent's folders in this run's work folder, its own hidden
 # desktop and port, no variable of the user's uiagent setup (but the PC's input policy cap).

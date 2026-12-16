@@ -39,6 +39,7 @@ remotely, so it builds and publishes itself; no CI is involved.
 |---|---|
 | `uiagent.exe` | `build-exe.ps1` (PyInstaller one-file): uiagent, Studio, pywinauto, the UIA bridge, and `workspace/apps` (so `uiagent.exe test <app>/<script>` finds the Scripts of that commit). The commit is baked in (`uiagent/_buildinfo.py`, generated and deleted by the build, never committed; `frozen.build_info`), and `uiagent.exe --version` prints it |
 | `AGENT_MANUAL.md` | hand-written, committed at the repo root; changes in the same commit as the behavior it describes. Its reader has only this file and the exe, so it never points into the repo, and it names no app that only the work PC has (`tests/unit/test_manual.py`) |
+| `uiagent-tests.zip` | `build-release-tests.ps1`: the release tests, a PowerShell runner and its guide for the agent; the work PC runs it on the downloaded exe and sends back its report ([release-tests.md](release-tests.md)). Published by the release script from ticket 11 of exe-blackbox-tests on |
 | `SHA256SUMS.txt` | `publish-release.ps1` |
 
 Copilot CLI is not in a release yet. How it can come with uiagent (license, download vs embedding, its config and updates,
@@ -59,6 +60,11 @@ sign-in for personal, EMU, GHE.com and GHE Server accounts, corporate blocks and
 
 Needs `gh` signed in with push rights (`gh auth status`). The URLs give 404 for the few seconds between
 delete and create.
+
+## Release tests
+
+The deterministic check of an exe on a PC's own apps, with no LLM and no person: [release-tests.md](release-tests.md).
+The acceptance test below is the other kind: a new agent has to manage with the manual.
 
 ## Acceptance test
 
