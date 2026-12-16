@@ -17,6 +17,8 @@ args = sys.argv[1:]
 stdin = sys.stdin.read() if "--with-token" in args else ""
 with open(here / "calls.txt", "a") as f:
     f.write(" ".join(args) + "|" + stdin.strip() + "\\n")
+if args == ["--version"]:
+    print("GitHub Copilot CLI 1.2.3. Run 'copilot update' to check for updates.")
 if args[-2:] == ["auth", "status"]:
     print('{"loggedIn": true, "email": "a@b.c", "subscriptionType": "max", "authMethod": "claude.ai"}')
 if (here / "refuse").exists():
@@ -33,7 +35,7 @@ def clis(dirs, monkeypatch):  # noqa: F811
     for name in ("claude", "copilot"):
         (bin_ / f"{name}.cmd").write_text(f'@"{sys.executable}" -I "{bin_ / "fake.py"}" %*\n')
     monkeypatch.setattr(P, "exe", lambda name: str(bin_ / f"{name}.cmd"))
-    monkeypatch.setenv("COPILOT_HOME", str(dirs / "copilot-home"))
+    monkeypatch.setenv("UIAGENT_COPILOT", str(bin_ / "copilot.cmd"))
     for k in ("COPILOT_GITHUB_TOKEN", "GH_TOKEN", "GITHUB_TOKEN"):
         monkeypatch.delenv(k, raising=False)
     calls = bin_ / "calls.txt"
@@ -58,7 +60,7 @@ def test_models(cli, clis):  # noqa: F811
 
 def test_login_opens_the_cli_s_console_on_the_user_s_desktop(cli, clis, monkeypatch):  # noqa: F811
     started = []
-    monkeypatch.setattr(P, "start_console", started.append)
+    monkeypatch.setattr(P, "start_console", lambda args, env=None: started.append(args))
     code, out, _ = cli("provider", "login", "copilot", "--host", "https://org.ghe.com")
     assert code == 0 and "console" in out and "provider status copilot --deep" in out
     assert started == [[str(clis.bin / "copilot.cmd"), "login", "--host", "https://org.ghe.com"]]
@@ -101,3 +103,54 @@ def test_a_token_given_as_an_argument_or_missing_is_refused(cli, clis, monkeypat
     assert "no token" in cli.json("provider", "token", "copilot")[1]["error"]
     assert "MY_PAT" in cli.json("provider", "token", "copilot", "--env", "MY_PAT")[1]["error"]
     assert clis() == []
+
+
+def test_status_names_which_copilot_runs_and_its_version(cli, clis):  # noqa: F811
+    code, data = cli.json("provider", "status", "copilot")
+    st = data["providers"]["copilot"]
+    assert code == 0 and st["source"] == "UIAGENT_COPILOT" and st["version"] == "1.2.3"
+    assert st["path"] == str(clis.bin / "copilot.cmd")
+    out = cli("provider", "status", "copilot")[1]
+    assert "1.2.3" in out and "UIAGENT_COPILOT" in out
+
+
+@pytest.fixture
+def nothing(cli, dirs, monkeypatch):  # noqa: F811
+    """No Copilot CLI anywhere."""
+    monkeypatch.delenv("UIAGENT_COPILOT", raising=False)
+    monkeypatch.setenv("PATH", str(dirs / "empty"))
+    return cli
+
+
+def test_without_copilot_status_says_how_to_get_it_and_the_commands_that_need_it_exit_1(nothing):
+    code, data = nothing.json("provider", "status", "copilot")
+    st = data["providers"]["copilot"]
+    assert code == 0 and st["installed"] is False and "provider install copilot" in st["detail"]
+    assert "provider install copilot" in nothing("provider", "status", "copilot")[1]
+    for args in (["provider", "models", "copilot"], ["provider", "login", "copilot"], ["provider", "status", "copilot", "--deep"]):
+        code, data = nothing.json(*args)
+        said = data.get("error") or data["providers"]["copilot"]["detail"]
+        assert "provider install copilot" in said and "--from" in said, args
+        assert code == (0 if "status" in args else 1), args
+
+
+def test_install_from_a_zip(nothing, dirs, monkeypatch):  # noqa: F811
+    import hashlib
+    import zipfile
+    from uiagent import copilotcli as C
+    good, bad = dirs / "good.zip", dirs / "bad.zip"
+    for z, body in ((good, b"MZ fake"), (bad, b"MZ other")):
+        with zipfile.ZipFile(z, "w") as f:
+            f.writestr("copilot.exe", body)
+    monkeypatch.setattr(C, "PIN", {**C.PIN, "version": "9.9.9", "zip_sha256": hashlib.sha256(good.read_bytes()).hexdigest(),
+                                    "exe_sha256": hashlib.sha256(b"MZ fake").hexdigest()})
+    monkeypatch.setattr(C, "_warm_up", lambda cli: 0.5)
+    code, data = nothing.json("provider", "install", "copilot", "--from", str(bad))
+    assert code == 1 and "SHA-256" in data["error"]
+    code, data = nothing.json("provider", "install", "copilot", "--from", str(good))
+    assert code == 0 and data["source"] == "uiagent" and data["version"] == "9.9.9"
+    assert data["path"] == str(dirs / "studio" / "copilot" / "9.9.9" / "copilot.exe")
+    st = nothing.json("provider", "status", "copilot")[1]["providers"]["copilot"]
+    assert st["source"] == "uiagent" and st["version"] == "9.9.9"
+    code, out, _ = nothing("provider", "install", "copilot")             # there already: no download
+    assert code == 0 and "9.9.9" in out

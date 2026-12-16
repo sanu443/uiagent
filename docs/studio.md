@@ -142,7 +142,7 @@ Windows credential store; Studio only starts the CLI's login and reads its statu
 |---|---|---|
 | Process | `copilot --acp` (Agent Client Protocol, JSON-RPC on stdio), one per chat | `claude -p --input-format stream-json --output-format stream-json` |
 | Sign in | "Sign in with browser" runs `copilot login [--host]` in a console; or a fine-grained PAT ("Copilot Requests" permission) through `copilot login --with-token` | "Sign in" runs `claude auth login` in a console |
-| Status | `~/.copilot/config.json` `lastLoggedInUser`; **Test connection** opens a real ACP session | `claude auth status` (JSON) |
+| Status | which CLI runs and its version ([copilot-cli.md](copilot-cli.md)); `config.json` `lastLoggedInUser` in uiagent's own `COPILOT_HOME` (the user's `~/.copilot` with `copilot_signin=shared`); **Test connection** opens a real ACP session | `claude auth status` (JSON) |
 | Enterprise | github.com seats (Business/Enterprise) need nothing. GHE.com data residency: set the host `https://<org>.ghe.com`; Studio passes it as `--host` and `COPILOT_GH_HOST`. Models and policies come from the org (session/new lists only allowed models) | Whatever Claude Code is configured with (claude.ai plan, Console API key, Bedrock/Vertex via its own settings) |
 | Models | from `session/new` (`/api/providers/copilot/models`), set with `session/set_config_option` | `sonnet`, `opus`, `haiku` aliases |
 | System prompt | none in ACP: sent once, wrapped in `<studio-instructions>`, with the first message | `--append-system-prompt` |
@@ -587,7 +587,7 @@ clicked or asked before the user's OK**.
 | `%LOCALAPPDATA%\uiagent\studio\engine.json`, `engine.lock`, `engine.log` | the running engine's address, its lock, the output of the last one a command started (`studio/engine.py`) |
 | `%LOCALAPPDATA%\uiagent\studio\approvals\<app>\<chat>\<rid>.json` | a chat's approval requests `{id, tool, action, label, value, text, status}` (`explore/gate.py`) |
 | `%LOCALAPPDATA%\uiagent\studio\projects\<app>.json` | the app's Projects `{projects: [{id, name, path, playground, created}]}` (`studio/projects.py`); paths are this PC's |
-| `%LOCALAPPDATA%\uiagent\studio\settings.json` | default provider and model, Copilot host, tools for new chats, sidebar side (left by default), `chat_context_chars` (when chats are condensed), `docs_root` (the one documentation folder of all apps) |
+| `%LOCALAPPDATA%\uiagent\studio\settings.json` | default provider and model, Copilot host, `copilot_path` and `copilot_signin` ([copilot-cli.md](copilot-cli.md)), tools for new chats, sidebar side (left by default), `chat_context_chars` (when chats are condensed), `docs_root` (the one documentation folder of all apps) |
 | `<App Model>/scripts/<id>/script.json` | a Script (step list, the current draft) (`studio/scripts.py`) |
 | `<App Model>/scripts/<id>/sets/<key>.json`, `sets.json` | its Author Parameter files `{name, values}` and the Author's default `{default: key}` |
 | `%LOCALAPPDATA%\uiagent\studio\scripts\<app>\<id>\sets\`, `sets.json` | this PC's Operator Parameter files and the PC's default `{default: "<scope>/<key>"}` (never touched by a republish or import) |

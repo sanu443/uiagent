@@ -13,6 +13,7 @@ The CLI signs in by itself (ADR 0002); no key passes through uiagent. Store and 
 from __future__ import annotations
 
 import json
+import os
 import shutil
 import subprocess
 
@@ -38,9 +39,10 @@ def prompt(app: dict) -> str:
             + (f" (executable {exe})" if exe else "") + ". Answer with the JSON object only.")
 
 
-def _run(argv, stdin: str, timeout: float = 900) -> str:
+def _run(argv, stdin: str, timeout: float = 900, env: dict = None) -> str:
     p = subprocess.run(argv, input=stdin, capture_output=True, text=True, encoding="utf-8", errors="replace",
-                       timeout=timeout, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+                       timeout=timeout, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+                       env={**os.environ, **env} if env else None)
     if p.returncode and not p.stdout.strip():
         raise RuntimeError(f"{argv[0]} exited {p.returncode}: {p.stderr.strip()[:300]}")
     return p.stdout
@@ -49,7 +51,12 @@ def _run(argv, stdin: str, timeout: float = 900) -> str:
 def cli_search(app: dict, run=_run) -> dict:
     """The provider CLI's web search. Claude Code when installed, else Copilot CLI."""
     from .llm import extract_json
-    claude, copilot = shutil.which("claude"), shutil.which("copilot")
+    from .. import copilotcli
+    claude = shutil.which("claude")
+    try:
+        copilot = None if claude else copilotcli.find()
+    except (copilotcli.Missing, copilotcli.Refused):
+        copilot = None
     if claude:
         argv = [claude, "-p", "--output-format", "json", "--no-session-persistence",
                 "--tools", "WebSearch,WebFetch", "--allowedTools", "WebSearch,WebFetch", "--system-prompt", SYSTEM]
@@ -58,10 +65,11 @@ def cli_search(app: dict, run=_run) -> dict:
             raise RuntimeError(f"claude CLI: {out.get('result') or out.get('subtype')}")
         return extract_json(out.get("result") or "")
     if copilot:
-        argv = [copilot, "-p", SYSTEM + "\n\n" + prompt(app), "--no-color", "--allow-tool", "web_fetch",
+        argv = [copilot.path, "-p", SYSTEM + "\n\n" + prompt(app), "--no-color", "--allow-tool", "web_fetch",
                 "--deny-tool", "shell", "--deny-tool", "write"]
-        return extract_json(run(argv, ""))
-    raise RuntimeError("no provider CLI for web research: install Claude Code (claude) or Copilot CLI (copilot)")
+        return extract_json(run(argv, "", env=copilot.env))
+    raise RuntimeError("no provider CLI for web research: install Claude Code (claude), or get Copilot CLI with "
+                       "`uiagent provider install copilot`")
 
 
 def research(folder, app: dict, web_search=None) -> dict:
