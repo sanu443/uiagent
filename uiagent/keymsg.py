@@ -1,4 +1,4 @@
-"""Headless typing: text and keys posted as window messages to a control's window, no physical keyboard.
+"""Typing without the real keyboard: text and keys posted as window messages to a control's window, no physical keyboard.
 
     type_into(node, "Ana\\tSales\\n", select=...)  -> "wm_char"
     keys(hwnd, "f12")                              # the friendly key spec of `inputs`, single keys only

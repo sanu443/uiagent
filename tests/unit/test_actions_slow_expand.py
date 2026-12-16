@@ -1,4 +1,4 @@
-"""A menu whose UIA Expand call blocks longer than uiagent's call timeout still opens headlessly.
+"""A menu whose UIA Expand call blocks longer than uiagent's call timeout still opens without input.
 
 Found on Windows 11 Notepad (WinUI 3 `MenuBarItem`, 2026-12-16): ExpandCollapse.Expand returns only after about
 2 s, when the flyout is open. uiagent stopped waiting at 1 s, took that for a failure and asked for the keyboard
@@ -26,11 +26,11 @@ def _patch(monkeypatch, menu):
     monkeypatch.setattr(A, "_expanded_now", lambda n: menu.state == 1)
 
 
-def test_a_slow_expand_opens_the_drawn_menu_headlessly(monkeypatch):
+def test_a_slow_expand_opens_the_drawn_menu_without_input(monkeypatch):
     menu = SlowMenu(1.6)
     _patch(monkeypatch, menu)
     n = Node(role="menuitem", name="File", patterns=("expand",), expand="collapsed")
-    assert A.open_drawn_menu(n, "headless") == "expand"
+    assert A.open_drawn_menu(n, "no-input") == "expand"
     assert menu.calls == 1                                    # never asked twice (a second Expand may toggle)
 
 
@@ -41,9 +41,9 @@ def _menubar_item():
     return item
 
 
-def test_a_script_step_opens_a_drawn_menu_bar_item_headlessly(monkeypatch):
+def test_a_script_step_opens_a_drawn_menu_bar_item_without_input(monkeypatch):
     """A Script's click/expand on a menu-bar item of an app with no native menu (WinUI, WPF) takes the same
-    headless path as the MCP Session (`open_drawn_menu`), not the keyboard one."""
+    no-input path as the MCP Session (`open_drawn_menu`), not the keyboard one."""
     from uiagent import nativemenu
     from uiagent.explore.backend import PywinautoBackend
     seen = []
@@ -52,7 +52,7 @@ def test_a_script_step_opens_a_drawn_menu_bar_item_headlessly(monkeypatch):
     b = object.__new__(PywinautoBackend)
     for action in ("invoke", "expand"):
         b.act(_menubar_item(), action)
-    assert seen == [("File", "headless"), ("File", "headless")]
+    assert seen == [("File", "no-input"), ("File", "no-input")]
 
 
 def test_a_script_step_leaves_a_native_menu_bar_item_alone(monkeypatch):
@@ -69,4 +69,4 @@ def test_a_fast_expand_still_returns_at_once(monkeypatch):
     _patch(monkeypatch, menu)
     n = Node(role="menuitem", name="File", patterns=("expand",), expand="collapsed")
     t = time.time()
-    assert A.open_submenu(n, "headless") == "expand" and time.time() - t < 0.5
+    assert A.open_submenu(n, "no-input") == "expand" and time.time() - t < 0.5

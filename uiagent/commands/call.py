@@ -17,6 +17,7 @@ from typing import Optional
 
 from . import Failed, Question
 from .explore import first
+from .. import actions as A
 from .. import background as B
 from .. import registered as RG
 from .. import sessions as S
@@ -53,12 +54,22 @@ def _json(text: str):
         raise argparse.ArgumentTypeError(f"not JSON ({e}); in PowerShell use --args @file.json: {text[:80]}") from None
 
 
+def _policy(text: str) -> str:
+    """The policy's name of today, so that `choices` takes the old one; one nobody knows is left for `choices` to refuse."""
+    try:
+        return A.policy_name(text)
+    except A.PolicyRefused:
+        return text
+
+
 def _option(kind: dict) -> dict:
     t = kind.get("type")
     if t == "boolean":
         return {"action": argparse.BooleanOptionalAction}
     if t in ("array", "object"):
         return {"type": _json, "metavar": "JSON"}
+    if kind.get("enum") == list(A.POLICIES):
+        return {"type": _policy, "choices": kind["enum"]}
     out = {"type": {"integer": int, "number": float}.get(t, str)}
     return {**out, "choices": kind["enum"]} if "enum" in kind else {**out, "metavar": (t or "value").upper()}
 

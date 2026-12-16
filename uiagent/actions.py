@@ -5,7 +5,7 @@ input policy allows it, keyboard or mouse. Every function returns the method tha
 actually worked so callers and recipes can see when an action was not silent.
 
 Input policy, from least to most intrusive:
-  "headless": UIA patterns and window messages only (default).
+  "no-input": UIA patterns and window messages only (default). Its old name "headless" is still read.
   "keyboard": may bring the target window to the front and send keystrokes.
   "mouse":    may also click at an element's centre (taken from the UIA tree,
               never from a screenshot). Off unless explicitly enabled.
@@ -21,7 +21,7 @@ import comtypes
 from . import _uia, inputs
 from .model import Node
 
-POLICIES = ("headless", "keyboard", "mouse")
+POLICIES = ("no-input", "keyboard", "mouse")
 
 
 class ActionError(RuntimeError):
@@ -32,29 +32,61 @@ class PolicyRefused(ActionError, PermissionError):
     """The input policy (or this PC's cap) refused the action before anything touched the app."""
 
 
+def policy_name(value) -> str:
+    """The input policy `value` names, as it is shown: any case, and `headless` (the old name) for `no-input`. Every reader
+    of a policy goes through here. PolicyRefused when nobody knows it."""
+    name = str(value).strip().lower()
+    name = "no-input" if name == "headless" else name
+    if name not in POLICIES:
+        raise PolicyRefused(f"unknown input policy {value!r}; one of: {', '.join(POLICIES)}")
+    return name
+
+
+def lower_cap(*caps: str) -> str:
+    """The strictest of some UIAGENT_MAX_POLICY values, as it was written; "" when none is set. One that nobody knows
+    counts as the strictest: a typing error must not allow the mouse."""
+    def rank(cap):
+        try:
+            return POLICIES.index(policy_name(cap))
+        except PolicyRefused:
+            return -1
+    return min((c.strip() for c in caps if c.strip()), key=rank, default="")
+
+
 def allows(policy: str, level: str) -> bool:
-    return POLICIES.index(policy) >= POLICIES.index(level)
+    return POLICIES.index(policy_name(policy)) >= POLICIES.index(level)
+
+
+NO_INPUT_WAY = "Use a way that needs no input (UIA patterns; type/keys post window messages)"
 
 
 def check_cap(policy: str) -> str:
-    """`policy`, unless it is above this PC's cap (env UIAGENT_MAX_POLICY) or on the hidden desktop: then ActionError, nothing touched."""
-    if policy in POLICIES and policy != "headless":
-        from . import background as B
-        if B.hidden():
-            raise PolicyRefused(f"input policy {policy!r} can't work on the hidden desktop: Windows gives the mouse and "
-                                "keyboard to the desktop on screen only. Use a headless way (UIA patterns; type/keys "
-                                "post window messages)")
-    cap = os.environ.get("UIAGENT_MAX_POLICY", "").strip().lower()
-    if cap in POLICIES and policy in POLICIES and not allows(cap, policy):
-        raise PolicyRefused(f"input policy {policy!r} is not allowed on this PC (UIAGENT_MAX_POLICY={cap}): "
-                          "use a headless way (UIA patterns; type/keys post window messages)")
+    """The name of `policy`, unless nobody knows it, it is above this PC's cap (env UIAGENT_MAX_POLICY) or it can't work
+    on the hidden desktop: then PolicyRefused, nothing touched."""
+    policy = policy_name(policy)
+    if policy == "no-input":
+        return policy
+    from . import background as B
+    if B.hidden():
+        raise PolicyRefused(f"input policy {policy!r} can't work on the hidden desktop: Windows gives the mouse and "
+                            f"keyboard to the desktop on screen only. {NO_INPUT_WAY}")
+    cap = os.environ.get("UIAGENT_MAX_POLICY", "").strip()
+    if cap:
+        try:
+            cap = policy_name(cap)
+        except PolicyRefused as e:
+            raise PolicyRefused(f"input policy {policy!r} is not allowed on this PC: UIAGENT_MAX_POLICY is set to an {e}. "
+                                f"Until that is corrected only no-input is allowed. {NO_INPUT_WAY}") from None
+        if not allows(cap, policy):
+            raise PolicyRefused(f"input policy {policy!r} is not allowed on this PC (UIAGENT_MAX_POLICY={cap}). "
+                                f"{NO_INPUT_WAY}")
     return policy
 
 
 def _need(policy: str, level: str, what: str):
     if not allows(policy, level):
-        raise PolicyRefused(f"{what} needs input policy '{level}' (current: '{policy}'): "
-                          f"no headless path exists for this element.")
+        raise PolicyRefused(f"{what} needs input policy '{level}' (current: '{policy_name(policy)}'): "
+                            f"this element offers no way without input.")
 
 
 def W(n: Node):
@@ -166,7 +198,7 @@ def _mnemonic(n: Node) -> str:
 
 
 def open_menubar_item(n: Node, policy: str) -> str:
-    """Show a menu-bar menu on screen (keyboard policy). Headless callers should use
+    """Show a menu-bar menu on screen (keyboard policy). Under no-input use
     the native menu channel (nativemenu) instead, which never shows the menu."""
     if n.expand == "expanded":
         return "already open"
@@ -186,7 +218,7 @@ def open_drawn_menu(n: Node, policy: str) -> str:
     (WPF: Expand, WinForms MenuStrip: Invoke); keys or mouse only if that fails and the policy allows them."""
     try:
         if "expand" in n.patterns:
-            return open_submenu(n, "headless")
+            return open_submenu(n, "no-input")
         if "invoke" in n.patterns:
             return _pattern_call("invoke", W(n).invoke)
     except (ActionError, comtypes.COMError, _uia.NoPatternInterfaceError):
@@ -217,7 +249,7 @@ def open_submenu(n: Node, policy: str) -> str:
     raise ActionError("could not open the submenu")
 
 
-def click(n: Node, timeout: float = 1.5, policy: str = "headless") -> str:
+def click(n: Node, timeout: float = 1.5, policy: str = "no-input") -> str:
     p = set(n.patterns)
     if is_menubar_item(n):
         return open_menubar_item(n, policy)
@@ -255,7 +287,7 @@ def click(n: Node, timeout: float = 1.5, policy: str = "headless") -> str:
                       + "). Try a keyboard shortcut, the native menu, or input policy 'mouse'.")
 
 
-def set_value(n: Node, text: str, policy: str = "headless") -> str:
+def set_value(n: Node, text: str, policy: str = "no-input") -> str:
     w = W(n)
     errors = []
     if "value" in n.patterns:
@@ -279,7 +311,7 @@ def set_value(n: Node, text: str, policy: str = "headless") -> str:
     return "input:keyboard"
 
 
-def toggle(n: Node, want: str | None = None, policy: str = "headless") -> str:
+def toggle(n: Node, want: str | None = None, policy: str = "no-input") -> str:
     if "toggle" not in n.patterns:
         return click(n, policy=policy)
     tp = W(n).iface_toggle
@@ -298,7 +330,7 @@ def toggle(n: Node, want: str | None = None, policy: str = "headless") -> str:
     raise ActionError(f"could not reach toggle state {want}")
 
 
-def expand(n: Node, open_: bool = True, policy: str = "headless") -> str:
+def expand(n: Node, open_: bool = True, policy: str = "no-input") -> str:
     if open_ and n.role == "menuitem":
         return open_menubar_item(n, policy) if is_menubar_item(n) else open_submenu(n, policy)
     if "expand" not in n.patterns:
@@ -314,20 +346,20 @@ def expand(n: Node, open_: bool = True, policy: str = "headless") -> str:
     return "expand" if open_ else "collapse"
 
 
-def select(n: Node, policy: str = "headless") -> str:
+def select(n: Node, policy: str = "no-input") -> str:
     if "select" not in n.patterns:
         return click(n, policy=policy)
     return _pattern_call("select", W(n).iface_selection_item.Select)
 
 
-def select_option(n: Node, option: str, policy: str = "headless") -> str:
+def select_option(n: Node, option: str, policy: str = "no-input") -> str:
     """Pick a combobox/list option by text, using pywinauto's ComboBox/ListBox logic."""
     w = W(n)
     if n.role == "combobox":
         if allows(policy, "mouse"):
             w.select(option)  # pywinauto's full routine (may fall back to click_input)
             return "pywinauto:combobox.select"
-        # headless subset of the same routine: expand, select the item by pattern, collapse
+        # no-input subset of the same routine: expand, select the item by pattern, collapse
         try:
             w.expand()
         except Exception:  # noqa: BLE001

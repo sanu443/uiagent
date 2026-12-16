@@ -7,7 +7,7 @@ Background: [../release.md](../release.md).
 
 ````
 You are fixing uiagent, a general-purpose agent that automates Windows desktop apps through their UI
-Automation (accessibility) tree: no screenshots, no coordinates, headless by default. You run on my home PC,
+Automation (accessibility) tree: no screenshots, no coordinates, no mouse or keyboard by default. You run on my home PC,
 in the uiagent repo. The app under test (Vector vFlash) exists only on my work PC. There, GitHub Copilot
 downloads the newest uiagent.exe and AGENT_MANUAL.md from the GitHub release `test-latest`, runs the test,
 and prints the report below. It never builds from source: the exe you publish is the thing under test.
@@ -29,7 +29,7 @@ WHAT THE REPORT IS
 
 YOUR TASK
 1. Orient. Read AGENTS.md (the router), uiagent/AGENTS.md, docs/release.md, and only what the failure
-   touches: docs/headless.md (logs, report), workspace/AGENTS.md and workspace/apps/vflash/ and
+   touches: docs/run-log.md (logs, report), workspace/AGENTS.md and workspace/apps/vflash/ and
    workspace/documentation/vflash/ (Scripts, app.json, notes.md) if they exist, the module the failure
    points to. Read the earlier entries in workspace/documentation/vflash/notes.md: if this failure came back
    after an earlier fix, that hypothesis was wrong; change approach.

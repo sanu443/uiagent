@@ -1,8 +1,8 @@
-"""Background mode: apps run and are driven on a hidden Win32 desktop, so the user's screen, focus and mouse are
+"""Background runs: apps run and are driven on a hidden Win32 desktop, so the user's screen, focus and mouse are
 never involved (docs/background.md).
 
 A process belongs to the desktop it was started on, its children inherit that, and UI Automation only sees the
-windows of the caller's own desktop. So background mode is: start uiagent itself again on the hidden desktop (`run`)
+windows of the caller's own desktop. So a background run is: start uiagent itself again on the hidden desktop (`run`)
 and do the normal thing there.
 
     run(args, desktop=None, tied=False)     `uiagent <args>` on that desktop (default: the hidden one), same stdio,

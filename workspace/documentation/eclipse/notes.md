@@ -1,7 +1,7 @@
 # Eclipse IDE: notes for Scripts
 
 Eclipse Platform 4.42.0 (with JDT) at `C:\Users\Administrator\tools\eclipse\eclipse.exe` (SWT). Verified 2026-12-15 on the native
-UIA client (`UIAGENT_BACKEND` unset), headless only: no keyboard, no mouse, no focus change. Source: ticket 06 of
+UIA client (`UIAGENT_BACKEND` unset), input policy `no-input` only: no keyboard, no mouse, no focus change. Source: ticket 06 of
 `.scratch/agent-authored-scripts/` (report in its `runs/eclipse-06.md`). Older facts: the repo's `recipes/eclipse_*.json`.
 
 ## Windows and Projects

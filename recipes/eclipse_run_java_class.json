@@ -1,6 +1,6 @@
 {
   "name": "Eclipse: add a main class to a project and run it",
-  "description": "New Java Class wizard, write the code through the editor's ValuePattern, save, Run As > Java Application, read the Console. Headless: no mouse, no keyboard, no screenshots.",
+  "description": "New Java Class wizard, write the code through the editor's ValuePattern, save, Run As > Java Application, read the Console. Input policy no-input: no mouse, no keyboard, no screenshots.",
   "params": {"project": "DemoProject", "package": "hello", "class": "Main", "message": "Hello from uiagent"},
   "app": {"window": "Eclipse IDE", "process": "eclipse.exe"},
   "steps": [

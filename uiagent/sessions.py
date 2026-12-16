@@ -385,9 +385,8 @@ def _answer(conn, reply: dict) -> None:
 
 def _cap(caller: str) -> str:
     """The lower of the two caps: this process's and the one of the command that calls."""
-    from .actions import POLICIES
-    caps = [c.strip().lower() for c in (os.environ.get("UIAGENT_MAX_POLICY", ""), caller)]
-    return min((c for c in caps if c in POLICIES), key=POLICIES.index, default="")
+    from .actions import lower_cap
+    return lower_cap(os.environ.get("UIAGENT_MAX_POLICY", ""), caller)
 
 
 def _tool(server, msg: dict) -> dict:

@@ -24,7 +24,7 @@ class FakeSession:
     """One app per window title. A ref exists only once a snapshot of this very session gave it out."""
 
     def __init__(self, apps):
-        self.apps, self.pid, self.policy, self.refs, self.calls = apps, None, "headless", {}, []
+        self.apps, self.pid, self.policy, self.refs, self.calls = apps, None, "no-input", {}, []
 
     def windows(self, pattern=None):
         return [{"title": t, "pid": p.pid, "process": "app.exe"} for t, p in self.apps.items()]
@@ -274,20 +274,32 @@ def test_a_failed_attach_in_a_session_keeps_its_app(cli):
 
 # ------------------------------------------------------------------ input policy
 
-def test_the_policy_stays_headless_and_the_pcs_cap_holds(cli, pc, monkeypatch):
+def test_the_policy_stays_no_input_and_the_pcs_cap_holds(cli, pc, monkeypatch):
     monkeypatch.setenv("UIAGENT_MAX_POLICY", "keyboard")
     cli("call", "ui_attach", "--window", "One")
-    assert pc.hosts[0].policy == "headless"
+    assert pc.hosts[0].policy == "no-input"
     code, _, err = cli("call", "ui_policy", "--policy", "mouse")
     assert code == 1 and "UIAGENT_MAX_POLICY" in err
     assert cli("call", "ui_policy", "--policy", "keyboard")[0] == 0
 
 
-def test_a_cap_set_after_the_session_started_holds_too(cli, pc, monkeypatch):
+@pytest.mark.parametrize("given", [["--policy", "no-input"], ["--policy", "headless"], ["--args", '{"policy": "headless"}']])
+def test_the_old_policy_name_is_taken_and_shown_as_no_input(cli, pc, given):
     cli("call", "ui_attach", "--window", "One")
-    monkeypatch.setattr(S, "_caller", lambda: {"cwd": ".", "cap": "headless"})
-    code, _, err = cli("call", "ui_policy", "--policy", "keyboard")
-    assert code == 1 and "UIAGENT_MAX_POLICY=headless" in err
+    assert cli("call", "ui_policy", "--policy", "keyboard")[0] == 0
+    code, out, _ = cli("call", "ui_policy", *given)
+    assert code == 0 and "policy = no-input" in out and pc.hosts[0].policy == "no-input"
+
+
+@pytest.mark.parametrize("cap, said", [("no-input", "UIAGENT_MAX_POLICY=no-input"), ("headless", "UIAGENT_MAX_POLICY=no-input"),
+                                       ("nothing", "'nothing'")])
+def test_a_cap_set_after_the_session_started_holds_too(cli, pc, monkeypatch, cap, said):
+    cli("call", "ui_attach", "--window", "One")
+    for own in ("", "mouse"):                           # the session's own cap: the lower of the two holds
+        monkeypatch.setenv("UIAGENT_MAX_POLICY", own)
+        monkeypatch.setattr(S, "_caller", lambda: {"cwd": ".", "cap": cap})
+        code, _, err = cli("call", "ui_policy", "--policy", "keyboard")
+        assert code == 1 and said in err
 
 
 # ------------------------------------------------------------------ desktops

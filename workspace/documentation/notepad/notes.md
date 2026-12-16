@@ -1,7 +1,7 @@
 # Windows 11 Notepad: notes for Scripts
 
 Notepad 11.2609.11.0 (Store app, WinUI 3; `C:\Windows\System32\notepad.exe` starts it). Verified 2026-12-16 on the
-native UIA client, `headless` policy only: no keyboard, no mouse, no focus change.
+native UIA client, input policy `no-input` only: no keyboard, no mouse, no focus change.
 
 ## Windows
 

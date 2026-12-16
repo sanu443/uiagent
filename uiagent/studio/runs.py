@@ -159,7 +159,7 @@ def launch(a: dict, command: Optional[list] = None) -> None:
 
 
 def open_app(a: dict, command: Optional[list] = None, new_instance: bool = False) -> None:
-    """`launch`, and on the hidden desktop (the engine runs there) under background mode's rules: an app open on the
+    """`launch`, and on the hidden desktop (the engine runs there) under the rules of a background run: an app open on the
     user's desktop raises `background.AlreadyOpen` unless `new_instance`, and what starts is remembered, so that
     `uiagent background close` closes it."""
     from .. import background as B

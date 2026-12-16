@@ -74,7 +74,7 @@ def test_refs_survive_snapshots(eclipse):
     assert not moved, moved[:5]
 
 
-def test_create_and_delete_project_by_recipe_headless(eclipse):
+def test_create_and_delete_project_by_recipe_without_input(eclipse):
     name = "UiAgentTest" + uuid.uuid4().hex[:6]
     mouse = cursor()
     rep = R.run(ROOT / "recipes" / "eclipse_new_java_project.json", eclipse, params={"project": name})
@@ -87,7 +87,7 @@ def test_create_and_delete_project_by_recipe_headless(eclipse):
     assert cursor() == mouse, "the mouse moved"
 
 
-def test_create_project_add_class_and_run_it_headless(eclipse):
+def test_create_project_add_class_and_run_it_without_input(eclipse):
     """Create a project, write a main class, run it, and read its output from the Console."""
     name = "UiAgentRun" + uuid.uuid4().hex[:6]
     msg = "hello-" + uuid.uuid4().hex[:8]

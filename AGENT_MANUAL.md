@@ -1,26 +1,14 @@
 # UIAGENT(1): agent manual
 
-How an agent (GitHub Copilot, Claude, a script) operates `uiagent.exe` on a Windows PC: read an app's controls, start and drive the
-app without showing it, turn the work into a Script that runs with no LLM, and report what went wrong. **This file and the exe are
-all you need.** There is nothing else to read: no source code, no other documentation, no install.
+`uiagent.exe` lets an agent (GitHub Copilot, Claude, a script) use Windows desktop apps for a person: read an app's controls, press,
+type and choose in it without showing it, turn the work into a Script that runs with no LLM, and report what went wrong. It finds
+controls by role, name, AutomationId or label in the app's UI Automation (accessibility) tree. It does not use screenshots or screen
+coordinates, and by default it never moves the mouse, presses keys or takes the focus. One file, no Python, no install.
 
-Where the prompt you were given and this manual disagree, the prompt wins.
+**This file and the exe are all you need.** There is nothing else to read: no source code, no other documentation. Read the section
+of your task, not the whole file. Where the prompt you were given and this manual disagree, the prompt wins.
 
-## NAME
-
-`uiagent.exe`: drives Windows desktop apps through their UI Automation (accessibility) tree. It finds
-controls by role, name, AutomationId or label. It does not use screenshots or screen coordinates, and
-by default it never moves the mouse, presses keys or takes the focus. One file, no Python, no install.
-
-## SYNOPSIS
-
-```
-uiagent.exe --version
-uiagent.exe COMMAND [ARGUMENTS]            # every command, option, example and exit code: COMMAND REFERENCE
-uiagent.exe COMMAND --help
-```
-
-With no arguments the exe opens its GUI (Studio) in a window. An agent always gives a command.
+## WHAT TO READ
 
 | To | Use | Read |
 |---|---|---|
@@ -35,6 +23,24 @@ With no arguments the exe opens its GUI (Studio) in a window. An agent always gi
 | let an LLM client drive the app over MCP | `mcp-config`, `mcp` | COPILOT |
 | keep all of it off the user's screen | `--background`, `background` | BACKGROUND |
 | know what it can't do | | LIMITATIONS |
+| get the exe, or check which build it is | `--version` | GET IT, CHECK THE VERSION |
+| look up a command, its options and exit codes | `COMMAND --help` | COMMAND REFERENCE |
+| name a control | | SELECTORS |
+| keep names and data of this PC out of the logs | `redact.txt` | LOCAL CONFIGURATION, WHAT GETS HIDDEN |
+| say what went wrong | `report` | RUN LOGS, FAILURE REPORT, COMMON FAILURES |
+| change where things are kept, or forbid the mouse and keyboard | `UIAGENT_...` variables | ENVIRONMENT |
+
+Before your first action on an app read RULES FOR THE AGENT; the words used here are explained in HOW IT WORKS.
+
+## SYNOPSIS
+
+```
+uiagent.exe --version
+uiagent.exe COMMAND [ARGUMENTS]            # every command, option, example and exit code: COMMAND REFERENCE
+uiagent.exe COMMAND --help
+```
+
+With no arguments the exe opens its GUI (Studio) in a window. An agent always gives a command.
 
 `--window` takes a regular expression matched against window titles (`--process NAME.exe` also works). In a regular expression
 `+`, `(`, `)`, `.` and `[` need a backslash: `Notepad\+\+`.
@@ -88,9 +94,14 @@ a **selector** such as `window "Find" >> button "Count"` in Scripts, because ref
 
 After the action it reads the tree again and prints the difference: `+` appeared, `-` is gone, `~` changed.
 
-**Headless** means two things here. No physical input: always, by default. No visible window: with `--background`, which starts
-uiagent and the app on a second, hidden Windows desktop. Windows gives mouse, keyboard and focus only to the desktop on screen, so
-an app there can't disturb the user.
+**Three words that are easily mixed up:**
+
+- **Headless**: using uiagent through its commands or MCP, without clicking in its GUI (Studio). All of this manual is about that.
+- **Background run** (`--background`): uiagent and the app are on a second, hidden Windows desktop, so the app's windows never
+  appear on the user's screen. Windows gives mouse, keyboard and focus only to the desktop on screen, so an app there can't disturb
+  the user.
+- **Input policy**: what an action may use. `no-input`, the default: UIA patterns and window messages only. `keyboard`: also real
+  keystrokes, which take the focus. `mouse`: also real clicks. `call ui_policy` changes it, `UIAGENT_MAX_POLICY` limits it.
 
 **What is inside the exe.** Nothing has to be installed. This helps to understand errors and to write Python Scripts:
 
@@ -651,7 +662,7 @@ In pywinauto use what needs no mouse or keyboard: `descendants()`, `invoke()`, `
 
 ### `studio`
 The GUI (opens in a window; `--no-window` only serves `http://127.0.0.1:8770`). Running the exe with no
-arguments also opens it. Not needed for headless tests. If an engine
+arguments also opens it. The commands don't need it. If an engine
 is already running, the window opens on that one.
 
 ## COMMAND REFERENCE
@@ -826,8 +837,8 @@ call ui_log --kind KIND --text TEXT [--[no-]ok]
   A note in the run log, KIND: plan, step, finding, or result (with --ok or --no-ok).
   uiagent.exe call ui_log --kind result --ok --text "The tab was closed"
 call ui_policy --policy POLICY
-  The input policy: headless, keyboard, mouse.
-  uiagent.exe call ui_policy --policy headless
+  The input policy: no-input (the default), keyboard, mouse.
+  uiagent.exe call ui_policy --policy no-input
 ```
 
 ### `session`
@@ -1365,7 +1376,7 @@ Every MCP tool (see "The MCP tools" below) is a command with the same name, argu
 - The session ends by itself when the app closes or after 120 minutes without a command (`ui_attach --idle MINUTES`). The
   next command then exits 1 and says why: attach again and take a new snapshot, old refs are gone.
 - A command that does not come back (the app does not answer): stop it, then `session detach` ends the session.
-- The input policy is headless, as over MCP; `ui_policy` can't go above `UIAGENT_MAX_POLICY`. The calls are in the run
+- The input policy is `no-input`, as over MCP; `ui_policy` can't go above `UIAGENT_MAX_POLICY`. The calls are in the run
   log, so `call ui_log` and `report` work too.
 - A running session keeps the exe in use: detach all before you replace it.
 
@@ -1539,7 +1550,7 @@ Start the server from the MCP view, open Copilot Chat in Agent mode and give it 
 `ui_act` (`click`, `set_value`, `select`, `check`, `uncheck`, `toggle`, `expand`, `collapse`, `menu`,
 `context_menu`, `type`, `keys`, `close`, …; optional `expect`), `ui_menu`, `ui_wait`, `ui_verify`,
 `ui_read`, `ui_batch`, `ui_map`, `ui_goto`, `ui_log` (the agent's notes into the run log),
-`ui_policy` (`headless` default; `keyboard`, `mouse` for controls with no pattern), `ui_screenshot`
+`ui_policy` (`no-input` default; `keyboard`, `mouse` for controls with no pattern), `ui_screenshot`
 (last resort, never logged).
 
 When `ui_start` or `ui_attach` answers with `app_model`, the app has no App Model: the agent has to ask the user whether to
@@ -1698,7 +1709,7 @@ one.
 | tree is empty or `access denied` reading the app | The app runs elevated (as administrator) and uiagent does not. Run uiagent at the same level, or report it |
 | `ui_act` says ok but nothing changed | The control ignores the UIA pattern. Try `type` (posted keystrokes); with permission `ui_policy keyboard` |
 | `session 'default' ended: ...` or `no session 'default'` | Its app closed, it was unused too long, or nothing was attached: `call ui_attach` again |
-| `PolicyRefused` | The action needs a higher input policy than `UIAGENT_MAX_POLICY` allows on this PC |
+| `PolicyRefused` | The action needs a higher input policy than `UIAGENT_MAX_POLICY` allows on this PC, or that variable has a value nobody knows (the message says which) |
 | step times out on a slow operation | `--timeout` higher; report the time the app really needed |
 | Copilot: tools from `uiagent` missing | MCP not allowed by policy, wrong path in the config, or the server failed: run `uiagent.exe --version` in the same shell |
 | Copilot: not signed in / 401 | `copilot login` again (COPILOT, Sign in) |
@@ -1714,7 +1725,7 @@ one.
 | `UIAGENT_WORKSPACE` | a folder of `apps/<app>/scripts/…` to use instead of the one in the exe |
 | `UIAGENT_DESKTOP` | name of the hidden desktop of `--background` (default `uiagent`); another name keeps two users of it apart |
 | `UIAGENT_PARAMS` | Parameter values as a JSON object |
-| `UIAGENT_MAX_POLICY` | highest input policy allowed here (`headless`, `keyboard`, `mouse`) |
+| `UIAGENT_MAX_POLICY` | highest input policy allowed here: `no-input`, `keyboard` or `mouse`; any other value allows only `no-input`. `headless`, the old name of `no-input`, still works here, in `--policy` and in recipes. Builds from before the new name ignore `no-input` here: for those set the old one |
 | `UIAGENT_STUDIO_DIR` | Studio's data folder (default `%LOCALAPPDATA%\uiagent\studio`); each has its own engine |
 | `UIAGENT_STUDIO_PORT` | the engine's port (default 8770; a free one when it is taken) |
 | `UIAGENT_MODEL_DIR` | the folder of App Models and Scripts (default `%LOCALAPPDATA%\uiagent\models`) |

@@ -1,6 +1,6 @@
 # Notepad++: notes for Scripts
 
-Notepad++ 8.9.8.1 at `C:\Program Files\Notepad++\notepad++.exe`. Verified 2026-12-15 on the native UIA client, headless, on
+Notepad++ 8.9.8.1 at `C:\Program Files\Notepad++\notepad++.exe`. Verified 2026-12-15 on the native UIA client, input policy `no-input`, on
 the hidden desktop (`--background`).
 
 - **It opens with the user's own session**: their files and unsaved notes. Work only in a new tab. Single instance: a

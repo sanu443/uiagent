@@ -1,4 +1,5 @@
-"""Headless test runs, no Studio and no browser: the work-PC side of the test loop (docs/headless.md).
+"""`uiagent test`, `report` and `mcp-config`: test runs that leave a run log, the work-PC side of the test loop
+(docs/run-log.md). Headless: no Studio.
 
   uiagent test <target> [--param k=v] [--params-file F] [--start] [--strict | --names-only] [--redact FILE] [--log PATH]
                [--goal TEXT] [--json]

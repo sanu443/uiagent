@@ -1,4 +1,4 @@
-"""Headless access to classic Win32 menu bars (HMENU), via pywinauto's menu wrapper.
+"""Access without input or focus to classic Win32 menu bars (HMENU), via pywinauto's menu wrapper.
 
 UI Automation cannot open Win32/SWT (Eclipse) menu bars without taking the
 foreground. But those menus are kernel objects: pywinauto's `Menu`/`MenuItem`

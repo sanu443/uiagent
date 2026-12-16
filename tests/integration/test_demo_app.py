@@ -1,6 +1,6 @@
 """End-to-end against a classic WinForms app with a native menu bar.
 
-Everything here runs with the default "headless" policy: UIA patterns and window
+Everything here runs with the default input policy no-input: UIA patterns and window
 messages only. The mouse must never move and no step may fall back to input.
 """
 import json
@@ -28,7 +28,7 @@ def test_snapshot_is_compact_and_readable(demo):
     assert len(text) < 3000
 
 
-def test_headless_form_flow_and_tree_verification(demo):
+def test_no_input_form_flow_and_tree_verification(demo):
     mouse = cursor()
     r = demo.act("set_value", 'edit[label="Project name"]', "Alpha",
                  expect=[{"target": "button#add", "state": "enabled"}])
@@ -60,7 +60,7 @@ def test_native_menu_read_and_fire(demo):
         demo.act("menu", None, "File > Nope")
 
 
-def test_clicking_menubar_headless_lists_items_instead_of_opening(demo):
+def test_clicking_menubar_under_no_input_lists_items_instead_of_opening(demo):
     r = demo.act("click", 'menubar "Application" > menuitem "File"')
     assert r["method"] == "native_menu:listed"
     assert "Clear list" in r["menu_items"]
@@ -98,7 +98,7 @@ def test_errors_help_the_agent(demo):
         demo.act("click", "button#add")
 
 
-def test_headless_policy_refuses_physical_input(demo):
+def test_no_input_policy_refuses_physical_input(demo):
     with pytest.raises(ActionError, match="policy"):
         demo.act("keys", "edit#projectName", "ctrl+a")
 

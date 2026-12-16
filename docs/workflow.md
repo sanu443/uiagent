@@ -20,7 +20,7 @@ session.Session           one attached app (a process: all its windows and dialo
    │   ├─ guimap.GuiMap       ── learned screens and transitions (JSON on disk)
    │   └─ recipe              ── replay a step list (recipes and ui_batch)
    ▼
-Target application (Eclipse, a WinForms app …). Nothing is drawn or focused in headless mode
+Target application (Eclipse, a WinForms app …). Nothing is focused under input policy no-input
 ```
 
 What enters the model's context is always **text**: compact snapshot lines, change reports,
@@ -33,7 +33,7 @@ error messages with candidate selectors. `ui_screenshot` is the only image, and 
    closest candidates with their selectors, so the model can fix the call itself.
 2. **Guard**: a disabled element is refused, except for `focus`/`close`.
 3. **Perform**: `menu` goes through `nativemenu.invoke` (posted `WM_COMMAND`). A click on a menu-bar
-   item, when the policy is headless, lists the item's children instead of opening the menu. Every
+   item, when the policy is `no-input`, lists the item's children instead of opening the menu. Every
    other action goes through `actions.*`: pattern first, then keyboard/mouse only if the policy allows.
 4. **Settle** (0.3 s), then snapshot again. The action already ran, so a read UIA fails for a moment while a
    window opens or closes (COMError, e.g. Office's Backstage) is retried for up to 3 s (`AFTER_READ_SECONDS`), then

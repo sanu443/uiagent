@@ -1,4 +1,4 @@
-"""The sanitized run log (uiagent/runlog.py) and the headless test commands (uiagent/headless.py):
+"""The sanitized run log (uiagent/runlog.py) and the test commands (uiagent/headless.py):
 what is hidden, the failure report, `uiagent test` on the fake Script app, and the MCP call log."""
 import json
 import os
@@ -109,7 +109,7 @@ def _test(tmp_path, script, *args):
     return p, L.read(tmp_path / "log.jsonl")
 
 
-def test_headless_test_passes_with_a_log(tmp_path):
+def test_a_test_run_passes_with_a_log(tmp_path):
     p, ev = _test(tmp_path, CREATE, "--param", "name=Gamma", "--goal", "Make a project")
     assert p.returncode == 0, p.stdout + p.stderr
     assert "::done PASSED" in p.stdout and "# Failure report" not in p.stdout
@@ -118,7 +118,7 @@ def test_headless_test_passes_with_a_log(tmp_path):
     assert sum(k == "script.step" for k in kinds) == 6 and ev[-1]["ok"] is True
 
 
-def test_headless_test_failure_prints_the_sanitized_report(tmp_path):
+def test_a_test_run_failure_prints_the_sanitized_report(tmp_path):
     wrong = dict(CREATE, steps=CREATE["steps"][:3] + [{"do": "click", "target": f'{WIZ} >> button "Finsh"',
                                                         "timeout": 0.5}])
     p, ev = _test(tmp_path, wrong, "--param", r"name=C:\Users\someone\secret", "--strict")
@@ -132,7 +132,7 @@ def test_headless_test_failure_prints_the_sanitized_report(tmp_path):
     assert fail["screen"]
 
 
-def test_headless_test_missing_script_exits_2(tmp_path):
+def test_a_test_run_missing_script_exits_2(tmp_path):
     env = dict(os.environ, PYTHONPATH=str(ROOT))
     p = subprocess.run([sys.executable, "-m", "uiagent", "test", "nope/nothing", "--log", str(tmp_path / "l.jsonl")],
                        cwd=ROOT, env=env, capture_output=True, text=True, timeout=60, encoding="utf-8")
@@ -269,7 +269,7 @@ def test_default_redact_file_is_read_from_the_local_folder(tmp_path, monkeypatch
     assert s.text("Falcon on BR-7") == "<PROJECT> on <VEHICLE>"
 
 
-def test_headless_test_names_only_and_params_file(tmp_path):
+def test_a_test_run_names_only_and_params_file(tmp_path):
     pf = tmp_path / "params.json"
     pf.write_text(json.dumps({"name": "Falcon"}), encoding="utf-8")
     red = tmp_path / "redact.txt"

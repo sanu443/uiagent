@@ -1,10 +1,10 @@
-"""Headless right-click context menus: open a control's context menu by window message and choose an item.
+"""Right-click context menus without the mouse: open a control's context menu by window message and choose an item.
 
     choose(node, "New > Folder", snapshot=..., act=...)  -> the method used
 
 1. **Open**: post `WM_CONTEXTMENU` to the control's window in its keyboard form (lParam -1, "the menu key was
    pressed"), so the app shows the menu for its current selection at the selection. Select the item first
-   (UIA SelectionItem, headless). No mouse, no keyboard, no focus change; the menu is drawn on screen until it is
+   (UIA SelectionItem). No mouse, no keyboard, no focus change; the menu is drawn on screen until it is
    closed (about half a second).
 2. **Native Win32 popup** (window class `#32768`: Win32, MFC, WinForms ContextMenu, SWT/Eclipse): read its HMENU
    with `MN_GETHMENU`, walk the path like a menu bar (`nativemenu`: dynamic submenus are filled by
@@ -13,7 +13,7 @@
    `TrackPopupMenu`); an app whose popup belongs to the control itself would ignore the command.
 3. **Any other popup** (Office "Net UI" menus, WPF, UWP): the menu shows in the UIA tree. Each part of the path is
    found as a visible `menuitem` and expanded (submenus) or invoked (the last one) through `act`, i.e. the
-   caller's Backend, so it is headless where the app's menu items support UIA patterns.
+   caller's Backend, so it needs no input where the app's menu items support UIA patterns.
 
 If no menu appears (the control ignores `WM_CONTEXTMENU`), `ContextMenuError` says so; `Session` then falls back to
 Shift+F10 when the input policy allows the keyboard. Windows calls go through `Win32` so tests can fake them.
@@ -139,7 +139,7 @@ def _menu_names(root) -> list:
 
 def choose(node, path: str, *, snapshot: Callable, act: Callable, win: Optional[Win32] = None,
            timeout: float = 3.0, open_keyboard: Optional[Callable] = None) -> str:
-    """Open `node`'s context menu headlessly and fire `path` ("New > Folder"); returns the method used.
+    """Open `node`'s context menu without the mouse and fire `path` ("New > Folder"); returns the method used.
 
     `snapshot()` gives the app's tree now (root Node), `act(node, action)` performs a UIA action
     ("invoke" | "expand") on a node: the caller's Backend or Session. `open_keyboard()`, when given, opens the menu

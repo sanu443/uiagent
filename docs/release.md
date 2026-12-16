@@ -29,8 +29,8 @@ remotely, so it builds and publishes itself; no CI is involved.
   not GitHub's "latest release".
 - A separate binaries-only repository was considered: it adds a second repo to keep in step and gives
   nothing a release asset does not.
-- One exe serves both uses: with arguments it is the headless CLI and MCP server, with none it opens Studio.
-  A separate headless build would save little (Studio's own files are a small part of the 16 MB, which is
+- One exe serves both uses: with arguments it is the command line and MCP server, with none it opens Studio.
+  A separate build without Studio would save little (Studio's own files are a small part of the 16 MB, which is
   mostly Python and pywinauto) and would be a second artifact to keep in step.
 
 ## What is in a release
@@ -87,7 +87,7 @@ The work report is written in **names-only** mode (`--names-only`, `UIAGENT_LOG_
 are hidden. Paths, user and host names and vFlash's UI text stay, because hiding them removed the evidence
 needed to fix failures. Project values (project file path) live in `%LOCALAPPDATA%\uiagent\local\params.json`
 on the work PC and reach a Script through `uiagent test --params-file`. Neither file is in the repo or the
-release. The standard and strict modes remain for other uses ([headless.md](headless.md)).
+release. The standard and strict modes remain for other uses ([run-log.md](run-log.md)).
 
 ## Checks
 

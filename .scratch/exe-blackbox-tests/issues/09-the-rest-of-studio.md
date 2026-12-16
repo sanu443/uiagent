@@ -8,6 +8,7 @@ Shared decisions: [spec](../spec.md).
 
 **Status:** ready-for-agent
 
+- [ ] Conversations (ticket 08): listing, creating, renaming, deleting and the errors without an LLM
 - [ ] Apps, Projects and settings: add, show, change and forget, with the result read back by another command
 - [ ] Scripts: save, compare, roll back, test-run and publish; an unproven repair can't be published
 - [ ] Parameters: types, validation errors, and Parameter files of Author and Operator

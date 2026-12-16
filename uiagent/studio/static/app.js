@@ -778,7 +778,7 @@ function renderScriptView() {
         <section>
           <div class="btn-row"><button class="btn primary" id="fRun" ${f.running ? "disabled" : ""}>${icon(f.running ? "refresh" : "play", f.running ? "spin" : "")}${f.running ? "Running…" : "Run Script"}</button>
             <button class="btn ghost" id="fCmd" title="Copy the command line">${icon("copy")}Command</button></div>
-          <div class="hint">Runs here with no LLM and acts on the real app (headless by default).</div>
+          <div class="hint">Runs here with no LLM and acts on the real app (without your mouse or keyboard).</div>
         </section>
         <section id="runLog">${runLogHtml(f)}</section>
       </aside>

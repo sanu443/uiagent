@@ -40,7 +40,7 @@ known cost or gap; **risk** = may misbehave, not proven either way. Evidence for
   visible only if the app shows them.
 - `render` and `opened` truncate (`max_nodes`; 80 for opened windows). Truncation is announced,
   but the model has to ask for more.
-- Headless menus need a native Win32 menu bar (Win32, MFC, WinForms `MainMenu`, SWT). A menu bar the app draws
+- Menus that don't open on screen need a native Win32 menu bar (Win32, MFC, WinForms `MainMenu`, SWT). A menu bar the app draws
   itself (WinForms `MenuStrip`, WinUI 3 in Windows 11 Notepad, checked 2026-12-16; WPF, Electron: not checked) is
   opened by `ui_act` and by a Script's `click`/`expand` step through its item's UIA Expand or Invoke
   (`actions.open_drawn_menu`), without focus; only if that fails is `keyboard` needed. WinUI's Expand returns only
@@ -50,7 +50,7 @@ known cost or gap; **risk** = may misbehave, not proven either way. Evidence for
   control back once (one more read of the app per such step) and, while it is empty, finds it again and writes
   again (up to 3 times). A control showing any other value (its own form of it, such as `\r` for `\n`) is not
   retried; the step's own `expect` says if it is wrong.
-- Right-click menus (`context_menu`, `uiagent/contextmenu.py`, checked 2026-12-15) open headlessly only if the
+- Right-click menus (`context_menu`, `uiagent/contextmenu.py`, checked 2026-12-15) open without the mouse only if the
   control reacts to a window message: `WM_CONTEXTMENU` (Eclipse/SWT trees: yes; Excel's grid: no), else the Apps
   key posted to the app thread's focus window (Excel: yes). A native Win32 popup (`#32768`) is then fired through
   its menu handle; any other menu (Office) through UIA Invoke/Expand. The menu is drawn on screen for about half a
@@ -60,8 +60,8 @@ known cost or gap; **risk** = may misbehave, not proven either way. Evidence for
 - **A pattern call that succeeds is not proof** (Excel, checked 2026-12-15). `set_value` on an Excel cell, on the
   Save As dialog's file name box, and SelectionItem `select` on the items of a NetUI combobox (Excel's Sort dialog)
   all return without error and change what the UIA tree shows, but the app's own data does not change. The
-  headless way that works is the keyboard's, as posted window messages: `type` (characters as `WM_CHAR`, `\n` and
-  `\t` as Enter/Tab, `{F12}`-style named keys) and `keys` (single named keys) under `headless`
+  way without input that works is the keyboard's, as posted window messages: `type` (characters as `WM_CHAR`, `\n` and
+  `\t` as Enter/Tab, `{F12}`-style named keys) and `keys` (single named keys) under `no-input`
   (`uiagent/keymsg.py`). They go to the control's own window, else its nearest ancestor's (Excel's grid has none in
   UIA; its XLDESK/XLMAIN ancestors pass the characters to the active cell), after selecting the control through
   UIA. Posted messages are fire-and-forget: a Script reads the value back with `expect`. Limits: no chords (a
@@ -70,7 +70,7 @@ known cost or gap; **risk** = may misbehave, not proven either way. Evidence for
   mnemonic (typing "Salary" into the Sort dialog's combobox pressed "Add Level" on the "a"). Details:
   `workspace/documentation/excel/notes.md`.
 - Physical input (`keyboard`/`mouse`) needs an unlocked, interactive session and takes focus from the
-  user. Headless runs on the hidden desktop work with the session locked (2026-12-16); on the user's own desktop that is
+  user. Background runs work with the session locked (2026-12-16); on the user's own desktop that is
   untested (A6). Nobody can watch the focus or the cursor then: Windows reports neither.
 
 **Agent-authored Scripts in Studio** (Eclipse, ticket 06, 2026-12-15; report in
@@ -81,7 +81,7 @@ known cost or gap; **risk** = may misbehave, not proven either way. Evidence for
 - Chats of one app share its App Model, its Scripts and the per-process GUI map: the second chat (Claude) found the
   first one's (Copilot's) draft and Screen cards. A provider comparison on the same app is not blind.
 - A run record has no method per step (pattern, native menu, context menu, keys); finding it needs instrumenting the
-  actions. The Backend used by Scripts is always `headless`, so a Script step never falls back to physical input.
+  actions. The Backend used by Scripts is always `no-input`, so a Script step never falls back to physical input.
 - The agent writes whole source files through the editor's ValuePattern (Eclipse StyledText): fine for a fixed
   text, but a Parameter value with `"` or `\` lands unescaped in the Java string.
 
@@ -107,7 +107,7 @@ known cost or gap; **risk** = may misbehave, not proven either way. Evidence for
 | M1 | limit | **Screens are keyed by window title.** Dialogs with dynamic titles ("Properties for Foo", "Untitled - Notepad", a file name in the caption) become a new screen for every title. `find_screen` then finds several matches and returns nothing, so `ui_goto` fails |
 | M2 | limit | **Only window-opening actions are edges.** Wizard pages (Next/Back in the same window), tabs, panes and views are not screens. A screen's `controls` are just whatever page was seen last |
 | M3 | limit | **Transitions have no preconditions.** An edge recorded while a tree item was selected, or a menu item was enabled, is replayed blindly by `goto`. It fails when the state differs (disabled item, nothing selected) |
-| M4 | limit | `goto` replays with the session's **current** policy. An edge learned through `keys` under `keyboard` policy fails under `headless` |
+| M4 | limit | `goto` replays with the session's **current** policy. An edge learned through `keys` under `keyboard` policy fails under `no-input` |
 | M5 | limit | Edges whose source is unknown (`keys` with no target) are stored with `from: null`. BFS starts from the open screens, so it never uses them |
 | M6 | limit | Data rows (tree/list items, cells, text) are left out on purpose. Data-driven tasks ("open project X") still need a snapshot or `ui_find` |
 | M7 | limit | No staleness handling: no app-version tag, no expiry. A wrong selector is only caught when it's used |
@@ -124,7 +124,7 @@ Found by the end-to-end Eclipse runs (2026-12-11, `.scratch/semantic-exploration
 |---|---|---|
 | E1 | limit | **The Required-field probe reads any new text as an error.** Eclipse's informational line under Module name ("module name will be …") was recorded as rejections of `""`, `bad/name?` and `has space`. The card's Rejected column can list values the form accepts ([app-model/survey.md](app-model/survey.md#required-field-probe)) |
 | E2 | risk | **One dialog can become two States when its window class changes between visits.** Once on Eclipse, New Project was `SWT_Window0` on first open and `#32770` on a later replay (same title, same controls). The State id starts with the class, so it got two Screen cards, in two areas. Not reproduced in two later runs. Changing the State id would orphan every saved App Model |
-| E3 | limit | **Exploration of a ribbon app needs the profile, and the agent needs the Screen cards' constraints** (Excel, 2026-12-15). Excel has no native menu, so the Survey explores only the profile's `main_controls` paths; ribbon tab pages share the window title (one State per tab, told apart by fingerprint); Save As is reached only by F12 or Backstage and is a system dialog the Survey never records; a force-killed Excel shows a Document Recovery pane on the next start, which the Describe call puts on a card. Practice failed until the cards said what does not work: the agent picked the Sort dialog (its lists can't be set headless), typed into the Name Box, and guessed the sort buttons' names, which change with the active cell ([app-model/real-apps.md](app-model/real-apps.md#what-excel-taught-the-crawler-2026-12-15)) |
+| E3 | limit | **Exploration of a ribbon app needs the profile, and the agent needs the Screen cards' constraints** (Excel, 2026-12-15). Excel has no native menu, so the Survey explores only the profile's `main_controls` paths; ribbon tab pages share the window title (one State per tab, told apart by fingerprint); Save As is reached only by F12 or Backstage and is a system dialog the Survey never records; a force-killed Excel shows a Document Recovery pane on the next start, which the Describe call puts on a card. Practice failed until the cards said what does not work: the agent picked the Sort dialog (its lists can't be set without input), typed into the Name Box, and guessed the sort buttons' names, which change with the active cell ([app-model/real-apps.md](app-model/real-apps.md#what-excel-taught-the-crawler-2026-12-15)) |
 
 ## Safety
 

@@ -171,7 +171,7 @@ class PywinautoBackend:
         from .. import nativemenu
         if action in ("invoke", "expand") and A.is_menubar_item(node) \
                 and not nativemenu.has_menu(A._top_hwnd(node)):
-            A.open_drawn_menu(node, "headless")      # an app-drawn menu bar (WinUI, WPF): its UIA pattern, as Session
+            A.open_drawn_menu(node, "no-input")      # an app-drawn menu bar (WinUI, WPF): its UIA pattern, as Session
         elif action == "invoke":
             A.click(node)
         elif action == "select":
@@ -182,7 +182,7 @@ class PywinautoBackend:
             A.expand(node)
         elif action == "set_value":
             A.set_value(node, value or "")
-        elif action in ("type", "keys"):             # posted window messages, headless (uiagent/keymsg.py)
+        elif action in ("type", "keys"):             # posted window messages, no input (uiagent/keymsg.py)
             from .. import keymsg
             how = keymsg.type_into if action == "type" else keymsg.keys_into
             how(node, value or "", select=A.select)
