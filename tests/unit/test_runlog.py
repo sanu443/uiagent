@@ -231,7 +231,7 @@ def test_mcp_config_turns_the_log_on(tmp_path):
 
 
 def test_mcp_config_frozen_exe_sets_no_pythonpath(monkeypatch):
-    # The exe carries its code; REPO_ROOT would be PyInstaller's temp unpack folder, gone when a client starts it.
+    # The exe carries its code; REPO_ROOT would be the build's _internal folder, not a repo.
     from uiagent import frozen
     from uiagent.headless import mcp_config
     monkeypatch.setattr(frozen, "FROZEN", True)

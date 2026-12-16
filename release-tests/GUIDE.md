@@ -5,7 +5,7 @@ wait, and send its report. Nothing here needs Python, git, admin rights, a sign-
 
 ## The one command
 
-From the folder that holds `uiagent.exe`, `AGENT_MANUAL.md` and the unpacked `uiagent-tests\` folder (download: AGENT_MANUAL.md,
+From the folder that holds `uiagent.exe` (with its `_internal\` folder, unpacked from `uiagent.zip`), `AGENT_MANUAL.md` and the unpacked `uiagent-tests\` folder (download: AGENT_MANUAL.md,
 section RELEASE TESTS):
 
 ```powershell

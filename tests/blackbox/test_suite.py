@@ -53,6 +53,7 @@ def test_a_box_reaches_no_python_and_no_repo(box):
         assert r.returncode != 0, f"{program} is reachable: {r.stdout}"
     assert ROOT not in box.dir.parents and box.dir not in ROOT.parents
     assert box.exe.parent == box.dir and (box.dir / "AGENT_MANUAL.md").read_bytes() == (ROOT / "AGENT_MANUAL.md").read_bytes()
+    assert (box.dir / "_internal").is_dir()             # the folder build's own copy: the Box runs nothing from dist\
     own = [env[k] for k in ("LOCALAPPDATA", "UIAGENT_STUDIO_DIR", "UIAGENT_MODEL_DIR", "UIAGENT_DOCS_ROOT", "UIAGENT_MAP_DIR",
                             "UIAGENT_LOG", "UIAGENT_WORKSPACE")]
     assert all(box.dir in Path(x).parents for x in own)

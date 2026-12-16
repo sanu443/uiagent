@@ -948,9 +948,14 @@ $script:Ws = Join-Path $script:Work "workspace"
 foreach ($d in $script:Work, $script:Logs, $script:Witness, $script:Ws) { New-Item -ItemType Directory -Force $d | Out-Null }
 $script:Transcript = New-Object System.Collections.Generic.List[string]
 
-# A copy of the exe: every process from this file is this run's, and nothing else uses it.
+# A copy of the exe: every process from this file is this run's, and nothing else uses it. The release is a folder build:
+# uiagent.exe runs only with its _internal folder beside it, so that is copied too.
 $script:U = Join-Path $script:Work "uiagent.exe"
 Copy-Item -LiteralPath $Exe -Destination $script:U -Force
+$internal = Join-Path (Split-Path $Exe) "_internal"
+if (Test-Path -LiteralPath $internal -PathType Container) {
+    Copy-Item -LiteralPath $internal -Destination (Join-Path $script:Work "_internal") -Recurse -Force
+}
 $sha = Get-Sha256 $script:U
 
 # This process's environment, which every command inherits: uiagent's folders in this run's work folder, its own hidden
