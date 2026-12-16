@@ -6,7 +6,7 @@ Shared decisions: [spec](../spec.md).
 
 **Blocked by:** 04 (The suite, with the reading commands)
 
-**Status:** ready-for-agent
+**Status:** done
 
 - [x] With no App Model, starting work gives exit 2 and names both flags; `--no-explore` goes on without a question, and the answer is remembered
 - [x] An Exploration prints its plan first and runs only after the yes
