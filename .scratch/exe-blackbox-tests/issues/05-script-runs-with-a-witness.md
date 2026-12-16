@@ -6,7 +6,7 @@ Shared decisions: [spec](../spec.md).
 
 **Blocked by:** 04 (The suite, with the reading commands)
 
-**Status:** ready-for-agent
+**Status:** done
 
 - [x] Notepad++: a Script opens a new tab and types a text; the witness saw the tab, then the text
 - [x] Eclipse: a Script starts on the given workspace and creates a project; the witness saw the right workspace, the wizard and the project, in that order, and the project is on disk
