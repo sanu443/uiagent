@@ -132,7 +132,7 @@ def test_the_server_ends_with_its_client(demo_app):
     """A client that ends the process it started (the one on the user's desktop) leaves none behind."""
     _, env = demo_app
     mcp = Mcp(env)
-    mine = [p for p, parent in B._parents().items() if parent == mcp.p.pid]
+    mine = [p for p, parent in B.parents().items() if parent == mcp.p.pid]
     assert mine
     mcp.p.kill()
     mcp.p.stdin.close()

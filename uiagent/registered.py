@@ -86,7 +86,7 @@ def find(name: str) -> dict:
 
 
 def _asked(e: B.AlreadyOpen, second: str) -> B.AlreadyOpen:
-    how = "without --background (in Studio: the chat's background switch)" if B.here() == B.name() else "with --background"
+    how = "without --background (in Studio: the chat's background switch)" if B.hidden() else "with --background"
     return B.AlreadyOpen(e.fact, f"Ask the user what to do: close it and you try again; {second}or work in the open one, "
                                  f"for which this MCP server has to be started {how}")
 
@@ -120,7 +120,7 @@ def start(session, app: dict, new_instance: bool = False) -> dict:
 
 def launch(session, command: str, window=None, timeout: float = 60, new_instance: bool = False) -> dict:
     """`Session.launch`; in the background under the already-open rule, and remembered for `uiagent background close`."""
-    if B.here() != B.name():
+    if not B.hidden():
         return session.launch(command, window=window, timeout=timeout)
     m = re.match(r'\s*(?:"([^"]+)"|(.+?\.exe)(?=\s|$)|(\S+))', command, re.I)
     try:
@@ -135,5 +135,5 @@ def launch(session, command: str, window=None, timeout: float = 60, new_instance
 
 
 def _track() -> None:
-    if B.here() == B.name():
+    if B.hidden():
         B.track()

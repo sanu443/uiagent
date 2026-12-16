@@ -481,6 +481,7 @@ class Server:
             return None
         try:
             if method == "initialize":
+                from . import background as BG
                 want = (msg.get("params") or {}).get("protocolVersion")
                 ver = want if want in PROTOCOL_VERSIONS else PROTOCOL_VERSIONS[0]
                 if self.log:
@@ -489,7 +490,7 @@ class Server:
                                    strict=self.log.san.strict, names_only=self.log.san.names_only)
                 res = {"protocolVersion": ver, "capabilities": {"tools": {"listChanged": False}},
                        "serverInfo": {"name": "uiagent", "version": __version__},
-                       "instructions": INSTRUCTIONS + (BACKGROUND if hidden() else "")}
+                       "instructions": INSTRUCTIONS + (BACKGROUND if BG.hidden() else "")}
             elif method == "ping":
                 res = {}
             elif method == "tools/list":
@@ -506,6 +507,7 @@ class Server:
     def _tool(self, name, args):
         if name not in {t[0] for t in TOOLS}:
             return {"content": [{"type": "text", "text": f"unknown tool {name}"}], "isError": True}
+        from . import background as BG
         t = time.perf_counter()
         try:
             out = self.call(name, args)
@@ -517,7 +519,10 @@ class Server:
                                error=text, **extra)
             if not isinstance(e, (LookupError, ValueError, RuntimeError, PermissionError)):
                 text += "\n" + traceback.format_exc(limit=3)
-            return {"content": [{"type": "text", "text": text}], "isError": True}
+            out = {"content": [{"type": "text", "text": text}], "isError": True}
+            if isinstance(e, BG.AlreadyOpen):           # a question, answered by this argument (uiagent call: exit 2)
+                out["_meta"] = {"question": "new_instance"}
+            return out
         if self.log and name != "ui_log":                  # ui_log wrote its own agent.* event
             shown = "<image>" if isinstance(out, dict) and "__image__" in out else out
             self.log.event("mcp.call", tool=name, args=args, ok=True, seconds=round(time.perf_counter() - t, 3),
@@ -528,11 +533,6 @@ class Server:
         text = out if isinstance(out, str) else json.dumps(out, indent=1, ensure_ascii=False)
         return {"content": [{"type": "text", "text": text}], "isError": False}
 
-
-def hidden() -> bool:
-    """Whether this server is on the hidden desktop."""
-    from . import background as BG
-    return BG.here() == BG.name()
 
 
 def default_log():

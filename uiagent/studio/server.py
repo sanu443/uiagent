@@ -833,7 +833,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def _run_script(self, a: dict, b: dict):
         cmd = S.script_command(a, b["path"], b.get("params") or {})
-        if B.here() == B.name():                        # on the hidden desktop: studio/runs.py `open_app`
+        if B.hidden():                                  # on the hidden desktop: studio/runs.py `open_app`
             try:
                 B.check_open(a, bool(b.get("new_instance")))
             except B.AlreadyOpen as e:
@@ -912,7 +912,7 @@ def main(argv=None) -> int:
         except OSError as e:
             print(f"port {port} is taken ({e}): choose another with --port", flush=True)
             return 1
-        if B.here() == B.name():
+        if B.hidden():
             B.track()                               # the apps this engine starts can be closed: `uiagent background close`
         url = E.announce(httpd, a.auto)["url"] + "/"
         print(f"uiagent Studio {VERSION} on {url}  (Ctrl+C to stop)", flush=True)

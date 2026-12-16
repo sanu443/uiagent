@@ -92,4 +92,5 @@ def test_stdio_server_process_handshake():
     assert lines[0]["result"]["serverInfo"]["name"] == "uiagent"
     assert len(lines[1]["result"]["tools"]) == len(TOOLS)
     windows = json.loads(lines[2]["result"]["content"][0]["text"])
-    assert isinstance(windows, list) and windows and "title" in windows[0]
+    assert lines[2]["result"]["isError"] is False
+    assert isinstance(windows, list) and all("title" in w for w in windows)     # none on a desktop without windows

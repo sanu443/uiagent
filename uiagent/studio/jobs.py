@@ -338,7 +338,7 @@ def _work(h, kind: str, new_instance: bool = False):
 def _already_open(h, app: dict) -> str:
     """Why the app can't be started in the background ("" when it can): it is open on another desktop."""
     from .. import background as B
-    if getattr(h.server, "explore_backend", None) or B.here() != B.name():
+    if getattr(h.server, "explore_backend", None) or not B.hidden():
         return ""
     try:
         B.check_open(app)

@@ -9,7 +9,8 @@ and do the normal thing there.
                                             environment and folder as this process; waits for it
     detach(args, desktop=None, log=None,    the same without waiting: a `Detached` (pid, poll()) that outlives this
            cwd=None, env=None)              process, holds none of its pipes and isn't one of its tracked apps
-    here() / name()                         the desktop this process is on / the hidden one's name (UIAGENT_DESKTOP)
+    here() / name() / hidden()              the desktop this process is on / the hidden one's name (UIAGENT_DESKTOP) /
+                                            whether this process is on that one
     start(app, new_instance=False)          start a registered app on this desktop, under the already-open rule
     check_open(app, new_instance=False)     only the rule: `AlreadyOpen` when the app is open on another desktop
     choose(app, use_open=False)             the desktop a run should be on (--use-open: where the app is open)
@@ -38,14 +39,14 @@ import threading
 import time
 from ctypes import wintypes as W
 from pathlib import Path
-from typing import Callable, Optional
+from typing import Optional
 
 USER_DESKTOP = "Default"
 FLAGS = ("--use-open", "--new-instance")
 WM_CLOSE = 0x0010
 
 _u32 = ctypes.WinDLL("user32", use_last_error=True)
-_k32 = ctypes.WinDLL("kernel32", use_last_error=True)
+kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
 _ENUM_DESKTOPS = ctypes.WINFUNCTYPE(W.BOOL, W.LPWSTR, W.LPARAM)
 _ENUM_WINDOWS = ctypes.WINFUNCTYPE(W.BOOL, W.HWND, W.LPARAM)
 
@@ -67,7 +68,7 @@ class _StartupInfoEx(ctypes.Structure):
     _fields_ = [("info", _StartupInfo), ("attributes", ctypes.c_void_p)]
 
 
-class _SecurityAttributes(ctypes.Structure):
+class SecurityAttributes(ctypes.Structure):
     _fields_ = [("length", W.DWORD), ("descriptor", ctypes.c_void_p), ("inherit", W.BOOL)]
 
 
@@ -84,47 +85,47 @@ class _ProcessEntry(ctypes.Structure):
                 ("flags", W.DWORD), ("exe", W.WCHAR * 260)]
 
 
-def _proto(fn, res, *args):
+def prototype(fn, res, *args):
     fn.restype, fn.argtypes = res, args
 
 
-_proto(_u32.CreateDesktopW, W.HANDLE, W.LPCWSTR, ctypes.c_void_p, ctypes.c_void_p, W.DWORD, W.DWORD, ctypes.c_void_p)
-_proto(_u32.OpenDesktopW, W.HANDLE, W.LPCWSTR, W.DWORD, W.BOOL, W.DWORD)
-_proto(_u32.CloseDesktop, W.BOOL, W.HANDLE)
-_proto(_u32.GetThreadDesktop, W.HANDLE, W.DWORD)
-_proto(_u32.SetThreadDesktop, W.BOOL, W.HANDLE)
-_proto(_u32.GetProcessWindowStation, W.HANDLE)
-_proto(_u32.GetUserObjectInformationW, W.BOOL, W.HANDLE, ctypes.c_int, ctypes.c_void_p, W.DWORD, ctypes.c_void_p)
-_proto(_u32.EnumDesktopsW, W.BOOL, W.HANDLE, _ENUM_DESKTOPS, W.LPARAM)
-_proto(_u32.EnumDesktopWindows, W.BOOL, W.HANDLE, _ENUM_WINDOWS, W.LPARAM)
-_proto(_u32.GetWindowThreadProcessId, W.DWORD, W.HWND, ctypes.POINTER(W.DWORD))
-_proto(_u32.GetWindowTextW, ctypes.c_int, W.HWND, W.LPWSTR, ctypes.c_int)
-_proto(_u32.IsWindowVisible, W.BOOL, W.HWND)
-_proto(_u32.IsWindowEnabled, W.BOOL, W.HWND)
-_proto(_u32.PostMessageW, W.BOOL, W.HWND, W.UINT, W.WPARAM, W.LPARAM)
-_proto(_k32.CreateProcessW, W.BOOL, W.LPCWSTR, W.LPWSTR, ctypes.c_void_p, ctypes.c_void_p, W.BOOL, W.DWORD,
+prototype(_u32.CreateDesktopW, W.HANDLE, W.LPCWSTR, ctypes.c_void_p, ctypes.c_void_p, W.DWORD, W.DWORD, ctypes.c_void_p)
+prototype(_u32.OpenDesktopW, W.HANDLE, W.LPCWSTR, W.DWORD, W.BOOL, W.DWORD)
+prototype(_u32.CloseDesktop, W.BOOL, W.HANDLE)
+prototype(_u32.GetThreadDesktop, W.HANDLE, W.DWORD)
+prototype(_u32.SetThreadDesktop, W.BOOL, W.HANDLE)
+prototype(_u32.GetProcessWindowStation, W.HANDLE)
+prototype(_u32.GetUserObjectInformationW, W.BOOL, W.HANDLE, ctypes.c_int, ctypes.c_void_p, W.DWORD, ctypes.c_void_p)
+prototype(_u32.EnumDesktopsW, W.BOOL, W.HANDLE, _ENUM_DESKTOPS, W.LPARAM)
+prototype(_u32.EnumDesktopWindows, W.BOOL, W.HANDLE, _ENUM_WINDOWS, W.LPARAM)
+prototype(_u32.GetWindowThreadProcessId, W.DWORD, W.HWND, ctypes.POINTER(W.DWORD))
+prototype(_u32.GetWindowTextW, ctypes.c_int, W.HWND, W.LPWSTR, ctypes.c_int)
+prototype(_u32.IsWindowVisible, W.BOOL, W.HWND)
+prototype(_u32.IsWindowEnabled, W.BOOL, W.HWND)
+prototype(_u32.PostMessageW, W.BOOL, W.HWND, W.UINT, W.WPARAM, W.LPARAM)
+prototype(kernel32.CreateProcessW, W.BOOL, W.LPCWSTR, W.LPWSTR, ctypes.c_void_p, ctypes.c_void_p, W.BOOL, W.DWORD,
        ctypes.c_void_p, W.LPCWSTR, ctypes.POINTER(_StartupInfo), ctypes.POINTER(_ProcessInfo))
-_proto(_k32.InitializeProcThreadAttributeList, W.BOOL, ctypes.c_void_p, W.DWORD, W.DWORD, ctypes.POINTER(ctypes.c_size_t))
-_proto(_k32.UpdateProcThreadAttribute, W.BOOL, ctypes.c_void_p, W.DWORD, ctypes.c_size_t, ctypes.c_void_p,
+prototype(kernel32.InitializeProcThreadAttributeList, W.BOOL, ctypes.c_void_p, W.DWORD, W.DWORD, ctypes.POINTER(ctypes.c_size_t))
+prototype(kernel32.UpdateProcThreadAttribute, W.BOOL, ctypes.c_void_p, W.DWORD, ctypes.c_size_t, ctypes.c_void_p,
        ctypes.c_size_t, ctypes.c_void_p, ctypes.c_void_p)
-_proto(_k32.DeleteProcThreadAttributeList, None, ctypes.c_void_p)
-_proto(_k32.SetInformationJobObject, W.BOOL, W.HANDLE, ctypes.c_int, ctypes.c_void_p, W.DWORD)
-_proto(_k32.OpenProcess, W.HANDLE, W.DWORD, W.BOOL, W.DWORD)
-_proto(_k32.TerminateProcess, W.BOOL, W.HANDLE, W.UINT)
-_proto(_k32.WaitForSingleObject, W.DWORD, W.HANDLE, W.DWORD)
-_proto(_k32.GetExitCodeProcess, W.BOOL, W.HANDLE, ctypes.POINTER(W.DWORD))
-_proto(_k32.GetProcessTimes, W.BOOL, W.HANDLE, *[ctypes.POINTER(W.FILETIME)] * 4)
-_proto(_k32.QueryFullProcessImageNameW, W.BOOL, W.HANDLE, W.DWORD, W.LPWSTR, ctypes.POINTER(W.DWORD))
-_proto(_k32.CloseHandle, W.BOOL, W.HANDLE)
-_proto(_k32.GetCurrentProcess, W.HANDLE)
-_proto(_k32.GetStdHandle, W.HANDLE, W.DWORD)
-_proto(_k32.DuplicateHandle, W.BOOL, W.HANDLE, W.HANDLE, W.HANDLE, ctypes.POINTER(W.HANDLE), W.DWORD, W.BOOL, W.DWORD)
-_proto(_k32.CreateToolhelp32Snapshot, W.HANDLE, W.DWORD, W.DWORD)
-_proto(_k32.Process32FirstW, W.BOOL, W.HANDLE, ctypes.POINTER(_ProcessEntry))
-_proto(_k32.Process32NextW, W.BOOL, W.HANDLE, ctypes.POINTER(_ProcessEntry))
-_proto(_k32.CreateJobObjectW, W.HANDLE, ctypes.c_void_p, W.LPCWSTR)
-_proto(_k32.AssignProcessToJobObject, W.BOOL, W.HANDLE, W.HANDLE)
-_proto(_k32.QueryInformationJobObject, W.BOOL, W.HANDLE, ctypes.c_int, ctypes.c_void_p, W.DWORD, ctypes.c_void_p)
+prototype(kernel32.DeleteProcThreadAttributeList, None, ctypes.c_void_p)
+prototype(kernel32.SetInformationJobObject, W.BOOL, W.HANDLE, ctypes.c_int, ctypes.c_void_p, W.DWORD)
+prototype(kernel32.OpenProcess, W.HANDLE, W.DWORD, W.BOOL, W.DWORD)
+prototype(kernel32.TerminateProcess, W.BOOL, W.HANDLE, W.UINT)
+prototype(kernel32.WaitForSingleObject, W.DWORD, W.HANDLE, W.DWORD)
+prototype(kernel32.GetExitCodeProcess, W.BOOL, W.HANDLE, ctypes.POINTER(W.DWORD))
+prototype(kernel32.GetProcessTimes, W.BOOL, W.HANDLE, *[ctypes.POINTER(W.FILETIME)] * 4)
+prototype(kernel32.QueryFullProcessImageNameW, W.BOOL, W.HANDLE, W.DWORD, W.LPWSTR, ctypes.POINTER(W.DWORD))
+prototype(kernel32.CloseHandle, W.BOOL, W.HANDLE)
+prototype(kernel32.GetCurrentProcess, W.HANDLE)
+prototype(kernel32.GetStdHandle, W.HANDLE, W.DWORD)
+prototype(kernel32.DuplicateHandle, W.BOOL, W.HANDLE, W.HANDLE, W.HANDLE, ctypes.POINTER(W.HANDLE), W.DWORD, W.BOOL, W.DWORD)
+prototype(kernel32.CreateToolhelp32Snapshot, W.HANDLE, W.DWORD, W.DWORD)
+prototype(kernel32.Process32FirstW, W.BOOL, W.HANDLE, ctypes.POINTER(_ProcessEntry))
+prototype(kernel32.Process32NextW, W.BOOL, W.HANDLE, ctypes.POINTER(_ProcessEntry))
+prototype(kernel32.CreateJobObjectW, W.HANDLE, ctypes.c_void_p, W.LPCWSTR)
+prototype(kernel32.AssignProcessToJobObject, W.BOOL, W.HANDLE, W.HANDLE)
+prototype(kernel32.QueryInformationJobObject, W.BOOL, W.HANDLE, ctypes.c_int, ctypes.c_void_p, W.DWORD, ctypes.c_void_p)
 
 
 class AlreadyOpen(RuntimeError):
@@ -146,23 +147,28 @@ def name() -> str:
 def here() -> str:
     """The name of the desktop this process is on."""
     buf = ctypes.create_unicode_buffer(256)
-    h = _u32.GetThreadDesktop(_k32.GetCurrentThreadId())
+    h = _u32.GetThreadDesktop(kernel32.GetCurrentThreadId())
     return buf.value if _u32.GetUserObjectInformationW(h, 2, buf, ctypes.sizeof(buf), None) else ""   # UOI_NAME
 
 
+def hidden() -> bool:
+    """Whether this process is on the hidden desktop."""
+    return here() == name()
+
+
 def _process(pid: int, access: int = 0x1000):           # PROCESS_QUERY_LIMITED_INFORMATION
-    return _k32.OpenProcess(access, False, pid)
+    return kernel32.OpenProcess(access, False, pid)
 
 
-def _process_name(pid: int) -> str:
+def process_name(pid: int) -> str:
     h = _process(pid)
     if not h:
         return ""
     try:
         buf, size = ctypes.create_unicode_buffer(1024), W.DWORD(1024)
-        return os.path.basename(buf.value) if _k32.QueryFullProcessImageNameW(h, 0, buf, ctypes.byref(size)) else ""
+        return os.path.basename(buf.value) if kernel32.QueryFullProcessImageNameW(h, 0, buf, ctypes.byref(size)) else ""
     finally:
-        _k32.CloseHandle(h)
+        kernel32.CloseHandle(h)
 
 
 def running_since(pid: int) -> Optional[int]:
@@ -171,14 +177,14 @@ def running_since(pid: int) -> Optional[int]:
     if not h:
         return None
     try:
-        if _k32.WaitForSingleObject(h, 0) == 0:         # exited, kept only by someone's handle
+        if kernel32.WaitForSingleObject(h, 0) == 0:         # exited, kept only by someone's handle
             return None
         t = [W.FILETIME() for _ in range(4)]
-        if not _k32.GetProcessTimes(h, *[ctypes.byref(x) for x in t]):
+        if not kernel32.GetProcessTimes(h, *[ctypes.byref(x) for x in t]):
             return None
         return t[0].dwHighDateTime << 32 | t[0].dwLowDateTime
     finally:
-        _k32.CloseHandle(h)
+        kernel32.CloseHandle(h)
 
 
 def windows() -> list:
@@ -197,7 +203,7 @@ def _windows_on(desktop: str, out: list) -> None:
     h = _u32.OpenDesktopW(desktop, 0, False, 0x0041)    # DESKTOP_READOBJECTS | DESKTOP_ENUMERATE
     if not h:                                           # Winlogon's and other protected desktops
         return
-    home, found, names = _u32.GetThreadDesktop(_k32.GetCurrentThreadId()), [], {}
+    home, found, names = _u32.GetThreadDesktop(kernel32.GetCurrentThreadId()), [], {}
     if _u32.SetThreadDesktop(h):
         _u32.EnumDesktopWindows(h, _ENUM_WINDOWS(lambda w, _: found.append(w) or True), 0)
     for w in found:
@@ -205,7 +211,7 @@ def _windows_on(desktop: str, out: list) -> None:
         _u32.GetWindowThreadProcessId(w, ctypes.byref(pid))
         _u32.GetWindowTextW(w, buf, 512)
         if pid.value not in names:
-            names[pid.value] = _process_name(pid.value)
+            names[pid.value] = process_name(pid.value)
         out.append({"desktop": desktop, "hwnd": w, "pid": pid.value, "process": names[pid.value], "title": buf.value,
                     "visible": bool(_u32.IsWindowVisible(w)), "enabled": bool(_u32.IsWindowEnabled(w))})
     _u32.SetThreadDesktop(home)                         # a desktop in use can't be closed
@@ -214,10 +220,10 @@ def _windows_on(desktop: str, out: list) -> None:
 
 def _std_handles() -> list:
     """Inheritable copies of this process's stdin, stdout and stderr (None where it has none)."""
-    me, out = _k32.GetCurrentProcess(), []
+    me, out = kernel32.GetCurrentProcess(), []
     for n in (-10, -11, -12):
-        h, dup = _k32.GetStdHandle(n & 0xFFFFFFFF), W.HANDLE()
-        ok = h and h != W.HANDLE(-1).value and _k32.DuplicateHandle(me, h, me, ctypes.byref(dup), 0, True, 2)
+        h, dup = kernel32.GetStdHandle(n & 0xFFFFFFFF), W.HANDLE()
+        ok = h and h != W.HANDLE(-1).value and kernel32.DuplicateHandle(me, h, me, ctypes.byref(dup), 0, True, 2)
         out.append(dup if ok else None)                 # 2: DUPLICATE_SAME_ACCESS
     return out
 
@@ -237,22 +243,22 @@ def run(args, desktop: Optional[str] = None) -> int:
     si.hStdInput, si.hStdOutput, si.hStdError = std
     try:
         cmd = ctypes.create_unicode_buffer(subprocess.list2cmdline([str(x) for x in self_command(*args)]))
-        if not _k32.CreateProcessW(None, cmd, None, None, True, 0, None, None, ctypes.byref(si), ctypes.byref(pi)):
+        if not kernel32.CreateProcessW(None, cmd, None, None, True, 0, None, None, ctypes.byref(si), ctypes.byref(pi)):
             raise OSError(f"can't start uiagent on the desktop {desktop!r}: "
                           f"{ctypes.WinError(ctypes.get_last_error())}")
         try:
-            while _k32.WaitForSingleObject(pi.hProcess, 200) == 0x102:        # WAIT_TIMEOUT: lets Ctrl+C in
+            while kernel32.WaitForSingleObject(pi.hProcess, 200) == 0x102:        # WAIT_TIMEOUT: lets Ctrl+C in
                 pass
             code = W.DWORD()
-            _k32.GetExitCodeProcess(pi.hProcess, ctypes.byref(code))
+            kernel32.GetExitCodeProcess(pi.hProcess, ctypes.byref(code))
             return ctypes.c_int32(code.value).value
         finally:
-            _k32.CloseHandle(pi.hThread)
-            _k32.CloseHandle(pi.hProcess)
+            kernel32.CloseHandle(pi.hThread)
+            kernel32.CloseHandle(pi.hProcess)
     finally:
         for h in std:
             if h is not None:
-                _k32.CloseHandle(h)
+                kernel32.CloseHandle(h)
         _u32.CloseDesktop(hdesk)                        # the desktop lives on while a process is on it
 
 
@@ -264,14 +270,14 @@ class Detached:
 
     def poll(self) -> Optional[int]:
         """Its exit code, None while it runs."""
-        if _k32.WaitForSingleObject(self._handle, 0) == 0x102:                # WAIT_TIMEOUT
+        if kernel32.WaitForSingleObject(self._handle, 0) == 0x102:                # WAIT_TIMEOUT
             return None
         code = W.DWORD()
-        _k32.GetExitCodeProcess(self._handle, ctypes.byref(code))
+        kernel32.GetExitCodeProcess(self._handle, ctypes.byref(code))
         return ctypes.c_int32(code.value).value
 
     def __del__(self):
-        _k32.CloseHandle(self._handle)
+        kernel32.CloseHandle(self._handle)
 
 
 def _detached_env(extra: Optional[dict]) -> dict:
@@ -295,7 +301,7 @@ def detach(args, desktop: Optional[str] = None, log=None, cwd=None, env: Optiona
     import msvcrt
     from .frozen import self_command
     desktop = desktop or name()
-    inherit = _SecurityAttributes(ctypes.sizeof(_SecurityAttributes), None, True)
+    inherit = SecurityAttributes(ctypes.sizeof(SecurityAttributes), None, True)
     hdesk, pi = None, _ProcessInfo()
     with open(os.devnull, "rb") as nothing, open(log or os.devnull, "wb") as out:
         try:
@@ -314,11 +320,11 @@ def detach(args, desktop: Optional[str] = None, log=None, cwd=None, env: Optiona
                 handles.append(hdesk)
                 si.lpDesktop = "WinSta0\\" + desktop
             size = ctypes.c_size_t()
-            _k32.InitializeProcThreadAttributeList(None, 1, 0, ctypes.byref(size))
+            kernel32.InitializeProcThreadAttributeList(None, 1, 0, ctypes.byref(size))
             attributes, only = ctypes.create_string_buffer(size.value), (W.HANDLE * len(handles))(*handles)
             x.attributes = ctypes.addressof(attributes)
-            if not (_k32.InitializeProcThreadAttributeList(attributes, 1, 0, ctypes.byref(size))
-                    and _k32.UpdateProcThreadAttribute(attributes, 0, 0x20002, only, ctypes.sizeof(only), None, None)):
+            if not (kernel32.InitializeProcThreadAttributeList(attributes, 1, 0, ctypes.byref(size))
+                    and kernel32.UpdateProcThreadAttribute(attributes, 0, 0x20002, only, ctypes.sizeof(only), None, None)):
                 raise ctypes.WinError(ctypes.get_last_error())                # 0x20002: inherit these handles only
             block = ctypes.create_unicode_buffer(
                 "".join(f"{k}={v}\0" for k, v in sorted(_detached_env(env).items())) + "\0")
@@ -327,7 +333,7 @@ def detach(args, desktop: Optional[str] = None, log=None, cwd=None, env: Optiona
 
             def start(extra: int) -> bool:
                 cmd = ctypes.create_unicode_buffer(subprocess.list2cmdline([str(a) for a in self_command(*args)]))
-                return _k32.CreateProcessW(None, cmd, None, None, True, flags | extra, block,
+                return kernel32.CreateProcessW(None, cmd, None, None, True, flags | extra, block,
                                            str(cwd) if cwd else None,
                                            ctypes.cast(ctypes.byref(x), ctypes.POINTER(_StartupInfo)), ctypes.byref(pi))
             _let_leave(True)
@@ -338,11 +344,11 @@ def detach(args, desktop: Optional[str] = None, log=None, cwd=None, env: Optiona
                                   f"{ctypes.WinError(ctypes.get_last_error())}")
             finally:
                 _let_leave(False)
-                _k32.DeleteProcThreadAttributeList(attributes)
+                kernel32.DeleteProcThreadAttributeList(attributes)
         finally:
             if hdesk:
                 _u32.CloseDesktop(hdesk)
-    _k32.CloseHandle(pi.hThread)
+    kernel32.CloseHandle(pi.hThread)
     return Detached(pi.hProcess, pi.dwProcessId)
 
 
@@ -382,29 +388,27 @@ def check_open(app: dict, new_instance: bool = False) -> None:
     d, w = next(iter(found.items()))
     where = "your desktop" if d == USER_DESKTOP else f"the desktop {d!r}"
     raise AlreadyOpen(f"{app.get('name') or w['process']} is already open on {where} ({w['process']}, pid {w['pid']}), "
-                      f"so it was not started {'in the background' if here() == name() else 'here'}",
+                      f"so it was not started {'in the background' if hidden() else 'here'}",
                       "Close it, or answer with a flag: "
                       f"--use-open works in the open one, where it is; --new-instance starts a second one in the "
                       "background (an app that allows only one may hand that start over to the open one)")
 
 
-def start(app: dict, new_instance: bool = False, launch: Optional[Callable] = None,
-          command: Optional[list] = None) -> None:
+def start(app: dict, new_instance: bool = False, command: Optional[list] = None) -> None:
     """Start a registered app (app.json / Studio's entry) on this desktop, or raise: `AlreadyOpen`, or RuntimeError
     when it can't start. `new_instance`: the user's answer; the app's profile.json `new_instance` is then the command
-    line, when there is one. `launch(app, command)`: how (studio/runs.py `launch`). `command`: the command line that
-    starts it on a Project."""
+    line, when there is one. `command`: the command line that starts it on a Project."""
+    from .studio import runs
     from .studio.store import is_uri
-    if here() == name() and is_uri(app.get("exe") or ""):
+    if hidden() and is_uri(app.get("exe") or ""):
         raise RuntimeError(f"{app.get('name') or 'the app'} starts through the Windows shell ({app['exe']}), which "
                            "opens it on your desktop: it can't run in the background")
     check_open(app, new_instance)
-    if launch is None:
-        from .studio.runs import launch
+
     if not command and new_instance and app.get("model_dir") and (Path(app["model_dir"]) / "profile.json").is_file():
         prof = json.loads((Path(app["model_dir"]) / "profile.json").read_text(encoding="utf-8-sig"))
         command = [str(x).replace("${app_exe}", app["exe"]) for x in prof.get("new_instance") or []] or None
-    launch(app, command)
+    runs.launch(app, command)
     save()
 
 
@@ -436,8 +440,8 @@ def track() -> None:
     global _job
     if _job:
         return
-    job = _k32.CreateJobObjectW(None, None)             # no limits: the apps outlive this process
-    if not job or not _k32.AssignProcessToJobObject(job, _k32.GetCurrentProcess()):
+    job = kernel32.CreateJobObjectW(None, None)             # no limits: the apps outlive this process
+    if not job or not kernel32.AssignProcessToJobObject(job, kernel32.GetCurrentProcess()):
         raise OSError(f"can't track the apps started in the background: {ctypes.WinError(ctypes.get_last_error())}")
     _job = job
 
@@ -446,7 +450,7 @@ def _let_leave(allowed: bool) -> None:
     """Whether a process this one starts may leave its job (`detach`'s does; an app must not get away from `save`)."""
     if _job:
         limits = _JobLimits(flags=0x800 if allowed else 0)      # JOB_OBJECT_LIMIT_BREAKAWAY_OK
-        _k32.SetInformationJobObject(_job, 9, ctypes.byref(limits), ctypes.sizeof(limits))
+        kernel32.SetInformationJobObject(_job, 9, ctypes.byref(limits), ctypes.sizeof(limits))
 
 
 @contextlib.contextmanager
@@ -468,19 +472,19 @@ def _children() -> list:
     class Ids(ctypes.Structure):
         _fields_ = [("assigned", W.DWORD), ("count", W.DWORD), ("ids", ctypes.c_size_t * 4096)]
     ids = Ids()
-    _k32.QueryInformationJobObject(_job, 3, ctypes.byref(ids), ctypes.sizeof(ids), None)   # BasicProcessIdList
+    kernel32.QueryInformationJobObject(_job, 3, ctypes.byref(ids), ctypes.sizeof(ids), None)   # BasicProcessIdList
     return [int(p) for p in ids.ids[:ids.count] if p != os.getpid()]
 
 
-def _parents() -> dict:
+def parents() -> dict:
     """{pid: the pid that started it} of every process."""
     out, e = {}, _ProcessEntry(dwSize=ctypes.sizeof(_ProcessEntry))
-    h = _k32.CreateToolhelp32Snapshot(0x2, 0)           # TH32CS_SNAPPROCESS
-    more = _k32.Process32FirstW(h, ctypes.byref(e))
+    h = kernel32.CreateToolhelp32Snapshot(0x2, 0)           # TH32CS_SNAPPROCESS
+    more = kernel32.Process32FirstW(h, ctypes.byref(e))
     while more:
         out[e.pid] = e.parent
-        more = _k32.Process32NextW(h, ctypes.byref(e))
-    _k32.CloseHandle(h)
+        more = kernel32.Process32NextW(h, ctypes.byref(e))
+    kernel32.CloseHandle(h)
     return out
 
 
@@ -488,8 +492,8 @@ def save() -> None:
     """Write down the apps this process started that still run (one file per process: no locking between runs)."""
     if not _job:
         return
-    parent = _parents()
-    apps = [{"pid": p, "since": running_since(p), "process": _process_name(p), "parent": parent.get(p)}
+    parent = parents()
+    apps = [{"pid": p, "since": running_since(p), "process": process_name(p), "parent": parent.get(p)}
             for p in _children()]
     apps = [a for a in apps if a["since"] and a["process"].lower() != "conhost.exe"]
     f = _records() / f"{os.getpid()}-{running_since(os.getpid())}.json"
@@ -541,11 +545,11 @@ def _ask_to_close(pid: int) -> None:
             _u32.PostMessageW(w["hwnd"], WM_CLOSE, 0, 0)
 
 
-def _kill(pid: int) -> None:
+def kill(pid: int) -> None:
     h = _process(pid, 0x0001)                           # PROCESS_TERMINATE
     if h:
-        _k32.TerminateProcess(h, 1)
-        _k32.CloseHandle(h)
+        kernel32.TerminateProcess(h, 1)
+        kernel32.CloseHandle(h)
 
 
 def close(pids=None, force: bool = False, timeout: float = 20.0) -> tuple:
@@ -568,7 +572,7 @@ def close(pids=None, force: bool = False, timeout: float = 20.0) -> tuple:
     wait(timeout)
     if force and left():
         for p in (p for p, since in family.items() if running_since(p) == since):
-            _kill(p)
+            kill(p)
         wait(5)
     still = left()
     gone = {a["pid"] for a in still}
@@ -606,7 +610,7 @@ def main(argv) -> int:
         print(f"not started in the background by uiagent (or already closed): {', '.join(map(str, other))}",
               file=sys.stderr)
         return 1
-    if apps and here() != name():
+    if apps and not hidden():
         return run(["background", *argv])
     closed, still = close(a.pid, a.force, a.timeout)
     if a.json:

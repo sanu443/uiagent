@@ -40,7 +40,7 @@ def check_cap(policy: str) -> str:
     """`policy`, unless it is above this PC's cap (env UIAGENT_MAX_POLICY) or on the hidden desktop: then ActionError, nothing touched."""
     if policy in POLICIES and policy != "headless":
         from . import background as B
-        if B.here() == B.name():
+        if B.hidden():
             raise PolicyRefused(f"input policy {policy!r} can't work on the hidden desktop: Windows gives the mouse and "
                                 "keyboard to the desktop on screen only. Use a headless way (UIA patterns; type/keys "
                                 "post window messages)")

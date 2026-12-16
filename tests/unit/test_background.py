@@ -31,6 +31,14 @@ def desks(monkeypatch):
     return FakeDesktops(monkeypatch)
 
 
+@pytest.fixture
+def started(monkeypatch):
+    """The command lines that started an app (None: its exe alone)."""
+    out = []
+    monkeypatch.setattr("uiagent.studio.runs.launch", lambda app, command=None: out.append(command))
+    return out
+
+
 # ------------------------------------------------------------------ the already-open rule
 
 def test_an_app_open_on_the_users_desktop_is_a_question_naming_the_flags(desks):
@@ -71,26 +79,24 @@ def test_an_app_known_only_by_its_window_title_is_matched_on_it(desks):
 
 # ------------------------------------------------------------------ starting an app
 
-def test_start_refuses_an_app_open_elsewhere_and_starts_nothing(desks):
-    started = []
+def test_start_refuses_an_app_open_elsewhere_and_starts_nothing(desks, started):
     desks.add("Default")
     with pytest.raises(B.AlreadyOpen):
-        B.start(NPP, launch=lambda a, command=None: started.append(command))
+        B.start(NPP)
     assert started == []
 
 
-def test_start_new_instance_uses_the_profiles_command(desks, tmp_path):
+def test_start_new_instance_uses_the_profiles_command(desks, tmp_path, started):
     (tmp_path / "profile.json").write_text('{"new_instance": ["${app_exe}", "-multiInst"]}', encoding="utf-8")
-    started = []
     desks.add("Default")
-    B.start({**NPP, "model_dir": str(tmp_path)}, new_instance=True,
-            launch=lambda a, command=None: started.append(command))
+    B.start({**NPP, "model_dir": str(tmp_path)}, new_instance=True)
     assert started == [[NPP["exe"], "-multiInst"]]
 
 
-def test_a_uri_app_cannot_start_in_the_background(desks):
+def test_a_uri_app_cannot_start_in_the_background(desks, started):
     with pytest.raises(RuntimeError, match="ms-settings:"):
-        B.start({"name": "Settings", "exe": "ms-settings:"}, launch=lambda a, command=None: None)
+        B.start({"name": "Settings", "exe": "ms-settings:"})
+    assert started == []
 
 
 # ------------------------------------------------------------------ what was started, and closing it
@@ -124,7 +130,7 @@ def test_close_asks_only_what_was_started(record, monkeypatch):
 
 def test_an_app_that_does_not_close_is_exit_2_and_force_ends_it(record, monkeypatch, capsys):
     monkeypatch.setattr(B, "_ask_to_close", lambda pid: record.pop(pid) if pid == 12 else None)
-    monkeypatch.setattr(B, "_kill", record.pop)
+    monkeypatch.setattr(B, "kill", record.pop)
     assert B.main(["close", "--timeout", "0"]) == 2
     out = capsys.readouterr()
     assert "closed eclipse.exe" in out.out and "still open: notepad++.exe" in out.out and "--force" in out.err
@@ -278,6 +284,6 @@ def test_an_app_started_through_a_wrapper_that_stays_is_closed_with_it(record, d
     assert B.started() == [{"pid": 11, "process": "cmd.exe", "windows": ["App"]}]
     asked = []
     monkeypatch.setattr(B, "_ask_to_close", asked.append)
-    monkeypatch.setattr(B, "_kill", record.pop)
+    monkeypatch.setattr(B, "kill", record.pop)
     closed, still = B.close(force=True, timeout=0)
     assert sorted(asked) == [11, 12] and [a["pid"] for a in closed] == [11] and still == [] and B.started() == []

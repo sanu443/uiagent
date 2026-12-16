@@ -383,7 +383,7 @@ def restart(a: dict, project: dict) -> None:
     """Close the app and start it on the Project (the fallback, after the user accepted losing unsaved work): with
     the profile's start command, else the Project path as the only argument."""
     proc, exe = a.get("process") or "", a.get("exe") or ""
-    if B.here() == B.name():
+    if B.hidden():
         B.close_here(a)
         return B.start(a, new_instance=True, command=start_command(a, project) or [exe, project["path"]])
     if proc:

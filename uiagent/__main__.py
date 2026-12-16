@@ -107,7 +107,7 @@ def main(argv=None):
     a = parser().parse_args(args or ["studio"])
     if getattr(a, "background", False) or (a.cmd == "mcp" and os.environ.get("UIAGENT_MCP_BACKGROUND")):
         from . import background as B
-        if B.here() != B.name():
+        if not B.hidden():
             return B.run(args)
 
     if a.cmd == "studio":
@@ -118,7 +118,7 @@ def main(argv=None):
         import runpy
         from . import background as B
         sys.argv = [a.file, *a.rest]
-        if B.here() == B.name():                        # the apps it starts are nowhere to be seen: remember them
+        if B.hidden():                                  # the apps it starts are nowhere to be seen: remember them
             B.track()
         try:
             runpy.run_path(a.file, run_name="__main__")

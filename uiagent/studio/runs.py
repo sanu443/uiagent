@@ -163,7 +163,7 @@ def open_app(a: dict, command: Optional[list] = None, new_instance: bool = False
     user's desktop raises `background.AlreadyOpen` unless `new_instance`, and what starts is remembered, so that
     `uiagent background close` closes it."""
     from .. import background as B
-    if B.here() == B.name():
+    if B.hidden():
         return B.start(a, new_instance, command=command)
     return launch(a, command)
 

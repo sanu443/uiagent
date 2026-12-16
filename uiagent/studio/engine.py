@@ -194,8 +194,8 @@ def ensure(say: Callable[[str], None] = _say, background: bool = False) -> dict:
 def _wait_if_second(proc, info: dict) -> None:
     """Commands started together each start an engine, and one wins. Wait until ours has given up: else it could take
     over when the winner is stopped a moment later."""
-    from ..background import _parents
-    ours = proc.pid in (info["pid"], _parents().get(info["pid"]))       # the exe's unpacker is the engine's parent
+    from ..background import parents
+    ours = proc.pid in (info["pid"], parents().get(info["pid"]))       # the exe's unpacker is the engine's parent
     end = time.time() + 15
     while not ours and proc.poll() is None and time.time() < end:
         time.sleep(0.05)

@@ -75,7 +75,7 @@ def pc(tmp_path, monkeypatch):
     monkeypatch.delenv("UIAGENT_MAX_POLICY", raising=False)
     monkeypatch.setattr(S, "TICK", 0.05)
     monkeypatch.setattr(B, "windows", lambda: [])
-    monkeypatch.setattr(B, "_kill", lambda pid: pytest.fail("a session did not end when asked"))    # it is this process
+    monkeypatch.setattr(B, "kill", lambda pid: pytest.fail("a session did not end when asked"))    # it is this process
     apps = {t: subprocess.Popen([sys.executable, "-c", "input()"], stdin=subprocess.PIPE) for t in ("One", "Two")}
     it = SimpleNamespace(apps=apps, hosts=[], desktops=[], threads=[])
 

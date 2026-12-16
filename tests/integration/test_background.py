@@ -63,7 +63,7 @@ class Watch:
         tick, at = last_input(), cursor()
         while not self.stop.wait(0.05):
             u.GetWindowThreadProcessId(u.GetForegroundWindow(), ctypes.byref(pid))
-            self.foreground.add(B._process_name(pid.value).lower())
+            self.foreground.add(B.process_name(pid.value).lower())
             self.samples += 1
             self.blind += not u.GetCursorPos(ctypes.byref(wintypes.POINT()))
             before, now = last_input(), cursor()
@@ -107,7 +107,7 @@ def test_the_hidden_desktop_has_no_input(tmp_path):
     """Windows gives mouse and keyboard to the desktop on screen only: a process on the hidden one can't fake them."""
     f = tmp_path / "try.py"
     f.write_text("import sys\nfrom uiagent import background as B\nfrom pywinauto import win32functions as W\n"
-                 "assert B.here() == B.name()\nsys.exit(10 + bool(W.SetCursorPos(3, 3)))\n", encoding="utf-8")
+                 "assert B.hidden()\nsys.exit(10 + bool(W.SetCursorPos(3, 3)))\n", encoding="utf-8")
     os.environ["PYTHONPATH"] = str(ROOT)
     try:
         assert B.run(["run-py", str(f)]) == 10
