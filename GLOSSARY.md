@@ -42,4 +42,3 @@ each; the decisions behind them are in [docs/adr/](docs/adr/).
 | **Background run** | A run in which the app is on a hidden desktop, so its windows never appear on the user's screen. _Avoid_: headless run. |
 | **Input policy** | What an action may use: `no-input` (accessibility patterns and window messages only, the default), `keyboard` or `mouse`. `headless`, the old name of `no-input`, is still read everywhere and never shown. |
 | **Black-box suite** | The tests that get only the built exe and its manual, and judge it by what the app shows and the files it leaves. Planned, not built. |
-| **Witness** | A second, read-only uiagent process that watches an app's accessibility tree during a run, so the run is not judged by its own report. Planned, not built. |

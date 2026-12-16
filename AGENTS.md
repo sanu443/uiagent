@@ -17,6 +17,7 @@ It is built on pywinauto.
 | The GUI map ("button tree"): learned screens, `ui_map` / `ui_explore` / `ui_goto` / `ui_park` | [docs/gui-map.md](docs/gui-map.md) |
 | Blocking points, limits, open risks; what to check before relying on uiagent | [docs/limitations.md](docs/limitations.md) |
 | `--background`: apps on a hidden desktop, the already-open rule, closing what a run started, reusing this in another command | [docs/background.md](docs/background.md) |
+| The whole tree as JSON for a program, and the Witness (`uiagent tree`, `--watch`): capture, passwords, how it ends | [docs/tree.md](docs/tree.md) |
 | Driving an app with one command per step: `uiagent call <tool>`, named sessions that keep the attachment and refs, who may talk to a session, how it ends | [docs/terminal.md](docs/terminal.md) |
 | What the design bets on, with the evidence | [ASSUMPTIONS.md](ASSUMPTIONS.md) |
 | Selector grammar, tool list, recipe format, input policy | [README.md](README.md) |
@@ -44,7 +45,7 @@ It is built on pywinauto.
 | `uiagent/snapshot.py` | Captures the UIA tree in one cross-process CacheRequest per window and returns `Node`s (`app_root`, with labels and minimized windows shown); `windows_as_reported`: unchanged and complete, for `tree` |
 | `uiagent/_uia.py` | CacheRequest setup and UIA constant tables, on top of pywinauto's COM bootstrap |
 | `uiagent/model.py` | Pure-Python `Node`, compact `render`, label inference, `stable_selector`. No COM, so unit-testable |
-| `uiagent/tree.py` | `uiagent tree`: every element as UIA reports it, as JSON (`element`; the field list is in AGENT_MANUAL.md), and `watch`, a line per change; how it ends. Captured by `snapshot.windows_as_reported` |
+| `uiagent/tree.py` | `uiagent tree`: every element as UIA reports it, as JSON (`element`; the field list is in AGENT_MANUAL.md), and `watch`, a line per change; how it ends. Captured by `snapshot.windows_as_reported` ([docs/tree.md](docs/tree.md)) |
 | `uiagent/selector.py` | Selector parser and matcher, `Index` (many selects on one tree without walking it each time) (`window "X" >> button "OK"`, `edit[label="…"]`, pseudos) |
 | `uiagent/actions.py` | Per-control actions: tries the UIA pattern first, falls back by input policy (`no-input` < `keyboard` < `mouse`); `policy_name`: the one reader of a policy value (takes the old name `headless`, refuses an unknown one); `check_cap` / `lower_cap`: this PC's highest policy (`UIAGENT_MAX_POLICY`; an unknown value allows only `no-input`); `PolicyRefused`: refused by the policy or cap before touching the app |
 | `uiagent/nativemenu.py` | Win32 menu bars without opening them: reads the HMENU, fires items by posting `WM_COMMAND` |

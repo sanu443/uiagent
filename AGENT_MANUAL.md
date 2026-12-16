@@ -453,7 +453,8 @@ the app, and it can run while another uiagent process drives the same app. One J
 
 - `windows`: the app's top-level windows; each element has its `children`, in UI Automation's own order (its "control view",
   which leaves out elements that apps mark as pure layout). A dialog is listed once, under the window that owns it if UI
-  Automation says so. `elements`: how many there are. `time` is when the read started, `read_seconds` how long it took.
+  Automation says so, else at the top (Eclipse's wizard appears in either place from one read to the next: search the whole tree,
+  not a fixed path). `elements`: how many there are. `time` is when the read started, `read_seconds` how long it took.
 - Every element has all of these fields:
 
 | Field | Meaning |
@@ -476,7 +477,8 @@ reason `closed` (the app ended), `time` (`--seconds` is over) or `stopped` (Ctrl
 counted in `unreadable`. No window for a moment gives `"windows":[]`. Each line is written out at once. To stop it, end the process you started; no
 last line then. It also ends when its output is closed.
 
-- A state that lasts shorter than a read plus `--interval` can be missed. Check states that last, in order; don't conclude that
+- One read (`read_seconds`) takes about 0.2 s on Notepad++ and 0.5 to 1.2 s on Eclipse; the exe needs about 3 s to start, so
+  use one `--watch` rather than many single reads. A state that lasts shorter than a read plus `--interval` can be missed. Check states that last, in order; don't conclude that
   nothing happened in between.
 - Start it before the app with `--wait SECONDS`. It follows one process: with two copies of a program, give `--pid` (see `windows`).
 - For an app in the background it needs `--background` too, and the same `UIAGENT_DESKTOP` if you set one.
