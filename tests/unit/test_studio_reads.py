@@ -91,7 +91,7 @@ def read(server, what, body=None, name=None):  # noqa: F811
 
 def same_tree(a, b):
     """Two tree reads, without what differs between two reads of the same tree (when and how long)."""
-    drop = ("time", "read_seconds")
+    drop = ("time", "read_seconds", "type")             # type: the event name in a stream
     return {k: v for k, v in a.items() if k not in drop} == {k: v for k, v in b.items() if k not in drop}
 
 
@@ -148,7 +148,7 @@ def test_a_read_in_the_background_has_its_own_session_on_the_hidden_desktop(serv
 
 
 def test_a_read_of_an_app_that_is_not_there_says_so_and_keeps_nothing(server, pc):  # noqa: F811
-    code, out = read(server, "tree", {"window": "Nobody", "wait": 0})
+    code, out = read(server, "tree", {"window": "Nobody", "wait_window": 0})
     assert code == 200 and out["ok"] is False and "no window matches" in out["error"]
     until(lambda: not pc.threads[0].is_alive())
     assert S.sessions() == []
@@ -161,7 +161,7 @@ def test_a_read_session_ends_with_its_app_and_the_next_read_says_so(server, pc):
     read(server, "tree", {"window": "Main"})
     pc.app.kill()
     pc.app.wait()
-    code, out = read(server, "tree", {"window": "Main", "wait": 0})
+    code, out = read(server, "tree", {"window": "Main", "wait_window": 0})
     assert code == 200 and out["ok"] is False and ("closed" in out.get("ended", "") or out["error"])
 
 
@@ -184,3 +184,63 @@ def test_a_read_of_an_app_that_does_not_answer_fails_with_the_documented_error(s
         assert code == 200 and out["ok"] is False and "does not answer" in out["error"] and "0x1234" in out["error"]
     monkeypatch.setattr(_uia, "not_answering", lambda pid: [])
     assert read(server, "tree", {"window": "Main"})[1]["ok"]       # it answers again: so does the read
+
+
+# ------------------------------------------------------------------ the tree watch, a long operation
+
+def watch(server, **body):  # noqa: F811
+    code, out = call(server, "POST", "/api/read/tree/watch", {"window": "Main", "interval": 0.05, "wait": False, **body})
+    assert code == 200 and out["id"], out
+    return out["id"]
+
+
+def evts(server, oid, after=0):  # noqa: F811
+    from .test_studio_operations import frames
+    code, raw = call(server, "GET", f"/api/operations/{oid}/events?after={after}")
+    assert code == 200
+    return frames(raw)
+
+
+def test_the_watch_is_a_long_operation_with_a_tree_event_per_change(server, pc, capsys):  # noqa: F811
+    from .test_studio_operations import wait_state
+    oid = watch(server)
+    until(lambda: call(server, "GET", f"/api/operations/{oid}")[1]["events"] >= 1)
+    first = pc.elements
+    pc.elements = lambda: [*first(), E("window", "Saved", pid=pc.pid, rid=(42, 9))]
+    until(lambda: call(server, "GET", f"/api/operations/{oid}")[1]["events"] >= 2)
+    code, out = call(server, "POST", f"/api/operations/{oid}/cancel", {})
+    assert code == 200 and out["cancelled"]
+    op = wait_state(server, oid)
+    assert op["state"] == "cancelled" and op["kind"] == "watch"
+    got = evts(server, oid)
+    assert [n for n, _ in got] == list(range(1, len(got) + 1))
+    trees = [e for _, e in got if e["type"] == "tree"]
+    assert [[w["name"] for w in t["windows"]] for t in trees] == [["Main"], ["Main", "Saved"]]   # once per change
+    pc.elements = first
+    assert same_tree(trees[0], command(capsys, "tree", "--pid", str(pc.pid)))
+    assert got[-1][1]["type"] == "done" and got[-1][1]["reason"] == "cancelled" and got[-1][1]["trees"] == 2
+    assert evts(server, oid, after=len(got) - 1) == got[-1:]               # picked up again from any point
+    assert pc.starts == ["Default"] and SECRET not in json.dumps(got)      # every read in one warm session
+
+
+def test_the_watch_ends_when_the_app_closes_or_its_time_is_up(server, pc):  # noqa: F811
+    from .test_studio_operations import wait_state
+    oid = watch(server, seconds=0.5)
+    op = wait_state(server, oid)
+    assert op["state"] == "done" and op["result"]["reason"] == "time"
+    oid = watch(server)
+    until(lambda: call(server, "GET", f"/api/operations/{oid}")[1]["events"] >= 1)
+    pc.app.kill()
+    op = wait_state(server, oid)
+    assert op["state"] == "done" and op["result"]["reason"] == "closed"
+    assert evts(server, oid)[-1][1] == {"type": "done", **op["result"]}
+
+
+def test_the_watch_streams_when_asked_and_refuses_bad_values(server, pc):  # noqa: F811
+    from .test_studio_operations import frames
+    code, raw = call(server, "POST", "/api/read/tree/watch", {"window": "Main", "seconds": 0.3, "interval": 0.05})
+    got = frames(raw)
+    assert code == 200 and got[0][1]["type"] == "tree" and got[-1][1]["type"] == "done"
+    assert call(server, "POST", "/api/read/tree/watch", {"window": "Main", "interval": -1})[0] == 400
+    code, out = call(server, "POST", "/api/read/tree/watch", {"window": "Nobody", "wait_window": 0})
+    assert code == 200 and out["ok"] is False and "no window matches" in out["error"]

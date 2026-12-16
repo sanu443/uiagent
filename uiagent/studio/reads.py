@@ -5,7 +5,7 @@ sees only the apps of its own desktop, and only a process can be killed when UI 
 of the matching command with `--json` (uiagent/reads.py, shared by both).
 
   POST /api/sessions/<name>/read/<what>   {args?, cwd?, timeout?} in that session (its refs) -> {ok, result | error}
-  POST /api/read/<what>                   {window? | process? | pid?, background?, wait?, args?, timeout?}: the app's
+  POST /api/read/<what>                   {window? | process? | pid?, background?, wait_window?, args?, timeout?}: the app's
                                           read session, opened when there is none and kept warm (READ_IDLE minutes)
                                           -> {ok, result | error, session}
   POST /api/read/tree/watch               the same body + {seconds?, interval?, wait?: false} -> a long operation
@@ -121,9 +121,9 @@ def session_for(b: dict, what: str) -> str:
 
 
 def _wait(b: dict) -> float:
-    w = b.get("wait", 5)
+    w = b.get("wait_window", 5)
     if not isinstance(w, (int, float)) or w < 0:
-        raise ValueError(f"wait is seconds, a number (not {w!r})")
+        raise ValueError(f"wait_window is seconds, a number (not {w!r})")
     return float(w)
 
 

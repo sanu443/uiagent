@@ -172,6 +172,8 @@ def _ask(rec: dict, msg: dict, timeout: Optional[float] = None, caller: Optional
             while not conn.poll(0.5):
                 if end is not None and time.monotonic() > end:
                     raise TimeoutError
+                if not (record(rec["name"]) or {}).get("running"):     # it ended just as this message came in
+                    raise EOFError
             return json.loads(conn.recv_bytes())
         finally:
             conn.close()
