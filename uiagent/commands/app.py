@@ -1,8 +1,11 @@
 """Registered apps: list, find a program, add, change, forget, load the Eclipse sample."""
 from __future__ import annotations
 
+import os
+
 from . import Failed, Question
 from .explore import say_started
+from ..studio.store import is_uri
 
 FIELDS = ("name", "exe", "process", "window", "model_dir")
 
@@ -34,6 +37,13 @@ def _fields(c) -> None:
 
 def _line(a: dict) -> str:
     return f"{a['id']:<24} {a.get('name', '')}  {a.get('exe') or ''}"
+
+
+def _warn(ctx, a: dict) -> None:
+    """Registered all the same: the program may come later, or be on another PC's path."""
+    exe = (a.get("exe") or "").strip('"')
+    if exe and not is_uri(exe) and not os.path.isfile(exe):
+        ctx.say(f"warning: there is no such file: {exe}. Set the program's path: uiagent app change {a['id']} --exe PATH")
 
 
 def _app(ctx, app_id: str) -> dict:
@@ -91,6 +101,7 @@ def add(ctx, a) -> dict:
     body = {k: v for k, v in {**program, **given}.items() if k in FIELDS}
     rec = ctx.api.post("/api/apps", body={**body, "research": a.research})
     ctx.say("added " + _line(rec))
+    _warn(ctx, rec)
     if rec.get("job"):
         say_started(ctx, rec["job"])
     return {"app": rec}
@@ -105,6 +116,7 @@ def change(ctx, a) -> dict:
         given["process"] = ""                       # the server takes it from the new exe
     rec = ctx.api.post("/api/apps", body={**rec, **given})
     ctx.say("changed " + _line(rec))
+    _warn(ctx, rec)
     return {"app": rec}
 
 
@@ -118,4 +130,5 @@ def forget(ctx, a) -> dict:
 def sample(ctx, a) -> dict:
     rec = ctx.api.post("/api/apps/sample")
     ctx.say("added " + _line(rec))
+    _warn(ctx, rec)
     return {"app": rec}

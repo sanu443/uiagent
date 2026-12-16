@@ -129,7 +129,7 @@ PLACEHOLDER = re.compile(r"\$\{(\w+)\}")
 ACTION_STEPS = ("click", "invoke", "set_value", "type", "keys", "select", "toggle", "check", "uncheck", "expand",
                 "close")
 STEPS = ACTION_STEPS + ("menu", "context_menu", "wait", "expect")
-STATES = ("exists", "gone", "enabled", "disabled", "checked", "unchecked")
+STATES = ("exists", "gone", "enabled", "disabled", "checked", "unchecked", "selected", "expanded", "collapsed")
 
 
 def placeholders(obj) -> set:
@@ -426,6 +426,10 @@ def _state_of(hits: list, cond: dict) -> Optional[str]:
         return "it is " + ("enabled" if n.enabled else "disabled")
     if state in ("checked", "unchecked") and (n.toggle == "on") != (state == "checked"):
         return "it is " + ("checked" if n.toggle == "on" else "unchecked")
+    if state == "selected" and not n.selected:
+        return "it is not selected"
+    if state in ("expanded", "collapsed") and n.expand != state:
+        return f"it is {n.expand}" if n.expand else f"it can't be {state}"
     if "value" in cond and str(n.value or "") != str(cond["value"]):
         return f"its value is {n.value or ''!r}"
     return None

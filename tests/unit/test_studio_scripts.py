@@ -167,3 +167,23 @@ def test_script_page_data_validation_parameter_file_and_guards(studio):
     assert call(base, "GET", f"{url}/nope")[0] == 404
     assert call(base, "DELETE", f"{url}/{s['id']}")[0] == 200
     assert [x["id"] for x in call(base, "GET", url)[1]["scripts"]] == ["create-a-project-2"]
+
+
+def test_a_script_checks_what_an_agent_can_check_selected_and_expanded():
+    """`ui_verify` knows these states, so an agent that tried a step with them writes them into its Script."""
+    from uiagent import script as SC
+    from uiagent.model import Node
+
+    from .fakeapp import FakeApp, main_window
+
+    def ended(target, state):
+        app = FakeApp(main=main_window(("tree", "Projects", {})))
+        tree = next(n for n in app.main.root.walk() if n.role == "tree")
+        tree.add(Node(role="treeitem", name="Demo", selected=True, expand="expanded"))
+        tree.add(Node(role="treeitem", name="Other", selected=False, expand="collapsed"))
+        script = {"title": "t", "steps": [{"do": "expect", "target": target, "state": state, "timeout": 0}]}
+        return [e for e in SC.run(script, {}, app) if e["type"] == "step"][-1]
+    for target, state in (('treeitem "Demo"', "selected"), ('treeitem "Demo"', "expanded"), ('treeitem "Other"', "collapsed")):
+        assert ended(target, state)["ok"], (target, state)
+    assert ended('treeitem "Other"', "selected")["found"] == "it is not selected"
+    assert ended('treeitem "Demo"', "collapsed")["found"] == "it is expanded"

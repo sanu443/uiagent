@@ -227,7 +227,7 @@ A Script is a **step list** ([adr/0003](adr/0003-script-is-a-step-list.md)) in t
   (keystrokes posted to the target's window, headless: `uiagent/keymsg.py`), `select`, `toggle`,
   `check`/`uncheck`, `expand`, `close`, `wait` with `state` exists/gone) plus `expect` (one condition, or `checks: [...]`);
   an action may carry recipe-style `expect` conditions checked right after it. States: exists, gone,
-  enabled, disabled, checked, unchecked (and `value`). `timeout` per step or condition (default 10 s).
+  enabled, disabled, checked, unchecked, selected, expanded, collapsed (and `value`). `timeout` per step or condition (default 10 s).
 - **Parameters** (`params`): typed and tied to a control, see [Parameters](#parameters). A Capability's
   `{name: {example}}` is accepted. Every `${name}` in the steps (and every `each`) must be a Parameter, or
   saving is refused (400).

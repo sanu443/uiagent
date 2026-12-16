@@ -417,7 +417,7 @@ call ui_menu [--path PATH] [--window TITLE]
   Read a native menu without opening it.
   uiagent.exe call ui_menu --path "File"
 call ui_wait --target TARGET [--state STATE] [--timeout SECONDS]
-  Wait until a control exists, is gone, enabled, disabled, checked or unchecked.
+  Wait until a control is in a STATE: exists, gone, enabled, disabled, checked, unchecked, selected, expanded, collapsed, focused, visible.
   uiagent.exe call ui_wait --target e12 --state enabled --timeout 20
 call ui_verify --checks JSON [--timeout SECONDS]
   Check the tree: [{"target": ..., "state": ...} or {"target": ..., "value": ...}]. Exit 1 when one does not hold.
@@ -493,17 +493,18 @@ session detach [NAME]
 
 ### `app`
 
-Exit 2: `add` found several programs or none by that name; choose one with --exe.
+Exit 2 from `add`: several programs have that name; choose one with --exe. None found: exit 1, give its path with --exe.
 
 ```
 app list
   The registered apps: id, name, program. Its --json also has each app's `model_dir`.
   uiagent.exe app list --json
 app find NAME
-  The programs on this PC with that name.
+  The programs on this PC with that name: Start menu, registry, PATH, Store apps; if none has it, an .exe of that name on disk, up
+  to three folders below the user's folder, the Program Files folders and the drives.
   uiagent.exe app find eclipse
 app add [NAME] [--exe PATH] [--process NAME.exe] [--window REGEX] [--model-dir DIR] [--research]
-  Register a program. --research also starts web research with the LLM and a Survey; without it nothing runs.
+  Register a program; a path that does not exist gets a warning. --research also starts web research with the LLM and a Survey; without it nothing runs.
   uiagent.exe app add Notepad --exe "C:\Program Files\Notepad++\notepad++.exe" --window " - Notepad\+\+"
 app change APP [--name NAME] [--exe PATH] [--process NAME.exe] [--window REGEX] [--model-dir DIR]
   Change what you name; the rest stays.
@@ -512,7 +513,7 @@ app forget APP
   Remove it from Studio. Its App Model and Scripts stay on disk.
   uiagent.exe app forget notepad
 app sample
-  Register the Eclipse sample App Model that is in the exe.
+  Register the Eclipse sample App Model that is in the exe. Its program path is only an example: it does not mean that Eclipse is there.
   uiagent.exe app sample
 ```
 
@@ -525,7 +526,8 @@ project list APP
   The app's Projects; * marks the playground.
   uiagent.exe project list eclipse
 project import APP PATH [--name NAME] [--playground] [--follow]
-  Register an existing folder or file that the app opens. --playground: the one that chats and Test runs may change freely.
+  Register an existing folder or file that the app opens. --playground: the one that chats and Test runs may change freely. It also
+  starts reading the Project in the app; that job does not start the app, so with the app closed it fails, which does no harm.
   uiagent.exe project import eclipse "D:\work\test-workspace" --playground
 project show APP PROJECT
   Its Scripts and what was read in it.
@@ -848,7 +850,7 @@ author status
 & $u provider status claude                                      # installed? signed in?
 & $u app add Notepad --exe "C:\...\notepad++.exe" --window " - Notepad\+\+"     # prints the id: notepad
 & $u app list --json                                             # its model_dir: where profile.json goes (below)
-& $u project import notepad "D:\work\playground" --playground    # an existing folder; here chats and Test runs may change things
+& $u project import notepad "D:\work\playground" --playground    # an existing folder that they may change
 & $u chat new notepad --playground --background --no-explore     # prints the chat's id
 & $u chat say notepad CHAT "Make a Script that ... Try the steps on the app first. Parameters: ..."
 & $u script show notepad SCRIPT                                  # the id was printed as "Script draft saved"
@@ -861,7 +863,10 @@ author status
 ```
 
 - A turn of `chat say` that drives the app takes one to five minutes: give the command a long timeout. Say exactly what the result
-  must be and what to leave as it was. No draft in the answer, or a wrong one: say so in the same chat.
+  must be and what to leave as it was. No draft in the answer, or `The Script in this answer was not saved`: tell the agent what was
+  said, in the same chat.
+- A step that could lose or overwrite something is "dangerous", also when that is the point (answering No to "Save?"): `test-run` and
+  `operator run` then exit 2 and list those steps. Read them, then give the command again with `--confirm`.
 - A Script can also be written by hand, without an LLM: drive the app with `call` until each step works, put the steps in a JSON
   file (SCRIPTS), then `script save`, `test-run`, `publish`.
 - A failed Test run leaves the app where it stopped, perhaps with a dialog open: `background close`, if needed `--force`, then run again.
@@ -887,7 +892,7 @@ launcher. To start it on data of its own, write `profile.json` (UTF-8) into the 
   its `config.xml` turns that off.
 
 `call ui_start --app APP --new-instance --background` uses `new_instance`; without `--new-instance` it starts the app plainly. An
-app that isn't registered: `call ui_attach --launch "\"C:\...\app.exe\" ARGUMENTS" --background`.
+app that isn't registered, in PowerShell: `call ui_attach --launch '"C:\...\app.exe" ARGUMENTS' --background`.
 
 ## WITHOUT CLAUDE OR COPILOT CLI
 
@@ -997,7 +1002,7 @@ name, then `label=`; use `:nth` only when nothing else is unique.
 Step kinds: `click`, `set_value`, `type` (keystrokes posted to the control's window: `\n` Enter, `\t` Tab,
 `{F12}`), `keys` (`"down enter"`), `select`, `toggle`, `check`, `uncheck`, `expand`, `close`, `menu`
 (`value`: `File > Open...`), `context_menu`, `wait`, `expect`. States: `exists`, `gone`, `enabled`,
-`disabled`, `checked`, `unchecked`. `${name}` is a Parameter. A Script stops at the first failed step.
+`disabled`, `checked`, `unchecked`, `selected`, `expanded`, `collapsed`. `${name}` is a Parameter. A Script stops at the first failed step.
 The example is illustrative: the real control names come from `snapshot`.
 
 ## COPILOT: THE LLM ON THE WORK PC

@@ -181,7 +181,7 @@ def test_a_repair_chat_is_set_up_like_the_scripts_last_chat_unless_told_otherwis
     assert repaired() == ("claude", "sonnet", True)
     assert repaired("--provider", "claude") == ("claude", "sonnet", True)
     assert repaired("--provider", "copilot") == ("copilot", None, True)      # sonnet is Claude's
-    assert "copilot" in cli("script", "repair", app, sid, run)[1]            # it says who will get the failure
+    assert "copilot" in cli("script", "repair", app, sid, run, "--provider", "copilot")[1]    # it says who will get the failure
 
 
 def test_repair_without_an_app_model_says_why(cli, studio, app, saved, dirs):  # noqa: F811

@@ -45,6 +45,25 @@ def test_menu_match_ignores_numbered_prefix():
     assert nativemenu._match(items, "JUnit").text == "2 JUnit Test"
 
 
+def test_launching_a_program_that_is_not_there_is_one_clear_sentence():
+    from uiagent.session import Session
+    with pytest.raises(RuntimeError) as e:
+        Session().launch('"C:\\no such folder\\app.exe" -x', timeout=0)
+    assert str(e.value) == 'can\'t start "C:\\no such folder\\app.exe" -x: Windows finds no such program'
+
+
+def test_attaching_names_the_apps_window_not_a_nameless_one(monkeypatch):
+    """Notepad++ has a nameless input overlay that can come first."""
+    from uiagent import snapshot
+    from uiagent.model import Node
+    from uiagent.session import Session
+    monkeypatch.setattr(snapshot, "top_windows", lambda pid=None: [
+        Node(role="pane", name="", pid=7), Node(role="window", name="other", pid=8), Node(role="window", name="new 1 - Ed", pid=7)])
+    monkeypatch.setattr(snapshot, "process_name", lambda pid: {7: "ed.exe", 8: "other.exe"}[pid])
+    assert Session(learn=False).attach(pid=7)["window"] == "new 1 - Ed"
+    assert Session(learn=False).attach(process="ed.exe")["window"] == "new 1 - Ed"
+
+
 def test_a_reading_command_says_what_it_did_not_find_without_a_traceback(monkeypatch, capsys):
     from uiagent.__main__ import main
     from uiagent.session import Session

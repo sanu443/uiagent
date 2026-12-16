@@ -138,7 +138,8 @@ class Session:
                process: Optional[str] = None, timeout: float = 0.0) -> dict:
         deadline = time.time() + timeout
         while True:
-            for w in S.top_windows(pid):
+            there = S.top_windows(pid)
+            for w in there:
                 pname = S.process_name(w.pid)
                 if process and pname.lower() != process.lower():
                     continue
@@ -150,7 +151,8 @@ class Session:
                 self.window_pattern = window
                 self.refs.clear()
                 self.map = GuiMap.load(pname) if self.learn and pname else None
-                return {"pid": w.pid, "process": pname, "window": _title(w) or w.name}
+                return {"pid": w.pid, "process": pname, "window": _title(w) or w.name
+                        or next((_title(x) or x.name for x in there if x.pid == w.pid and (_title(x) or x.name)), "")}
             if time.time() >= deadline:
                 raise TargetError(f"no window matches window={window!r} pid={pid} process={process!r}. "
                                   f"Open windows: {[x['title'] for x in self.windows()][:25]}")
@@ -158,9 +160,14 @@ class Session:
 
     def launch(self, command: list | str, window: Optional[str] = None, timeout: float = 60.0) -> dict:
         from pywinauto import Application
+        from pywinauto.application import AppStartError
         if isinstance(command, (list, tuple)):
             command = subprocess.list2cmdline([str(c) for c in command])
-        app = Application(backend="uia").start(command, wait_for_idle=False)
+        try:
+            app = Application(backend="uia").start(command, wait_for_idle=False)
+        except AppStartError as e:
+            missing = "(2, " in str(e) or "(3, " in str(e)
+            raise RuntimeError(f"can't start {command}: " + ("Windows finds no such program" if missing else str(e))) from None
         if window:
             return self.attach(window=window, timeout=timeout)
         return self.attach(pid=app.process, timeout=timeout)
