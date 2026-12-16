@@ -328,6 +328,18 @@ def test_the_reading_commands_take_background(desks, args):
     assert desks.runs == [([*args, "--background"], "uiagent")]
 
 
+def test_run_script_takes_background(desks, monkeypatch):
+    desks.here = "Default"
+    args = ["run-script", "x.zip", "--param", "text=a", "--background"]
+    assert main(args) == 7
+    assert desks.runs == [(args, "uiagent")]
+    # on the hidden desktop it runs the zip there, without the flag
+    desks.here, got = "uiagent", []
+    monkeypatch.setattr("uiagent.studio.exchange.run_zip", lambda path, rest: got.append((path, rest)) or 0)
+    assert main(args) == 0
+    assert got == [("x.zip", ["--param", "text=a"])] and len(desks.runs) == 1
+
+
 def test_a_started_apps_own_helper_processes_are_not_listed_while_it_runs(record):
     f = B._records() / "run.json"
     f.write_text('[{"pid": 11, "since": 100, "process": "eclipse.exe", "parent": 5},'

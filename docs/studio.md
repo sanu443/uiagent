@@ -476,7 +476,8 @@ Ticket 18, `studio/exchange.py` (format and rules in its docstring). **Export** 
   the Author Parameter files (`sets/`, `sets.json`; never the Operator's), the generated `<id>.py` with
   `<id>.params.json` (the default set's values) and, only with `chats=1`, `chats/<cid>.json`.
 - **It runs on its own**, without Studio, an App Model or an LLM: `py -m uiagent run-script <file>.zip [--set NAME]
-  [--param k=v] [--json]` (the Author's default set, or the named one; exit codes as the generated Python), or the
+  [--param k=v] [--json] [--background]` (the Author's default set, or the named one; exit codes as the generated Python;
+  `--background`: in the app open on the hidden desktop, [background.md](background.md)), or the
   extracted `<id>.py`. Both need uiagent (and pywinauto) on the PC; they attach to the app's window/process.
 - **Import** (`POST /api/scripts/import`, body the zip; query `app`, `app_path`, `project_path`): the app is the
   registered one with the export's process (else name). None → 409 `{needs_app}`; the UI asks for the program's
