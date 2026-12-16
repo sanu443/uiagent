@@ -1,7 +1,6 @@
 """Everything the Studio page does has a command: the routes the page calls against those the commands call.
 
-A route without a command must be listed in `parity_missing/` (one file per ticket that will add it). That list only
-shrinks: a listed route that has a command by now, or that the page no longer calls, fails too."""
+A route of the page without a command fails, but for `EXCEPTIONS`."""
 import pytest
 
 from . import routes as R
@@ -10,18 +9,13 @@ from . import routes as R
 EXCEPTIONS = {"POST /api/pick", "POST /api/apps/{}/reveal"}
 
 
-def problems(page, commands, missing) -> list:
-    out = [f"{r}: the page calls it, no command does. Add one in uiagent/commands/" for r in
-           sorted(page - set(commands) - set(missing) - EXCEPTIONS)]
-    out += [f"{r}: has a command ({', '.join(commands[r])}). Delete its line in parity_missing/{missing[r]}"
-            for r in sorted(set(missing) & set(commands))]
-    out += [f"{r}: the page does not call it. Delete its line in parity_missing/{missing[r]}"
-            for r in sorted(set(missing) - page)]
-    return out
+def problems(page, commands) -> list:
+    return [f"{r}: the page calls it, no command does. Add one in uiagent/commands/"
+            for r in sorted(page - set(commands) - EXCEPTIONS)]
 
 
-def test_every_route_of_the_page_has_a_command_or_is_listed_as_missing():
-    assert problems(R.page_routes(), R.command_routes(), R.missing()) == []
+def test_every_route_of_the_page_has_a_command():
+    assert problems(R.page_routes(), R.command_routes()) == []
 
 
 def test_a_new_route_in_the_page_is_found_however_it_is_called():
@@ -52,13 +46,7 @@ def test_a_call_that_cannot_be_read_is_an_error_not_a_gap(js):
         R.page_routes(js)
 
 
-def test_a_route_with_neither_a_command_nor_an_entry_fails():
+def test_a_route_without_a_command_fails():
     page, commands = R.page_routes() | {"POST /api/brand-new"}, R.command_routes()
-    [said] = problems(page, commands, R.missing())
+    [said] = problems(page, commands)
     assert said.startswith("POST /api/brand-new")
-
-
-def test_the_missing_list_only_shrinks():
-    page = {"GET /api/a", "GET /api/b"}
-    said = problems(page, {"GET /api/a": ["x.py"]}, {"GET /api/a": "05.txt", "GET /api/b": "05.txt", "GET /api/gone": "06.txt"})
-    assert len(said) == 2 and "x.py" in said[0] and "GET /api/gone" in said[1]

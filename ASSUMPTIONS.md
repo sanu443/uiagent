@@ -140,5 +140,6 @@ What this project is betting on. Updated whenever evidence changes.
 - Status: holds for Notepad++ 8.9.8.1, Eclipse 4.42 and a WinForms app (2026-12-15)
 - Evidence: `tests/integration/test_background.py`, from source and from the built exe: the Scripts passed on the hidden desktop while the foreground window was never the app's and the cursor never moved without input. UI Automation even listed top-level windows there while it returned none on the user's desktop (A9, seen again that day).
 - Implication if broken: `--background` (docs/background.md) is unusable for that app; run it on the user's desktop, still headless.
-- Not checked: a locked session, apps started through COM or a broker, GPU-heavy apps.
+- A locked session works too (A6), but focus and cursor can't be observed in one.
+- Not checked: apps started through COM or a broker, GPU-heavy apps.
 - Last checked: 2026-12-15

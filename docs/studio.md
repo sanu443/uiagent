@@ -558,22 +558,9 @@ starts: an idle one is ended and Studio takes its place, one in use is left alon
 how many windows use it: `engine stop` asks first (exit 2, `--force`) while there is one, or when the user started
 this Studio. `--url` / `UIAGENT_STUDIO_URL` names another server; such an address is never started.
 
-**The commands** are `uiagent <group> <command>`, one module per group in `uiagent/commands/`:
-
-| Group | Commands |
-|---|---|
-| `app` | `list`, `find NAME`, `add NAME` or `add [NAME] --exe PATH` (`--research`: web research and a Survey, as the page does), `change APP`, `forget APP`, `sample` |
-| `engine` | `status`, `start [--background]` (on the hidden desktop: [background.md](background.md)), `stop [--force]` |
-| `project` | `list APP`, `import APP PATH` (`--name`, `--playground`, `--follow`), `show`, `change` (`--name`, `--[no-]playground`), `explore` (read it again), `forget APP PROJECT` |
-| `explore` | `plan APP [--mode general, survey or research]` (`--actions`, `--minutes`, `--depth`, `--yes`), `start`, `follow`, `cancel`, `show APP JOB`, `list APP`, `first APP [yes, no or ask]` (the answer to ["explore this app first?"](app-model/explore-first.md)) |
-| `model` | `show APP`, `page APP PATH`, `export APP [--out FILE]`, `import APP FILE` |
-| `provider` | `status [claude or copilot] [--deep]`, `login P`, `token copilot [--env NAME]`, `logout P`, `models P` |
-| `settings` | `show`, `set KEY=VALUE ...`, `tools` |
-| `chat` | `list APP [--script S]`, `new APP` (`--[no-]explore`: [explore first?](app-model/explore-first.md)), `show`, `say ... TEXT`, `change` (title, provider, model, tools), `cancel`, `reset`, `delete` |
-| `script` | `list APP`, `show [--revision N] [--out F]`, `code`, `save APP FILE [--id S]`, `delete`, `revisions`, `compare A [B]`, `rollback N`, `publish [--revision N]`, `test-run`, `repair RUN [--provider P]` |
-| `params` | `list`, `create NAME [--scope operator]`, `change SCOPE/ID`, `delete SCOPE/ID`: Parameter files |
-| `operator` | `list APP`, `show`, `preview`, `run`, `history [RUN]`, `export`, `import ZIP`: the Run view, for the published revision (`--draft`: the current one) |
-| `python` | `list APP`, `show PATH`, `save FILE [--path P]`, `params PATH`, `run PATH`, `delete PATH`: Python Scripts |
+**The commands** are `uiagent <group> <command>`, one module per group in `uiagent/commands/`. Every command with its options
+and exit codes is in [AGENT_MANUAL.md](../AGENT_MANUAL.md) (COMMAND REFERENCE, checked against the code by
+`tests/unit/test_manual.py`); this section says how they work.
 
 All of them (and `author`) take `--json` and exit with 0 done, 1 failed (also wrong usage), 2 a question to answer,
 naming the flag that answers it. A token comes from stdin, a hidden prompt or a named environment variable, never an
@@ -597,8 +584,8 @@ on the hidden desktop, and end by naming the apps that stay open there ([backgro
 (`ctx.api.get("/api/apps/{}/projects", app)`). Test it through `tests/unit/commandline.py` (`Cli`).
 
 **The parity test** (`tests/unit/test_parity.py`, reading the sources with `routes.py`) compares the routes the page
-calls with those templates. A route with neither a command nor a line in `tests/unit/parity_missing/<ticket>.txt`
-fails, and so does a line whose command exists: delete it. Only `POST /api/pick` and `.../reveal` are exempt for good.
+calls with those templates. A route without a command fails. Only `POST /api/pick` and `.../reveal` are exempt: they open
+a window for the user.
 
 ## Exploration jobs and web research
 

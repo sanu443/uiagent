@@ -1,9 +1,8 @@
 # Background mode: apps on a hidden desktop
 
 Read this before changing or reusing `--background`. The code is `uiagent/background.py` (its docstring is the
-interface). Its callers: `headless.py` (`uiagent test`), `__main__.py` (the reading commands, `mcp`), `registered.py` (the
-MCP tool `ui_start`), `sessions.py` (`uiagent call`), `studio/engine.py`, and Exploration jobs in an engine on the hidden
-desktop (`studio/jobs.py`, `default_backend`). Why it exists:
+interface). `grep -rn background uiagent` finds its callers: the commands that take
+`--background`, the MCP server, sessions, and the Studio engine with what it starts. Why it exists:
 headless actions never take the mouse or focus, but the app's own windows still open on the user's screen.
 
 ## How it works
@@ -75,7 +74,7 @@ passes stdio through to the server on the hidden desktop, and that one ends when
 
 Who calls `track`: a run, a session process, the MCP server at the first app it starts, and an engine on the hidden desktop when
 it starts (`studio/server.py` `main`); `start_or_attach` then calls `save`. A helper such as a provider CLI is started
-inside `outside()`, which keeps it out of the record, so `close` never ends it.
+inside `outside()`, which keeps it out of the record, so `close` never ends it (several threads may be in it at once).
 
 `track()` puts the uiagent process in a Win32 job object, so whatever it starts is known, also through a launcher that
 exits. `save()` writes the ones still running to `%LOCALAPPDATA%\uiagent\background\<desktop>\<run>.json`, with
@@ -85,7 +84,8 @@ open after a run, so the next one attaches quickly; `uiagent test` prints an `::
 A Python Script that an engine there runs starts `outside()` it, as `run-py`, which tracks and saves its own apps.
 
 `close` posts `WM_CLOSE`, like a click on X, to the app and the recorded processes it started (a `.cmd` that waits for the
-real program). An app that then asks something stays open: exit 2, and `--force` ends it.
+real program). Each window open at that moment is asked once; one that a dialog blocks is asked when the dialog is gone.
+An app that then asks something stays open: exit 2, and `--force` ends it.
 
 ## Limits
 

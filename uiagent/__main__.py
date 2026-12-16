@@ -10,7 +10,7 @@
   python -m uiagent run-script create-a-project.uiagent-script.zip [--set NAME] [--param name=Demo] [--json]
                                                           # an exported Script (Studio: Export), no Studio needed
   uiagent.exe run-py script.py [args]                     # run a Python Script file (how the exe runs them)
-  python -m uiagent author new eclipse --playground       # drive a running Studio as the Author, no browser
+  python -m uiagent author new eclipse --playground       # make a Script in a chat as the Author, no browser
   python -m uiagent author say "Make a Java project"      # (studio/author.py)
   python -m uiagent test excel/table-and-sort --start     # headless test run with a sanitized log (headless.py)
   python -m uiagent test notepad-plus-plus/new-tab --start --background    # on a hidden desktop (background.py);
@@ -21,7 +21,7 @@
   python -m uiagent report                                # failure report of the newest log
   python -m uiagent mcp-config --out uiagent-mcp.json         # Copilot CLI: --additional-mcp-config @uiagent-mcp.json
   python -m uiagent app list                              # Studio from the terminal: app, engine, provider, settings,
-                                                          # chat, script, params, operator, python
+                                                          # project, explore, model, chat, script, params, operator, python
                                                           # (uiagent/commands/; they start the engine themselves)
   uiagent.exe --version                                   # the commit this exe was built from (AGENT_MANUAL.md)
 """
@@ -75,7 +75,7 @@ def parser() -> argparse.ArgumentParser:
                        ("mcp-config", "Copilot CLI MCP config for uiagent with the sanitized log on"),
                        ("background", "list or close the apps running on the hidden desktop (background.py)")):
         sub.add_parser(name, help=text).add_argument("rest", nargs=argparse.REMAINDER)
-    au = sub.add_parser("author", help="drive a running Studio as the Author, with no browser (studio/author.py)")
+    au = sub.add_parser("author", help="make a Script in a Studio chat as the Author, with no browser (studio/author.py)")
     au.add_argument("rest", nargs=argparse.REMAINDER, help="`uiagent author --help` lists its commands")
     st = sub.add_parser("studio")
     st.add_argument("--port", type=int)

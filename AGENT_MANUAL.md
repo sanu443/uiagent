@@ -963,8 +963,8 @@ with the user, who can keep working. The reading commands need it too to see an 
   `::open notepad++.exe (pid 1234) still runs in the background; ...`. The next `--background` run uses it.
 - **`background close`** closes what uiagent started there and nothing else (a PID: only that one). Exit 0 closed,
   1 that PID is not one of them, 2 an app is still open, usually because it asks about unsaved work. Look with
-  `snapshot --background`; `--force` ends it and loses that work. Always close when you are done. After a failed
-  run a dialog may still be open: `close` may then need a second try or `--force`.
+  `snapshot --background`; `--force` ends it and loses that work. Always close when you are done. A dialog
+  left open by a failed run is closed first, then the app.
 - **The app is already open on the user's desktop:** nothing is started, `::question ...`, exit 2. Ask the user, then
   close it yourself only if they say so, or repeat the command with one flag: `--use-open` runs the Script in the open
   app, where the user sees it; `--new-instance` starts a second one in the background (an app that allows only one may

@@ -192,13 +192,3 @@ def command_routes(sources: list = None) -> dict:
                     str(node.args[0].value).startswith("/api/"):
                 out.setdefault(f"{CLIENT[node.func.attr]} {_canonical(node.args[0].value)}", []).append(f.name)
     return out
-
-
-def missing() -> dict:
-    """{route: the file of parity_missing/ that lists it}."""
-    out = {}
-    for f in sorted((Path(__file__).parent / "parity_missing").glob("*.txt")):
-        for line in f.read_text(encoding="utf-8").splitlines():
-            if line.strip() and not line.startswith("#"):
-                out[line.strip()] = f.name
-    return out
