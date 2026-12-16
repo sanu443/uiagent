@@ -29,6 +29,7 @@ of your task, not the whole file. Where the prompt you were given and this manua
 | test a release's exe on this PC's apps and report, with no person and no LLM | `uiagent-tests.zip` | RELEASE TESTS |
 | call the engine's HTTP API from a program: find it, errors, questions, event streams | HTTP, `engine start` | THE API |
 | drive apps tool by tool over HTTP, several at once, and end a call that hangs | `/api/sessions` | THE API, Sessions |
+| read an app's tree over HTTP, or watch it change, with no process started per read | `/api/read`, `/api/sessions/NAME/read` | THE API, Reads and the tree |
 | look up a command, its options and exit codes | `COMMAND --help` | COMMAND REFERENCE |
 | look up an MCP tool and its arguments | `call TOOL --help` | COPILOT, COMMAND REFERENCE |
 | connect Copilot to the person's account, personal or company (you start it, the person enters a code) | `provider connect copilot`, `provider status`, `provider disconnect` | CONNECT TO COPILOT |
@@ -506,7 +507,8 @@ request that started them: a reader that goes away stops reading, the work goes 
 
 An ended operation and its events are kept 30 minutes (at most 200); a Script run's record stays in its runs
 (`GET /api/apps/APP/scripts/SCRIPT/runs/RUN`). Kinds and how they start: `run` (`POST /api/apps/APP/scripts/SCRIPT/run`),
-`python` (`POST /api/apps/APP/script/run`), `file` (`POST /api/runs`), `turn` (`POST /api/apps/APP/chat`; also
+`python` (`POST /api/apps/APP/script/run`), `file` (`POST /api/runs`), `watch` (`POST /api/read/tree/watch`, Reads and the
+tree), `turn` (`POST /api/apps/APP/chat`; also
 `GET /api/apps/APP/chat/events?chat=ID&after=N`, and `POST .../chat/cancel`). A job has routes of its own in the same shape:
 start `POST /api/apps/APP/jobs/JOB/start`, state `GET .../jobs/JOB`, events `GET .../jobs/JOB/events?after=N`, cancel
 `POST .../jobs/JOB/cancel`.
@@ -576,6 +578,38 @@ Invoke-RestMethod "$u/api/sessions"                                             
 Invoke-RestMethod "$u/api/sessions/npp"
 Send POST /api/sessions/npp/kill @{}                                                          # after a 504
 Send DELETE /api/sessions/ecl @{}
+```
+
+### Reads and the tree (`/api/read`)
+
+The reading commands (`windows`, `snapshot`, `find`, `describe`, `menu`, `tree`) over HTTP. The answer's `result` is exactly
+what the command prints with `--json` (for `tree`: its line; the fields are in COMMANDS, `tree`). Every read is answered by a
+session that stays warm, so a read costs the read only (milliseconds plus the app's tree), never the start of a process.
+
+| Route | Body | Answer |
+|---|---|---|
+| `POST /api/read/WHAT` | the app: `window` (title regex), `process` or `pid`; `background`, `wait_window` (seconds for its window, default 5), `args`, `timeout` | `{ok, result \| error, session}` |
+| `POST /api/sessions/NAME/read/WHAT` | `args`, `timeout` | `{ok, result \| error}`: in that session, with its `[eN]` refs |
+| `POST /api/read/tree/watch` | the app as above, `seconds`, `interval` (default 0.2), `wait: false` | a long operation (above), kind `watch` |
+
+- `WHAT` and its `args`: `windows` `{filter}` (names no app); `snapshot` `{root, interactive, offscreen, max_nodes}` ->
+  `{snapshot: TEXT}`; `find` `{selector, limit}`; `describe` `{selector}`; `menu` `{path}`; `tree` `{}`.
+- Naming the app opens a **read session** for it (named `read-...`, listed by `GET /api/sessions` and `uiagent session list`),
+  on the hidden desktop with `background: true`, and later reads of that app reuse it. It ends with its app, or after 30
+  minutes without a read. A read in your own session (`/api/sessions/NAME/read/...`) waits for that session's current call.
+- No such app, a selector that finds nothing, an app that does not answer: 200 `{ok: false, error}`. A password field's value
+  is never in an answer. 404: no such read. 504 past `timeout` (as in Sessions).
+- **The watch** reads the tree every `interval` seconds and has a `tree` event each time it differs from the last one (the
+  `tree` line plus `type`), then `done {reason, trees, reads, unreadable}`, also its `result`: `reason` is `closed` (the app
+  ended), `time` (`seconds` over), `cancelled` (`POST /api/operations/ID/cancel`) or `ended` (its session ended otherwise:
+  `why`). A moment in which the tree can't be read, or the app doesn't answer, counts in `unreadable`; the watch goes on.
+
+```
+Send POST /api/read/tree @{process = "notepad++.exe"; background = $true}           # .result.windows, .session
+Send POST /api/read/find @{process = "notepad++.exe"; background = $true; args = @{selector = 'button "Close"'}}
+$w = Send POST /api/read/tree/watch @{process = "notepad++.exe"; background = $true; seconds = 600; wait = $false}
+Invoke-WebRequest "$u/api/operations/$($w.id)/events?after=0"                          # tree ... done, as text/event-stream
+Send POST "/api/operations/$($w.id)/cancel" @{}
 ```
 
 ## COMMANDS
@@ -838,16 +872,18 @@ In the examples `notepad` and `eclipse` are ids from `app list`, `new-tab` is a 
 ### Single commands
 
 Read an app's tree, run a Script or a recipe, write a failure report, serve MCP, open the GUI. None needs the engine.
+`windows`, `snapshot`, `find`, `describe` and `menu` take `--json`: the answer as JSON, the same as THE API's read routes.
 
 Exit 0: done. `test`, `run`, `run-script`: 0 passed, 1 a step failed, 2 nothing ran (Script or app not found, or a
-`::question` that a flag answers). `report`: 2 when there is no log. Reading commands: 1 when no window matches, the selector is wrong, `describe` finds nothing or `menu` has no such
-item; 2 for wrong usage. `find` and `windows` that match nothing print nothing and exit 0.
+`::question` that a flag answers). `report`: 2 when there is no log. Reading commands: 1 when no window matches, the selector is wrong, `describe` finds nothing, `menu` has no such
+item or the app does not answer; 2 for wrong usage. `find` and `windows` that match nothing print nothing and exit 0.
 
 ```
-windows [FILTER] [--background]
+windows [FILTER] [--json] [--background]
   The top-level windows: process, pid, title. FILTER: part of the title or process.
   uiagent.exe windows notepad --background
-snapshot --window REGEX [--process NAME.exe] [--interactive] [--root SELECTOR] [--offscreen] [--max-nodes N] [--background]
+snapshot --window REGEX [--process NAME.exe] [--interactive] [--root SELECTOR] [--offscreen] [--max-nodes N] [--json]
+         [--background]
   The app's UI tree, one control per line. --interactive: only controls you can act on.
   uiagent.exe snapshot --window "Notepad\+\+" --interactive --background
 tree --window REGEX [--process NAME.exe] [--pid PID] [--wait SECONDS] [--watch [--seconds SECONDS] [--interval SECONDS]]
@@ -855,13 +891,13 @@ tree --window REGEX [--process NAME.exe] [--pid PID] [--wait SECONDS] [--watch [
   Every element of the app as one line of JSON; --watch: one more line per change, until the app closes. Fields: COMMANDS.
   --wait: for the app's window (default 5). --interval: pause between two reads (default 0.2).
   uiagent.exe tree --process notepad++.exe --watch --seconds 60 --background
-find SELECTOR --window REGEX [--process NAME.exe] [--background]
+find SELECTOR --window REGEX [--process NAME.exe] [--json] [--background]
   The controls that match, each with a stable selector.
-  uiagent.exe find 'button "OK"' --window "Notepad\+\+" --background
-describe SELECTOR --window REGEX [--process NAME.exe] [--background]
+  uiagent.exe find 'button "OK"' --window "Notepad\+\+" --json --background
+describe SELECTOR --window REGEX [--process NAME.exe] [--json] [--background]
   One control: label, siblings, children, the actions it supports (JSON).
   uiagent.exe describe "menubar:nth(0)" --process notepad++.exe --background
-menu ["PATH"] --window REGEX [--process NAME.exe] [--background]
+menu ["PATH"] --window REGEX [--process NAME.exe] [--json] [--background]
   A native menu bar, or one submenu, read without opening it (JSON).
   uiagent.exe menu "File" --window "Notepad\+\+" --background
 test SCRIPT [--param NAME=VALUE]... [--params-file FILE] [--workspace DIR] [--start] [--names-only | --strict]
@@ -2129,6 +2165,9 @@ When one of these applies, tell the user. Don't work around it silently.
 - Some Windows apps (Settings) show an empty page in the tree.
 - A list that loads its rows while scrolling shows only the loaded ones.
 - When the app runs as administrator and uiagent doesn't, Windows blocks it. Running uiagent as administrator too is the user's decision.
+- An app that doesn't answer (its window hangs, or is busy for more than 2 s) can't be read: a read says `does not answer` after
+  at most about 2 s (14 s when it hangs in the middle of a read) instead of giving a shortened tree. Read again later. A tool call
+  that still waits on it: kill the session (THE API, Sessions).
 
 **Actions**
 - No drag and drop, no drawing, no gestures. No Ctrl or Alt combinations without the `keyboard` policy: use the menu item instead.
@@ -2174,6 +2213,7 @@ one.
 | first start after a download takes a few seconds | Normal: antivirus scans the new files once; later starts take about 0.3 s |
 | `no window matches` / `window not found` | Wrong title regex: run `windows`. The app may show a splash or a login dialog first: wait, then attach again |
 | tree is empty or `access denied` reading the app | The app runs elevated (as administrator) and uiagent does not. Run uiagent at the same level, or report it |
+| `... does not answer: its window ... handled no message` | The app hangs or is busy. Wait and read again; when it stays so, the app needs the user |
 | `ui_act` says ok but nothing changed | The control ignores the UIA pattern. Try `type` (posted keystrokes); with permission `ui_policy keyboard` |
 | `session 'default' ended: ...` or `no session 'default'` | Its app closed, it was unused too long, or nothing was attached: `call ui_attach` again |
 | `PolicyRefused` | The action needs a higher input policy than `UIAGENT_MAX_POLICY` allows on this PC, or that variable has a value nobody knows (the message says which) |
@@ -2206,3 +2246,4 @@ one.
 | `UIAGENT_LEARN=0` | `call` and MCP don't remember the screens they see |
 | `UIAGENT_STUDIO_URL` | use only the engine at this address, never start one (as `--url`) |
 | `UIAGENT_TEST_GOAL` | default for `--goal` |
+| `UIAGENT_UIA_CONNECTION_TIMEOUT`, `UIAGENT_UIA_TRANSACTION_TIMEOUT` | seconds UI Automation waits for an app to be reached (default 2; also how long a read waits for a window to answer) and for one answer of it (default 10; Windows' own is 20) |

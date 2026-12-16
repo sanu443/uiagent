@@ -2,7 +2,9 @@
 # Runs on stock Windows PowerShell 5.1 (.NET Framework): no install needed.
 # It has a native menu bar (MainMenu -> HMENU), labelled inputs, a checkbox, a combo,
 # a list, a status label, a password field, a long text and a modal dialog, i.e. the shapes classic apps are made of.
-param([string]$Title = "uiagent demo", [int]$Items = 0)   # -Items N: N rows in the list (a big tree)
+# -HangAfter N: after N seconds its UI thread blocks for two minutes in a handler (a hung app, for UIA's timeouts).
+# -Items N: N rows in the list (a big tree).
+param([string]$Title = "uiagent demo", [int]$HangAfter = 0, [int]$Items = 0)
 
 Add-Type -AssemblyName System.Windows.Forms
 [System.Windows.Forms.Application]::EnableVisualStyles()
@@ -89,4 +91,10 @@ $form.Menu = $menu
 
 $form.Controls.AddRange(@($lblName, $txtName, $lblKind, $cmbKind, $chk, $btnAdd, $btnAbout, $lst, $status,
     $lblPassword, $txtPassword, $lblNote))
+if ($HangAfter -gt 0) {
+    $hang = New-Object System.Windows.Forms.Timer
+    $hang.Interval = $HangAfter * 1000
+    $hang.Add_Tick({ $hang.Stop(); [System.Threading.Thread]::Sleep(120000) })
+    $hang.Start()
+}
 [System.Windows.Forms.Application]::Run($form)

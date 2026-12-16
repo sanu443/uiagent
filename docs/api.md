@@ -94,7 +94,7 @@ chat and run routes would change what the page gets; that waits for a ticket tha
 
 ## Long operations
 
-Work that outlives a request (a step-list Script run, a Python Script run, a Script file run, a chat turn; later the tree
+Work that outlives a request (a step-list Script run, a Python Script run, a Script file run, a chat turn, the tree
 watch) is a **long operation**, held by the engine: `uiagent/studio/operations.py` (`Operation`, `Operations`, `start`,
 `route`, `stream`, `after`). Its promise:
 
@@ -114,7 +114,8 @@ watch) is a **long operation**, held by the engine: `uiagent/studio/operations.p
   on disk (`GET .../scripts/<sid>/runs/<rid>`), a chat turn on its chat (`GET .../chat/events?chat=` rebuilds the last one).
 
 Instances (`kind`): `run` (`Handler._run_steps`), `python` (`Handler._run_script`), `file` (`studio/runfiles.py`,
-`POST /api/runs`), `turn` (`turns.Turn` is an `Operation`; its own routes `chat/events?after=` and `chat/cancel` stay).
+`POST /api/runs`), `turn` (`turns.Turn` is an `Operation`; its own routes `chat/events?after=` and `chat/cancel` stay),
+`watch` (the tree watch, `studio/treewatch.py`, `POST /api/read/tree/watch`).
 **Jobs** (`studio/jobs.py`) predate it and keep their own registry and routes, in the same shape: start is the OK
 (`.../jobs/<jid>/start`), state `GET .../jobs/<jid>`, events `.../jobs/<jid>/events?after=N` with `id:` lines, cancel.
 
@@ -140,7 +141,8 @@ if p[:1] == ["engine"]:
   `if p[:1] == ["sessions"]: return SN.route(self, method, p[1:], q)`. Use a new top-level prefix; `/api/scripts/...` is taken
   (`scripts/import`), and the `apps/<id>/...` block changes most often. Existing examples: `engine.route`,
   `approvals.route`, `jobs.route`, `projectprofile.route`, `operations.route`, `runfiles.route`, `relay.route` (`/api/sessions`: sessions on target apps,
-  [sessions-api.md](sessions-api.md)).
+  [sessions-api.md](sessions-api.md)), `reads.route` (`/api/read`: reads and the tree through sessions,
+  [sessions-api.md](sessions-api.md#reads-and-the-tree)).
 - **In the module**: answer with `h._json(obj, status)`, read the body with `h._body()`, stream with `h._sse_start()` /
   `h._sse()`. Raise `KeyError` for your own 404 and `ValueError` / `RuntimeError` for a 400; build a question as
   `h._json({"error": ..., "<key>": data}, 409)` with a key from `QUESTIONS`. Injected fakes and state are attributes of

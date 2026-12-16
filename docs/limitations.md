@@ -75,6 +75,8 @@ known cost or gap; **risk** = may misbehave, not proven either way. Evidence for
   process ran a Script on it. Each command from the exe also takes about 0.3 s to start (the folder build;
   the one-file exe took about 2 s: [release.md](release.md#start-time)); `--watch` pays the start once and then reads every `--interval` (0.2 s) after a read. A state shorter than a read
   plus the interval can be missed.
+- Through the engine (`POST /api/read/...`, [sessions-api.md](sessions-api.md#reads-and-the-tree)) a read costs the read
+  plus a pipe message of a few ms: no process starts per read.
 - Model turns still dominate wall time. The fast path (`ui_map` → `ui_goto` → `ui_batch`) only helps on
   screens the map already knows.
 - Virtualized lists and grids show only the rows currently realized. ItemContainer/ScrollItem
@@ -145,6 +147,28 @@ known cost or gap; **risk** = may misbehave, not proven either way. Evidence for
   renamed controls. The error lists candidates, but nobody updates the file automatically.
 
 <a id="gui-map"></a>
+## A hung app
+
+An app whose UI thread doesn't process messages (blocked in a handler, or busy) can't be read, and UI Automation doesn't
+say so: measured 2026-12-16 on the demo app blocked in a timer handler (`tests/fixtures/demo_app.ps1 -HangAfter`), the
+first read waited exactly the transaction timeout (10.0 s with uiagent's 10, 20.0 s with Windows' default 20) and then
+returned **a shortened tree with no error** (2 of 13 elements); later reads came back at once with the same few elements.
+
+- **Timeouts.** `_uia.py` replaces pywinauto's client (`CUIAutomation`, which has none) by a `CUIAutomation8` one with
+  `ConnectionTimeout` 2 s and `TransactionTimeout` 10 s (`_uia.TIMEOUTS`; `UIAGENT_UIA_CONNECTION_TIMEOUT` /
+  `_TRANSACTION_TIMEOUT` in seconds). 10 s is far above a whole Eclipse read (about 0.6 s) and halves the wait on a hang.
+- **Refusing instead of a shortened tree.** Every read of `uiagent/reads.py` (the reading commands and the engine's read
+  routes) first and last asks each UI thread of the app's top-level windows for a `WM_NULL` (`SendMessageTimeout`,
+  `SMTO_ABORTIFHUNG`, the connection timeout): a thread that doesn't answer gives `_uia.NotAnswering` ("... does not
+  answer: its window 0x... handled no message within 2 s"). Measured: 2.0 s for the first read after the hang began, 0.0 s
+  once Windows counts the window as hung; a hang that starts within a read costs up to the transaction timeout plus 2 s.
+  `tests/integration/test_hung_app.py` (`UIAGENT_BACKGROUND=1`) measures it on the hidden desktop.
+- **Not covered.** Actions, `ui_*` tools and Script steps don't check yet (ticket 10 of http-api owns the read path of an
+  action); they rely on the transaction timeout, and a call that still hangs is ended by killing its session
+  ([sessions-api.md](sessions-api.md#when-a-call-hangs)). An app with no window at all (a console) is never "not answering".
+- `IUIAutomation2.AutoSetFocus` is left at Windows' default (true), as with the old client: whether turning it off keeps
+  pattern calls from moving the focus was not measured.
+
 ## GUI map (button tree)
 
 | # | Kind | Issue |

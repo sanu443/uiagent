@@ -48,15 +48,40 @@ it after about 13 s when it doesn't answer (`sessions.detach`). While a call run
   to `ui_start` as the MCP tool takes it.
 - 404: no such session (never opened, or closed), or no such tool.
 
+## Reads and the tree
+
+`uiagent/studio/reads.py` (its docstring is the route list) answers the reading commands over HTTP from the session
+processes, never from a process started per read (a process sees only its own desktop's apps, and only a process can be
+killed when UI Automation hangs).
+
+- **One answer for both sides.** `uiagent/reads.py` `read(session, what, args)` is what the commands print with `--json`
+  and what the session's op `read` returns, so a route's `result` equals the command's JSON.
+- **In a named session**: `POST /api/sessions/<name>/read/<what>` (routed by `relay.route` to `reads.in_session`): the
+  session's own `Session`, so `find` and `snapshot` give the refs its tool calls take. It queues behind that session's calls.
+- **Naming the app**: `POST /api/read/<what>` with `window` / `process` / `pid`: `reads.session_for` reuses a running
+  **read session** (name `read-<app>-<user|bg>-<hex>`, prefix `PREFIX`) on the asked desktop whose record matches the app
+  (pid, else process and window regex against the recorded title), else opens one with `ui_attach` (`READ_IDLE` 30
+  minutes; `wait_window` is the attach's wait). `windows` names no app: any read session on that desktop, else one with no
+  app (`sessions.ensure`; a session whose first message is a read stays open without an app). A lock keeps two reads from
+  opening two sessions for one app. A failed attach is 200 `{ok: false, error}`, and no session stays.
+- **The watch** (`POST /api/read/tree/watch`, `studio/treewatch.py`): a long operation (kind `watch`, [api.md](api.md#long-operations))
+  whose work asks the read session's op `tree_changed` every `interval`; [tree.md](tree.md) has its events and ends.
+- **A hung app**: each read checks that the app's windows answer ([limitations.md](limitations.md#a-hung-app)) and is then
+  `{ok: false, error: "... does not answer ..."}`.
+
 ## Adding an operation to the session process
 
 A message is `{op, ...fields, cwd, cap}`. `sessions.OPS` maps `op` to a function `(server, msg) -> reply` beside `_tool`
-(the one for `call`); the loop in `serve` answers an unknown `op` with an error. The client side is `sessions.ask(name,
+(the one for `call`; `read` and `tree_changed` for the reads, through `_data`, which turns an error into `isError` text and
+marks a moment in which the tree can't be read `unreadable`); the loop in `serve` answers an unknown `op` with an error. The client side is `sessions.ask(name,
 op, fields, background, caller, timeout)`; `call` is `ask(name, "call", {tool, args}, ...)`. A new op runs in the same
 process, in order with the calls, under the caller's folder and cap only if it uses them as `_tool` does.
 
 ## Tests
 
+`tests/unit/test_studio_reads.py`: the reads and the watch, with sessions as threads holding a real `Session` over the fake
+UI Automation (`fakeuia.py`): each read equals the command's `--json`, one process for many reads of an app, the hidden
+desktop, a missing app, a closed app, an app that doesn't answer, the watch's events, ends and cancel.
 `tests/unit/test_studio_sessions.py`: the routes on the engine's `Handler` with sessions as threads of the test, each a
 fake `Session` behind the real pipe (fixtures `pc` and `FakeSession` of `test_command_call.py`): refs kept between calls,
 two sessions on two apps, close and 404s, a closed app, a call that hangs (504, the other session and the engine answer,

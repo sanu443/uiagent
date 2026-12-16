@@ -184,7 +184,7 @@ def test_a_hidden_option_needs_a_reason():
 def test_a_command_or_option_the_manual_leaves_out_is_found():
     c = argparse.ArgumentParser()
     c.add_argument("--fast")
-    said = problems(MANUAL, {**_accepted(), "brand-new": (c, _options(c)), "windows": (c, {"--fast", "--background"})})
+    said = problems(MANUAL, {**_accepted(), "brand-new": (c, _options(c)), "windows": (c, {"--fast", "--json", "--background"})})
     assert said == ["brand-new: not in the manual's COMMAND REFERENCE", "windows: --fast is not in its usage"]
 
 
