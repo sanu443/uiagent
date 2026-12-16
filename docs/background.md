@@ -110,3 +110,5 @@ starter is gone, and the engine there with its login console on the user's deskt
 `tests/integration/test_mcp_background.py` (same variables): every MCP tool over stdio there on the demo app, and with
 `UIAGENT_BACKGROUND_CHAT=1` two short Claude chats on Notepad++ (Claude Code with the config entry; a Studio chat).
 `tests/integration/test_explore_background.py` (same variables, about 3 min): a Survey of Notepad++ by an engine there.
+`tests/integration/test_agent_made_scripts.py` (same variables, about 6 min): the four Scripts that Claude chats made for Notepad++
+and Eclipse (ticket 09), twice each from a fresh start, watched, with the files they leave checked.
