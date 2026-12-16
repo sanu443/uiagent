@@ -1,4 +1,4 @@
-"""Sanitized run log: what a headless run did, in a form that may leave the PC it ran on.
+"""Sanitized run log: what a run did, in a form that may leave the PC it ran on.
 
 uiagent is tested on PCs whose data must stay there (a company app on a work PC). A run there writes a
 detailed log, but every string in it first goes through a `Sanitizer`, and the failure report built from it
@@ -19,7 +19,7 @@ Sanitizing (in this order, on every string of every event):
      button, menu item, tab, checkbox ... and a field's label=). So window titles, documents, fields, list/tree
      items and plain text go; the app's own button and menu words stay. Selectors keep their shape.
 Names-only mode (`UIAGENT_LOG_NAMES_ONLY=1`, `uiagent test --names-only`): only steps 0 and 1 run. Paths, user and
-host names, numbers and UI text stay, for a PC where only a project's names must not leave (docs/headless.md).
+host names, numbers and UI text stay, for a PC where only a project's names must not leave (docs/run-log.md).
 The redact file defaults to %LOCALAPPDATA%\\uiagent\\local\\redact.txt when it exists (`default_redact_file`).
 
 The log (`UIAGENT_LOG`: a .jsonl file, or a folder that gets one file per run) has one JSON object per line:
@@ -356,7 +356,7 @@ def names_only_log(path) -> bool:
 
 
 def report(path, *, goal: str = "", commit_line: str = "", tree_lines: int = 60) -> str:
-    """The Markdown failure report of a log (the template of the test loop: docs/headless.md). Fields the log
+    """The Markdown failure report of a log (the template of the test loop: docs/run-log.md). Fields the log
     can't fill say so in angle brackets, for the person or agent writing the report to finish."""
     ev = read(path)
     start = _first(ev, "run.start") or {}

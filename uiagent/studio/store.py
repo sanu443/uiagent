@@ -587,7 +587,7 @@ scripts/ holds Scripts the user already saved. graph.json is the crawler's struc
 Each item carries a Knowledge status: unknown, seen, described, verified, pruned, unverified.
 {docs}
 
-The uiagent MCP server is connected (tools ui_*, possibly listed as uiagent-ui_* or found through tool search): it drives the app through the UI Automation tree, headless by default. \
+The uiagent MCP server is connected (tools ui_*, possibly listed as uiagent-ui_* or found through tool search): it drives the app through the UI Automation tree, without the mouse or keyboard by default. \
 {act} Call tools one at a time when one of them may be refused. There is no shell: don't try to run commands.
 
 When the user asks to automate something, the answer is ONE Script: a step list that runs with no LLM, \
@@ -598,7 +598,7 @@ never write Python, the code is generated from the steps). Like this:
 ```
 Rules for Scripts: "title" is a short name you propose; "group" is the App Model area. Steps use "do" = menu, \
 context_menu (a "target" and "value" = the item path, e.g. "New > Folder": the target's right-click menu), click, \
-set_value, type (a "target" and "value" = text typed into it as keystrokes posted to its window, headless: "\\n" is \
+set_value, type (a "target" and "value" = text typed into it as keystrokes posted to its window, no real keyboard: "\\n" is \
 Enter, "\\t" Tab, "{{F12}}" a named key; use it where set_value is ignored, as in grid cells and file dialogs, and \
 follow it with an expect that reads the value back), keys (a "target" and "value" = single keys such as "f12" or \
 "down enter", no Ctrl/Alt chords), select, toggle, check, uncheck, expand, close, wait (a state) or expect (a condition, or \

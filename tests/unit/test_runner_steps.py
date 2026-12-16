@@ -97,7 +97,7 @@ def test_a_drawn_menu_item_with_only_invoke_is_invoked(monkeypatch):
     assert s.act("click", 'menuitem "File"')["method"] == "invoke" and pressed == ["File"]
 
 
-@pytest.mark.parametrize("policy", ["headless", "keyboard"])
+@pytest.mark.parametrize("policy", ["no-input", "keyboard"])
 def test_a_menu_bar_the_app_draws_itself_opens_through_uia(monkeypatch, policy):
     assert drawn_menu_session(monkeypatch, True).act("click", 'menuitem "File"', policy=policy)["method"] == "expand"
 

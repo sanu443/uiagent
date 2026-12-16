@@ -26,7 +26,7 @@ PROTOCOL_VERSIONS = ("2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05")
 
 INSTRUCTIONS = """\
 uiagent drives Windows desktop apps through the UI Automation tree: no screenshots, no
-screen coordinates, and by default no mouse, keyboard or focus changes (policy "headless").
+screen coordinates, and by default no mouse, keyboard or focus changes (input policy "no-input").
 
 Start: ui_start(app) starts a registered app (or attaches to it when it runs); ui_attach picks any open window.
 
@@ -68,7 +68,7 @@ fields, Cancel and reading are always fine. In a Sandbox (a playground Project) 
 Slow path: ui_snapshot -> ui_act -> ui_verify, one step at a time.
 - Prefer click: it opens, presses and picks through UIA (Invoke, Toggle, SelectionItem, ExpandCollapse), with
   no mouse, also for list items and tiles you would double-click by hand (a start screen's "Blank workbook").
-  double_click and right_click are always physical mouse input (refused under "headless"); for a right-click
+  double_click and right_click are always physical mouse input (refused under "no-input"); for a right-click
   menu use act(action="context_menu") instead.
 - Targets are refs from the last snapshot (e.g. "e42", stable across snapshots) or
   selectors. Every snapshot line minus its [ref] is a valid selector:
@@ -81,7 +81,7 @@ Slow path: ui_snapshot -> ui_act -> ui_verify, one step at a time.
   Win32 popups (Eclipse, Win32 apps) are fired through their menu handle; others (Office) through UIA.
   The result's method says which; if the control opens no menu, policy "keyboard" tries Shift+F10.
 - Typing: act(action="type", target=..., value="text") posts the characters to the control's window
-  (headless; "\n" = Enter, "\t" = Tab, "{F12}" a named key); action="keys" sends single keys ("enter",
+  (no real keyboard; "\n" = Enter, "\t" = Tab, "{F12}" a named key); action="keys" sends single keys ("enter",
   "f12"). Some apps (Excel cells, file dialogs) report set_value as done but ignore it: if a value does not
   stick when read back, use type.
 - Dialogs are separate windows of the same app and appear in the same snapshot.
@@ -94,7 +94,8 @@ Slow path: ui_snapshot -> ui_act -> ui_verify, one step at a time.
 BACKGROUND = """
 This server works on a hidden desktop: the user doesn't see the apps you start, and you don't see the windows on
 the user's screen. Start the app with ui_start (or ui_attach launch=...). If it is open on the user's desktop
-the tool says so and starts nothing: ask the user, don't decide it yourself. Only headless input works here.
+the tool says so and starts nothing: ask the user, don't decide it yourself. The real mouse and keyboard don't
+work here: only input policy "no-input" does.
 An app you started stays open when you are done; say so at the end.
 """
 
@@ -142,14 +143,14 @@ TOOLS = [
                     "available actions, stable selector.", _schema({"target": S}, ["target"])),
     ("ui_act", "Perform an action and return what changed in the tree. Actions: "
                + ", ".join(sorted(ACTIONS)) + ". value is the text for set_value/type, the key spec for keys "
-               "('f12', 'down enter'; chords like 'ctrl+s' need policy keyboard; under headless type/keys post "
+               "('f12', 'down enter'; chords like 'ctrl+s' need policy keyboard; under no-input type/keys post "
                "window messages to the control's window), the menu path for menu, the item path for context_menu (the target's "
                "right-click menu, opened without the mouse). expect: checks verified after the action. Prefer click "
-               "(headless through UIA, also for items you would double-click by hand); double_click and right_click are "
-               "physical mouse input, refused under headless; for a right-click menu use context_menu.",
+               "(no mouse: through UIA, also for items you would double-click by hand); double_click and right_click are "
+               "physical mouse input, refused under no-input; for a right-click menu use context_menu.",
      _schema({"action": {"type": "string", "enum": sorted(ACTIONS)}, "target": S, "value": S,
               "expect": {"type": "array", "items": CHECK},
-              "policy": {"type": "string", "enum": ["headless", "keyboard", "mouse"]},
+              "policy": {"type": "string", "enum": list(A.POLICIES)},
               "window": S, "timeout": N}, ["action"])),
     ("ui_menu", "Read a native menu bar without opening it: no path = top menus; "
                 "'File' or 'File > New' = that submenu's items (dynamic menus are populated).",
@@ -224,10 +225,10 @@ TOOLS = [
                "expected to see instead.",
      _schema({"kind": {"type": "string", "enum": ["plan", "step", "finding", "result"]}, "text": S, "ok": B},
              ["kind", "text"])),
-    ("ui_policy", "Set the input policy: headless (default, never touches mouse/keyboard/focus), "
+    ("ui_policy", "Set the input policy: no-input (default, never touches mouse/keyboard/focus), "
                   "keyboard (may focus the window and send keys), mouse (may also click on an "
                   "element's tree-derived centre). Refused above this PC's cap (env UIAGENT_MAX_POLICY).",
-     _schema({"policy": {"type": "string", "enum": ["headless", "keyboard", "mouse"]}}, ["policy"])),
+     _schema({"policy": {"type": "string", "enum": list(A.POLICIES)}}, ["policy"])),
 ]
 
 

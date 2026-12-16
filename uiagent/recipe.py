@@ -16,7 +16,7 @@ A recipe is plain JSON so people can read and diff it:
 
 Every step can carry `expect` (verified by reading the UIA tree, polled until
 `timeout`), `timeout`, `optional` (failure does not stop the run), `policy`
-(headless | keyboard | mouse; default headless) and `note`.
+(no-input | keyboard | mouse; default no-input; the old name headless still works) and `note`.
 """
 from __future__ import annotations
 

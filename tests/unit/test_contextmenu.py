@@ -1,4 +1,4 @@
-"""Headless context menus (uiagent/contextmenu.py) on fake trees with a fake Windows layer: a native Win32 popup is
+"""Context menus without the mouse (uiagent/contextmenu.py) on fake trees with a fake Windows layer: a native Win32 popup is
 read through its menu handle and fired by WM_COMMAND to the owner after it is closed; a popup that only shows in the
 UIA tree (Office) is walked through UIA actions; a control that opens nothing says so, and the keyboard is tried
 only when the caller allows it (ticket 03 of agent-authored-scripts)."""

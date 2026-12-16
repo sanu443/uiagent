@@ -328,8 +328,8 @@ def test_a_chat_pinned_to_the_playground_instance_attaches_only_to_it(model, mon
 
 
 def test_an_approved_action_refused_before_touching_the_app_keeps_its_approval(model, tmp_path, monkeypatch):
-    # a refusal by input policy (this PC's cap, or a click with no headless path) or a malformed selector presses
-    # nothing: the agent's next, headless try is still the action the user approved
+    # a refusal by input policy (this PC's cap, or a click with no way but the mouse) or a malformed selector presses
+    # nothing: the agent's next try, without input, is still the action the user approved
     from uiagent import actions as A
     from uiagent.selector import SelectorError
 
@@ -345,14 +345,14 @@ def test_an_approved_action_refused_before_touching_the_app_keeps_its_approval(m
     assert tool(srv, "ui_act", action="click", target=FINISH)[0]
     [req] = G.requests(tmp_path / "approvals")
     G.decide(tmp_path / "approvals", req["id"], True)
-    monkeypatch.setenv("UIAGENT_MAX_POLICY", "headless")
+    monkeypatch.setenv("UIAGENT_MAX_POLICY", "no-input")
     refusals = []
     try:
         A.check_cap("keyboard")
     except A.ActionError as e:
         refusals.append(e)
     try:
-        A._need("headless", "mouse", "a physical mouse click")
+        A._need("no-input", "mouse", "a physical mouse click")
     except A.ActionError as e:
         refusals.append(e)
     refusals.append(SelectorError("unbalanced quote"))

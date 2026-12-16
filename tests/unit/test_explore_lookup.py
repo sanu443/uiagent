@@ -67,7 +67,7 @@ def test_repeating_the_lookup_needs_no_exploration(tmp_path):
 
 
 class FakeSession:
-    policy = "headless"
+    policy = "no-input"
 
     def app_name(self):
         return "fake"

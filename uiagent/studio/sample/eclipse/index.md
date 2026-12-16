@@ -2,7 +2,7 @@
 
 Status: described
 
-Java IDE (SWT). Main window "Eclipse IDE" with a native Win32 menu bar, so menus run headless. Work happens
+Java IDE (SWT). Main window "Eclipse IDE" with a native Win32 menu bar, so menus run without input. Work happens
 in a **workspace** folder holding **projects**; the Package Explorer shows them as a tree.
 
 ## Areas

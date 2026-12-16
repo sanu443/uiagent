@@ -115,7 +115,7 @@ def test_every_tool_works_over_stdio_on_the_hidden_desktop(demo_app, tmp_path):
             {"do": "click", "target": "button#add"}], "postcondition": [{"target": "text#status", "state": "exists"}]})
         mcp("ui_note_online", topic="demo", summary="a demo")
         mcp("ui_note_project", project="p", entries=[{"name": "n", "kind": "text", "value": "v"}])
-        mcp("ui_policy", policy="headless")
+        mcp("ui_policy", policy="no-input")
         assert "hidden desktop" in mcp("ui_policy", error=True, policy="mouse")
         mcp("ui_act", error=True, action="click", target='button "Nowhere"')
         mcp("ui_log", kind="result", ok=False, text="stopped on purpose")

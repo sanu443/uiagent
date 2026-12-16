@@ -14,7 +14,7 @@ A Script is a step list in the Capability step schema (uiagent/explore/practice.
      "postcondition": [{"target": "treeitem \\"${project}\\"", "state": "exists"}]}
 
 Step kinds (`STEPS`): click/invoke, set_value, type (text posted as keystrokes to the target's window,
-headless: `\\n` Enter, `\\t` Tab, `{F12}`; uiagent/keymsg.py), keys (single named keys: "f12", "down enter"),
+no real keyboard: `\\n` Enter, `\\t` Tab, `{F12}`; uiagent/keymsg.py), keys (single named keys: "f12", "down enter"),
 select, toggle, check/uncheck, expand, close, menu, context_menu, wait, expect.
 
 - `normalize(script)` validates and fills defaults (a Capability's `{name: {example}}` params are accepted);
@@ -541,7 +541,7 @@ def run(script: dict, values: Optional[dict], backend, *, timeout: float = 10.0,
         poll: float = 0.25, diagnose: bool = False) -> Iterator[dict]:
     """Run a Script with `values` on `backend`, yielding step events (see the module docstring).
     `diagnose`: a failed step also carries `screen`, the app's controls at that moment (runlog.screen_of), for
-    the headless test's log and failure report (`uiagent test`, docs/headless.md)."""
+    the log of `uiagent test` and failure report (docs/run-log.md)."""
     from .explore.practice import Runner
     script = opened(script)
     vals = coerce(script, values)

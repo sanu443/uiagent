@@ -12,7 +12,7 @@
   uiagent.exe run-py script.py [args]                     # run a Python Script file (how the exe runs them)
   python -m uiagent author new eclipse --playground       # make a Script in a chat as the Author, no browser
   python -m uiagent author say "Make a Java project"      # (studio/author.py)
-  python -m uiagent test excel/table-and-sort --start     # headless test run with a sanitized log (headless.py)
+  python -m uiagent test excel/table-and-sort --start     # test run with a sanitized log (headless.py)
   python -m uiagent test notepad-plus-plus/new-tab --start --background    # on a hidden desktop (background.py);
                                                           # windows/snapshot/find/describe/menu take it too
   python -m uiagent background list | close               # the apps left running there
@@ -70,7 +70,7 @@ def parser() -> argparse.ArgumentParser:
     rp = sub.add_parser("run-py", help="run a Python Script file with the bundled uiagent (frozen exe)")
     rp.add_argument("file")
     rp.add_argument("rest", nargs=argparse.REMAINDER)
-    for name, text in (("test", "run one Script headlessly with a sanitized log and failure report (headless.py)"),
+    for name, text in (("test", "run one Script without Studio, with a sanitized log and failure report (headless.py)"),
                        ("report", "the failure report of a sanitized run log"),
                        ("mcp-config", "Copilot CLI MCP config for uiagent with the sanitized log on"),
                        ("background", "list or close the apps running on the hidden desktop (background.py)")):

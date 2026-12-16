@@ -63,7 +63,7 @@ def test_the_demo_app_step_by_step(names):
     call(s, "ui_act", "--action", "click", "--target", 'window "About demo" >> button "OK"')
     assert call(s, "ui_verify", "--checks", '[{"target": "edit#projectName", "value": "Beta"}]', "--timeout", "0",
                 ok=1)["result"]["ok"] is False
-    assert "headless" in call(s, "ui_act", "--action", "double_click", "--target", name, ok=1)["error"]
+    assert "no-input" in call(s, "ui_act", "--action", "double_click", "--target", name, ok=1)["error"]
     assert title in cli("background", "list")
     cli("background", "close", "--force")
     said = call(s, "ui_snapshot", ok=1)["error"]

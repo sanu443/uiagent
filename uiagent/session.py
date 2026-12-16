@@ -115,8 +115,8 @@ class RefRegistry:
 
 
 class Session:
-    def __init__(self, settle: float = 0.3, policy: str = "headless", learn: Optional[bool] = None):
-        self.policy = policy
+    def __init__(self, settle: float = 0.3, policy: str = "no-input", learn: Optional[bool] = None):
+        self.policy = A.policy_name(policy)
         # learn: keep a GUI map per app (screens, controls, which action opens what).
         self.learn = (os.environ.get("UIAGENT_LEARN", "1") != "0") if learn is None else learn
         self.map: Optional[GuiMap] = None
@@ -365,10 +365,7 @@ class Session:
         action "menu" takes `value` = "File > New > Java Project" and fires the item through
         the window's native menu (no focus, no mouse).
         """
-        policy = policy or self.policy
-        if policy not in A.POLICIES:
-            raise ValueError(f"policy must be one of {A.POLICIES}")
-        A.check_cap(policy)
+        policy = A.check_cap(policy or self.policy)
         t_start = time.time()
         menu_hwnd = None
         node = None
@@ -395,12 +392,12 @@ class Session:
             method = A.open_drawn_menu(node, policy)
         elif action in ("click", "expand") and node is not None and A.is_menubar_item(node) \
                 and not A.allows(policy, "keyboard") and self._native_menu_of(node):
-            # Headless: do not pop the menu on screen; show its items instead.
+            # no-input: do not pop the menu on screen; show its items instead.
             hwnd = self._native_menu_of(node)
             it = nativemenu.resolve(hwnd, node.name)
             method = "native_menu:listed"
             extra["menu_items"] = nativemenu.render(it.children)
-            extra["hint"] = (f"menus are not opened on screen in headless mode; run "
+            extra["hint"] = (f"menus are not opened on screen under input policy no-input; run "
                              f"act(action='menu', value='{it.text} > <item>') to fire an item")
         elif action == "context_menu":
             from . import contextmenu as CM
@@ -437,7 +434,7 @@ class Session:
         elif action == "set_range":
             method = A.set_range(node, value)
         elif action in ("keys", "type") and node is not None and not A.allows(policy, "keyboard"):
-            from . import keymsg            # headless: posted window messages to the control's window
+            from . import keymsg            # no-input: posted window messages to the control's window
             how = keymsg.type_into if action == "type" else keymsg.keys_into
             try:
                 method = how(node, str(value), select=lambda n: A.select(n, policy=policy))
@@ -463,7 +460,7 @@ class Session:
             if opened:
                 result["opened"] = opened
         if method.startswith("input:") or ":keys:" in method:
-            result["note"] = "used physical input (took focus); no headless path was available"
+            result["note"] = "used physical input (took focus); no way without input was available"
         if expect:
             result["verify"] = self.expect(expect)
             result["ok"] = result["verify"]["ok"]

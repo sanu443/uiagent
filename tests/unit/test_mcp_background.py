@@ -17,7 +17,7 @@ from .test_studio_approvals import playground, say, showing, studio  # noqa: F40
 
 class App:
     """Notepad++ as the session sees it: no window until it was started on this desktop."""
-    policy = "headless"
+    policy = "no-input"
 
     def __init__(self, desks, monkeypatch):  # noqa: F811
         self.desks, self.pid, self.started = desks, None, []

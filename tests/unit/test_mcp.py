@@ -10,7 +10,7 @@ ROOT = Path(__file__).resolve().parents[2]
 
 
 class FakeSession:
-    policy = "headless"
+    policy = "no-input"
 
     def snapshot(self, root=None, **kw):
         return '[app] app "x"\n  [e1] window "W"'
@@ -33,7 +33,7 @@ def test_initialize_negotiates_version_and_sends_instructions():
     r = rpc(srv, "initialize", {"protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": {"name": "t"}})
     assert r["result"]["protocolVersion"] == "2025-06-18"
     assert "tools" in r["result"]["capabilities"]
-    assert "headless" in r["result"]["instructions"]
+    assert "no-input" in r["result"]["instructions"]
     r = rpc(srv, "initialize", {"protocolVersion": "1999-01-01"})
     assert r["result"]["protocolVersion"] >= "2025"
 

@@ -1,4 +1,4 @@
-"""Headless typing by window messages (uiagent/keymsg.py) with a fake Windows layer: text is posted as WM_CHAR to
+"""Typing without the real keyboard by window messages (uiagent/keymsg.py) with a fake Windows layer: text is posted as WM_CHAR to
 the control's window (its own handle, else its nearest ancestor's), line breaks, tabs and {Named} keys as
 WM_KEYDOWN/WM_KEYUP with a pause after each so the app can move between fields, the target is selected through UIA
 first, and chords that need a held modifier are refused (ticket 02 of agent-authored-scripts: Excel ignores
