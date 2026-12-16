@@ -41,9 +41,11 @@ remotely, so it builds and publishes itself; no CI is involved.
 | `AGENT_MANUAL.md` | hand-written, committed at the repo root; changes in the same commit as the behavior it describes. Its reader has only this file and the exe, so it never points into the repo, and it names no app that only the work PC has (`tests/unit/test_manual.py`) |
 | `SHA256SUMS.txt` | `publish-release.ps1` |
 
-Copilot CLI is not in a release yet. How it can come with uiagent (license, download vs embedding, its config and updates,
-sign-in for personal, EMU, GHE.com and GHE Server accounts, corporate blocks and proxies) is researched in
-[research/copilot-cli-bundling.md](research/copilot-cli-bundling.md).
+Copilot CLI is not an asset: the release stays the same size, and `uiagent.exe provider install copilot` puts GitHub's pinned
+`copilot-win32-x64.zip` (152 MB, checked by SHA-256) into the work PC's data folder once, or takes it with `--from` when
+only a browser can download. Measured on 2026-12-16 (v1.0.127): 23 s to download, 9.3 s to install, of which 6.2 s is the
+CLI's first start (it unpacks about 305 MB into its cache); later starts 0.2 s. Details and how to change the pinned
+version: [copilot-cli.md](copilot-cli.md). Why it is not embedded: [research/copilot-cli-bundling.md](research/copilot-cli-bundling.md).
 
 ## `publish-release.ps1`
 

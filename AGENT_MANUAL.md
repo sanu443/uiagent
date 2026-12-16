@@ -20,6 +20,7 @@ of your task, not the whole file. Where the prompt you were given and this manua
 | have an LLM chat write it | `app`, `project`, `chat`, `script`, `params`, `author` | THE WHOLE FLOW |
 | let uiagent learn the app's screens first | `explore`, `model` | EXPLORATION AND THE APP MODEL |
 | let an LLM client drive the app over MCP | `mcp-config`, `mcp` | COPILOT |
+| get Copilot CLI onto this PC, or see which one runs | `provider install copilot`, `provider status` | COPILOT |
 | keep all of it off the user's screen | `--background`, `background` | BACKGROUND |
 | know what it can't do | | LIMITATIONS |
 | get the exe, or check which build it is | `--version` | GET IT, CHECK THE VERSION |
@@ -113,8 +114,9 @@ After the action it reads the tree again and prints the difference: `+` appeared
 | `bridge.exe` | a small .NET program: a second way to read UIA, used only with `UIAGENT_BACKEND=bridge` |
 | PyInstaller | the tool that packed all of this into one file |
 
-There is no LLM and no API key inside. What needs an LLM runs the `claude` or `copilot` command line program installed on the PC,
-with its own sign-in.
+There is no LLM and no API key inside. What needs an LLM runs the `claude` or `copilot` command line program, with its own
+sign-in. Copilot CLI comes with uiagent: `provider install copilot` puts GitHub's own copy into uiagent's data folder once
+(COPILOT, Get Copilot CLI).
 
 **Words used below**
 
@@ -924,12 +926,14 @@ engine stop [--force]
 ### `provider`
 
 PROVIDER is `claude` or `copilot`. `status` is exit 0 also for `not installed` and `signed out`: read what it says. Exit 1: the CLI
-could not do it.
+could not do it, there is no Copilot CLI, or `install` failed (no download, a wrong checksum: the message says what to do).
 
 ```
 provider status [PROVIDER] [--deep]
-  Installed? Signed in? --deep (Copilot): prove it by opening a session.
+  Installed? Signed in? Copilot: which program runs (source UIAGENT_COPILOT, setting, uiagent or PATH), its path and
+  version; when missing, how to get it. --deep (Copilot): prove the sign-in by opening a session.
   uiagent.exe provider status claude
+  uiagent.exe provider status copilot --json
 provider login PROVIDER [--host URL]
   Open the CLI's sign-in in a console on the user's desktop; the user finishes it.
   uiagent.exe provider login copilot --host https://ORG.ghe.com
@@ -942,6 +946,11 @@ provider logout PROVIDER
 provider models PROVIDER
   The models the account may use.
   uiagent.exe provider models claude
+provider install copilot [--from ZIP]
+  Put the Copilot CLI that comes with uiagent into its data folder: downloaded from github.com, or --from the zip
+  copilot-win32-x64.zip of the pinned version downloaded by hand. Checked by SHA-256; there already: nothing to do.
+  uiagent.exe provider install copilot
+  uiagent.exe provider install copilot --from C:\Users\me\Downloads\copilot-win32-x64.zip
 ```
 
 ### `settings`
@@ -953,7 +962,8 @@ settings show
   All settings. The provider is `copilot` until you change it.
   uiagent.exe settings show
 settings set KEY=VALUE...
-  Change some: provider, models.claude, models.copilot, tools, docs_root, ...
+  Change some: provider, models.claude, models.copilot, tools, docs_root, copilot_path (a copilot.exe to run),
+  copilot_signin (own: uiagent's own Copilot sign-in, the default; shared: the person's own), ...
   uiagent.exe settings set provider=claude models.claude=sonnet
 settings tools
   The tools a chat can have: which read, learn or act.
@@ -1448,9 +1458,36 @@ name. `type` into them works, `set_value` does not. To check the text: `pane[cla
 
 uiagent has no API key of its own: GitHub Copilot (or Claude Code, see `mcp-config`) runs the model and calls uiagent's tools over MCP.
 
+### Get Copilot CLI (once per PC)
+
+Nothing to install by hand. uiagent runs, in this order: the `copilot.exe` named in `UIAGENT_COPILOT`, the one in the setting
+`copilot_path`, **its own copy**, then `copilot` on PATH (never VS Code's `copilot-shim` launcher). Its own copy is GitHub's
+official Copilot CLI of one fixed version, kept in `%LOCALAPPDATA%\uiagent\copilot\VERSION\` (under `UIAGENT_STUDIO_DIR\copilot\`
+when that is set) with its license, and checked against a SHA-256 written into uiagent before it is unpacked and before it
+runs. No command downloads it by itself: get it once with
+
+```
+uiagent.exe provider install copilot                  # downloads 152 MB from github.com, about 30 s; progress on stderr
+uiagent.exe provider install copilot --from C:\Users\me\Downloads\copilot-win32-x64.zip   # downloaded by hand
+uiagent.exe provider status copilot                   # which one runs, its version, signed in?
+```
+
+The download needs `github.com` and `release-assets.githubusercontent.com`. If it is blocked, `install` prints the URL: download
+that file in a browser and use `--from`; a file that is not exactly that one is refused (exit 1) and nothing is kept. Once the
+copy is there no network is needed to find or start it. Its first start takes about 6 s (it unpacks itself, about 300 MB,
+into `copilot\cache\`); `install` does that start already.
+
+Without any Copilot CLI, `provider status` says so and how to fix it (exit 0); `chat say` with Copilot, `provider models`,
+`login`, `token` and `status --deep` say the same and exit 1.
+
+uiagent's Copilot never uses or changes the person's own Copilot settings: it runs with its own `COPILOT_HOME`
+(`...\copilot\home`), its own cache and no automatic updates, also when the program comes from PATH. So it starts signed out
+even where the person signed in to their own `copilot`. To use that sign-in instead (only if the person wants it):
+`uiagent.exe settings set copilot_signin=shared`.
+
 ### Sign in (once per PC)
 
-GitHub Copilot CLI (`copilot`) keeps its own sign-in in the Windows credential store.
+GitHub Copilot CLI keeps its own sign-in in the Windows credential store; the list of accounts is in its `COPILOT_HOME`.
 
 ```
 copilot --version                       # installed?
@@ -1664,6 +1701,8 @@ one.
 | step times out on a slow operation | `--timeout` higher; report the time the app really needed |
 | Copilot: tools from `uiagent` missing | MCP not allowed by policy, wrong path in the config, or the server failed: run `uiagent.exe --version` in the same shell |
 | Copilot: not signed in / 401 | `copilot login` again (COPILOT, Sign in) |
+| `Copilot CLI is not here` | `provider install copilot` (or `--from` the zip the message names) (COPILOT, Get Copilot CLI) |
+| `does not match its checksum` / `its SHA-256 is ...` | The copy changed on disk, or the zip is another file or version: `provider install copilot` again; never use another zip |
 
 ## ENVIRONMENT
 
@@ -1677,7 +1716,8 @@ one.
 | `UIAGENT_DESKTOP` | name of the hidden desktop of `--background` (default `uiagent`); another name keeps two users of it apart |
 | `UIAGENT_PARAMS` | Parameter values as a JSON object |
 | `UIAGENT_MAX_POLICY` | highest input policy allowed here: `no-input`, `keyboard` or `mouse`; any other value allows only `no-input`. `headless`, the old name of `no-input`, still works here, in `--policy` and in recipes. Builds from before the new name ignore `no-input` here: for those set the old one |
-| `UIAGENT_STUDIO_DIR` | Studio's data folder (default `%LOCALAPPDATA%\uiagent\studio`); each has its own engine |
+| `UIAGENT_STUDIO_DIR` | Studio's data folder (default `%LOCALAPPDATA%\uiagent\studio`); each has its own engine. When set, uiagent's Copilot CLI is kept in its `copilot\` folder |
+| `UIAGENT_COPILOT` | a `copilot.exe` to run instead of the one that comes with uiagent (COPILOT, Get Copilot CLI) |
 | `UIAGENT_STUDIO_PORT` | the engine's port (default 8770; a free one when it is taken) |
 | `UIAGENT_MODEL_DIR` | the folder of App Models and Scripts (default `%LOCALAPPDATA%\uiagent\models`) |
 | `UIAGENT_DOCS_ROOT` | the folder of the apps' documentation (default `%LOCALAPPDATA%\uiagent\docs`) |

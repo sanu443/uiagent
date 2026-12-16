@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from . import Failed
 
-CHOICES = {"provider": ("copilot", "claude"), "sidebar": ("left", "right")}
+CHOICES = {"provider": ("copilot", "claude"), "sidebar": ("left", "right"), "copilot_signin": ("own", "shared")}
 
 
 def register(group) -> None:
