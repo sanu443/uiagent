@@ -26,6 +26,10 @@ Target application (Eclipse, a WinForms app …). Nothing is focused under input
 What enters the model's context is always **text**: compact snapshot lines, change reports,
 error messages with candidate selectors. `ui_screenshot` is the only image, and a last resort.
 
+The transport (`mcp_server.serve`) reads one JSON message per line (UTF-8) and answers a line it can't parse with a
+JSON-RPC "parse error". A UTF-8 byte order mark before the first message is skipped: Windows PowerShell sends one on
+redirected stdin under code page 65001.
+
 ## One `ui_act`, step by step (`Session.act`)
 
 1. **Resolve** the target (ref or selector): take a full snapshot and match it. Retry every 0.25 s

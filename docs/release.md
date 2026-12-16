@@ -61,6 +61,7 @@ remotely, so it builds and publishes itself; no CI is involved.
 | `uiagent.exe` | The headless exe: commands, MCP server, `test`. What the work PC downloads and runs | about 16 MB | `build-exe.ps1` (PyInstaller one-file): uiagent, Studio, pywinauto, the UIA bridge, and `workspace/apps` (so `uiagent.exe test <app>/<script>` finds the Scripts of that commit). The commit is baked in (`uiagent/_buildinfo.py`, generated and deleted by the build, never committed; `frozen.build_info`), and `--version` prints it |
 | `uiagent-studio.exe` | Studio as a window, for a person at home; not downloaded by the work PC | about 16 MB | `build-exe.ps1`, the same run and content as `uiagent.exe` ([The two exes](#the-two-exes)) |
 | `AGENT_MANUAL.md` | The only documentation the work PC's agent has | about 0.1 MB | hand-written, committed at the repo root; changes in the same commit as the behavior it describes. Its reader has only this file and the exe, so it never points into the repo, and it names no app that only the work PC has (`tests/unit/test_manual.py`) |
+| `uiagent-tests.zip` | The release tests: a PowerShell runner and its guide for the agent; the work PC runs it on the downloaded exe and sends back its report ([release-tests.md](release-tests.md)) | under 0.1 MB | `build-release-tests.ps1`; published by the release script (ticket 11 of exe-blackbox-tests) |
 | `SHA256SUMS.txt` | SHA-256 of every other asset, to check a download | under 1 KB | `publish-release.ps1` |
 
 Copilot CLI is not an asset: the release stays the same size, and `uiagent.exe provider install copilot` puts GitHub's pinned
@@ -86,6 +87,11 @@ version: [copilot-cli.md](copilot-cli.md). Why it is not embedded: [research/cop
 
 Needs `gh` signed in with push rights (`gh auth status`). The URLs give 404 for the few seconds between
 delete and create.
+
+## Release tests
+
+The deterministic check of an exe on a PC's own apps, with no LLM and no person: [release-tests.md](release-tests.md).
+The acceptance test below is the other kind: a new agent has to manage with the manual.
 
 ## Acceptance test
 

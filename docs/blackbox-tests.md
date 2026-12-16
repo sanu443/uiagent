@@ -31,10 +31,12 @@ Exploration and App Model, conversations (no LLM), Studio's other commands, LLM.
 |---|---|
 | `test_suite.py` | The suite's own promises: no import of uiagent, a Box reaches no Python and no repo, a missing or old exe, closing ends only what was started (also after a killed run), a failed test keeps its folder |
 | `test_reading.py` | `windows`, `snapshot`, `find`, `describe`, `menu`, `tree` and `tree --watch` on the demo app and Notepad++: no matching window, a wrong selector, wrong usage and their exit codes |
+| `test_mcp.py` | MCP and sessions: `mcp` driven by a scripted client (`Mcp`, JSON lines on its stdio, no LLM): the tools it lists are the manual's and each is called once (demo app), Notepad++ typed and read back with the Witness agreeing, a byte order mark before the first message; `call` with refs kept between commands, two sessions on Notepad++ and Eclipse at once, the input policy's caps (`UIAGENT_MAX_POLICY`, the hidden desktop) with the app unchanged, a closed app and an unknown session (exit 1), a server started from the `mcp-config` entry and `report` on its failed call |
 | `test_exploration.py` | "Explore this app first?" (exit 2 naming both flags, `--no-explore` remembered), a Survey of Notepad++ planned then started, the App Model's pages against the dialogs the Witness saw, its settings and document unchanged, `explore follow` / `cancel` from other commands, `model export` / `import` into a clean data folder, and what `chat say`, `author say` and `explore plan` say with no LLM provider. About 7 min, most of it the Survey |
 
-Each group has a test that must fail (in `test_reading.py`: `test_the_witness_can_say_no`; in `test_exploration.py`:
-`test_the_app_model_check_can_say_no`), so that a check that can't fail is noticed.
+Each group has a test that must fail (in `test_reading.py`: `test_the_witness_can_say_no`; in `test_mcp.py`:
+`test_the_client_can_say_no`; in `test_exploration.py`: `test_the_app_model_check_can_say_no`), so that a check that
+can't fail is noticed.
 
 ## The Box: one test's world (`box.py`)
 
