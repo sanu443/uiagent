@@ -16,11 +16,13 @@ ENDS = ("done", "exit")                                                         
 
 @dataclass
 class Run:
-    """What a Script run route gave: `status` (200 when it ran), its `events` (types: status, start, step, done, repair
-    for a step-list Script; line, step, exit for a Python one) or, when it did not run, the error or question `body`."""
+    """What a Script run gave: `status` (200 when it ran), its `events` (types: status, start, step, done, repair for a
+    step-list Script; line, step, exit for a Python Script or a file), its ended `operation`, or, when it did not run,
+    the error or question `body`."""
     status: int
     events: list = field(default_factory=list)
     body: dict = None
+    operation: dict = None      # its operation once ended: {id, kind, state, result, ...}
 
     @property
     def done(self) -> dict:
@@ -82,6 +84,8 @@ class Api:
         return events
 
     # -- Script runs: one place, so that a change of how a run is started stays here -------------------------------
+    # A run is a long operation of the engine: started with `wait: false` ({id} at once, or the 4xx that stopped it before
+    # anything ran), then its events read by id from `GET /api/operations/<id>/events`, live until it ends.
     def run_script(self, app: str, sid: str, ok=200, **body) -> Run:
         """Run a step-list Script (`POST /api/apps/<app>/scripts/<sid>/run`, its body's fields as keywords: values,
         set, published, test, confirm, new_instance, ...); waits for its end."""
@@ -91,9 +95,17 @@ class Api:
         """Run a Python Script of the app (`POST /api/apps/<app>/script/run`); waits for its `exit`."""
         return self._run(f"/api/apps/{app}/script/run", {"path": path, "params": params or {}, **body}, ok)
 
+    def run_file(self, command: str, target, ok=200, **body) -> Run:
+        """Run a Script file as `test`, `run-script` or `run-py` would (`POST /api/runs`); waits for its `exit`."""
+        return self._run("/api/runs", {"command": command, "target": str(target), **body}, ok)
+
     def _run(self, path, body, ok) -> Run:
-        got = self.stream("POST", path, body, ok=ok)
-        return Run(200, got) if isinstance(got, list) else Run(ok, body=got)
+        started = self.post(path, {**body, "wait": False}, ok=ok)
+        if ok != 200:
+            return Run(ok, body=started)
+        assert "id" in started, f"POST {path}: no operation id: {started}"
+        events = self.stream("GET", f"/api/operations/{started['id']}/events")
+        return Run(200, events, operation=self.get(f"/api/operations/{started['id']}"))
 
     # -- the wire ------------------------------------------------------------------------------------------------
     def _request(self, method, path, body, query, data, headers):

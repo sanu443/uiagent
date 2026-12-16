@@ -3,7 +3,7 @@ commands `script`, `params`, `python`; SCRIPTS; THE WHOLE FLOW): a step-list Scr
 Test run on Notepad++ (judged by the Witness) and published; a failed run repaired in a chat, which can't be published
 before a run passes; typed Parameters and Parameter files of both scopes; Python Scripts saved, run and failing. A chat's
 agent is a fake `claude` (`Box.fake_claude`): no LLM is called. Script runs go through `box.api.run_script` /
-`run_python`. Statuses: 200 done, 400 refused, 404 no such thing, 409 a question."""
+`run_python`, and a Script file through `run_file` (`POST /api/runs`). Statuses: 200 done, 400 refused, 404 no such thing, 409 a question."""
 import json
 
 from .box import ROOT
@@ -187,5 +187,10 @@ def test_python_scripts_are_saved_run_and_a_failing_one_says_why(box):
     assert failed.done["code"] != 0 and [s["ok"] for s in failed.of("step")] == [True, False], failed.events
     assert any("nobody is there" in e["text"] for e in failed.of("line"))
 
+    source = box.dir / "hello.py"                                     # the file itself, as `run-py` runs it
+    source.write_text(HELLO, encoding="utf-8")
+    direct = api.run_file("run-py", source, params={"who": "Bea"})
+    assert direct.done["code"] == 0 and any(e["text"] == "hello Bea" for e in direct.of("line")), direct.events
+    api.run_file("run-py", box.dir / "not-there.py", ok=404)
     api.delete(f"/api/apps/{app}/script", query={"path": path})
     assert [x for x in api.get(f"/api/apps/{app}/scripts")["scripts"] if x["kind"] == "python"] == []

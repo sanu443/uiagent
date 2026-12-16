@@ -319,7 +319,8 @@ Parameter asked for later is added by sending the whole Script again: a new revi
   `states[*].fields[<label>]`, its `options`, else `accepted`); else the Script's own `options`. `required`
   is the Script's, else the probe's measurement, else true except for checkbox and checklist.
 - **Validation** is on the server (`script.problems`): required and empty, a choice not among the options,
-  checklist items that don't exist, a file/folder path that doesn't exist. `POST .../preview` returns the
+  checklist items that don't exist, a file/folder path that doesn't exist, a checkbox value that is neither true nor
+  false (`script.TRUE` / `FALSE` words; checked as given, before it is coerced). `POST .../preview` returns the
   errors per Parameter, and `POST .../run` refuses them with 400 (nothing runs). The UI asks for the preview
   as the values change and keeps Run disabled while there are errors.
 
