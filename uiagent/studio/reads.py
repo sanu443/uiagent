@@ -48,11 +48,10 @@ def in_session(h, name: str, what: str, b: dict, named: bool = False):
     """A read in the named session, with its refs (`find` and `snapshot` give the refs its tool calls use). `named`:
     the read named the app, so the answer says which read session answered (`session`, as an attach does)."""
     _what(what)
-    rec = R._known(name)
-    if not rec["running"]:
-        return h._json({"ok": False, "ended": rec["ended"], "error": f"session {name!r} ended: {rec['ended']}"})
-    return R._relay(h, name, f"read {what}", b, lambda caller, timeout: S.ask(name, "read", {"what": what,
-                                                                                          "args": R._args(b)},
+    if not R.running(h, name):
+        return
+    return R.relay(h, name, f"read {what}", b, lambda caller, timeout: S.ask(name, "read", {"what": what,
+                                                                                          "args": R.args_of(b)},
                                                                             False, caller, timeout), opened=named)
 
 
@@ -121,9 +120,9 @@ def session_for(b: dict, what: str) -> str:
             S.ensure(name, desktop == B.name(), READ_IDLE)
             return name
         args = {**app, "timeout": _wait(b)}
-        out = S.attach(name, args, desktop == B.name(), READ_IDLE, caller=R._caller(b), timeout=R._timeout(b))
+        out = S.attach(name, args, desktop == B.name(), READ_IDLE, caller=R.caller_of(b), timeout=R.timeout_of(b))
     if out.get("isError"):
-        raise NotOpened(R._reply(out)["error"])
+        raise NotOpened(R.reply_of(out)["error"])
     return name
 
 

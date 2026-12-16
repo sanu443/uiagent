@@ -30,9 +30,9 @@ from typing import Optional
 
 from .. import background as B
 from . import operations as OP
+from .store import NO_WINDOW
 
 COMMANDS = ("test", "run-script", "run-py")
-NO_WINDOW = 0x08000000
 
 
 def output(proc):

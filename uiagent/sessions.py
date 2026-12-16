@@ -150,8 +150,12 @@ def _live(name: str) -> dict:
         return rec
     if rec:
         raise SessionError(f"session {name!r} ended: {rec['ended']}. Attach again: {how_to_attach(name)}")
+    raise _unknown(name)
+
+
+def _unknown(name: str) -> "SessionError":
     others = ", ".join(r["name"] for r in sessions() if r["running"])
-    raise SessionError(f"no session {name!r} (running: {others or 'none'}). Attach first: {how_to_attach(name)}")
+    return SessionError(f"no session {name!r} (running: {others or 'none'}). Attach first: {how_to_attach(name)}")
 
 
 # ------------------------------------------------------------------ the commands' side
@@ -258,7 +262,7 @@ def detach(name: str) -> dict:
     """End the session, also one in the middle of a call; its app stays open. Returns its record."""
     rec = record(name)
     if not rec:
-        _live(name)
+        raise _unknown(name)
     if rec["running"]:
         try:
             _ask(rec, {"op": "end"}, timeout=10)
@@ -279,9 +283,9 @@ def kill(name: str, why: str = "killed") -> dict:
     stays and says `why`. Returns the record as it was."""
     rec = record(name)
     if not rec:
-        _live(name)
+        raise _unknown(name)
     if rec["running"]:
-        from .studio.store import _write_json
+        from .jsonfile import write_json as _write_json
         B.kill(rec["pid"])
         keep = {k: v for k, v in rec.items() if k != "running"}
         _write_json(_file(name), {**keep, "ended": why})
@@ -330,7 +334,7 @@ def _listen(listener, inbox: queue.Queue) -> None:
 
 def serve(name: str, pipe: str, idle: float = IDLE, server=None) -> int:
     """Run the session until it ends. `server`: an MCP Server (tests pass a fake one)."""
-    from .studio.store import _write_json
+    from .jsonfile import write_json as _write_json
     hidden = B.hidden()
     if hidden:
         B.track()                                       # apps started from here can be closed with `background close`
@@ -468,12 +472,26 @@ def _data(get) -> dict:
     try:
         value = get()
     except (LookupError, ValueError, comtypes.COMError, OSError) as e:
-        unreadable = isinstance(e, (comtypes.COMError, OSError)) or type(e) is ValueError and "NULL" in str(e)
-        plain = isinstance(e, (LookupError, ValueError, TimeoutError)) and not isinstance(e, comtypes.COMError)
-        text = str(e) if plain and (not unreadable or isinstance(e, TimeoutError)) else f"{type(e).__name__}: {e}"
+        text = str(e) if _says_it_all(e) else f"{type(e).__name__}: {e}"
         return {"isError": True, "content": [{"type": "text", "text": text.strip("'\"")}],
-                **({"unreadable": True} if unreadable else {})}
+                **({"unreadable": True} if _unreadable(e) else {})}
     return {"isError": False, "content": [{"type": "text", "text": json.dumps(value, ensure_ascii=False)}]}
+
+
+def _unreadable(e: Exception) -> bool:
+    """A moment in which the tree can't be read: UIA's COMError, an OSError (also NotAnswering, a TimeoutError), a NULL
+    element (ValueError)."""
+    import comtypes
+    return isinstance(e, (comtypes.COMError, OSError)) or type(e) is ValueError and "NULL" in str(e)
+
+
+def _says_it_all(e: Exception) -> bool:
+    """An error whose message is the answer, without its type: a lookup or a value refused, a timeout (NotAnswering
+    says what happened); not a COM error, another OSError or a NULL element, whose type tells what broke."""
+    import comtypes
+    if isinstance(e, comtypes.COMError) or not isinstance(e, (LookupError, ValueError, TimeoutError)):
+        return False
+    return not _unreadable(e) or isinstance(e, TimeoutError)
 
 
 # What a session's process does with a message, by its `op` ("end" is the loop's own). Each takes the MCP `Server` and the

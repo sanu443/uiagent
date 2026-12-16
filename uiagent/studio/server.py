@@ -395,8 +395,8 @@ class Handler(BaseHTTPRequestHandler):
             if sub == ["chat", "cancel"] and method == "POST":
                 cid = self._body().get("chat_id", "")
                 conv, turn = self._convs().peek(a["id"], cid), self._convs().current(a["id"], cid)
-                running = bool(turn and turn.cancel())          # its hooks: `_chat`
-                if conv:
+                running = bool(turn and turn.cancel())          # its hooks stop the conversation: `_chat`
+                if conv and not running:                        # no turn of this engine: stop the CLI anyway
                     conv.cancel()
                 return self._json({"ok": True, "running": running})
             if sub == ["chat", "reset"] and method == "POST":

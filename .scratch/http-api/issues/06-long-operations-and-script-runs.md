@@ -14,7 +14,7 @@ Shared decisions: [spec](../spec.md), section "Amendment: architecture review".
 - [x] New routes run a Script file: an exported zip (`run-script`), a Python file (`run-py`), `test` (sanitized log + failure report); background runs and the already-open rule hold; questions per the contract
 - [x] A must-fail case: a broken Script fails at the broken step
 - [x] Documented: `docs/api.md`, `docs/run-log.md`, `docs/background.md`, `docs/conversations.md` (turns as an instance), file map, test map, manual
-- [ ] Coordinate with ticket 05 (black-box suite): its Script-run calls are behind one helper; update that helper if 05 is merged first
+- [x] Coordinate with ticket 05 (black-box suite): its Script-run calls are behind one helper; update that helper if 05 is merged first
 
 ## Comments
 
@@ -41,4 +41,10 @@ Built on branch `http-api-06` (decisions taken without the user, as RULES.md ask
 - Unit tests: `tests/unit/test_studio_operations.py` (14), `test_studio_jobs.py` (+1), `test_background.py` (+1). Black-box
   coverage of `/api/runs` on the build is for ticket 05/07.
 - Known flaky on the base too (not this ticket): `test_studio_author.py::test_an_approval_round_trip` fails about 1 in 6.
-
+- Code review (2026-12-16): "Coordinate with ticket 05" ticked. Overtaken: ticket 05 merged with its Script-run calls
+  behind one helper, `tests/blackbox/api.py` (`run_script` / `run_python` / `run_file`), which already goes through the
+  long-operation routes of this ticket; nothing left to update.
+- Code review fixes: the flaky `test_an_approval_round_trip` was a race (a turn emitted `done` before it ended, so a
+  reader could still see it `running`): `Turn.finish` ends it and adds `done` in one step (`Operation.end(..., last=)`);
+  the test file passed 20 runs of 20. Also: `on_cancel` after a cancel runs at once; buffers bounded (`MAX_EVENTS`,
+  `MAX_BYTES`, a `gap` event for a reader from before them; `KEEP_BYTES` for ended ones); docs/api.md "Long operations".
