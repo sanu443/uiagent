@@ -51,6 +51,13 @@ playground chats, Exploration): the run routes answer 409 `already_open` and `--
 `--use-open`: that engine can't reach the user's desktop. Restarting an app on another Project closes only the copy on
 the hidden desktop (`close_here`).
 
+**A Script file run through the engine** (`POST /api/runs`, `studio/runfiles.py`) checks the rule before its child starts,
+from the target's app (`test`: its `app.json` and the Script's own `app`; `run-script`: the zip's app): with `background`,
+the app open on another desktop than the hidden one is a 409 `already_open` until `new_instance` or `use_open` (passed
+on as the flags); without it, on an engine on the user's desktop, `runs.guard` asks for `use_open`. A `run-py` file names
+no app, so its child asks (exit 2) itself. `run-py --background` re-starts itself on the hidden desktop as `run-script`
+does. Cancelling such a run kills the child and its re-start there; an app it started stays (`background list`).
+
 ## Which desktop an engine is on
 
 `studio/engine.py` `ensure` starts the engine on the desktop of the command that needs it (`_spawn`): from a terminal that is

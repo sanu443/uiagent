@@ -489,9 +489,52 @@ that field:
 "Explore this app first?" is no 409: `GET /api/apps/APP/explore-first` says `{app_model, answer}`, and
 `POST` the same route with `{"answer": "yes"}` or `"no"` answers it.
 
-**Event streams.** Long work (a Script run, a chat turn, a job) answers `text/event-stream`: lines `data: {JSON}`, the event's
-name in its `type`, ending with `done` (`exit` for a Python Script). A chat turn and a job can be followed again by their id
-(`GET /api/apps/APP/chat/events?chat=ID`, `GET /api/apps/APP/jobs/JOB/events`), from their first event.
+**Event streams.** A stream answers `text/event-stream`: frames `data: {JSON}`, the event's name in its `type`. A stream of a
+long operation (below) also numbers its frames (`id: N`) and ends when the operation ends.
+
+**Long operations** (a Script run, a Python Script run, a Script file run, a chat turn, a job) belong to the engine, not to the
+request that started them: a reader that goes away stops reading, the work goes on; only cancel stops it. Each has an id:
+
+| Route | What |
+|---|---|
+| `POST` the route that starts it with `"wait": false` | `{id, operation}` at once. Without it the answer is the stream itself, with the id in the header `X-Operation` |
+| `GET /api/operations/ID` | `{id, kind, title, app, state, cancelled, result, events, started, ended}`; `state`: `running`, then `done`, `failed` or `cancelled`. `result`: a Script run `{ok, failed_step, run, seconds}`, a Python or file run `{code, ok, seconds, ...}`, a chat turn `{ended, stats}`. `done` means it ran to its end: whether the Script passed is `result.ok` |
+| `GET /api/operations/ID/events?after=N` | its events after the N-th (or the header `Last-Event-ID: N`), each frame with `id: N`, live until it ends. `after=0` or none: from the first |
+| `POST /api/operations/ID/cancel` | `{cancelled, operation}`; `cancelled` is false when it had ended. A run stops after its current step; a process is killed |
+| `GET /api/operations` | the ones the engine holds, newest first |
+
+An ended operation and its events are kept 30 minutes (at most 200); a Script run's record stays in its runs
+(`GET /api/apps/APP/scripts/SCRIPT/runs/RUN`). Kinds and how they start: `run` (`POST /api/apps/APP/scripts/SCRIPT/run`),
+`python` (`POST /api/apps/APP/script/run`), `file` (`POST /api/runs`), `turn` (`POST /api/apps/APP/chat`; also
+`GET /api/apps/APP/chat/events?chat=ID&after=N`, and `POST .../chat/cancel`). A job has routes of its own in the same shape:
+start `POST /api/apps/APP/jobs/JOB/start`, state `GET .../jobs/JOB`, events `GET .../jobs/JOB/events?after=N`, cancel
+`POST .../jobs/JOB/cancel`.
+
+```
+$h = @{ "X-Studio" = "1" }
+$r = Invoke-RestMethod -Method Post "$($e.url)/api/apps/notepad/scripts/new-tab/run" -Headers $h -ContentType application/json `
+     -Body '{"values": {"text": "Hi"}, "use_open": true, "wait": false}'
+Invoke-RestMethod "$($e.url)/api/operations/$($r.id)"                   # .state, .result once it ended
+Invoke-WebRequest "$($e.url)/api/operations/$($r.id)/events?after=0"     # every event, as text/event-stream
+Invoke-RestMethod -Method Post "$($e.url)/api/operations/$($r.id)/cancel" -Headers $h
+```
+
+**Run a Script file** (what `test`, `run-script` and `run-py` do, without a process of your own): `POST /api/runs` with
+`{command: "test" | "run-script" | "run-py", target, cwd?, params?: {NAME: VALUE}, set?, background?, new_instance?, use_open?,
+start?, goal?, strict?, names_only?, log?, wait?}`. `target` is the file (for `test` also `APP/SCRIPT` in the workspace), read
+from `cwd` (your folder) when relative; `set` is a Parameter file of a `run-script` zip; `start`, `goal`, `strict`,
+`names_only`, `log` are `test`'s options. Its events: `line {text}` per printed line, `step {index, ok, seconds, name}` per
+step, `exit {code, seconds}`; its `result`: `{code, ok, seconds, log?, report?, question?}`, with `test`'s sanitized
+`log` and, when it failed, its failure `report`; `code` is the command's exit code (0 passed, 1 a step failed, 2 not found or
+a question). 404: no such file or Script. 409 `already_open` before anything runs: with `background`, the app is open on the
+user's desktop (`new_instance` starts a second one on the hidden desktop, `use_open` works in the open one); without it, on an
+engine on the user's desktop, the app is open there (`use_open`). A `run-py` file names no app: its own run asks (exit 2,
+`result.question`).
+
+```
+Invoke-RestMethod -Method Post "$($e.url)/api/runs" -Headers $h -ContentType application/json `
+  -Body '{"command": "test", "target": "notepad-plus-plus/new-tab", "start": true, "background": true, "wait": false}'
+```
 
 ### Sessions: drive an app tool by tool (`/api/sessions`)
 
@@ -634,6 +677,8 @@ order mark before the first one (Windows PowerShell's piped input) is skipped.
 Replay a recorded recipe, or a Script exported from Studio. Exit 0 passed, 1 failed, 2 no app. `run-script` attaches to the
 app that is already running and starts nothing; with `--background`, to the one on the hidden desktop (started there before,
 e.g. by `call ui_start --app APP --new-instance --background`).
+`run-py FILE [ARGS] [--background]` runs a Python Script file (how the exe runs them); with `--background`, on the hidden
+desktop. The engine runs all three for you: `POST /api/runs` ([THE API](#the-api)).
 
 ### Studio from the terminal: `app`, `project`, `explore`, `model`, `engine`, `provider`, `settings`, `chat`, `script`, `params`, `operator`, `python`, `author`
 What the Studio GUI does, without it. `uiagent.exe <group> --help` and `uiagent.exe <group> <command> --help` list every
@@ -837,8 +882,8 @@ run RECIPE [--param NAME=VALUE]... [--json]
 run-script ZIP [--set NAME] [--param NAME=VALUE]... [--json] [--background]
   Run an exported Script in the running app, without Studio. --background: in the app on the hidden desktop.
   uiagent.exe run-script new-tab.uiagent-script.zip --param text=Hello --background
-run-py FILE [ARGUMENTS]...
-  Run a Python file with the uiagent package inside the exe.
+run-py FILE [ARGUMENTS]... [--background]
+  Run a Python file with the uiagent package inside the exe. --background: on the hidden desktop.
   uiagent.exe run-py say_hello.py --param who=Ana
 studio [--port N] [--no-window]
   The GUI. --no-window: only its server, until it is stopped.
@@ -1317,6 +1362,7 @@ operator preview APP SCRIPT [--draft] [--set SCOPE/ID] [--project PROJECT] [--ag
 operator run APP SCRIPT [--draft] [--set SCOPE/ID] [--project PROJECT] [--again RUN] [--params-file FILE] [--param NAME=VALUE]...
      [--confirm] [--switch open|restart|here] [--background] [--new-instance] [--use-open]
   Run it, one line per step; starts the app when needed. --use-open: in the copy open on the user's desktop (the engine is there).
+  The run belongs to the engine: Ctrl+C cancels it; the command's JSON names it as `operation` (THE API, Long operations).
   uiagent.exe operator run notepad new-tab --param text=Hi --background
   uiagent.exe operator run notepad new-tab --param text=Hi --use-open
 operator history APP SCRIPT [RUN]
@@ -1352,6 +1398,7 @@ python params APP PATH [--params-file FILE] [--param NAME=VALUE]...
   uiagent.exe python params notepad tests/say_hello.py --param who=Ana
 python run APP PATH [--params-file FILE] [--param NAME=VALUE]... [--background] [--new-instance] [--use-open]
   Run it and print its output. --use-open: in the copy open on the user's desktop (the engine is there).
+  Ctrl+C cancels the run, as for operator run.
   uiagent.exe python run notepad tests/say_hello.py --background
 python delete APP PATH
   Delete it with its values.

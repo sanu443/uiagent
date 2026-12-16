@@ -78,7 +78,7 @@ def resolve(target: str, workspace: Optional[str] = None) -> tuple:
     return ("py" if p.suffix == ".py" else "steps"), p, app
 
 
-def _app_info(path: Path, app: dict) -> dict:
+def app_of(path: Path, app: dict) -> dict:
     """The app of a Script: its app.json, with what the Script itself says about its app on top."""
     try:
         own = json.loads(path.read_text(encoding="utf-8-sig")).get("app") if path.suffix != ".py" else None
@@ -156,7 +156,7 @@ def test_main(argv) -> int:
         from . import background as B
         try:
             _, path, app = resolve(a.target, a.workspace)
-            desktop = B.choose(_app_info(path, app), a.use_open)
+            desktop = B.choose(app_of(path, app), a.use_open)
         except FileNotFoundError:
             desktop = B.here()                      # reported below
         if B.here() != desktop:
@@ -187,7 +187,7 @@ def _run_hidden(a, kind: str, path: Path, app: dict, log: L.RunLog) -> int:
     """The run on the hidden desktop: the already-open rule first, and at the end what is left running there."""
     from . import background as B
     try:
-        B.check_open(_app_info(path, app), a.new_instance)
+        B.check_open(app_of(path, app), a.new_instance)
         B.track()
         return _run(a, kind, path, app, log, launch=lambda info: B.start(info, a.new_instance))
     except B.AlreadyOpen as e:
@@ -214,7 +214,7 @@ def _run_steps(a, path: Path, app: dict, log: L.RunLog, launch=None) -> int:
     try:
         if a.start:
             from .studio.runs import start_or_attach
-            backend, started = start_or_attach(_app_info(path, app), script, lambda _a, s: SC.backend_for(s),
+            backend, started = start_or_attach(app_of(path, app), script, lambda _a, s: SC.backend_for(s),
                                                **({"start": launch} if launch else {}))
             if started:
                 log.event("run.started_app")

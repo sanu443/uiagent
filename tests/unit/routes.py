@@ -2,7 +2,7 @@
 
 A route is "METHOD /api/path" with `{}` for each value in the path and no query string.
 
-The page (static/*.js): every `api.get|post|del|stream(...)`, `fetch(...)`, `new EventSource(...)` and `href="..."`.
+The page (static/*.js): every `api.get|post|del|stream|follow(...)`, `fetch(...)`, `new EventSource(...)` and `href="..."`.
 Its path is a string, a template literal, a helper (`const scriptUrl = id => `...``) or a local `const url = ...`.
 What can't be read raises `Unreadable`, so a new way to call the server never goes unnoticed.
 
@@ -25,9 +25,9 @@ class Unreadable(Exception):
 
 # ------------------------------------------------------------------------------------------------- the page
 
-_CALL = re.compile(r"""\bapi\.(get|post|del|stream)\(|\b(fetch)\(|\bnew\s+(EventSource)\(|\b(href)=(?=["'`](?:/api/|\$\{\w+Url\())""")
+_CALL = re.compile(r"""\bapi\.(get|post|del|stream|follow)\(|\b(fetch)\(|\bnew\s+(EventSource)\(|\b(href)=(?=["'`](?:/api/|\$\{\w+Url\())""")
 _HELPER = re.compile(r"\bconst (\w+Url) = (?:\(([^)]*)\)|(\w+)) => ")
-_PAGE_METHOD = {"get": "GET", "post": "POST", "del": "DELETE", "stream": "POST", "EventSource": "GET", "href": "GET"}
+_PAGE_METHOD = {"get": "GET", "post": "POST", "del": "DELETE", "stream": "POST", "follow": "GET", "EventSource": "GET", "href": "GET"}
 
 
 def _end(js: str, i: int, stop: str) -> int:
