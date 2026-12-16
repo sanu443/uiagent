@@ -16,14 +16,20 @@ UP_TO_DATE = 'window "Up to date" >> button "OK"'
 class FlashApp(FakeApp):
     """Flash takes `seconds` of fake time: the bar goes 0..100, the status says "Flashing..." then "Done: 0x2A".
     While it flashes the app does not answer for `busy` (start, end) seconds after the press. `asks`: Flash first
-    opens "Up to date" (an OK dialog that appears only sometimes)."""
+    opens "Up to date" (an OK dialog that appears only sometimes). `blocks`: the press itself blocks the app (a flash run
+    on its UI thread): the Backend's `act` then answers "busy", as PywinautoBackend does."""
 
-    def __init__(self, seconds=600.0, busy=None, asks=False):
+    def __init__(self, seconds=600.0, busy=None, asks=False, blocks=False):
         super().__init__(main=main_window(btn("Flash"), ("progressbar", "Progress", {"range_value": 0.0}),
                                           ("text", "Idle", {"aid": "status"})),
                          dialogs={"Up to date": dialog("Up to date", btn("OK"), cancel=False)},
                          rules={("Main", "Flash"): self._press})
-        self.seconds, self.busy, self.asks, self.pressed = seconds, busy, asks, None
+        self.seconds, self.busy, self.asks, self.pressed, self.blocks = seconds, busy, asks, None, blocks
+
+    def act(self, node, action, value=None):
+        before = self.pressed
+        out = super().act(node, action, value)
+        return "busy" if self.blocks and self.pressed is not before else out
 
     def _press(self, app, win, node, action, value):
         self.pressed = self.t

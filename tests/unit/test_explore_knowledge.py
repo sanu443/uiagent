@@ -178,10 +178,15 @@ def test_a_screen_card_danger_entry_makes_a_control_state_changing(model):
 
 
 def test_in_a_sandbox_the_agent_acts_freely(model, monkeypatch):
+    # freely on what the App Model doesn't mark dangerous: the learned card lists Finish ("Finish creates it"), which
+    # asks even here (tests/unit/test_playground_dangers.py); OK and Apply, state-changing elsewhere, run at once
     monkeypatch.setenv("UIAGENT_SAFETY", "sandbox")
     s = FakeSession()
-    assert not tool(Server(s), "ui_act", action="click", target=FINISH)[0]
-    assert s.done == [("click", FINISH, None)]
+    ok, apply = 'window "New Project" >> button "OK"', 'window "New Project" >> button "Apply"'
+    assert not tool(Server(s), "ui_act", action="click", target=ok)[0]
+    assert not tool(Server(s), "ui_act", action="click", target=apply)[0]
+    assert s.done == [("click", ok, None), ("click", apply, None)]
+    assert tool(Server(s), "ui_act", action="click", target=FINISH)[0] and len(s.done) == 2
 
 
 # ------------------------------------------------------------------------------- no general file write
@@ -310,9 +315,10 @@ def test_a_chat_reattaches_to_its_app_when_its_server_lost_the_attachment(model,
             self.pid = 7
             return super().attach(window, pid, process, timeout)
     s = Fresh()
-    err, out = tool(Server(s), "ui_act", action="click", target=FINISH)
+    OK = 'window "New Project" >> button "OK"'     # not marked dangerous: no Approval in a Sandbox
+    err, out = tool(Server(s), "ui_act", action="click", target=OK)
     assert not err, out
-    assert s.done == [("attach", "^play - Fake$", None, "fake.exe"), ("click", FINISH, None)]
+    assert s.done == [("attach", "^play - Fake$", None, "fake.exe"), ("click", OK, None)]
 
 
 def test_a_chat_pinned_to_the_playground_instance_attaches_only_to_it(model, monkeypatch):

@@ -18,6 +18,7 @@ from typing import Optional
 from . import actions as A
 from . import nativemenu
 from . import snapshot as S
+from ._uia import NotAnswering
 from .guimap import GuiMap, screen_name, toplevels, window_of
 from .model import Node, quote, render, stable_selector
 from .selector import Index, SelectorError, parse, select
@@ -30,6 +31,12 @@ ACTIONS = {"click", "double_click", "right_click", "set_value", "toggle", "check
 
 import ctypes.wintypes  # noqa: E402
 
+BUSY_CHANGE = "the app is busy with the action and does not answer yet"
+BUSY_NOTE = ("the action was sent and the app is busy with it (it answers no message): it is not failed, so never send it "
+             "again; wait until the app answers (ui_wait or ui_expect with a timeout long enough, a Script `wait` step) "
+             "and read what it did")
+CHECK_KEYS = {"target", "state", "timeout", "count", "value", "value_contains", "value_matches", "name", "name_contains",
+              "text_contains", "range_value", "range_at_least"}     # what `check` knows (a Script's check keys)
 AFTER_READ_SECONDS = 3.0     # how long Session.act waits out a tree that can't be read right after an action
 NO_WINDOW_SECONDS = 3.0         # how long a running app may show no window before that is an error
 
@@ -491,19 +498,31 @@ class Session:
 
         A.settle(self.settle)
         result = {"ok": True, "action": action, "method": method, "target": line, "selector": sel, **extra}
-        after = None
+        after, busy = None, False
         if changes:
             after, unreadable = self._after_snap()
-            gone = [f"the app's UI could not be read after the action ({unreadable}); look again"] if unreadable \
+            busy = bool(unreadable) and unreadable.startswith("NotAnswering")
+            gone = [BUSY_CHANGE] if busy else \
+                [f"the app's UI could not be read after the action ({unreadable}); look again"] if unreadable \
                 else ["application closed"]
             result["changes"] = diff(before, after) if after is not None else gone
+        if not busy and method.endswith(A.BUSY) and self.pid is not None:   # the call never returned: does the app answer?
+            try:
+                S.check_answering(self.pid)
+            except NotAnswering:
+                busy = True
         if after is not None:
             opened = self._after_action(before, after, node, menu_hwnd, action, sel, value, time.time() - t_start)
             if opened:
                 result["opened"] = opened
         if method.startswith("input:") or ":keys:" in method:
             result["note"] = "used physical input (took focus); no way without input was available"
-        if expect:
+        if busy:                                    # sent, and the app works on it: never "failed", never sent again
+            result.update(busy=True, note=" ".join(filter(None, [result.get("note"), BUSY_NOTE])))
+            if expect:
+                result["verify"] = {"ok": False, "busy": True,
+                                    "results": ["not checked: the app does not answer yet; wait for it, then check"]}
+        elif expect:
             result["verify"] = self.expect(expect)
             result["ok"] = result["verify"]["ok"]
         if self.recording is not None and method != "native_menu:listed":
@@ -772,7 +791,11 @@ class Session:
 
     # --------------------------------------------------------------- verifying
     def check(self, cond: dict, tree: Optional[Node] = None) -> tuple:
-        """Evaluate one expectation. Returns (ok, message)."""
+        """Evaluate one expectation. Returns (ok, message). The keys are a Script check's (script.CHECK_KEYS); a key
+        nobody knows fails, so that a misspelt check never passes unchecked."""
+        bad = sorted(set(cond) - CHECK_KEYS)
+        if bad:
+            return False, f"unknown check key {bad[0]!r} (known: {', '.join(sorted(CHECK_KEYS - {'target'}))})"
         tree = tree or self.snap()
         target = cond.get("target")
         try:
@@ -819,6 +842,12 @@ class Session:
             if not ok:
                 shown = "<password>" if n.password and not key.startswith("name") else repr(have[:200])
                 return False, f"{n.line()}: {key} {shown} does not satisfy {want!r}"
+        for key in ("range_value", "range_at_least"):          # a progress bar or slider: a number
+            if key not in cond:
+                continue
+            have, want = n.range_value, float(cond[key])
+            if have is None or not (have >= want if key == "range_at_least" else abs(have - want) < 1e-9):
+                return False, f"{n.line()}: range_value {have!r} does not satisfy {key} {want:g}"
         return True, f"ok: {n.line()}"
 
     def expect(self, conds: list, timeout: float = 5.0) -> dict:

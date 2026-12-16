@@ -57,7 +57,12 @@ under the App Model's `recipes/`.
 actions `goto` / `learn`). `ui_menu`, `ui_map`, `ui_park` (moves windows only) and `ui_explore` (menu tree; with
 `dialogs=true` it opens and cancels dialogs under the Survey's rules) are not gated.
 
-- `sandbox` (a playground Project): every action runs.
+- `sandbox` (a playground Project): every action runs, except a **dangerous** one (`Gate.dangerous`), which asks as in
+  `ask`: a control or menu entry named with a device word (`crawler.DEVICE`: flash, program, download, upload, erase,
+  write, burn, unlock, calibrate), matching the app profile's `deny` (`profile.json` in the App Model folder, the same
+  key Exploration reads), listed by a Screen card's `danger`, or a `ui_batch` / recipe step that carries `danger`. The
+  playground copies the Project, not the device the app writes to (vFlash flashes a real ECU from a copied
+  `.vflashpack`): http-api ticket 12. Tests: `tests/unit/test_playground_dangers.py`.
 - `ask` (a real Project): an action that **changes state** is refused with "needs the user's approval" and a request
   is written to `UIAGENT_APPROVALS/<id>.json` (`pending`). The id hashes tool, action, control and value, so the
   same action finds the same request. Studio shows it; `decide(folder, id, approve)` records `approved` or `denied`.
@@ -71,7 +76,7 @@ actions `goto` / `learn`). `ui_menu`, `ui_map`, `ui_park` (moves windows only) a
   the request `expired` and refuses. `decide` refuses a request that is already `used` or `expired`.
 - Changes state: a menu entry or a pressed control (click, toggle, check …) whose name matches the Survey's deny
   or never-press lists (`crawler.DENY`, `NEVER_IN_SURVEY`: OK, Finish, Apply, Save, Delete, Run …) or `gate.EXTRA`
-  (flash, erase, download, write, deploy …); a control a Screen card lists under `danger`; `keys` with Enter,
+  (flash, erase, download, write, deploy …); everything dangerous (above); `keys` with Enter,
   Ctrl, Alt or Delete; `type` with a line break. Typing into a field, select, expand, close and every read tool
   never do.
 - A ref target (`e42`) is resolved to its name through the live tree; a selector's control name is its last quoted

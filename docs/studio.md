@@ -204,7 +204,7 @@ agent's next action does not fail with "no application attached".
   "Needs your OK: …" with **Approve once** / **Don't** (`POST .../approvals/<rid> {chat, approve}`), and the agent's
   action runs, in the same turn. A request still open when the turn ends (wait 0, or the agent gave up) is answered
   the old way: Approve sends "Approved. Go on." so the agent tries the same action again, which then runs
-  once (the approval is spent only when the action ran; one that failed before pressing anything, e.g. not attached, no such control, refused by the input policy, keeps it). In `sandbox` everything runs. The brief (`approvals.brief`) tells the agent which mode it is in.
+  once (the approval is spent only when the action ran; one that failed before pressing anything, e.g. not attached, no such control, refused by the input policy, keeps it). In `sandbox` everything runs except a dangerous action (a device word, the profile's `deny`, a Screen card's danger, a step's `danger`: [app-model/knowledge.md](app-model/knowledge.md#safety-in-a-chat)), which asks the same way. The brief (`approvals.brief`) tells the agent which mode it is in.
 - **The app started on the playground** (`approvals.open_playground`): at a turn of a chat on the playground
   Project, with the app not running and a start command in the App Model profile (`open_project`, or
   `new_instance`), Studio starts the app there as a Test run would and remembers that process

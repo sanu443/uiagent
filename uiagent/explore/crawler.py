@@ -21,13 +21,14 @@ from .appmodel import AppModel, action_text
 from .backend import (answered_snapshot, controls_summary, find_control, fingerprint, interactive, is_transient, label_of,
                       own_controls, window_title)
 
+# what writes to a device (ECU-flashing tools such as vFlash, ticket 12 of http-api): never pressed by a Survey, and
+# asked for even in a Studio chat's Sandbox (explore/gate.py `Gate.dangerous`)
+DEVICE = re.compile(r"flash|program|download|upload|erase|\bwrite|burn|unlock|calibrat", re.I)
 DENY = re.compile(r"delete|remove|exit|quit|restart|switch workspace|install|update|upgrade|clean|build|"
                   r"\brun\b|debug|launch|profile|refactor|rename|move|format|commit|push|send|submit|"
                   r"print|save|revert|reset|restore|apply|finish|discard|terminate|kill|perform|marketplace|"
                   r"log ?out|sign ?out|shut ?down|check for|software|license|register|import|export|"
-                  r"close all|replace|"
-                  # what writes to a device (ECU-flashing tools such as vFlash, ticket 12 of http-api)
-                  r"flash|program|download|upload|erase|\bwrite|burn|unlock|calibrat", re.I)
+                  r"close all|replace|" + DEVICE.pattern, re.I)
 NEVER_IN_SURVEY = re.compile(r"^(ok|finish|apply|apply and close|yes|save|done|create)$", re.I)
 SYSTEM_TITLES = re.compile(r"^(open|open file|save as|save|browse for folder|select folder|choose folder|"
                            r"print|page setup|font|color|colour|select an archive.*|destination selection)$", re.I)

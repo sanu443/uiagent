@@ -5,8 +5,8 @@ type and choose in it without showing it, turn the work into a Script that runs 
 controls by role, name, AutomationId or label in the app's UI Automation (accessibility) tree. It does not use screenshots or screen
 coordinates, and by default it never moves the mouse, presses keys or takes the focus. One folder, no Python, no install.
 
-Its interface is the HTTP API of its **engine**, a local background process: every step costs milliseconds plus the app's own
-time. The command line (`uiagent.exe COMMAND`) and the MCP server are clients of the same engine, for a few steps by hand or
+Its interface is the HTTP API of its **engine**, a local background process: the API adds milliseconds; a step itself takes
+the app's own time, 1 to 4 s on most apps (LIMITATIONS, Speed). The command line (`uiagent.exe COMMAND`) and the MCP server are clients of the same engine, for a few steps by hand or
 for an LLM client.
 
 **This file and the exe are all you need.** There is nothing else to read: no source code, no other documentation. Read the section
@@ -25,8 +25,8 @@ of your task, not the whole file. Where the prompt you were given and this manua
 | run a Script that exists, with no LLM | `/api/runs`, `.../scripts/SCRIPT/run`; `test`, `operator run` | API REFERENCE, Script files, COMMANDS |
 | write a Script yourself, from nothing to a published Script run in the background, over HTTP | sessions, `.../scripts`, `.../run`, `/api/operations` | WORKED EXAMPLE: NOTEPAD++ OVER HTTP, SCRIPTS |
 | follow a run that takes many minutes from a shell that times out | `wait: false`, `GET /api/operations/ID`, `events?follow=0` | THE CONTRACT, Long operations |
-| automate an app that writes to a device (ECU flashing: vFlash) | `profile.json` `deny`, `danger`, `wait` with `range_at_least`, `read` | SCRIPTS, EXPLORATION AND THE APP MODEL |
-| have an LLM chat write it | `.../chats`, `.../chat`; `chat`, `script`, `params`, `author` | API REFERENCE, Chats, THE WHOLE FLOW |
+| automate an app that writes to a device (ECU flashing: vFlash) | `profile.json` `deny`, `danger`, `busy`, `wait` with `range_at_least`, `read` | RULES FOR THE AGENT, SCRIPTS, EXPLORATION AND THE APP MODEL |
+| have an LLM chat write it | `.../chats`, `.../chat`; `chat`, `script`, `params`, `author` | WORKED EXAMPLE: A CHAT OVER HTTP, API REFERENCE, Chats, THE WHOLE FLOW |
 | hold that chat by its id: send, wait, answer its Approvals | `chat` | A CONVERSATION BY ID |
 | let uiagent learn the app's screens first | `.../explore`, `.../jobs`; `explore`, `model` | EXPLORATION AND THE APP MODEL |
 | know which MCP tools there are | | MCP TOOLS |
@@ -64,7 +64,15 @@ Before your first action on an app read RULES FOR THE AGENT; the words used here
    deleting, overwriting, sending. In a Script mark such a step with `"danger": "what it does"`: `script test-run` and
    `operator run` (`POST .../scripts/SCRIPT/run`) then need `--confirm` (`confirm: true`). `test` and `run-script`
    (`POST /api/runs`) don't ask. To build a Script for hardware without running its dangerous step, try every step
-   before it in a session (`call/ui_act`, `ui_batch`), and run the whole Script only with the user's yes.
+   before it in a session (`call/ui_act`, `call/ui_wait`; `ui_batch` differs from a Script's steps: CALL), and run the
+   whole Script only with the user's yes. A chat's agent asks the user (an Approval) before every **dangerous** action,
+   on the playground too: the playground is a copy of the Project, not of the device the app writes to (A CONVERSATION
+   BY ID, Approvals).
+7. **A busy app is not a failure.** An action whose app stops answering while it works on it (a flash run on the app's
+   own thread) comes back `ok: true` with `busy: true`: it was sent. Never send it again, never run its Script again,
+   never force-close an app that may be writing to a device; wait until the app answers, then read what it did (SCRIPTS,
+   A long busy action). After a run that failed in a dangerous step, read the app (`/api/read/snapshot`) and ask the
+   user before anything else.
 
 ## HOW IT WORKS
 
@@ -164,11 +172,14 @@ block; a file that does not match stops it: download again, and report a second 
 
 ```powershell
 $b = "$env:LOCALAPPDATA\uiagent\bin"; $r = "https://github.com/sanu443/uiagent/releases/download/test-latest"
-foreach ($f in 'uiagent.zip','AGENT_MANUAL.md','SHA256SUMS.txt') { curl.exe -fL --retry 3 --create-dirs -o "$b\$f" "$r/$f" }
+foreach ($f in 'uiagent.zip','AGENT_MANUAL.md','SHA256SUMS.txt') {
+  curl.exe -fL --retry 3 --create-dirs -o "$b\$f" "$r/$f"; if ($LASTEXITCODE) { throw "the download of $f failed" } }
 foreach ($l in Get-Content "$b\SHA256SUMS.txt") { $h, $n = $l -split '\s+', 2
-  if ((Test-Path "$b\$n") -and (Get-FileHash "$b\$n" -Algorithm SHA256).Hash -ne $h) { throw "$n does not match SHA256SUMS.txt" } }
+  if ($n -in 'uiagent.zip','AGENT_MANUAL.md' -and (Get-FileHash "$b\$n" -Algorithm SHA256).Hash -ne $h) { throw "$n does not match SHA256SUMS.txt" } }
+$t = "$b\new"; Remove-Item $t -Recurse -Force -ErrorAction SilentlyContinue; New-Item -ItemType Directory $t | Out-Null
+tar.exe -xf "$b\uiagent.zip" -C $t; if ($LASTEXITCODE) { throw "unpacking failed; the old version is untouched" }
 Remove-Item "$b\_internal" -Recurse -Force -ErrorAction SilentlyContinue      # the old version's files
-tar.exe -xf "$b\uiagent.zip" -C $b
+Copy-Item "$t\*" $b -Recurse -Force; Remove-Item $t -Recurse -Force
 & "$b\uiagent.exe" --version
 ```
 
@@ -211,11 +222,20 @@ at that `url` tells.
 It listens on `127.0.0.1` only, port 8770 (`UIAGENT_STUDIO_PORT`) or a free one when that is taken; it is never reachable
 from another PC. `uiagent.exe engine stop` (or `POST /api/engine/stop`) ends it.
 
-**Its desktop is where the work happens.** Script runs, Test runs, chats and Explorations started over HTTP have no
+**Its desktop is where the work happens.** Script runs, Test runs and Explorations started over HTTP have no
 `background` field: they run on **the engine's** desktop (`GET /api/engine` `.desktop`: the hidden desktop's name, or
-null for the user's). Only sessions, reads and `POST /api/runs` choose per request (`background`). So, for work the user
-never sees, start the engine with `engine start --background` before anything else. An engine already running on the
-user's desktop (`desktop` null) is stopped first: `POST /api/engine/stop`; a 409 `in_use` means a person uses it: ask.
+null for the user's). Sessions, reads and `POST /api/runs` choose per request (`background`). A chat's `background:
+true` is the one exception among the engine's own work: its agent's tools, and the apps they start, go to the hidden
+desktop even from an engine on the user's; such a chat then asks an Approval for every action that changes the app,
+since the engine can't see that the hidden app shows the playground. So, for work the user never sees, start the engine
+with `engine start --background` before anything else. An engine already running on the user's desktop (`desktop` null)
+is stopped first: `POST /api/engine/stop`; a 409 `in_use` means a person uses it: ask.
+
+**It outlives your shell.** `engine start` detaches the engine: it runs on after the shell, and the program that ran the
+shell, end. (A job object that forbids breaking away keeps it in: from the next shell, `GET /api/engine` tells whether it
+still answers.) When the engine stops during a Script run, the run's record keeps what it had at the start (`ok: false`,
+`error: "still running"`), and the app goes on with what it was doing: a flash is not stopped. Read the app before
+anything else. A chat turn ends `interrupted`.
 
 ```powershell
 $u = "$env:LOCALAPPDATA\uiagent\bin\uiagent.exe"
@@ -245,8 +265,8 @@ the host `127.0.0.1` or `localhost`; else 403. A GET never changes anything. Val
 (`notepad`, `new-tab`, `20261216-140233-123`); in this manual they are written in CAPITALS: `APP`, `SCRIPT`, `RUN`. Keep the
 `id` of the answer that made a thing: `$app = (api POST /api/apps @{...}).id`. An id made from a name is that name in
 lowercase with each run of other characters turned into one `-`, trimmed at both ends (`Notepad++` is `notepad`, `My Editor 2`
-is `my-editor-2`); a taken one gets `-2`, `-3`. Apps and Scripts take their id this way; `POST /api/apps` also takes your
-own `id`.
+is `my-editor-2`); a taken one gets `-2`, `-3`. Apps, Scripts (from the title) and Projects (from `name`, default the
+folder or file name) take their id this way; `POST /api/apps` also takes your own `id`.
 
 **Answers and errors.** 200 with JSON, or an event stream (below), or a zip for the export routes. An error is JSON with
 `error`, a sentence:
@@ -271,11 +291,11 @@ inside `args` or at the top level of the body.
 
 | `asks` | `answer_with` | Asked when |
 |---|---|---|
-| `danger` | `confirm` | a run has dangerous steps: a step with its own `"danger"` key, or an action on a control the App Model's Screen cards mark. Data: `[{index, text, why}]`. Only `POST .../scripts/SCRIPT/run` asks it; `POST /api/runs` never does: run a Script with dangerous steps there only with the user's yes |
+| `danger` | `confirm` | a run has dangerous steps: a step with its own `"danger"` key, or an action on a control the App Model's Screen cards mark. Data: `[{index, text, why}]`, `index` counted from 0 as in the run's `step` events; `confirm: true` covers every step listed. Only `POST .../scripts/SCRIPT/run` asks it; `POST /api/runs` never does: run a Script with dangerous steps there only with the user's yes |
 | `explore_first` | `explore` | a session's `start` on an app with no App Model that nobody answered "explore this app first?" for: `false` goes on without, `true` starts nothing (plan an Exploration). Data: `{app, app_model}` |
-| `project_open` | `switch` (`open`, `restart`, `here`) | the app shows another or an unknown Project. Data: `{open, target, can_open, warning}` |
+| `project_open` | `switch` (`open`, `restart`, `here`) | the app shows another or an unknown Project. A Project counts as shown when a window title names its path or its folder or file name, or when uiagent started this very instance on it (`open_project`, `new_instance`); otherwise it is unknown. `here` is right when you opened it yourself; `restart` loses unsaved work. Data: `{open, target, can_open, warning}` |
 | `no_playground`, `real_project` | `confirm_real` | a Test run would act on a real Project; a job or a session's `start` would start the app with the user's own settings (its `profile.json` has no `new_instance` command line of its own). Data: `{warning}` |
-| `already_open` | `new_instance`, or `use_open` when the body has `user_desktop` | the app is open on the user's desktop; `new_instance: true` starts a second copy on the hidden desktop, `use_open: true` works in the user's copy (only when the user said so). `user_desktop: true`: this engine runs on the user's desktop too, the only case where `use_open` can work. An app that allows one copy only (many Vector tools) hands a second start over to the open one, on the user's screen: ask the user to close theirs instead |
+| `already_open` | `new_instance`, or `use_open` when the body has `user_desktop` | the app is open on the user's desktop; `new_instance: true` starts a second copy on the hidden desktop, `use_open: true` works in the user's copy (only when the user said so). `user_desktop: true`: this engine runs on the user's desktop too, the only case where `use_open` can work. An app that allows one copy only (many Vector tools) hands a second start over to the open one, on the user's screen: after `new_instance: true`, `GET /api/background` lists no new pid and `POST /api/read/windows` (no `background`) shows its window on the user's desktop. Then stop, and ask the user to close theirs |
 | `needs_app`, `needs_project` | `app_path`, `project_path` (query) | an imported Script's app or Project is not known here |
 | `needs_app_model` | none | repair needs the App Model: explore or import it first |
 | `connected` | `again` | Copilot is already connected |
@@ -303,18 +323,26 @@ its own routes (Exploration).
 
 **A run longer than your shell's timeout** (a flash of 20 minutes, a chat turn): never wait in one request. Start it with
 `wait: false` and keep its `id` (in a file, if your shell may be replaced). Then, one short call each time:
-`GET /api/operations/ID` says `state` and `last`, its newest event (the step it is at); `GET
+`GET /api/operations/ID` says `state` and `last`, its newest event; `GET
 /api/operations/ID/events?after=N&follow=0` answers at once with the events after the N-th as JSON
 `{state, events: [{id, event}], next}`: keep `next` as the next `N`. When `state` is no longer `running`, `result` holds
 the outcome; a Script run's record stays on disk (`GET /api/apps/APP/scripts/SCRIPT/runs/RUN`, `RUN` = `result.run`) after
 the operation is forgotten. Lost the id? `GET /api/operations` lists the engine's operations, newest first, running ones
 included (`kind`, `app`, `title`, `state`); `GET .../scripts/SCRIPT/runs` lists the finished runs on disk.
 
+A run's `step` event comes when its step ends: during a step of 20 minutes `last` is the step before it, so the running
+step is the one after `last`'s `index`. To watch the progress bar meanwhile, read the app beside the run (a read never
+acts): `POST /api/read/find @{process = "vflash.exe"; background = $true; args = @{selector = "progressbar"}}`; while the
+app is busy that read says `does not answer`. End your own sessions on the app (`DELETE /api/sessions/NAME`) before a
+run: a session's actions would mix with the run's steps. Reads are fine.
+
 **The helper `api`.** Every example in API REFERENCE is a call of this function. PowerShell 7 and Windows PowerShell 5.1:
 
 ```powershell
 $engine = "$env:LOCALAPPDATA\uiagent\studio\engine.json"         # <UIAGENT_STUDIO_DIR>\engine.json when moved
 function api($method, $path, $body, $out) {
+    # Windows PowerShell 5.1 writes some arrays as {"value": [...], "Count": n}: without its extra type data they stay lists
+    if ($PSVersionTable.PSVersion.Major -lt 6) { Remove-TypeData System.Array -ErrorAction SilentlyContinue }
     $e = Get-Content -Raw -Encoding UTF8 $engine | ConvertFrom-Json      # read each time: a restarted engine has a new port
     $a = @{ Method = $method; Uri = "$($e.url)$path"; Headers = @{ "X-Studio" = "1" }; UseBasicParsing = $true; TimeoutSec = 0 }
     if ($body -is [IO.FileInfo]) { $a.ContentType = "application/zip"; $a.InFile = $body.FullName }
@@ -326,7 +354,8 @@ function api($method, $path, $body, $out) {
 }
 api GET /api/state                                          # .api, .apps, .settings
 $app = (api POST /api/apps @{ name = "Notepad++"; exe = "C:\Program Files\Notepad++\notepad++.exe" }).id   # notepad
-$r = api POST "/api/apps/$app/scripts/new-tab/run" @{ values = @{ text = "Hi" }; wait = $false }
+$sid = "new-tab"                                            # a Script saved earlier (POST /api/apps/APP/scripts)
+$r = api POST "/api/apps/$app/scripts/$sid/run" @{ values = @{ text = "Hi" }; wait = $false }
 if ($r.asks) { "question: $($r.error) - answer with $($r.answer_with)" }
 ```
 
@@ -337,6 +366,13 @@ fills in `$name` and `${name}`: put a Script's `${...}` in single quotes, or rea
 (`Get-Content -Raw -Encoding UTF8 x.json | ConvertFrom-Json`). A
 zip goes to the file `$out` names: `api GET /api/apps/notepad/model/export $null model.zip`; a zip to send is a file:
 `api POST /api/apps/notepad/model/import (Get-Item model.zip)`.
+
+**A shell that keeps nothing, or that times out.** Functions and variables die with the shell. Save the helper once
+into a file (`%LOCALAPPDATA%\uiagent\api.ps1`, UTF-8, the block above as it is, with `Poll-Operation` of WORKED EXAMPLE:
+NOTEPAD++ OVER HTTP, step 2) and begin every new shell, or every call of a shell that keeps nothing, with
+`. "$env:LOCALAPPDATA\uiagent\api.ps1"`. Keep ids in files too: `Set-Content "$env:LOCALAPPDATA\uiagent\op.txt" $r.id`.
+Then follow a long run with one `Poll-Operation` per call (it keeps its place in a file), never with a loop that
+outlasts your shell's timeout.
 
 The same in Python 3, standard library only (`api("POST", "/api/apps", {"name": ...})` for `api POST /api/apps @{name = ...}`):
 
@@ -476,7 +512,8 @@ it; closing or killing never closes the app.
 - `result` is the tool's JSON, else its text; a screenshot is `{image: BASE64, mime_type}`. A tool that failed is 200 with
   `ok: false` and `error`. A check that does not hold is `ok: true` with `result.ok: false`.
 - `background: true` puts the session (and an app it launches) on the hidden desktop. Launching an app that is open on the
-  user's desktop is the 409 `already_open`: ask the user, then send `new_instance: true` **inside `args`**.
+  user's desktop is the 409 `already_open`: ask the user, then send `new_instance: true` inside `args` (or at the top
+  level of the body).
 - `policy` (`no-input` default, `keyboard`, `mouse`) is set right after attaching; `cap` lowers the highest policy for this
   call (never above the engine's `UIAGENT_MAX_POLICY`). `cwd`: an absolute folder that relative paths in `args` mean.
 - `timeout`: seconds this request waits for the tool (default 300; 0 = no limit). Past it: 504 `{error, timed_out: true,
@@ -490,7 +527,13 @@ it; closing or killing never closes the app.
   answered "explore this app first?"; then, when the app is not running on the session's desktop, it starts it with its
   own settings: with the `new_instance` command line of its `profile.json` (unless that says `shares_user_settings`).
   With no such line it is 409 `no_playground` (`confirm_real: true` starts it plainly, with the user's settings and open
-  files: only on the user's yes). `attach` with `launch` starts exactly the command line you give.
+  files: only on the user's yes). `attach` with `launch` starts exactly the command line you give. `start` takes no
+  Project: to try steps on one (a `.vflashpack`), `attach` with `launch` set to the profile's `open_project` line with
+  `${project}` filled in by hand, or open it in the app (File > Open) in the session.
+- An action whose app stops answering while it works on it (a click that starts a flash on the app's own thread) is
+  `{ok: true, result: {ok: true, busy: true, note}}` after a few seconds: it was sent. The next call on that app says
+  `does not answer` until it is done, and never sends anything; wait with `call/ui_wait` (a `timeout` long enough) or
+  read again later (RULES 7).
 - Tool arguments over HTTP are the MCP tool's (`ui_snapshot` takes `interactive_only`, `include_offscreen`, `max_depth`),
   while `/read/snapshot` takes the reading command's names (`interactive`, `offscreen`).
 
@@ -590,7 +633,8 @@ A Script file run by the engine, as the commands `test`, `run-script` and `run-p
 ```
 POST /api/runs   {command, target, cwd?, params?, set?, background?, new_instance?, use_open?, start?, goal?, strict?, names_only?, log?, wait?}
     Runs a Script file as a long operation (kind `file`). `command`: `test` (a step-list Script, `target` a file or
-    `APP/SCRIPT` of the workspace), `run-script` (an exported zip; `set`: one of its Parameter files) or `run-py` (a
+    `APP/SCRIPT` of the workspace: `UIAGENT_WORKSPACE`, else the one inside the exe; never a Script saved with `POST
+    .../scripts`, which runs with `.../scripts/SCRIPT/run`, or exported to a zip for `run-script`), `run-script` (an exported zip; `set`: one of its Parameter files) or `run-py` (a
     Python Script). A relative `target` is read from `cwd`, your folder. `params`: {NAME: VALUE}. `start`, `goal`,
     `strict`, `names_only`, `log` are `test`'s options. Events: `line {text}` per printed line, `step {index, ok,
     seconds, name}`, `exit {code, seconds}`. Result: {code, ok, seconds, log?, report?, question?}: `code` is the
@@ -660,7 +704,8 @@ POST /api/apps/APP/scripts/SCRIPT/rollback   {revision}
     Saves revision N again as the newest revision and answers the Script.
     api POST /api/apps/notepad/scripts/new-tab/rollback @{revision = 1}
 POST /api/apps/APP/scripts/SCRIPT/publish   {revision?}
-    Publishes a revision (default: the newest). 400 when it is the agent's repair and no run of it passed.
+    Publishes a revision (default: the newest). Your own Script publishes without any run. 400 only for an agent's
+    repair that no run passed (`needs_passing_run: true` on the Script).
     api POST /api/apps/notepad/scripts/new-tab/publish @{}
 GET /api/apps/APP/scripts/SCRIPT/published
     The published revision, as `GET .../SCRIPT` answers a Script. 404 when none is.
@@ -728,7 +773,8 @@ POST /api/apps/APP/scripts/SCRIPT/run   {set?, values?, published?, test?, proje
     whatever the app shows. It runs on the engine's desktop (THE ENGINE: there is no `background` here). The result's
     `outputs` are what the Script's `read` steps read (SCRIPTS). Before anything runs: 400 with
     `errors` on invalid values; the questions `danger`, `project_open`, `no_playground`, `real_project`,
-    `already_open`. Events: `status {text}`, `start`, `step {index, text, ok, seconds, expected?, found?, change?}`,
+    `already_open`. Events: `status {text}`, `start`, `step {index, text, ok, seconds, busy?, note?, expected?, found?,
+    change?}` (`busy`: the step was sent and left the app busy, SCRIPTS),
     `done {ok, failed_step, run, outputs}`, and after a failed Test run `repair {chat}` (the failure put into the Script's chat).
     api POST /api/apps/notepad/scripts/new-tab/run @{published = $true; values = @{text = "Hi"}; wait = $false}
 GET /api/apps/APP/scripts/SCRIPT/runs
@@ -778,7 +824,8 @@ GET /api/apps/APP/projects
     The app's Projects: {projects: [{id, name, path, playground}]}.
     api GET /api/apps/eclipse/projects
 POST /api/apps/APP/projects   {path, name?, playground?}
-    Imports a Project and starts its read-only Project Exploration: the Project with its `job`.
+    Imports a Project and starts its read-only Project Exploration: the Project with its `job`. Its id comes from
+    `name` (default: the folder or file name; THE CONTRACT, Requests). With the app closed that job fails, harmlessly.
     api POST /api/apps/eclipse/projects @{path = "D:\ws\demo"; playground = $true}
 GET /api/apps/APP/projects/PROJECT
     {project, scripts (its own), recent (general Scripts run on it)}.
@@ -814,7 +861,9 @@ POST /api/apps/APP/chats   {script?, project?, for_script?, provider?, model?, t
     A new chat (with `script`: that Script's; with `project`: "New script" on that Project): the chat. `tools`: the
     MCP tool names it may use (`GET /api/tools`). Left out, a Script chat (`script`, `project` or `for_script: true`)
     gets every tool, the ones that act included, so it can try the steps; any other chat the settings' `tools`
-    (reading only, unless changed). `background: true`: it works on the engine's hidden desktop.
+    (reading only, unless changed). `background: true`: its tools and the apps they start are on the hidden desktop
+    (THE ENGINE). The answer is the chat object itself, `{id, title, provider, tools, project, ...}` (not wrapped as the
+    command's `--json`): keep `.id`. WORKED EXAMPLE: A CHAT OVER HTTP.
     api POST /api/apps/notepad/chats @{provider = "claude"; project = "play"; background = $true}
 GET /api/apps/APP/chats/CHAT
     The whole chat {id, title, messages, summary, answering, ...}; a user's message is {role: "user", text, at};
@@ -868,7 +917,7 @@ POST /api/apps/APP/explore-first   {answer: yes|no|null}
     api POST /api/apps/notepad/explore-first @{answer = "no"}
 POST /api/apps/APP/explore   {mode: general|survey|research, budget?}
     Plans a job with its estimate; nothing runs yet: {job}. `budget`: {actions, seconds} (the command's `--minutes`
-    times 60). Read the plan, and for an app that writes to a device its `deny` list first (EXPLORATION).
+    times 60). For an app that writes to a device, write its `deny` list before the first plan (EXPLORATION).
     api POST /api/apps/notepad/explore @{mode = "survey"; budget = @{actions = 40}}
 GET /api/apps/APP/jobs
     The app's jobs, without their reports: {jobs: [...]}.
@@ -959,23 +1008,27 @@ $u = "$env:LOCALAPPDATA\uiagent\bin\uiagent.exe"
 # then paste the helper `api` of THE CONTRACT here
 ```
 
-**2. Where things go, and two small helpers.** `Check` stops at a wrong answer; `Wait-Operation` follows a long operation
-with short calls (`follow=0`) and prints each step.
+**2. Where things go, and three small helpers.** `Check` stops at a wrong answer. `Poll-Operation` is one short call:
+the events since the last poll, its place kept in a file, so it works from a shell that keeps nothing (THE CONTRACT).
+`Wait-Operation` polls until the operation ends; in a shell whose calls time out, call `Poll-Operation` once per call
+instead, until `state` is no longer `running`.
 
 ```powershell
 $npp  = "C:\Program Files\Notepad++\notepad++.exe"
 $work = "$env:TEMP\uiagent-example"; New-Item -ItemType Directory -Force $work | Out-Null
 function Check($ok, $what) { if (-not $ok) { throw "not as expected: $what" } }
+function Poll-Operation($id) {
+    $f = "$env:LOCALAPPDATA\uiagent\op-$id.txt"
+    $n = 0; if (Test-Path $f) { $n = [int]::Parse((Get-Content $f)) }
+    $got = api GET "/api/operations/$id/events?after=$n&follow=0"     # {state, events: [{id, event}], next}
+    Set-Content $f $got.next
+    foreach ($x in $got.events) {
+        if ($x.event.type -eq "step") { Write-Host "  step $($x.event.index): $($x.event.text): ok=$($x.event.ok) $($x.event.found)" }
+    }
+    $got
+}
 function Wait-Operation($id) {
-    $n = 0
-    do {
-        Start-Sleep -Milliseconds 500
-        $got = api GET "/api/operations/$id/events?after=$n&follow=0"
-        foreach ($x in $got.events) {
-            if ($x.event.type -eq "step") { Write-Host "  step $($x.event.index): $($x.event.text): ok=$($x.event.ok) $($x.event.found)" }
-        }
-        $n = $got.next
-    } while ($got.state -eq "running")
+    do { Start-Sleep -Milliseconds 500; $got = Poll-Operation $id } while ($got.state -eq "running")
     api GET "/api/operations/$id"                 # {state, result}
 }
 ```
@@ -985,8 +1038,8 @@ them when it closes. `${own_settings}` is a folder of uiagent's own; `config.xml
 quotes keep PowerShell from filling in `${...}`.
 
 ```powershell
-$app = (api POST /api/apps @{ name = "Notepad++"; exe = $npp; process = "notepad++.exe"; window = ' - Notepad\+\+' }).id
-Check ($app -eq "notepad") "the app's id is made from its name"
+$app = (api POST /api/apps @{ id = "npp"; name = "Notepad++"; exe = $npp; process = "notepad++.exe"; window = ' - Notepad\+\+' }).id
+Check ($app -eq "npp") "the app has the id it was given"
 $prof = @{
     new_instance = @('${app_exe}', '-multiInst', '-nosession', '-settingsDir=${own_settings}')
     own_settings_files = @{ 'config.xml' = '<?xml version="1.0" encoding="UTF-8" ?><NotepadPlus><GUIConfigs><GUIConfig name="noUpdate">yes</GUIConfig></GUIConfigs></NotepadPlus>' }
@@ -1019,7 +1072,8 @@ $r = api POST /api/background/close @{}                                         
 Check ($r.open.Count -eq 0) "Notepad++ closed"
 ```
 
-**5. Write the Script.** The selectors are the ones that worked above. The path is a `text` Parameter: a `file` one
+**5. Write the Script.** The selectors of Save As are the ones that worked above; the others come from the command
+line's worked example (on a new app, try each one in the session first). The path is a `text` Parameter: a `file` one
 must exist already. `danger` marks the step that writes; the optional step answers an overwrite question only when it
 comes; `read` puts the window title into the run's result.
 
@@ -1094,6 +1148,32 @@ $r = api POST /api/background/close @{}
 Check ($r.open.Count -eq 0) "everything closed"
 ```
 
+## WORKED EXAMPLE: A CHAT OVER HTTP
+
+Studio's agent writes the Script; you hold the conversation over HTTP, one short call at a time. After steps 1 to 3 of
+the example above (`$app`, the playground). The agent needs Claude CLI signed in on this PC (or Copilot); signing in is
+the user's decision.
+
+```powershell
+Check (api GET /api/providers/claude/status).signed_in "Claude CLI signed in"
+api POST /api/settings @{ provider = "claude" } | Out-Null                       # the provider of new chats
+api POST "/api/apps/$app/explore-first" @{ answer = "no" } | Out-Null            # chats don't ask: answer it first
+$play = ((api GET "/api/apps/$app/projects").projects | Where-Object playground).id
+$c = (api POST "/api/apps/$app/chats" @{ provider = "claude"; project = $play; background = $true }).id
+$msg = 'Make a Script that opens a new tab and types "${text}". Try the steps on the app first.'
+$t = api POST "/api/apps/$app/chat" @{ chat_id = $c; message = $msg; wait = $false }   # {ok, chat, id}
+Set-Content "$env:LOCALAPPDATA\uiagent\op.txt" $t.id
+# then, one call each time, until state is no longer "running":
+$got = Poll-Operation $t.id
+(api GET "/api/apps/$app/approvals?chat=$c").approvals | Where-Object status -eq pending   # ask the user about each
+$op = api GET "/api/operations/$($t.id)"                                         # .result: {ended, script, text}
+$sid = $op.result.script.id                                                       # null: read .result.text, say more
+```
+
+A pending Approval is answered with the user's decision: `api POST "/api/apps/$app/approvals/REQUEST" @{ chat = $c;
+approve = $true }`. `ended` is as in A CONVERSATION BY ID. With `$sid`, go on with steps 6 to 8 above (Test run, publish,
+run). Send the next message to the same `$c` once the turn has ended.
+
 ## MCP TOOLS
 
 The tools an agent calls in a session (`POST /api/sessions/NAME/call/TOOL`), over MCP (`uiagent.exe mcp`, COPILOT) or as
@@ -1105,7 +1185,7 @@ is `"explore": false`); `--idle` and `--out` exist only as options.
 |---|---|
 | finding and attaching to the app | `ui_windows`, `ui_attach` (window regex, process, pid, or `launch`), `ui_start` (a registered app) |
 | reading it | `ui_snapshot`, `ui_find`, `ui_describe`, `ui_menu`, `ui_read`, `ui_screenshot` (last resort, never logged) |
-| acting and checking | `ui_act` (`click`, `set_value`, `type`, `keys`, `menu`, `context_menu`, `close`, …; optional `expect`; `changes: false` skips reading the app again after the action), `ui_wait`, `ui_verify`, `ui_batch` (several steps, one report), `ui_policy` (`no-input` default; `keyboard`, `mouse` for controls with no pattern) |
+| acting and checking | `ui_act` (`click`, `set_value`, `type`, `keys`, `menu`, `context_menu`, `close`, …; optional `expect`; `changes: false` skips reading the app again after the action; `busy: true`: sent, the app works on it, RULES 7), `ui_wait`, `ui_verify` (both take every check of SCRIPTS), `ui_batch` (several steps, one report), `ui_policy` (`no-input` default; `keyboard`, `mouse` for controls with no pattern) |
 | recording and replaying a recipe | `ui_recipe_start`, `ui_recipe_save`, `ui_recipe_run` |
 | the app's map and windows | `ui_map`, `ui_explore`, `ui_goto`, `ui_park` |
 | the App Model (EXPLORATION AND THE APP MODEL) | `ui_capability`, `ui_learn`, `ui_note_screen`, `ui_note_capability`, `ui_note_online`, `ui_note_project` |
@@ -1814,6 +1894,7 @@ call ui_learn --goal TEXT [--actions N]
 call ui_note_screen --screen TITLE [--purpose TEXT] [--area NAME] [--fields JSON] [--constraints JSON] [--danger JSON]
   Write what a known screen is for into the App Model.
   uiagent.exe call ui_note_screen --screen Find --purpose "Search in the open file"
+  uiagent.exe call ui_note_screen --screen Flash --danger '["Start: writes the program to the ECU"]'
 call ui_note_capability --capability JSON
   Write a Capability (name, goal, params, steps, postcondition) into the App Model.
   uiagent.exe call ui_note_capability --args "@capability.json"
@@ -2410,7 +2491,12 @@ The JSON of `chat say` and `chat wait` (also `author say` and `author wait`):
 | null | with `answering` true: still answering (`--no-wait`, `--timeout`); false: no message yet | 0 | `chat wait` |
 
 **Approvals.** On a Project that is not the playground, an action that changes the app (OK, Finish, Save, Delete, keys
-that commit ...) needs the user's yes. The agent's tool call then waits; `chat say` and `chat wait` return with `ended`
+that commit ...) needs the user's yes. On the playground too, a **dangerous** action needs it: a control or menu entry
+named flash, program, download, upload, erase, write, burn, unlock or calibrate, one that the app profile's `deny`
+pattern matches, one a Screen card lists under danger (`ui_note_screen --danger`), and a `ui_batch` step with `danger`.
+The playground is a copy of the Project, not of the device the app writes to: a flash from it reaches the real ECU. So
+for an app that writes to a device, write its `deny` pattern in its own words (`flashen|programmieren`) before the
+first chat. The agent's tool call then waits; `chat say` and `chat wait` return with `ended`
 `approval`. Answer within 300 s (setting `approval_wait`, `settings set approval_wait=500`, at most 540; 0: refused at once) or it counts as a
 no and the request's status becomes `expired`. One approval allows that exact action once. Decide as the user would:
 if the user did not tell you that the agent may do it, ask the user first.
@@ -2469,7 +2555,9 @@ until the engine stops; their reports stay in the App Model's `runs` folder.
 remove, exit, install, update, run, build, save, import, export, replace and the like, and what writes to a device: flash,
 program, download, upload, erase, write, burn, unlock, calibrate (`pruned`, "deny list"). For an app that writes to hardware
 (vFlash) add the app's own words in its language to `deny` in `profile.json` **before** the first plan (`"deny":
-"(?i)flashen|programmieren|löschen|reset"`), and read the plan's screens before you start it. File and print dialogs
+"(?i)flashen|programmieren|löschen|reset"`). A plan names no screens before it runs: start with a short Survey
+(`budget.actions` 5), read its report's screens, then plan the rest. `deny` acts on Explorations and on a chat's agent
+(it asks the user first, A CONVERSATION BY ID); a session of yours, a Script and `ui_act` you call are not stopped by it. File and print dialogs
 are closed untouched. When a dialog can't be closed, it stops.
 
 **What it may do.** It opens the app's dialogs and types into their fields. In an app whose settings apply at once (Notepad++
@@ -2544,6 +2632,11 @@ Every MCP tool (see "The MCP tools" below) is a command with the same name, argu
   with `-` needs `=`: `--value=-5`.
 - **Exit codes: 0 done; 1 the tool failed, a check does not hold (its result is still printed), or the session is over;
   2 a question with the flag that answers it.** `--json`: `{"ok": true, "result": ...}` or `{"ok": false, "error": ...}`.
+- `ui_batch` runs steps in one call, but not a Script's step list unchanged: its actions (`menu`, `click`, `type`, ...)
+  take `target`, `value`, `timeout`, `expect`; its `wait` knows `state`, `name`, `value` and the `_contains` checks only;
+  `expect` needs `checks`; `optional` means "a failure doesn't stop"; there is no `read`, `each`, Parameter (fill
+  `${...}` in yourself) or `range_` check. To try the steps before a dangerous one, send them one by one with `ui_act`
+  and `ui_wait` (`ui_wait` and `ui_verify` know every check of SCRIPTS).
 - `ui_screenshot` writes a PNG (`--out FILE`) and prints its path.
 - `--session NAME` (default `default`): one name per app to work on several at once. `session list` shows them.
 - `--background`: the app is (or with `--launch` is started) on the hidden desktop, see BACKGROUND. It counts at
@@ -2660,12 +2753,16 @@ checks made right after it.
 - **`"optional": true`**: when the target does not appear within the step's `timeout`, the step is skipped (`skipped: true` in
   the run, not a failure). For a dialog that comes only sometimes ("Overwrite?", "Already up to date"): `{"do": "click",
   "target": "window \"Confirm Save As\" >> button \"Yes\"", "optional": true, "timeout": 3}`. More branching than that: a
-  Python Script (THE CONTRACT, the end).
-- **A long busy action** (a flash of 20 minutes): one `wait` with a `timeout` above the longest time it can take, on what
-  shows the end: `{"do": "wait", "target": "progressbar", "range_at_least": 100, "timeout": 1800}`, or a status text with
-  `name_contains`. While the app does not answer (its window is busy), `wait`, `expect` and finding a target keep trying
-  until their `timeout`; only then does the step fail, with `does not answer`. A cancel ends the waiting step within about a
-  second.
+  Python Script (below).
+- **A long busy action** (a flash of 20 minutes): the step that starts it, then one `wait` with a `timeout` above the
+  longest time it can take, on what shows the end: `{"do": "wait", "target": "progressbar", "range_at_least": 100,
+  "timeout": 1800}`, or a status text with `name_contains`. When the app runs the work on its own thread (its window
+  stops answering), the step that started it passes after a few seconds with `busy: true` and a `note`: it was sent, once,
+  and is never sent again. Then `wait`, `expect` and finding a target keep trying until their `timeout`; only then does
+  the step fail, with `does not answer`. A cancel ends the waiting step within about a second; the app goes on with the
+  work. A run that failed after such a step is no reason to run it again: read the app and ask the user (RULES 7).
+- **A progress bar's scale** is the app's: read its `range_value` at the end once in a session (`call/ui_describe`). A
+  bar that resets or disappears at the end: `wait` with `"state": "gone"` on it, or on a status text.
 - **The result of a run**: `{"do": "read", "target": "text#status", "as": "result"}` puts what the status text says into the
   run's `outputs` (`result.outputs` of the operation, `outputs` of `GET .../runs/RUN`). A failed run keeps what was read
   before the failure. A password field is never read.
@@ -2693,6 +2790,25 @@ Script saved before that rule still opens, and its run fails at that check.
 
 **A good Script** waits for each window before it uses it, checks after each action that matters, works from a fresh start of the
 app, says in its title or description what it leaves behind, and has as Parameters only the values that the user wants to change.
+
+**A Python Script** branches and loops where a step list can't. The exe runs it with its own Python (`POST
+/api/apps/APP/script/run`, `python run`, `run-py`), where `uiagent.session.Session` drives the app with the same selectors and checks:
+
+```python
+from uiagent.session import Session
+
+s = Session()
+s.attach(process="vflash.exe", timeout=30)                        # also window=REGEX or pid=N
+r = s.act("click", 'window "vFlash" >> button "Start"')           # {ok, method, changes, busy?}; raises when not found
+done = s.expect([{"target": "progressbar", "range_at_least": 100}], timeout=1800)   # {ok, results}; the checks of SCRIPTS
+if not done["ok"]:
+    raise SystemExit("not flashed: " + "; ".join(done["results"]))
+print(s.act("click", 'button "Close"', changes=False)["ok"])
+```
+
+`act(action, target, value=None, *, timeout=5, expect=None, changes=True)` takes the step kinds of the table above but
+`wait`, `expect` and `read`. A Python Script has no revisions and no publish, and nobody asks `danger` before it runs:
+ask the user yourself.
 
 `type` sends the text as keystrokes: in the JSON, `\n` (a newline in the string) is Enter and `\t` Tab; `{F12}` is a named key
 and `{{` / `}}` a brace. A Parameter's value is typed as it is: its braces are text, never key names. A Windows file dialog
@@ -3018,7 +3134,8 @@ one.
 | first start after a download takes a few seconds | Normal: antivirus scans the new files once; later starts take about 0.3 s |
 | `no window matches` / `window not found` | Wrong title regex: run `windows`. The app may show a splash or a login dialog first: wait, then attach again |
 | tree is empty or `access denied` reading the app | The app runs elevated (as administrator) and uiagent does not. Run uiagent at the same level, or report it |
-| `... does not answer: its window ... handled no message` | The app hangs or is busy. Wait and read again (a Script step waits until its `timeout`). When it stays so on the hidden desktop, where the user can't reach it: `POST /api/background/close {pids: [PID], force: true}` (`background close PID --force`) ends it; tell the user that its unsaved work is lost |
+| `... does not answer: its window ... handled no message` | The app hangs or is busy. Wait and read again (a Script step waits until its `timeout`). When it stays so on the hidden desktop, where the user can't reach it: `POST /api/background/close {pids: [PID], force: true}` (`background close PID --force`) ends it; tell the user that its unsaved work is lost. Never force-close an app that may be writing to a device (a flash half-written can break the ECU): ask the user. An app on the user's desktop is theirs: tell them, don't close it |
+| `busy: true` after an action | The action was sent and the app works on it. Don't send it again; wait for the app to answer (RULES 7) |
 | `ui_act` says ok but nothing changed | The control ignores the UIA pattern. Try `type` (posted keystrokes); with permission `ui_policy keyboard` |
 | `session 'default' ended: ...` or `no session 'default'` | Its app closed, it was unused too long, or nothing was attached: `call ui_attach` again |
 | `PolicyRefused` | The action needs a higher input policy than `UIAGENT_MAX_POLICY` allows on this PC, or that variable has a value nobody knows (the message says which) |

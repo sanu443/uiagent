@@ -170,6 +170,16 @@ returned **a shortened tree with no error** (2 of 13 elements); later reads came
   `NotAnswering` once its resolve timeout is over; a Script step fails with "the app's UI could not be read: ... does not
   answer". A call that still hangs is ended by killing its session ([sessions-api.md](sessions-api.md#when-a-call-hangs)).
   An app with no window at all (a console) is never "not answering".
+- **An action that blocks the app is sent, not failed** (http-api ticket 12: a flash run on vFlash's UI thread). A
+  pattern call that doesn't return within 1.5 s is left running (`actions._call_with_timeout`, the `BUSY` method);
+  when the app then answers no message, `Session.act` answers `ok: true`, `busy: true` and a `note` (change
+  `BUSY_CHANGE`; an `expect` is not checked, `verify.busy`), and a Script step `busy: true` (`PywinautoBackend.act`
+  answers `"busy"`, `practice.Runner.busy`, `script.BUSY_NOTE`; kept in the run record). Nothing sends it again: the
+  next action is refused with `NotAnswering` before it touches the app, and the next Script step's reads wait the app
+  out within its timeout. A click that opens a modal dialog also blocks its pattern call, but the app answers: no
+  `busy`. Measured 2026-12-16 on the demo app (`-BusyClick 15`, hidden desktop): the session's click came back busy in
+  6.2 s, the app answered after 15.3 s, a Script's click step passed busy and its `wait` waited, one press per click.
+  `tests/unit/test_busy_action.py`, `tests/integration/test_busy_click.py` (`UIAGENT_BACKGROUND=1`).
 - **Exploration waits a moment.** A Survey, its form Probe and a Project's read-only look read through
   `explore/backend.py` `answered_snapshot`: an app that doesn't answer (Notepad++ just started is busy for a few seconds)
   is waited out for up to `ANSWER_WAIT` (10 s), read again every half second, then the run fails with `NotAnswering`.

@@ -5,7 +5,9 @@
 
 Modes (a Studio chat sets UIAGENT_SAFETY for its MCP server, see uiagent/mcp_server.py):
 
-- `sandbox`: the chat works on a Sandbox (a playground Project): every action runs.
+- `sandbox`: the chat works on a Sandbox (a playground Project): every action runs, except a **dangerous** one, which
+  asks as in `ask`. The playground is a copy of the user's Project, not of the device the app writes to (vFlash
+  flashes a real ECU from a copied `.vflashpack`).
 - `ask`: a real Project. An action that changes state is refused until the user approves that exact action
   (tool, action, control, value). Studio shows the request and writes the decision; one approval allows the action
   once. `check` only reports which approval let the action through; the caller `spend`s it after the action ran,
@@ -19,6 +21,11 @@ Delete); when it types a line break; or when it is a whole tool that acts by its
 recorded clicks and menu entries to a screen) and `ui_learn` (explores and practises; actions `goto` / `learn`,
 always gated in `ask`); or when it starts a second instance of an app the user has open (`new_instance`) or any command line (`ui_attach`, `launch`; the label is that command line). Typing into a field, selecting, expanding, closing a dialog and reading
 never do.
+
+An action is **dangerous** (`dangerous`; asked for in both modes) when it presses a control or fires a menu entry
+named with a device word (crawler.DEVICE: flash, program, download, upload, erase, write, burn, unlock, calibrate),
+matching the app profile's `deny` pattern (the App Model's profile.json, also Exploration's), or listed by a Screen
+card's danger entries, or when its step carries `danger` (a `ui_batch` or recipe step, as in a Script).
 
 With `wait` (a Studio chat: UIAGENT_APPROVAL_WAIT) `check` waits that long for the answer: the agent's tool call
 stays open while Studio shows the request; approved passes, denied refuses, and no answer in time counts as a no
@@ -39,7 +46,7 @@ import time
 from pathlib import Path
 from typing import Optional
 
-from .crawler import DENY, NEVER_IN_SURVEY
+from .crawler import DENY, DEVICE, NEVER_IN_SURVEY
 
 MODES = ("sandbox", "ask")
 EXTRA = re.compile(r"flash|erase|download|upload|overwrite|program|burn|write|deploy|activate|confirm", re.I)
@@ -62,11 +69,20 @@ def label_from(target) -> str:
 
 
 class Gate:
-    def __init__(self, mode: str = "ask", approvals: Optional[Path] = None, model=None, wait: float = 0):
+    def __init__(self, mode: str = "ask", approvals: Optional[Path] = None, model=None, wait: float = 0,
+                 profile: Optional[dict] = None):
         if mode not in MODES:
             raise ValueError(f"safety mode must be one of {MODES}")
         self.mode, self.approvals, self.model = mode, Path(approvals) if approvals else None, model
         self.wait = wait            # seconds `check` waits for the user's answer; 0: refuse at once
+        if profile is None and model is not None and getattr(model, "dir", None):
+            from . import load_profile
+            profile = load_profile(model, None)
+        deny = (profile or {}).get("deny")
+        try:
+            self.deny = re.compile(deny, re.I) if deny else None
+        except re.error:
+            self.deny = None
 
     @classmethod
     def from_env(cls, model=None) -> Optional["Gate"]:
@@ -117,13 +133,38 @@ class Gate:
             return f"{action} {name} (a Screen card lists it as dangerous)"
         return None
 
-    # ------------------------------------------------------------------ the check
-    def check(self, tool: str, action: str, label: str = "", value=None) -> Optional[str]:
-        """Pass (returning the id of the approval that allows it, else None), or raise NeedsApproval (writing the
-        request for Studio to show). Nothing is spent here: `spend` the id once the action ran."""
-        if self.mode == "sandbox":
+    def dangerous(self, action: str, label: str = "", value=None, danger=None) -> Optional[str]:
+        """Why the App Model marks this action dangerous (asked for even in a Sandbox), or None."""
+        action, label = (action or "").lower(), (label or "").strip()
+        name = label.replace("&", "").rstrip(".…").strip()
+        if danger:
+            return f"{action} {name or value}: marked dangerous" + (f" ({danger})" if isinstance(danger, str) else "")
+        if action in ("menu", "context_menu"):
+            text = str(value or label)
+        elif action in PRESSES:
+            text = name
+        else:
             return None
-        why = self.changes_state(action, label, value)
+        if not text:
+            return None
+        if DEVICE.search(text):
+            return f"{action} {text}: dangerous, it may write to a device"
+        if self.deny and self.deny.search(text):
+            return f"{action} {text}: dangerous, on the app profile's deny list"
+        low = name.lower()
+        if action in PRESSES and low and any(re.search(rf"\b{re.escape(low)}\b", d) for d in self.dangerous_names()):
+            return f"{action} {name}: a Screen card lists it as dangerous"
+        return None
+
+    # ------------------------------------------------------------------ the check
+    def check(self, tool: str, action: str, label: str = "", value=None, danger=None) -> Optional[str]:
+        """Pass (returning the id of the approval that allows it, else None), or raise NeedsApproval (writing the
+        request for Studio to show). Nothing is spent here: `spend` the id once the action ran. A dangerous action
+        (`dangerous`) asks in every mode; the rest only in `ask`."""
+        why = self.dangerous(action, label, value, danger)
+        if why is None and self.mode == "sandbox":
+            return None
+        why = why or self.changes_state(action, label, value)
         if why is None:
             return None
         rid = hashlib.sha1(json.dumps([tool, action, label, value], default=str).encode()).hexdigest()[:10]
@@ -140,9 +181,10 @@ class Gate:
         _write(self.approvals / f"{rid}.json", req)
         if self.wait > 0:
             return self._await(rid, text)
-        raise NeedsApproval(f"refused for now: {text} changes the app's state on a real Project and needs the user's "
-                            f"approval (request {rid}). Studio shows it to the user; tell the user what you want to "
-                            "do and why, and try the same action again once they approve.", req)
+        where = ("; the App Model marks it dangerous, so it needs the user's approval even in a Sandbox"
+                 if self.mode == "sandbox" else " changes the app's state on a real Project and needs the user's approval")
+        raise NeedsApproval(f"refused for now: {text}{where} (request {rid}). Studio shows it to the user; tell the "
+                            "user what you want to do and why, and try the same action again once they approve.", req)
 
 
     def _await(self, rid: str, text: str) -> str:
