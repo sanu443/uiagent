@@ -24,9 +24,21 @@ _u32 = ctypes.WinDLL("user32", use_last_error=True)
 _ENUM = ctypes.WINFUNCTYPE(W.BOOL, W.HWND, W.LPARAM)
 
 
-def _windows(box=None) -> dict:
+_lines = {}                         # pid -> command line, read once
+
+
+def _another_box(box, pid: int) -> bool:
+    """A Notepad++ of another black-box run (another agent's stand-in, with its settings in that run's folder), which
+    shows on the same user's desktop: not the user's, and not this test's doing."""
+    if pid not in _lines:
+        _lines[pid] = command_line(pid).lower()
+    line = _lines[pid]
+    return "uiagent-bb" in line and str(box.dir).lower() not in line
+
+
+def _windows(box) -> dict:
     """{pid: title} of the visible Notepad++ windows on the user's desktop (this process's desktop), read by Win32 here,
-    not by uiagent: the oracle of what happened to the stand-in."""
+    not by uiagent: the oracle of what happened to the stand-in. Another black-box run's stand-in is left out."""
     found, out = [], {}
     _u32.EnumWindows(_ENUM(lambda h, _: found.append(h) or True), 0)
     for h in found:
@@ -37,7 +49,7 @@ def _windows(box=None) -> dict:
         _u32.GetWindowTextW(h, buf, 512)
         if buf.value.endswith("Notepad++") and procs.name(pid.value).lower() == "notepad++.exe":
             out.setdefault(pid.value, buf.value)
-    return out
+    return {p: t for p, t in out.items() if not _another_box(box, p)}
 
 
 def command_line(pid: int) -> str:

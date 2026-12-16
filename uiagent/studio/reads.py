@@ -29,7 +29,13 @@ from . import relay as R
 
 READ_IDLE = 30.0                # minutes a read session stays warm without a read
 PREFIX = "read-"                # the names of read sessions; `uiagent session list` shows them
-_opening = threading.Lock()     # one read session per app, also when two reads come at once
+_opening: dict = {}             # (desktop, the app as named) -> its lock: one read session per app, also when two
+_openings = threading.Lock()    # reads come at once; a hung attach holds up only the reads that name that app
+
+
+def _opening_lock(key: tuple) -> threading.Lock:
+    with _openings:
+        return _opening.setdefault(key, threading.Lock())
 
 
 def _what(what: str) -> str:
@@ -42,11 +48,10 @@ def in_session(h, name: str, what: str, b: dict, named: bool = False):
     """A read in the named session, with its refs (`find` and `snapshot` give the refs its tool calls use). `named`:
     the read named the app, so the answer says which read session answered (`session`, as an attach does)."""
     _what(what)
-    rec = R._known(name)
-    if not rec["running"]:
-        return h._json({"ok": False, "ended": rec["ended"], "error": f"session {name!r} ended: {rec['ended']}"})
-    return R._relay(h, name, f"read {what}", b, lambda caller, timeout: S.ask(name, "read", {"what": what,
-                                                                                          "args": R._args(b)},
+    if not R.running(h, name):
+        return
+    return R.relay(h, name, f"read {what}", b, lambda caller, timeout: S.ask(name, "read", {"what": what,
+                                                                                          "args": R.args_of(b)},
                                                                             False, caller, timeout), opened=named)
 
 
@@ -104,7 +109,7 @@ def session_for(b: dict, what: str) -> str:
     if what != "windows" and not app:
         raise ValueError("which app? window, process or pid (or read in a session: POST /api/sessions/<name>/read/"
                          f"{what})")
-    with _opening:
+    with _opening_lock((desktop, "windows" if what == "windows" else tuple(sorted(app.items())))):
         for rec in S.sessions():
             if not (rec["running"] and rec["name"].startswith(PREFIX) and rec.get("desktop") == desktop):
                 continue
@@ -115,9 +120,9 @@ def session_for(b: dict, what: str) -> str:
             S.ensure(name, desktop == B.name(), READ_IDLE)
             return name
         args = {**app, "timeout": _wait(b)}
-        out = S.attach(name, args, desktop == B.name(), READ_IDLE, caller=R._caller(b), timeout=R._timeout(b))
+        out = S.attach(name, args, desktop == B.name(), READ_IDLE, caller=R.caller_of(b), timeout=R.timeout_of(b))
     if out.get("isError"):
-        raise NotOpened(R._reply(out)["error"])
+        raise NotOpened(R.reply_of(out)["error"])
     return name
 
 

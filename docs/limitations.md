@@ -170,6 +170,10 @@ returned **a shortened tree with no error** (2 of 13 elements); later reads came
   `NotAnswering` once its resolve timeout is over; a Script step fails with "the app's UI could not be read: ... does not
   answer". A call that still hangs is ended by killing its session ([sessions-api.md](sessions-api.md#when-a-call-hangs)).
   An app with no window at all (a console) is never "not answering".
+- **Exploration waits a moment.** A Survey, its form Probe and a Project's read-only look read through
+  `explore/backend.py` `answered_snapshot`: an app that doesn't answer (Notepad++ just started is busy for a few seconds)
+  is waited out for up to `ANSWER_WAIT` (10 s), read again every half second, then the run fails with `NotAnswering`.
+  Only Exploration waits: a Session action or tool call still refuses at once.
 - **`IUIAutomation2.AutoSetFocus` is off** (`UIAGENT_UIA_AUTO_SET_FOCUS=1` turns Windows' default back on). Measured
   2026-12-16 on the hidden desktop (Toggle, SetValue, SelectionItem.Select through `ui_act` under `no-input`, 3-5
   controls per app): with it on, every pattern call took 1.8-2.3 s, with it off 0.3 s, on the WinForms demo, Notepad++'s

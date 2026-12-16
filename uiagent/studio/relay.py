@@ -41,13 +41,13 @@ def route(h, method: str, rest: list, q: dict):
         raise KeyError(f"no such API: {method} /api/sessions")
     name, sub = rest[0], rest[1:]
     if not sub and method == "GET":
-        return h._json(_shown(_known(name)))
+        return h._json(_shown(known(name)))
     if not sub and method == "DELETE":
-        rec = _known(name)
+        rec = known(name)
         S.detach(name)
         return h._json({"closed": name, "app_open": bool(rec["running"] and rec.get("process"))})
     if sub == ["kill"] and method == "POST":
-        _known(name)
+        known(name)
         rec = S.kill(name)
         return h._json({"killed": name, "was_running": rec["running"]})
     if sub in (["attach"], ["start"]) and method == "POST":
@@ -59,14 +59,13 @@ def route(h, method: str, rest: list, q: dict):
         if sub[1] not in NAMES:
             raise KeyError(f"no tool {sub[1]!r}")
         b = h._body()
-        rec = _known(name)
-        if not rec["running"]:
-            return h._json({"ok": False, "ended": rec["ended"], "error": f"session {name!r} ended: {rec['ended']}"})
-        return _relay(h, name, sub[1], b, lambda caller, timeout: S.call(name, sub[1], _args(b), False, caller, timeout))
+        if not running(h, name):
+            return
+        return relay(h, name, sub[1], b, lambda caller, timeout: S.call(name, sub[1], args_of(b), False, caller, timeout))
     raise KeyError(f"no such API: {method} /api/sessions/{'/'.join(rest)}")
 
 
-def _known(name: str) -> dict:
+def known(name: str) -> dict:
     rec = S.record(name)
     if not rec:
         running = ", ".join(r["name"] for r in S.sessions() if r["running"])
@@ -74,18 +73,26 @@ def _known(name: str) -> dict:
     return rec
 
 
+def running(h, name: str) -> bool:
+    """Whether the known session `name` runs; when it ended, answers `{ok: false, ended, error}` (False)."""
+    rec = known(name)
+    if not rec["running"]:
+        h._json({"ok": False, "ended": rec["ended"], "error": f"session {name!r} ended: {rec['ended']}"})
+    return bool(rec["running"])
+
+
 def _shown(rec: dict) -> dict:
     return {k: rec[k] for k in SHOWN if k in rec}
 
 
-def _args(b: dict) -> dict:
+def args_of(b: dict) -> dict:
     args = b.get("args") or {}
     if not isinstance(args, dict):
         raise ValueError("args must be one JSON object: {\"name\": value, ...}")
     return args
 
 
-def _caller(b: dict) -> dict:
+def caller_of(b: dict) -> dict:
     """The client's folder for relative paths ("" = none: the session's own) and its policy cap, never above the
     engine's own (UIAGENT_MAX_POLICY)."""
     cwd = b.get("cwd") or ""
@@ -94,7 +101,7 @@ def _caller(b: dict) -> dict:
     return {"cwd": cwd, "cap": A.lower_cap(os.environ.get("UIAGENT_MAX_POLICY", ""), str(b.get("cap") or ""))}
 
 
-def _timeout(b: dict) -> Optional[float]:
+def timeout_of(b: dict) -> Optional[float]:
     t = b.get("timeout", TIMEOUT)
     if t is None or t == 0:
         return None
@@ -104,7 +111,7 @@ def _timeout(b: dict) -> Optional[float]:
 
 
 def _open(h, name: str, tool: str, b: dict):
-    args = _args(b)
+    args = args_of(b)
     idle = float(b.get("idle") or S.IDLE)
 
     def go(caller, timeout):
@@ -112,11 +119,11 @@ def _open(h, name: str, tool: str, b: dict):
         if not out.get("isError") and b.get("policy"):
             out = S.call(name, "ui_policy", {"policy": b["policy"]}, False, caller, timeout)
         return out
-    return _relay(h, name, tool, b, go, opened=True)
+    return relay(h, name, tool, b, go, opened=True)
 
 
-def _relay(h, name: str, tool: str, b: dict, go, opened: bool = False):
-    caller, timeout = _caller(b), _timeout(b)
+def relay(h, name: str, tool: str, b: dict, go, opened: bool = False):
+    caller, timeout = caller_of(b), timeout_of(b)
     try:
         with E.working(h.server, f"session {name}: {tool}"):
             reply = go(caller, timeout)
@@ -124,7 +131,7 @@ def _relay(h, name: str, tool: str, b: dict, go, opened: bool = False):
         return h._json({"error": f"session {name!r} did not answer {tool} within {timeout:g} s; it is still working on "
                                  f"it. Wait and call again, or kill it: POST /api/sessions/{name}/kill",
                         "timed_out": True, "session": name}, 504)
-    out = _reply(reply)
+    out = reply_of(reply)
     asked = (reply.get("_meta") or {}).get("question")
     if asked == "new_instance":
         return h._json({**out, "already_open": True, "session": name}, 409)
@@ -135,7 +142,7 @@ def _relay(h, name: str, tool: str, b: dict, go, opened: bool = False):
     return h._json(out)
 
 
-def _reply(reply: dict) -> dict:
+def reply_of(reply: dict) -> dict:
     """An MCP result as the API gives it: {ok, result} or {ok: false, error}; `ended` when the app closed."""
     part = (reply.get("content") or [{"type": "text", "text": ""}])[0]
     if part.get("type") == "image":

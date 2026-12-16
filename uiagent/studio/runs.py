@@ -20,7 +20,7 @@
   request said `use_open`. `own_settings(a)`: the profile's `new_instance` command line, which starts the app with
   settings of its own; `running_here(a)`: the app has a window on the engine's desktop.
 - Run records on this PC (`scripts.local_dir(..)/runs/<id>.json`): `Recorder` collects one run's events;
-  `list_runs`, `get_run`.
+  `list_runs`, `get_run`. `play`: a started run's steps as a long operation, recorded, stopped by its cancel.
 
 Everything here only reads the App Model; nothing calls an LLM.
 """
@@ -306,6 +306,33 @@ class Recorder:
             self.rec["error"] = error
         _write_json(_runs_dir(self.a, self.sid) / f"{self.rec['id']}.json", self.rec)
         return self.rec
+
+
+def play(op, rec: Recorder, script: dict, values: dict, backend) -> tuple:
+    """Run `script`'s steps as the long operation `op` (studio/operations.py): each event recorded and emitted, the
+    run stopped after its current step when `op` is cancelled (then a `done` that says `cancelled`). -> (done event,
+    the finished run record)."""
+    gen = SC.run(script, values, backend)
+    done = {}
+    try:
+        for ev in gen:
+            rec.event(ev)
+            if ev["type"] == "done":
+                done = ev = {**ev, "run": rec.rec["id"]}
+            op.emit(ev)
+            if op.cancelled and ev["type"] != "done":
+                break
+    except Exception as e:
+        rec.finish(f"{type(e).__name__}: {e}")
+        raise
+    finally:
+        gen.close()
+    if op.cancelled and not done:
+        done = {"type": "done", "ok": False, "failed_step": None, "run": rec.rec["id"], "cancelled": True,
+                "seconds": round(time.time() - op.started, 2)}
+        rec.rec.update(ok=False, failed_step=None, seconds=done["seconds"])
+        op.emit(done)
+    return done, rec.finish("cancelled" if op.cancelled else None)
 
 
 def list_runs(a: dict, sid: str) -> list:

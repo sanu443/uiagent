@@ -30,9 +30,9 @@ from typing import Optional
 
 from .. import background as B
 from . import operations as OP
+from .store import NO_WINDOW
 
 COMMANDS = ("test", "run-script", "run-py")
-NO_WINDOW = 0x08000000
 
 
 def output(proc):
@@ -145,11 +145,8 @@ def _already_open(h, app: dict, b: dict) -> bool:
     if b.get("background"):
         found = B.open_on(app)
         if found and B.name() not in found and not (b.get("new_instance") or b.get("use_open")):
-            d, w = next(iter(found.items()))
-            where = "your desktop" if d == B.USER_DESKTOP else f"the desktop {d!r}"
-            h._json({"error": f"{app.get('name') or w['process']} is already open on {where} ({w['process']}, pid "
-                              f"{w['pid']}), so it was not started in the background: new_instance starts a second "
-                              "one there, use_open works in the open one", "already_open": True}, 409)
+            h._json({"error": B.open_elsewhere(app, found) + ": new_instance starts a second one there, use_open "
+                              "works in the open one", "already_open": True}, 409)
             return True
         return False
     try:

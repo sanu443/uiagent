@@ -23,7 +23,7 @@ from __future__ import annotations
 from ..model import Node, stable_selector
 from ..selector import select
 from . import knowledge
-from .backend import label_of
+from .backend import answered_snapshot, label_of
 
 LISTS = ("tree", "list", "table", "datagrid")
 ITEMS = ("treeitem", "listitem", "dataitem", "checkbox", "radiobutton")
@@ -74,7 +74,7 @@ def items_of(node: Node) -> list:
 
 def read_items(backend, selector: str):
     """The items the control `selector` finds shows now, None when the app doesn't show it."""
-    root = ReadOnly(backend).snapshot()
+    root = answered_snapshot(ReadOnly(backend))
     try:
         hits = select(root, selector)
     except ValueError:
@@ -104,7 +104,7 @@ def _lists(root: Node) -> list:
 def explore_project(backend, folder, project: str, sources=()) -> dict:
     """Read the open Project's lists (read-only) and write them as the Project's profile."""
     ro = ReadOnly(backend)
-    root = ro.snapshot()
+    root = answered_snapshot(ro)
     entries = [{"name": label, "kind": "list", "value": items, "source": sel,
                 "meaning": "items the app listed for this Project"} for label, sel, items in _lists(root)]
     for sel in dict.fromkeys(s for s in sources if s):
