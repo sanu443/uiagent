@@ -307,7 +307,9 @@ function Start-Engine {
     # The engine of this run's data folder, on this run's hidden desktop (THE ENGINE: FIND OR START IT).
     $r = Invoke-U @("engine", "start", "--background", "--json") 180
     Check ($r.code -eq 0) "engine start --background --json exits 0" "exit $($r.code): $($r.err.Trim()) $($r.out.Trim())"
-    $info = Parse-Json ($r.out.Trim() -split "`r?`n" | Where-Object { $_.TrimStart().StartsWith("{") } | Select-Object -Last 1)
+    $at = $r.out.IndexOf("{")
+    Check ($at -ge 0) "it prints the engine as JSON" (Hide-Private $r.out)
+    $info = Parse-Json $r.out.Substring($at)
     Check ([string](Get-Field $info "url") -match '^http://127\.0\.0\.1:\d+$') "it names its url on 127.0.0.1" (Hide-Private $r.out)
     Check ((Get-Field $info "desktop") -eq $env:UIAGENT_DESKTOP) "it runs on this run's hidden desktop ($env:UIAGENT_DESKTOP)" "desktop $(Get-Field $info 'desktop')"
     Remember-Pid ([int](Get-Field $info "pid"))
