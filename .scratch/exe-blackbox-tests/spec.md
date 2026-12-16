@@ -226,3 +226,8 @@ Tickets: [13](issues/13-studio-exe-in-the-release.md), [14](issues/14-research-b
 | 18 jobs never take the user's app (found by 07) | none |
 | 11 release | 02, 09, 10, 12, 13, 16, 17, 18 |
 
+
+## Amendment of 2026-12-16 (evening): the HTTP API becomes the public interface
+
+The user reversed "The command line is the public interface". Re-planned in [../http-api/spec.md](../http-api/spec.md):
+tickets 09, 10 and 11 here are replaced there; 02, 04, 12, 13 and 17 are reworked there.

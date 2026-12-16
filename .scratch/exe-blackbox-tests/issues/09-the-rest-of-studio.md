@@ -6,7 +6,7 @@ Shared decisions: [spec](../spec.md).
 
 **Blocked by:** 05 (Script runs, judged by a witness), 06 (MCP and sessions), 07 (Exploration and the App Model), 08 (Conversations by id)
 
-**Status:** ready-for-agent
+**Status:** wontfix — replaced by the http-api spec ([../../http-api/spec.md](../../http-api/spec.md), "What happens to the earlier spec")
 
 - [ ] Conversations (ticket 08): listing, creating, renaming, deleting and the errors without an LLM
 - [ ] Apps, Projects and settings: add, show, change and forget, with the result read back by another command

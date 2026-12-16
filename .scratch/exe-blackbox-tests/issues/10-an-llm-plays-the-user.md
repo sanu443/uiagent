@@ -6,7 +6,7 @@ Shared decisions: [spec](../spec.md).
 
 **Blocked by:** 05 (Script runs, judged by a witness), 08 (Conversations by id)
 
-**Status:** ready-for-agent
+**Status:** wontfix — replaced by the http-api spec ([../../http-api/spec.md](../../http-api/spec.md), "What happens to the earlier spec")
 
 - [ ] Fixed messages: two conversations used in turn keep their own history, and one of them produces a Notepad++ Script
 - [ ] An LLM with only the exe, the manual and a goal holds a conversation by id of at least two messages and publishes a Script, for Notepad++ and for Eclipse
