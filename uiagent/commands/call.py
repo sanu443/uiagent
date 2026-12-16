@@ -119,7 +119,7 @@ def _explore_first(ctx, args: dict) -> Optional[dict]:
     def add():                                      # an app of the workspace: the engine has to know it to explore it
         if app.get("workspace"):
             rec = {"name": app["id"], **{k: app[k] for k in ("id", "name", "exe", "process", "window") if app.get(k)}}
-            if not FROZEN:                          # the exe's workspace is temporary
+            if not FROZEN:                          # the exe's bundled workspace is replaced by the next build
                 rec["model_dir"] = app["model_dir"]
             ctx.api.post("/api/apps", body=rec)
     return first(ctx, app["id"], app.get("name") or app["id"], args.pop("explore", None), EF.state(app),

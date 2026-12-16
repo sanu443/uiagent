@@ -1,17 +1,30 @@
-"""Running as one exe (PyInstaller, `build-exe.ps1`) or from source: how uiagent starts itself again.
+"""Running as a build (PyInstaller, `build-exe.ps1`) or from source: how uiagent starts itself again.
 
 From source a child is `python -m uiagent <cmd>`; frozen there is no Python, so it is `uiagent.exe <cmd>`,
 and a Python Script file runs through the exe's `run-py` subcommand.
 
 A build makes two exes from one commit (build-exe.ps1): `uiagent.exe` (a console program: every command, the MCP server)
 and `uiagent-studio.exe` (the same code as a window program, no console, for a person). The second sets `STUDIO_EXE` in
-its entry script before anything else runs; `windowed_stdio` then gives it working stdin/stdout/stderr."""
+its entry script before anything else runs; `windowed_stdio` then gives it working stdin/stdout/stderr.
+
+The release is a folder build (docs/release.md, "The build"): both exes share `_internal\` beside them, and a start is
+one process. A one-file build (`ONEFILE`, not released) is two: the exe a caller starts unpacks itself to a temporary
+folder and runs uiagent as its child; background.py ties that child to it."""
 from __future__ import annotations
 
 import sys
+from pathlib import Path
 
 FROZEN = bool(getattr(sys, "frozen", False))
 STUDIO_EXE = False          # True in uiagent-studio.exe (its entry script sets it)
+
+
+def unpacks_to_temp(meipass: str, executable: str) -> bool:
+    """A one-file build: its code (`sys._MEIPASS`) is not in the exe's own folder but unpacked somewhere else."""
+    return not Path(meipass).resolve().is_relative_to(Path(executable).resolve().parent)
+
+
+ONEFILE = FROZEN and unpacks_to_temp(getattr(sys, "_MEIPASS", ""), sys.executable)
 
 
 def build_info() -> dict:

@@ -8,7 +8,7 @@ and do the normal thing there.
     run(args, desktop=None, tied=False)     `uiagent <args>` on that desktop (default: the hidden one), same stdio,
                 -> exit code                environment and folder as this process; waits for it. `tied`: it and what it
                                             starts end with this process (never for a command that starts apps)
-    end_with_unpacker()                     the one-file exe: end this process when the one its caller started is ended
+    end_with_unpacker()                     a one-file build: end this process when the one its caller started is ended
     detach(args, desktop=None, log=None,    the same without waiting: a `Detached` (pid, poll()) that outlives this
            cwd=None, env=None)              process, holds none of its pipes and isn't one of its tracked apps
     here() / name() / hidden()              the desktop this process is on / the hidden one's name (UIAGENT_DESKTOP) /
@@ -292,9 +292,9 @@ def _ending_job():
 def end_with_unpacker() -> None:
     """The one-file exe is two processes: the one a caller starts (and may end) only unpacks, and this one, its child,
     would go on. From now on this one ends with it. (On the hidden desktop its parent is the uiagent that started it, which
-    it ends with as well.) From source there is only one process."""
-    from .frozen import FROZEN
-    if not FROZEN:
+    it ends with as well.) From source and from the folder build that is released there is only one process."""
+    from . import frozen
+    if not frozen.ONEFILE:
         return
     h = _process(os.getppid(), 0x100000)                    # SYNCHRONIZE
     if not h:
@@ -307,7 +307,7 @@ def end_with_unpacker() -> None:
 
 
 class Detached:
-    """A process started by `detach`. From the one-file exe, `pid` is its unpacker, which lives as long as uiagent."""
+    """A process started by `detach`. From a one-file build, `pid` is its unpacker, which lives as long as uiagent."""
 
     def __init__(self, handle, pid: int):
         self._handle, self.pid = handle, pid
@@ -325,14 +325,14 @@ class Detached:
 
 
 def _detached_env(extra: Optional[dict]) -> dict:
-    from .frozen import FROZEN
+    from . import frozen
     env = {**os.environ, **{k.upper(): str(v) for k, v in (extra or {}).items()}}
     for k in ("UIAGENT_STUDIO_DIR", "UIAGENT_DOCS_ROOT", "UIAGENT_MODEL_DIR", "UIAGENT_WORKSPACE"):
         if env.get(k):
             env[k] = os.path.abspath(env[k])            # it may run in another folder
-    if FROZEN:
+    if frozen.ONEFILE:
         env["PYINSTALLER_RESET_ENVIRONMENT"] = "1"      # unpack its own files: this process's are deleted when it ends
-    else:
+    elif not frozen.FROZEN:
         env["PYTHONPATH"] = os.pathsep.join(filter(None, [str(Path(__file__).resolve().parents[1]),
                                                           env.get("PYTHONPATH")]))
     return env
