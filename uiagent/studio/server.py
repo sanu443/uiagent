@@ -609,27 +609,7 @@ class Handler(BaseHTTPRequestHandler):
             op.emit({"type": "status", "text": said})
 
         def work(op):                                   # the run belongs to the engine: only cancel stops it
-            gen = SC.run(script, prep["values"], backend)
-            done = {}
-            try:
-                for ev in gen:
-                    rec.event(ev)
-                    if ev["type"] == "done":
-                        done = ev = {**ev, "run": rec.rec["id"]}
-                    op.emit(ev)
-                    if op.cancelled and ev["type"] != "done":
-                        break
-            except Exception as e:
-                rec.finish(f"{type(e).__name__}: {e}")
-                raise
-            finally:
-                gen.close()
-            if op.cancelled and not done:
-                done = {"type": "done", "ok": False, "failed_step": None, "run": rec.rec["id"], "cancelled": True,
-                        "seconds": round(time.time() - op.started, 2)}
-                rec.rec.update(ok=False, failed_step=None, seconds=done["seconds"])
-                op.emit(done)
-            fin = rec.finish("cancelled" if op.cancelled else None)
+            done, fin = R.play(op, rec, script, prep["values"], backend)
             RP.run_passed(a, sid, fin)                  # a passing repair ends its chat's repair (studio/repair.py)
             if body.get("test") and not fin["ok"] and not op.cancelled:   # a failed Test run goes into the Script chat
                 chat = RP.chat_for(a, sid) or self._new_chat(a, {"script": sid, "title": f"Repair: {fin['title']}"})

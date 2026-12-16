@@ -93,3 +93,18 @@ def test_an_app_already_open_asks_for_use_open_or_new_instance(server, monkeypat
         monkeypatch.setattr(B, "check_open", lambda app, new: (_ for _ in ()).throw(B.AlreadyOpen("Fake is open on your desktop")))
     code, body = call(server, "POST", f"/api/apps/{a['id']}/script/run", {"path": "x.py"})
     assert code == 409 and question(body, "already_open").get("user_desktop", False) is users
+
+
+def test_every_route_says_where_and_which_process_an_already_open_app_is(server, monkeypatch):  # noqa: F811
+    """One already-open fact for a background run: the desktop, the process and its pid (background.open_elsewhere),
+    also when an Exploration asks (a Script file run: test_studio_operations)."""
+    from uiagent import background as B
+    a = call(server, "POST", "/api/apps", {"name": "Fake", "exe": r"C:\fake\fake.exe"})[1]
+    monkeypatch.setattr(B, "hidden", lambda: True)
+    monkeypatch.setattr(B, "here", lambda: "uiagent-test")
+    monkeypatch.setattr(B, "name", lambda: "uiagent-test")
+    monkeypatch.setattr(B, "open_on", lambda app: {B.USER_DESKTOP: {"process": "fake.exe", "pid": 42}})
+    fact = "Fake is already open on your desktop (fake.exe, pid 42), so it was not started in the background"
+    job = call(server, "POST", f"/api/apps/{a['id']}/explore", {"mode": "survey"})[1]["job"]
+    code, body = call(server, "POST", f"/api/apps/{a['id']}/jobs/{job['id']}/start", {})
+    assert code == 409 and question(body, "already_open")["error"].startswith(fact)

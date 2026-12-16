@@ -276,6 +276,7 @@ def test_a_background_file_run_asks_when_the_app_is_open_on_the_users_desktop(st
     code, r = call(base, "POST", "/api/runs", body)
     assert code == 409 and r["already_open"] is True and r["answer_with"] == "new_instance"
     question(r, "already_open")
+    assert "is already open on your desktop (fake.exe, pid 42), so it was not started in the background" in r["error"]
     from uiagent.studio.runfiles import command_line
     assert command_line("test", "good.json", {**body, "new_instance": True})[-2:] == ["--background", "--new-instance"]
 

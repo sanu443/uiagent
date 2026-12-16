@@ -123,7 +123,7 @@ watch) is a **long operation**, held by the engine: `uiagent/studio/operations.p
   (200 MB) of events, the oldest forgotten first; then 404. A Script run's record stays
   on disk (`GET .../scripts/<sid>/runs/<rid>`), a chat turn on its chat (`GET .../chat/events?chat=` rebuilds the last one).
 
-Instances (`kind`): `run` (`Handler._run_steps`), `python` (`Handler._run_script`), `file` (`studio/runfiles.py`,
+Instances (`kind`): `run` (`Handler._run_steps`, its steps `runs.play`), `python` (`Handler._run_script`), `file` (`studio/runfiles.py`,
 `POST /api/runs`), `turn` (`turns.Turn` is an `Operation`; its own routes `chat/events?after=` and `chat/cancel` stay),
 `watch` (the tree watch, `studio/treewatch.py`, `POST /api/read/tree/watch`).
 **Jobs** (`studio/jobs.py`) predate it and keep their own registry and routes, in the same shape: start is the OK

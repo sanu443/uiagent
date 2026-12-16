@@ -36,7 +36,8 @@ one of the apps `save` records.
 
 `check_open` / `start`: a window can't move between desktops, and a single-instance app may hand a second start over to
 the copy on the user's screen. So when the app has a window on another desktop (a tray-only, invisible one counts) and
-none on this one, nothing is started: `AlreadyOpen`, exit 2, printed as `::question …` with the flags that answer:
+none on this one, nothing is started: `AlreadyOpen` (its fact, the desktop, process and pid, is `open_elsewhere`, which the
+API's background file runs and Explorations say too), exit 2, printed as `::question …` with the flags that answer:
 
 - `--use-open`: the run happens in the open app, on its desktop. It never starts one there.
 - `--new-instance`: start another one in the background, with the command line `new_instance` of the app's
