@@ -23,9 +23,10 @@ def until(check, seconds=30, step=0.2):
 def test_two_sessions_on_two_windows_and_one_killed_in_the_middle_of_a_call(box):
     api = box.api
     one, two = box.demo(), box.demo()
-    a = api.post("/api/sessions/a/attach", {"args": {"pid": one.pid, "explore": False}, "background": True})
+    assert one.pid != two.pid
+    a = api.post("/api/sessions/a/attach", {"args": {"window": one.window, "explore": False}, "background": True})
     b = api.post("/api/sessions/b/attach", {"args": {"pid": two.pid, "explore": False}, "background": True})
-    assert a["ok"] and b["ok"], (a, b)
+    assert a["ok"] and b["ok"] and a["session"]["app_pid"] == one.pid and b["session"]["window"] == two.window.strip("^$")
     listed = {s["name"]: s for s in api.get("/api/sessions")["sessions"]}
     assert listed["a"]["running"] and listed["b"]["running"] and listed["a"]["app_pid"] == one.pid, listed
     assert api.get("/api/sessions/b")["app_pid"] == two.pid
@@ -84,13 +85,13 @@ def test_reads_name_the_app_and_never_show_a_password(box):
     demo = box.demo()
     at = {"window": demo.window, "background": True}
     tree = api.post("/api/read/tree", at)
-    assert tree["ok"] and tree["session"].startswith("read-"), tree
+    assert tree["ok"] and tree["session"]["name"].startswith("read-"), tree
     line = tree["result"]
     assert line["pid"] == demo.pid and line["elements"] == len(list(walk(line["windows"])))
     [password] = find(line, id="password")
     assert password["value"] is None and SECRET not in str(tree)
     found = api.post("/api/read/find", {**at, "args": {"selector": "button"}})
-    assert found["ok"] and "button#add" in str(found["result"]) and found["session"] == tree["session"]   # reused
+    assert found["ok"] and "button#add" in str(found["result"]) and found["session"]["name"] == tree["session"]["name"]
     listed = api.post("/api/read/windows", {"background": True, "args": {"filter": demo.window.strip("^$")}})
     assert listed["ok"] and demo.window.strip("^$") in str(listed["result"]), listed
     nothing = api.post("/api/read/snapshot", {"window": "^no window has this title 7f3a$", "background": True,

@@ -200,8 +200,9 @@ class Box:
         self.run("call", "ui_attach", "--session", session, "--window", window, "--launch", command, "--new-instance",
                  "--no-explore", "--timeout", timeout, "--background", timeout=timeout + 60)
         self.run("session", "detach", session)
-        ours = [x for x in self.background() if x["process"].lower() == process.lower()]
-        assert ours, f"{process} not in `background list`: {self.background()}"
+        known = {r[0] for r in self.started}             # a second app of the same program is not the first one
+        ours = [x for x in self.background() if x["process"].lower() == process.lower() and x["pid"] not in known]
+        assert ours, f"a new {process} not in `background list`: {self.background()}"
         pid = ours[-1]["pid"]
         self.own(pid)
         return App(name, window, process, pid)

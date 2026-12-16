@@ -38,15 +38,16 @@ def _what(what: str) -> str:
     return what
 
 
-def in_session(h, name: str, what: str, b: dict):
-    """A read in the named session, with its refs (`find` and `snapshot` give the refs its tool calls use)."""
+def in_session(h, name: str, what: str, b: dict, named: bool = False):
+    """A read in the named session, with its refs (`find` and `snapshot` give the refs its tool calls use). `named`:
+    the read named the app, so the answer says which read session answered (`session`, as an attach does)."""
     _what(what)
     rec = R._known(name)
     if not rec["running"]:
         return h._json({"ok": False, "ended": rec["ended"], "error": f"session {name!r} ended: {rec['ended']}"})
     return R._relay(h, name, f"read {what}", b, lambda caller, timeout: S.ask(name, "read", {"what": what,
                                                                                           "args": R._args(b)},
-                                                                            False, caller, timeout))
+                                                                            False, caller, timeout), opened=named)
 
 
 def route(h, method: str, rest: list, q: dict):
@@ -63,7 +64,7 @@ def route(h, method: str, rest: list, q: dict):
         name = session_for(b, what)
     except NotOpened as e:
         return h._json({"ok": False, "error": str(e)})
-    return in_session(h, name, what, b)
+    return in_session(h, name, what, b, named=True)
 
 
 class NotOpened(Exception):

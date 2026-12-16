@@ -430,7 +430,7 @@ it; closing or killing never closes the app.
 ```
 POST /api/sessions/NAME/attach   {args, background?, idle?, policy?, cwd?, cap?, timeout?}
     Starts the session NAME (when none runs) and calls `ui_attach` with `args` (`window`, `process`, `pid`, `launch`,
-    `new_instance`, ...): {ok, result | error, session}.
+    `new_instance`, ...): {ok, result | error, session}; `session` is its record, as `GET /api/sessions/NAME` shows it.
     api POST /api/sessions/npp/attach @{args = @{process = "notepad++.exe"}; background = $true}
 POST /api/sessions/NAME/start   {args, background?, idle?, policy?, cwd?, cap?, timeout?}
     The same with `ui_start` (`args`: `app`, a registered app's id or name; `new_instance`; `explore`).
@@ -471,7 +471,7 @@ answered by a session that stays warm, so it costs the read only, never the star
 ```
 POST /api/read/WHAT   {window | process | pid, background?, wait_window?, args?, timeout?}
     Reads the app named in the body (`window`: a title regex; `wait_window`: seconds for its window, default 5):
-    {ok, result | error, session}.
+    {ok, result | error, session}; `session`: the read session that answered, as `GET /api/sessions` lists it.
     api POST /api/read/find @{process = "notepad++.exe"; background = $true; args = @{selector = 'button "Close"'}}
 POST /api/sessions/NAME/read/WHAT   {args?, timeout?}
     The same read in your own session, with its `[eN]` refs: {ok, result | error}. It waits for the session's current call.
