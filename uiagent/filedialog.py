@@ -1,6 +1,7 @@
 """The file name box of a Windows file dialog (Open, Save As): a name set so that the dialog uses it.
 
     set_name(node, r"C:\\work\\hello.txt")  -> "wm_char", or None when `node` is no file dialog's name box
+    type_name(node, text)                    the same for typed text, None also when it belongs behind what is there
 
 The Save As dialog keeps its own copy of the name. UIA's ValuePattern changes what the box shows and reports success,
 and Save then writes a file under the old name (measured on Notepad++, 2026-12-17; Open dialogs do take it). Posted
@@ -19,6 +20,7 @@ import time
 from ctypes import wintypes
 from typing import Optional
 
+EM_GETSEL = 0x00B0
 EM_SETSEL = 0x00B1
 WM_CHAR = 0x0102
 WM_GETTEXT = 0x000D
@@ -73,6 +75,12 @@ class Win32:
         ok = self.u.SendMessageTimeoutW(hwnd, WM_GETTEXT, 32768, buf, 2, 500, ctypes.byref(n))    # SMTO_ABORTIFHUNG
         return buf.value if ok else None
 
+    def selection(self, hwnd: int) -> Optional[tuple]:
+        """(start, end) of what is selected in the box, equal where the caret is; None when it doesn't answer."""
+        r = ctypes.c_size_t()
+        ok = self.u.SendMessageTimeoutW(hwnd, EM_GETSEL, 0, None, 2, 500, ctypes.byref(r))
+        return (r.value & 0xFFFF, r.value >> 16 & 0xFFFF) if ok else None
+
     def now(self) -> float:
         return time.monotonic()
 
@@ -118,3 +126,20 @@ def set_name(node, text: str, win=None) -> Optional[str]:
     from .actions import ActionError
     raise ActionError(f"the dialog did not take the file name {text!r}: "
                       + (f"its box shows {shown!r}" if shown is not None else "its box does not answer"))
+
+
+def type_name(node, text: str, win=None) -> Optional[str]:
+    """`set_name` for text typed into the box. A dialog selects its suggested name a moment after it filled it in, and
+    characters that come before that end up in front of it ("hello.txtnew 2", measured 2026-12-17): so the text replaces
+    the suggestion, selected or not. None, nothing sent, when the caret is behind text that is there: typed there before,
+    so this belongs behind it; and when `node` is not a name box."""
+    if node.role not in ("edit", "combobox") or not node.hwnd:
+        return None
+    win = win or Win32()
+    hwnd = name_box(node, win)
+    if not hwnd:
+        return None
+    at, shown = win.selection(hwnd), win.text(hwnd)
+    if at and shown and at[0] == at[1] == len(shown):
+        return None
+    return set_name(node, text, win)

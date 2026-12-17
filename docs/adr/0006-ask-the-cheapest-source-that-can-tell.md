@@ -28,6 +28,7 @@ uiagent's: reads of the whole app (2.2 s), listing the whole menu to learn which
    has it too. It is read by its handle at any app size. None or several: UIA finds them (big apps) or the app is read whole.
 4. **A tree serves the next step when nothing was done since**: after a `wait`, `expect` or `read`, for 0.5 s, while the window list
    is the same and the app answers. It can only let a step go on, never fail one: without the target the app is read again at once.
+   A file dialog's name that was read back counts as nothing done for the next action, not for a check.
 5. **The choice is the Backend's to offer**: `window_list`, `has_menu` and `answering` are optional. Without them the Runner does
    what it did before.
 

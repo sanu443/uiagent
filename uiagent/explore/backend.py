@@ -35,7 +35,7 @@ class Backend(Protocol):
     def invoke_menu(self, window: Node, path: str) -> None: ...
     def act(self, node: Node, action: str, value: Optional[str] = None) -> Optional[str]: ...
     # answers "busy" when the action was sent and the app stopped answering while it works on it (a handler that
-    # blocks its UI thread): the step counts as done and is never sent again; "held" when a set_value was already read
+    # blocks its UI thread): the step counts as done and is never sent again; "held" when a value was already read
     # back; else None
     # action: invoke | select | toggle | expand | set_value | close (close = the window's own close)
     # toggle's value "on" / "off": the state wanted (a three-state checkbox may need two toggles); may be ignored
@@ -276,7 +276,8 @@ class PywinautoBackend(ListsWindows):
         elif action in ("type", "keys"):             # posted window messages, no input (uiagent/keymsg.py)
             from .. import keymsg
             how = keymsg.type_into if action == "type" else keymsg.keys_into
-            how(node, value or "", select=A.select)
+            if how(node, value or "", select=A.select) == keymsg.READ_BACK:
+                return "held"
         elif action == "close":
             A.close_window(node)
         else:

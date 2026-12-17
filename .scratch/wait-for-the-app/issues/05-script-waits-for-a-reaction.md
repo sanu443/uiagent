@@ -22,6 +22,12 @@ Shared decisions: [spec](../spec.md), P3, including its speed condition and fall
 
 ## Comments
 
+2026-12-17, after the merge: the cause of the failing `measure_script.py` was found and fixed. The dialog fills in its suggested
+name and selects it a moment later; text typed in between lands in front of it, while every step says ok. `type` in a file
+dialog's name box now replaces the name and reads it back (`filedialog.type_name`). After such a read-back the next action uses the
+tree it already has. Result: `measure_script.py` 1.59 s (median of 5); 24 more runs, half with `set_value`, medians 1.64 and 1.73 s,
+each with the right file. The two speed boxes stay open only for the Windows 11 Notepad Script.
+
 2026-12-17, implementer (branch `wait-for-the-app-wfa-01`): built; two boxes open, for one missing measurement.
 
 - **Built**: `Runner._after` and `_reacted`; `script.checks_after` says which check decides instead. In a `ui_batch` and a recipe:

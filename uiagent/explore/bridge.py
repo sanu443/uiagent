@@ -129,8 +129,8 @@ class BridgeBackend(ListsWindows):
         if action in ("type", "keys"):              # posted window messages from here (uiagent/keymsg.py)
             from .. import keymsg
             how = keymsg.type_into if action == "type" else keymsg.keys_into
-            how(node, value or "", select=lambda n: self.act(n, "select"))
-            return
+            done = how(node, value or "", select=lambda n: self.act(n, "select"))
+            return "held" if done == keymsg.READ_BACK else None
         if action == "set_value":
             from .. import filedialog
             if filedialog.set_name(node, value or ""):

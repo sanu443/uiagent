@@ -52,7 +52,8 @@ known cost or gap; **risk** = may misbehave, not proven either way. Evidence for
   - *A window that isn't listed yet* gets up to 0.25 s before the first read, right after an action 0.5 s. So a target in a window that only UIA knows (no
     window handle) costs up to that much more per step.
   - *The tree of a `wait`, `expect` or `read`* serves the next step for 0.5 s if no action was sent, no window changed and the app
-    answers. What it shows can be that old; it never fails a step.
+    answers. What it shows can be that old; it never fails a step. The one action that leaves it usable is a file dialog's name,
+    which was read back: the next action (`click` Save) uses the same tree, a check or a `read` never does.
   - The answer is a whole read's: several matches in windows found through UIA (their order may differ), a window gone
     meanwhile or a selector that doesn't name its window make the step read the whole app. The one exception is in the ADR. A
     failed scoped step reports the changes inside those windows and the open windows of a whole read. Practice reads whole apps.
@@ -179,7 +180,7 @@ known cost or gap; **risk** = may misbehave, not proven either way. Evidence for
   - Typed text that the control doesn't tell (a Scintilla editor) is taken to have arrived after the old pause, or at once before a `menu`
     step, whose command is posted to the same queue.
   - Measured 2026-12-17 on a hidden desktop with other work on the PC, old and new code in turn, medians in seconds: "Create
-    hello.txt" 2.6 → 1.9 (4 times 5 runs each), Notepad++ new-tab 1.56 → 1.00 (5), Eclipse's New Project dialog 1.73 → 1.13 (10),
+    hello.txt" 2.6 → 1.9 (4 times 5 runs each), then 1.6 to 1.7 when the tree also served `click` Save (29 runs), Notepad++ new-tab 1.56 → 1.00 (5), Eclipse's New Project dialog 1.73 → 1.13 (10),
     Eclipse "Set up a small Java project 2" 38 to 57 → 24 to 30 (3), Excel table-and-sort 27.5 → 21.8 (3; the load varied, pair by
     pair 27.5/27.8, 28.2/20.0, 21.9/21.8: no slower). No step of them was marked. Not measured: Windows 11 Notepad, which
     would reopen the user's own tabs.
@@ -214,7 +215,9 @@ known cost or gap; **risk** = may misbehave, not proven either way. Evidence for
   a name written by ValuePattern and saves under its old one. So `set_value` there posts the name as characters over the
   old one and reads the box back until it holds (about 0.2 s for a 90-character path); one that doesn't hold fails. The
   box is known by its window (an Edit in a `#32770` inside a `FloatNotifySink`, or with id 1148 or 1152), not by its
-  language. Not recognized: a dialog the app draws itself. Whether the folder exists is for the dialog to say, after Save.
+  language. `type` there does the same with the text before the first special key: a dialog selects its suggested name a moment
+  after it filled it in, and a Script that typed before that saved "hello0.txtnew 2" while every step said ok (2026-12-17). Only
+  with the caret behind text that is there does `type` add to it. Not recognized: a dialog the app draws itself. Whether the folder exists is for the dialog to say, after Save.
 - **`type` on a whole window** goes to the window's focus control, which Windows tells per thread, also on the hidden
   desktop and without a focus change. An app in the background may have none: then the step fails and asks for the control.
   `keys` on a window still go to the window itself (an accelerator or Escape is handled there), and nothing checks that
