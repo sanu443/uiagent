@@ -37,7 +37,7 @@ program is open on another desktop (the rule of [background.md](background.md)),
 - No command for `--idle` minutes (default 120), `session detach`, or its record was deleted.
 - Its first `ui_attach` or `ui_start` failed: nothing is kept. A session started with no app (`sessions.ensure`, the
   engine's read session for `windows`) stays until it is idle.
-- A call that comes in just as the session ends gets "ended" at once: `_ask` looks at the record while it waits.
+- A call that comes in just as the session ends gets "ended" at once: `_ask` looks at the record while it waits (and once it is gone, gives an answer already on its way 2 s).
 - The engine's **read sessions** (`read-...`, [sessions-api.md](sessions-api.md#reads-and-the-tree)) are sessions like
   these, idle after 30 minutes; `session list` shows them and `session detach` ends them.
 

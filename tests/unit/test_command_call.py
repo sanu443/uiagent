@@ -414,3 +414,35 @@ def test_a_real_session_process_starts_answers_and_leaves_nothing(tmp_path, monk
     until(lambda: began[0].poll() is not None)
     assert began[0].poll() == 0 and S.sessions() == []
     assert list(S.folder().iterdir()) == []
+
+
+@pytest.mark.parametrize("answers, want", [(True, {"isError": True}), (False, None)])
+def test_an_answer_sent_just_after_the_record_went_is_not_lost(monkeypatch, answers, want):
+    """A failed first attach removes the session's record, then answers: a look between the two is not "no session"."""
+    from uiagent import sessions as S
+
+    class Conn:
+        polls = 0
+
+        def send_bytes(self, data):
+            pass
+
+        def poll(self, seconds):
+            self.polls += 1
+            return answers and self.polls > 1
+
+        def recv_bytes(self):
+            return b'{"isError": true}'
+
+        def close(self):
+            pass
+    monkeypatch.setattr(S.C, "Client", lambda *a, **k: Conn())
+    monkeypatch.setattr(S, "_server_pid", lambda conn: 7)
+    monkeypatch.setattr(S, "record", lambda name: None)
+    monkeypatch.setattr(S, "sessions", lambda: [])
+    rec = {"name": "s", "pid": 7, "pipe": "x"}
+    if want is None:
+        with pytest.raises(S.SessionError, match="no session 's'"):
+            S._ask(rec, {"op": "call"})
+    else:
+        assert S._ask(rec, {"op": "call"}) == want
