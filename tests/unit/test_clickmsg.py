@@ -341,6 +341,15 @@ def test_a_scripts_click_on_a_winforms_button_is_the_same_press(win):
     assert win.posted == [(LABEL, 0xF5, 0, 0)] and win.pressed == []
 
 
+@pytest.mark.parametrize("disabled", [LABEL, PANEL])
+def test_a_disabled_winforms_button_gets_no_message_that_it_would_ignore(win, disabled):
+    """UIA's Invoke says that it is disabled; a posted press would do nothing and look done."""
+    win.disabled.add(disabled)
+    n = app(("window", "vFlash", {"hwnd": FORM}, [("button", "Go", {"hwnd": LABEL, **FORMS})]))
+    PywinautoBackend(1).act(n.children[0].children[0], "invoke")
+    assert win.posted == [] and win.pressed == ["invoke"]
+
+
 def test_an_item_of_an_open_winforms_menu_is_clicked_in_its_drop_down(win, monkeypatch):
     win.at_item, win.classes[DROP], win.rects[DROP] = DROP, "drop-down", (0, 0, 200, 60)
     r = act(monkeypatch, role="menuitem", name="Open...", hwnd=0, **{**FORMS, "framework": ""})      # as UIA has them
