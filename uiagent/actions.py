@@ -142,6 +142,13 @@ def _pattern_call(name: str, fn, timeout: float = 1.5) -> str:
     return name if done else name + BUSY
 
 
+def _busy_after_post(n: Node, timeout: float) -> str:
+    """`BUSY` when the app answers no message for `timeout` seconds after a posted press (its handler blocks it), as
+    `_pattern_call` finds out by waiting; "" as soon as it answers."""
+    time.sleep(0.05)                            # a moment to take the press: a sent message overtakes a posted one
+    return BUSY if n.pid and _uia.not_answering(n.pid, timeout) else ""
+
+
 def _top_hwnd(n: Node) -> int:
     for a in [n, *n.ancestors()]:
         if a.hwnd:
@@ -257,6 +264,11 @@ def click(n: Node, timeout: float = 1.5, policy: str = "no-input", message: bool
         return open_menubar_item(n, policy)
     if n.role == "menuitem" and "expand" in p and n.expand in ("collapsed", "partial"):
         return open_submenu(n, policy)
+    if "invoke" in p:
+        from . import clickmsg
+        how = clickmsg.press(n)                 # WinForms: an Invoke would hold up every read while a dialog is open
+        if how:
+            return how + _busy_after_post(n, timeout)
     w = W(n)
     attempts = []
     if "invoke" in p:

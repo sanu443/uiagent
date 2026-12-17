@@ -38,7 +38,7 @@ def test_no_input_form_flow_and_tree_verification(demo):
     assert r["method"].startswith("select_option")
     demo.act("check", "checkbox#createTests")
     r = demo.act("click", "button#add")
-    assert r["method"] == "invoke"
+    assert r["method"] == "bm_click"
     assert any(c.startswith("+") and "Alpha (Plugin, tests)" in c for c in r["changes"])
     v = demo.expect([{"target": "text#status", "name": "Added Alpha"},
                      {"target": "edit#projectName", "value": ""},
