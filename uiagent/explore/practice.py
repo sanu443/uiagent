@@ -197,6 +197,8 @@ class Cancelled(Exception):
     """The run was cancelled while a step waited (`Runner.stop`)."""
 
 
+ANY_STATE = ("close",)  # actions that also work on a disabled control (a window behind a dialog can be told to close)
+MENU_POLL = 0.1         # seconds between two tries of a menu item that can't be chosen yet (asks the menu, not the tree)
 TICK = 0.02             # seconds between two looks at the app's window list while a wait sleeps (0.02-0.1 ms each)
 KEEP = 0.5              # seconds a tree read by one step may still serve the next one, when nothing was done since
 
@@ -224,6 +226,7 @@ class Runner:
         self._read = None           # the last read: (tree, when it ended, the window list then, the window step it was
         self._kept = None           # scoped to or None); `_kept`: the one the next step may search first (`keep`)
         self._reused = None         # the tree `look` took from an earlier step
+        self._least = 0.0           # seconds a pause lasts whatever the window list does (`_pause`)
 
     # ---- the window list: what Windows can tell without asking the app
     def windows(self) -> Optional[tuple]:
@@ -231,10 +234,11 @@ class Runner:
         f = getattr(self.b, "window_list", None)
         return f() if f else None
 
-    def changed(self, seen: Optional[tuple], seconds: float) -> bool:
+    def changed(self, seen: Optional[tuple], seconds: float, also=None) -> bool:
         """Sleep up to `seconds`, or until the app's windows are no longer `seen` (a `windows()` taken earlier): True
         then, at once when they already differ. `Cancelled` when the run was cancelled. The list only says *that*
-        something happened: read the tree for what. Without a list (`seen` None) it just sleeps."""
+        something happened: read the tree for what. `also`: another cheap question that ends the sleep when it answers
+        true. Without a list (`seen` None) it just sleeps."""
         end = self.b.now() + seconds
         while True:
             if self.stop is not None and self.stop():
@@ -242,16 +246,24 @@ class Runner:
             if seen is None:
                 self.b.sleep(seconds)
                 return False
-            if self.windows() != seen:
+            if self.windows() != seen or also is not None and also():
                 return True
             left = end - self.b.now()
             if left <= 1e-6:
                 return False
             self.b.sleep(min(TICK, left))
 
-    def _pause(self) -> None:
-        """Between two reads of a wait: the poll, cut short when the window list changed since the last read began."""
-        self.changed(self._seen, self.poll)
+    def _pause(self, node: Optional[Node] = None) -> None:
+        """Between two reads of a wait: the poll, cut short when the window list changed since the last read began, or
+        when Windows enables `node`'s own window (the disabled control a step waits for). The first change ends it at once;
+        an app that goes on changing (a percentage in its title) gets longer and longer pauses, up to the poll."""
+        if self._least:
+            self.changed(None, min(self._least, self.poll))
+        enabled = getattr(self.b, "window_enabled", None) if node is not None and node.hwnd and not node.enabled else None
+        if enabled and enabled(node.hwnd):                  # disabled in another way: Windows can't tell
+            enabled = None
+        woken = self.changed(self._seen, self.poll - min(self._least, self.poll), enabled and (lambda: enabled(node.hwnd)))
+        self._least = min(max(2 * TICK, 2 * self._least), self.poll) if woken else 0.0
 
     def _has_menu(self, w) -> bool:
         f = getattr(self.b, "has_menu", None)
@@ -382,7 +394,7 @@ class Runner:
         tree). The one loop every wait uses. `root`: a tree read just now for `sel`, searched first (a read costs about
         1 ms per element in the app, the main cost of a step)."""
         end = self.b.now() + (self.timeout if timeout is None else float(timeout))
-        first = None
+        first, self._least = None, 0.0
         while True:
             root, hits = (root, select(root, sel)) if root is not None else \
                 self.look(sel, end, wanted=first is None and not holds([]))
@@ -392,7 +404,7 @@ class Runner:
             if root is not self._reused:                # an earlier step's tree is never the last word
                 if self.b.now() >= end:
                     return hits, root, first
-                self._pause()
+                self._pause(hits[0] if hits else None)
             root = None
 
     def report(self, before, after) -> list:
@@ -422,6 +434,58 @@ class Runner:
         hits, root, _ = self.until(sel, bool, timeout, root)
         return (hits[0] if hits else None), root
 
+    def usable(self, step: dict, root) -> tuple:
+        """The control an action step acts on, once it is there and enabled, and its tree; StepFailed when it isn't at the
+        step's timeout. A control the action would leave alone (a checkbox as wanted, one on the deny list) is enough as
+        it is, and so is any for `close`. `root`: the tree read for the step."""
+        do, before, since = step["do"], root, None
+
+        def ready(hits) -> bool:
+            nonlocal since
+            if not hits:
+                since = None
+                return False
+            if hits[0].enabled or do in ANY_STATE or _as_wanted(do, hits[0]) or self._denied(do, hits[0]):
+                return True
+            since = self.b.now() if since is None else since
+            return False
+        hits, root, _ = self.until(step["target"], ready, step.get("timeout"), root)
+        if ready(hits):
+            return hits[0], root
+        if hits:
+            raise StepFailed(_still_disabled(hits[0].line(with_ref=False), self.b.now() - since), self.report(before, root))
+        raise StepFailed(f"target not found: {step['target']}" + self.missing(step["target"], root),
+                         self.report(before, root))
+
+    def _denied(self, do: str, node) -> bool:
+        """Practice refuses it. OK/Finish/Apply are allowed in a Sandbox."""
+        lab = label_of(node)
+        return self.deny is not None and ACTIONS.get(do) == "invoke" and bool(self.deny.search(lab)) \
+            and not NEVER_IN_SURVEY.match(lab)
+
+    def _choose_menu(self, path: str, window, timeout: Optional[float]) -> None:
+        """Choose the menu item `path` in `window` as soon as it can be: it may be disabled, or missing, or the app may
+        have no menu yet. The menu is asked again, not the tree; choosing is refused before anything is sent."""
+        end, since = self.b.now() + (self.timeout if timeout is None else float(timeout)), None
+        while True:
+            seen = self.windows()
+            try:
+                return self.b.invoke_menu(window, path)
+            except LookupError as e:                            # nativemenu.MenuError (by name: it loads COM)
+                kind = type(e).__name__
+                if kind == "MenuPathError":
+                    raise
+                since = None if kind != "MenuDisabled" else self.b.now() if since is None else since
+                if self.b.now() >= end:
+                    if since is None:
+                        raise
+                    raise StepFailed(_still_disabled(f"menu item {path!r}", self.b.now() - since), []) from None
+            listed = self._listed_main()
+            self.changed(seen, MENU_POLL if listed else self.poll)
+            if self.main_hwnd is not None and getattr(self.b, "has_menu", None) and not self.b.has_menu(self.main_hwnd):
+                self.main_hwnd = None                           # a splash screen, say: the app's real window may come
+            window = self._listed_main() or self.main(self.snap(end))
+
     def wait(self, sel: str, state: str = "exists", timeout: Optional[float] = None, root=None, **cond) -> bool:
         """Until `sel` is in `state` (script.STATES), and holds `cond`'s other keys (script.CHECK_KEYS); a state or key nobody
         knows fails at once. `root` as in `until`."""
@@ -450,17 +514,14 @@ class Runner:
             path = step.get("value") or step.get("path")
             if self.deny is not None and self.deny.search(path or ""):
                 raise StepFailed(f"refused: menu {path!r} is on the deny list", [])
-            self.b.invoke_menu(listed or self.main(before), path)
+            self._choose_menu(path, listed or self.main(before), step.get("timeout"))
         elif do == "context_menu":
             path = step.get("value") or step.get("path")
             if self.deny is not None and self.deny.search(path or ""):
                 raise StepFailed(f"refused: context menu {path!r} is on the deny list", [])
-            node, root = self.find(step["target"], step.get("timeout"), before)
-            if node is None:
-                raise StepFailed(f"target not found: {step['target']}" + self.missing(step["target"], root),
-                                 self.report(before, root))
             if not hasattr(self.b, "context_menu"):
                 raise StepFailed("this Backend has no context menus", [])
+            node, root = self.usable(step, before)
             try:
                 self.b.context_menu(node, path)
             except LookupError as e:          # MenuError / ContextMenuError: no such item, disabled, nothing opened
@@ -473,19 +534,12 @@ class Runner:
                                  self.report(before, root))
             return
         elif do in ACTIONS:
-            node, root = self.find(step["target"], step.get("timeout"), before)
-            if node is None:
-                raise StepFailed(f"target not found: {step['target']}" + self.missing(step["target"], root),
-                                 self.report(before, root))
-            value = step.get("value")
-            if do in ("check", "uncheck"):
-                value = "on" if do == "check" else "off"
-                if (node.toggle or "off") == value:          # a mixed checkbox is neither
-                    return
-            lab = label_of(node)
-            if self.deny is not None and ACTIONS[do] == "invoke" and self.deny.search(lab) \
-                    and not NEVER_IN_SURVEY.match(lab):              # OK/Finish/Apply: allowed in a Sandbox
-                raise StepFailed(f"refused: {lab!r} is on the deny list", self.report(before, root))
+            node, root = self.usable(step, before)
+            if _as_wanted(do, node):
+                return
+            value = {"check": "on", "uncheck": "off"}.get(do, step.get("value"))
+            if self._denied(do, node):
+                raise StepFailed(f"refused: {label_of(node)!r} is on the deny list", self.report(before, root))
             how = self.b.act(node, ACTIONS[do], value)
             self.busy = how == "busy"                    # sent; the next step's reads wait for it
             if ACTIONS[do] == "set_value" and value and how != "held":
@@ -517,6 +571,16 @@ class Runner:
                 return (f"postcondition failed: {cond['target']} is not {cond.get('state', 'exists')}"
                         + "".join(f" with {k} {v!r}" for k, v in _more(cond).items()))
         return None
+
+
+def _as_wanted(do: str, node) -> bool:
+    """A checkbox that has the state `check` / `uncheck` wants (a mixed one is neither)."""
+    return do in ("check", "uncheck") and (node.toggle or "off") == ("on" if do == "check" else "off")
+
+
+def _still_disabled(what: str, seconds: float) -> str:
+    from ..actions import still_disabled            # the words `ui_act` uses; not at the top: it loads COM
+    return still_disabled(what, seconds)
 
 
 def _more(cond: dict) -> dict:

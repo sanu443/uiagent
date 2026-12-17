@@ -692,11 +692,14 @@ def run(script: dict, values: Optional[dict], backend, *, timeout: float = 10.0,
             bad = _unknown_folders(step)
             if bad:
                 raise _Mismatch(_expected(step), bad)
+            since = backend.now()
             if step.get("optional") and runner.find(step["target"], step.get("timeout"))[0] is None:
                 ev["skipped"] = True
             else:
                 if step.get("optional"):
                     runner.keep()                   # the step itself starts on the tree that showed its target
+                    left = float(step.get("timeout") or timeout) - (backend.now() - since)
+                    step = {**step, "timeout": max(0.0, left)}              # one timeout for all of its waiting
                 got = _do(runner, step)
                 if got:
                     outputs.update(got)

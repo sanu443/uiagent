@@ -2812,7 +2812,8 @@ two WORKED EXAMPLES.
 | `read` | `target`, `as`: a name; maybe `what`: `value`, `name`, `text`, `range_value` | puts the target's value (default: its value, else its name, which is what a status text shows) into the run's result as `outputs.NAME` |
 
 Any step may also have `say` (the text that people see), `danger` (what could be lost, see RULES FOR THE AGENT), `timeout` (seconds to
-wait for the control or the check; default 10, no upper limit), `optional` and `each` (below). An action may have `expect`: a list of
+wait for the control or the check; default 10, no upper limit: an action waits until its control or menu item is there and enabled, so
+no `wait ... enabled` is needed before it, and fails with "still disabled after N s" when it stays disabled), `optional` and `each` (below). An action may have `expect`: a list of
 checks made right after it.
 
 - **`"optional": true`**: when the target does not appear within the step's `timeout`, the step is skipped (`skipped: true` in

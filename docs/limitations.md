@@ -40,7 +40,8 @@ known cost or gap; **risk** = may misbehave, not proven either way. Evidence for
     for a `menu` step, unless several windows have a menu at the first step or the app doesn't answer.
   - *A wait* looks at the app's window list every 20 ms while it sleeps, and reads at once when a window came, went, was renamed,
     enabled or disabled. A change inside a window is seen at the next read, every 0.25 s as before. An app that renames a
-    window all the time (a clock or a percentage in its title) is therefore read without pauses.
+    window all the time (a percentage in its title) wakes a wait at once the first time, then after longer and longer pauses, up to
+    the 0.25 s.
   - *One window is read* when the target starts with `window "X"` (a name, also with wildcards; no `:nth`, `:visible`, `label` or
     `title` in that first step) and exactly one top-level window has that title: by its handle, at any app size. Not when
     something with a handle inside the app's windows has that title too (an MDI child, also a button "Find" in a window "Find").
@@ -153,6 +154,11 @@ known cost or gap; **risk** = may misbehave, not proven either way. Evidence for
 - **A disabled control or menu item is waited for** by `ui_act`, within its `timeout` (5 s unless given), so a call on one that never
   becomes enabled fails after that time, not at once ("was found but is still disabled after N s"). A missing native menu item still
   fails at once. A disabled item of a right-click menu does too.
+- **An action step of a Script waits the same way**, within its `timeout` (10 s unless given), until its control is there *and* enabled;
+  a `menu` step also while the item is missing or the window has no menu yet. So a step on a control that never becomes enabled, or
+  a misspelled menu path, fails after the timeout, not at once. Not waited for: `close`, a checkbox that is already as wanted, a
+  path that ends at a submenu, a disabled item of a right-click menu. `type` and `keys` wait too, although a posted key may
+  reach a disabled control: an app usually ignores it.
 - **A write can be lost while the app swaps a control** (Notepad, 2026-12-16: for about 0.5 s after a new tab the
   tree still shows the old tab's editor). After a Script's `set_value` with a non-empty value, the Runner reads the
   control back once (one more read of the app per such step; not for a file dialog's name, already read back) and, while it is empty, finds it again and writes

@@ -22,6 +22,7 @@ import random
 from dataclasses import dataclass
 
 from uiagent.model import Node, infer_labels
+from uiagent.nativemenu import MenuDisabled, MenuError
 from uiagent.windowlist import Window
 
 from .fakes import tree
@@ -102,6 +103,11 @@ class FakeApp:
         return [MenuItem(p, p not in self.disabled_menus) for p in self.menus]
 
     def invoke_menu(self, window: Node, path: str) -> None:
+        if path not in self.menus:              # as nativemenu: refused before anything is sent
+            raise MenuError(f"no menu item {path!r}; available: {sorted(self.menus)}" if self.menus else
+                            "window has no native menu bar")
+        if path in self.disabled_menus:
+            raise MenuDisabled(f"{path!r} is disabled")
         self.log.append({"menu": path})
         self.t += 0.1
         target = self.menus[path]
@@ -247,6 +253,10 @@ class LateApp(FakeApp):
 
     def answering(self) -> bool:
         return self.answers
+
+    def window_enabled(self, hwnd: int) -> bool:
+        """For controls with a window of their own (`hwnd` in their spec), as Windows tells it without a read."""
+        return next((n.enabled for w in self.windows for n in w.root.walk() if n.hwnd == hwnd), False)
 
     def menu_items(self, window: Node) -> list:
         self.menu_walks += 1

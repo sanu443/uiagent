@@ -1,5 +1,5 @@
 """An app that reacts some time after a press, on the WinForms demo with `-Late 1.5` (the probe's cases of
-.scratch/wait-for-the-app/spec.md): `ui_act` waits until the control or menu item can be used (ticket 02).
+.scratch/wait-for-the-app/spec.md): `ui_act` waits until the control or menu item can be used (ticket 02), and so does a Script step (ticket 01).
 
     py -3 tests/integration/test_late_app.py [pytest args]        # on a hidden desktop of its own
     py -3 -m pytest tests/integration/test_late_app.py            # on this desktop
@@ -53,6 +53,37 @@ def test_what_stays_disabled_fails_with_how_long_it_was(late, action, target, va
     with pytest.raises((ActionError, LookupError), match=r"still disabled after [12]\.\d s") as e:
         late.act(action, target, value, timeout=1.5)
     print(e.value)
+    assert late.expect([{"target": STATUS, "name": "Ready"}])["ok"]
+
+
+def play(s, *steps, **kw):
+    """A Script on the same app: its step events."""
+    from uiagent import script
+    from uiagent.explore.backend import PywinautoBackend
+    evs = [e for e in script.run({"title": "late", "steps": list(steps)}, {}, PywinautoBackend(s.pid), **kw)
+           if e["type"] == "step"]
+    print([(e["text"], e["seconds"], e.get("found")) for e in evs])
+    return evs
+
+
+LOAD = {"do": "click", "target": "button#load"}
+
+
+@pytest.mark.parametrize("step, done", [({"do": "click", "target": "button#go"}, "Went 1"),
+                                        ({"do": "menu", "value": "Tools > Run"}, "Ran 1")], ids=["control", "menu"])
+def test_a_script_step_uses_what_is_enabled_late_once_it_can(late, step, done):
+    evs = play(late, LOAD, step, {"do": "expect", "target": STATUS, "name": done})
+    assert all(e["ok"] for e in evs), evs
+    assert LATE - 0.5 < evs[0]["seconds"] + evs[1]["seconds"] < LATE + 1.5
+    time.sleep(0.5)
+    assert late.expect([{"target": STATUS, "name": done}])["ok"]            # once
+
+
+@pytest.mark.parametrize("step", [{"do": "click", "target": "button#go"}, {"do": "menu", "value": "Tools > Run"}],
+                         ids=["control", "menu"])
+def test_a_script_step_on_what_stays_disabled_says_so(late, step):
+    ev = play(late, {**step, "timeout": 1})[0]
+    assert not ev["ok"] and "still disabled after 1." in ev["found"], ev
     assert late.expect([{"target": STATUS, "name": "Ready"}])["ok"]
 
 
