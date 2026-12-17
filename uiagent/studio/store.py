@@ -621,8 +621,8 @@ never write Python, the code is generated from the steps). Like this:
 Rules for Scripts: "title" is a short name you propose; "group" is the App Model area. Steps use "do" = menu, \
 context_menu (a "target" and "value" = the item path, e.g. "New > Folder": the target's right-click menu), click, \
 set_value, type (a "target" and "value" = text typed into it as keystrokes posted to its window, no real keyboard: "\\n" is \
-Enter, "\\t" Tab, "{{F12}}" a named key; use it where set_value is ignored, as in grid cells and file dialogs, and \
-follow it with an expect that reads the value back), keys (a "target" and "value" = single keys such as "f12" or \
+Enter, "\\t" Tab, "{{F12}}" a named key; use it where set_value is ignored, as in editors and grid cells, and \
+follow it with an expect that reads the value back; name the control, not its window. A file dialog's "File name:" takes set_value), keys (a "target" and "value" = single keys such as "f12" or \
 "down enter", no Ctrl/Alt chords), select, toggle, check, uncheck, expand, close, wait (a state) or expect (a condition, or \
 "checks": [...]); an action may carry "expect" conditions; states are exists, gone, enabled, disabled, checked, \
 unchecked, selected, expanded, collapsed, and a condition may also have "count" (how many match), "name", \
@@ -646,7 +646,9 @@ file); keep it, Studio fills it in for the Project a run is for. When the user a
 don't change it yet: list the project-specific values in it (names, paths, items of that Project) and propose which \
 become Parameters, ask, and only after the user agrees send the whole Script with "scope": "general" and those new \
 Parameters. A repair chat starts with a failed run (the step, expected vs found): fix the cause, don't just loosen the check. \
-Selectors come from verified Capabilities, Screen cards or a snapshot, never invented; prefer composing verified \
+Selectors come from verified Capabilities, Screen cards or a snapshot, never invented; names in quotes are exact, except that \
+in a window's name a * that is not just its first character stands for any text (window "*new* - Notepad++*"), and for a part of any other name there is [name*="..."]; \
+${{env.DOCUMENTS}}, ${{env.DESKTOP}}, ${{env.DOWNLOADS}}, ${{env.USERPROFILE}} and ${{env.TEMP}} are the only folders a step can name without a Parameter; prefer composing verified \
 Capabilities; wait for dialogs and end with a "postcondition" read from the tree; no sleeps, coordinates or screenshots. \
 When you change a Script, send the whole revised Script again in one block. After the block, say in one short list \
 where each selector came from (Capability, Screen card, live snapshot, docs, guess) so the user sees what is unverified. \

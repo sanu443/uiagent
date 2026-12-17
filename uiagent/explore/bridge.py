@@ -125,12 +125,16 @@ class BridgeBackend:
         from .. import contextmenu
         return contextmenu.choose(node, path, snapshot=self.snapshot, act=self.act)
 
-    def act(self, node: Node, action: str, value: Optional[str] = None) -> None:
+    def act(self, node: Node, action: str, value: Optional[str] = None) -> Optional[str]:
         if action in ("type", "keys"):              # posted window messages from here (uiagent/keymsg.py)
             from .. import keymsg
             how = keymsg.type_into if action == "type" else keymsg.keys_into
             how(node, value or "", select=lambda n: self.act(n, "select"))
             return
+        if action == "set_value":
+            from .. import filedialog
+            if filedialog.set_name(node, value or ""):
+                return "held"
         if action not in ACTIONS:
             raise ValueError(f"unknown action {action!r}")
         r = self.call(cmd="act", id=node.element, action=ACTIONS[action], value=value)

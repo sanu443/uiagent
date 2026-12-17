@@ -70,7 +70,7 @@ type (target + value: keystrokes posted to the control, "\\t" Tab, "\\n" Enter; 
 keys (target + value = key names such as "f12" or "down down enter", no chords).
 A screen's "constraints" say what does not work there: follow them.
 Selectors: role "label", windows as window "Title", chained with >>, e.g. window "New Project" >> edit[label="Name"]
-or window "New Project" >> button "Finish". Use ${{param}} in values and targets.
+or window "New Project" >> button "Finish". Names are exact; only in a window's "Title" a * stands for any text. Use ${{param}} in values and targets.
 After a step that opens or closes a window, add a wait step for it. The postcondition must prove the Goal's
 result is visible in the UI tree (state "exists": e.g. the new item as a treeitem or listitem in the main window),
 not only that a dialog closed: cancelling would close it too.

@@ -36,6 +36,7 @@ from typing import Callable, Optional
 from .. import background as B
 from .. import script as SC
 from ..explore.practice import _unreadable
+from ..selector import title_matches
 from . import scripts as SS
 from .store import _read_json, _write_json, is_uri, start_uri
 
@@ -50,9 +51,8 @@ def _model(a: dict) -> tuple:
 
 
 def _states_titled(graph: dict, title: str) -> list:
-    t = (title or "").strip().lower()
     return [(sid, st) for sid, st in (graph.get("states") or {}).items()
-            if t and str(st.get("title", "")).strip().lower() == t]
+            if (title or "").strip() and title_matches(title, str(st.get("title") or ""))]
 
 
 def _measured(graph: dict, p: dict) -> dict:

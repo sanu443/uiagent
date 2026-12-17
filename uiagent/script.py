@@ -30,6 +30,9 @@ select, toggle, check/uncheck, expand, close, menu, context_menu, wait, expect.
 - `main(script)`: values from `params()`, a Backend from `backend_for()`, prints `::step` lines
   (`--json`: one JSON event per line); exit code 0 = passed, 1 = a step failed, 2 = no app.
 
+- `${env.DOCUMENTS}` in a step is that folder on the PC that runs it (`FOLDERS`); `warnings(script)`: a star in a name that
+  is no wildcard there.
+
 Helpers kept from hand-written Python Scripts (still listed and runnable in Studio):
 the `# uiagent-script:` header (`header`, `with_header`), `params` and `step`.
 
@@ -130,6 +133,12 @@ def _py_log():
 # ------------------------------------------------------------------ step lists
 
 PLACEHOLDER = re.compile(r"\$\{(\w+)\}")
+FOLDER = re.compile(r"\$\{env\.(\w+)\}")
+# The folders a Script can name without a Parameter, `${env.DOCUMENTS}`: no other variable, because a Script comes from
+# an agent or another PC, and the environment also holds tokens.
+KNOWN_FOLDERS = {"DOCUMENTS": "{FDD39AD0-238F-46AF-ADB4-6C85480369C7}", "DESKTOP": "{B4BFCC3A-DB2C-424C-B029-7FE99A87C641}",
+                 "DOWNLOADS": "{374DE290-123F-4565-9164-39C4925E467B}"}
+FOLDERS = (*KNOWN_FOLDERS, "USERPROFILE", "TEMP")
 ACTION_STEPS = ("click", "invoke", "set_value", "type", "keys", "select", "toggle", "check", "uncheck", "expand",
                 "close")
 STEPS = ACTION_STEPS + ("menu", "context_menu", "wait", "expect", "read")
@@ -162,6 +171,66 @@ def fill(obj, values: dict):
     if isinstance(obj, dict):
         return {k: fill(v, values) for k, v in obj.items()}
     return obj
+
+
+def _known_folder(name: str) -> str:
+    """Where Windows keeps the user's Documents, Desktop or Downloads (they can be moved, say into OneDrive)."""
+    import ctypes
+    from uuid import UUID
+    out, shell = ctypes.c_wchar_p(), ctypes.WinDLL("shell32")
+    shell.SHGetKnownFolderPath.argtypes = [ctypes.c_void_p, ctypes.c_ulong, ctypes.c_void_p, ctypes.c_void_p]
+    err = shell.SHGetKnownFolderPath(UUID(KNOWN_FOLDERS[name]).bytes_le, 0, None, ctypes.byref(out))
+    path = out.value
+    free = ctypes.WinDLL("ole32").CoTaskMemFree
+    free.argtypes = [ctypes.c_void_p]
+    free(ctypes.cast(out, ctypes.c_void_p))
+    if err or not path:
+        raise OSError(f"Windows does not say where the {name} folder is ({err & 0xFFFFFFFF:#x})")
+    return path
+
+
+def _with_folders(obj, braces: bool = False):
+    """`obj` with every `${env.FOLDER}` (`FOLDERS`) replaced by its path: the environment variable of that name, else
+    Windows' known folder. Any other name is left as it is (`_unknown_folders`). `braces`: for a `type` step, where a
+    path's `{` and `}` are doubled so that they are typed."""
+    def path(m) -> str:
+        name = m.group(1).upper()
+        if name not in FOLDERS:
+            return m.group(0)
+        p = os.environ.get(name) or (_known_folder(name) if name in KNOWN_FOLDERS else m.group(0))
+        return p.replace("{", "{{").replace("}", "}}") if braces else p
+    if isinstance(obj, str):
+        return FOLDER.sub(path, obj)
+    if isinstance(obj, list):
+        return [_with_folders(v, braces) for v in obj]
+    if isinstance(obj, dict):
+        return {k: _with_folders(v, braces and k == "value") for k, v in obj.items()}
+    return obj
+
+
+def _unknown_folders(obj) -> Optional[str]:
+    """Why a `${env.NAME}` in `obj` can't be filled in, or None."""
+    bad = sorted({m for m in FOLDER.findall(json.dumps(obj)) if m.upper() not in FOLDERS})
+    return (f"{', '.join('${env.' + b + '}' for b in bad)} is not a folder a Script can name: use one of "
+            f"{', '.join(FOLDERS)}, or a Parameter") if bad else None
+
+
+def warnings(script: dict) -> list:
+    """What is allowed in this Script and probably not meant, one line each; told when it is saved or shown."""
+    from .selector import SelectorError, literal_star
+    out = []
+    post = script.get("postcondition") or []
+    steps = [(f"step {i}", s) for i, s in enumerate(script.get("steps") or [], 1)]
+    for where, s in steps + [("postcondition", c) for c in ([post] if isinstance(post, dict) else post)]:
+        for sel in filter(None, (c.get("target") for c in [s, *(s.get("checks") or []), *(s.get("expect") or [])])):
+            try:
+                name = literal_star(str(sel))
+            except SelectorError:
+                continue
+            if name:
+                out.append(f'{where}: the `*` in "{name}" is part of the name, not a wildcard (it is one only in the quoted '
+                           'name of a window): use [name*="..."] for a part of a name')
+    return out
 
 
 def _conditions(step: dict) -> list:
@@ -209,6 +278,9 @@ def normalize(script: dict) -> dict:
     imported); one already saved goes through `opened`."""
     script = opened(script)
     _known_states(c for s in script["steps"] if s["do"] == "wait" for c in _conditions(s))
+    bad = _unknown_folders([script["steps"], script["postcondition"]])
+    if bad:
+        raise ValueError(bad)
     return script
 
 
@@ -401,7 +473,7 @@ def _text(v) -> str:
 
 
 def concrete(script: dict, values: Optional[dict] = None) -> list:
-    """The steps a run executes with `values` (postcondition last): placeholders filled (in a `type` step a value's
+    """The steps a run executes with `values` (postcondition last): folders and placeholders filled (in a `type` step a value's
     `{` and `}` doubled, so it is typed as text, never as key names), an `each` step once per ticked item, a check
     step with a value set to tick or untick."""
     script = opened(script)
@@ -410,6 +482,7 @@ def concrete(script: dict, values: Optional[dict] = None) -> list:
     for s in script["steps"] + _post_steps(script):
         each = s.get("each")
         items = [{**vals, each: x} for x in vals.get(each) or []] if each else [vals]
+        s = _with_folders(s, braces=s.get("do") == "type")
         for v in items:
             step = fill({k: x for k, x in s.items() if k != "each"}, v)
             if s.get("do") == "type" and "value" in s:      # a value is text, never key names: its braces doubled
@@ -543,6 +616,8 @@ def _await(runner, cond: dict, timeout: Optional[float]) -> None:
             return
         if b.now() >= end:
             want = cond.get("state", "exists") + "".join(f" with {k} {cond[k]!r}" for k in CHECK_KEYS if k in cond)
+            if not hits and found == "not found":
+                found += runner.missing(cond["target"], root)
             raise _Mismatch(f"{cond['target']} {want}", found, runner.report(before, root))
         runner._pause()
         root, hits = runner.look(cond["target"], end)
@@ -569,7 +644,8 @@ def _read(runner, step: dict) -> dict:
     the name, which is what a status text shows)."""
     node, root = runner.find(step["target"], step.get("timeout"))
     if node is None:
-        raise _Mismatch(f"{step['target']} exists (to read it)", "not found", runner.report(root, root))
+        raise _Mismatch(f"{step['target']} exists (to read it)", "not found" + runner.missing(step["target"], root),
+                        runner.report(root, root))
     what = step.get("what")
     have = getattr(node, what) if what else (node.value if node.value not in (None, "") else node.name)
     if node.password and what in (None, "value"):
@@ -619,6 +695,9 @@ def run(script: dict, values: Optional[dict], backend, *, timeout: float = 10.0,
         ev = {"type": "step", "index": i, "text": say(step), "ok": True}
         runner.busy = False
         try:
+            bad = _unknown_folders(step)
+            if bad:
+                raise _Mismatch(_expected(step), bad)
             if step.get("optional") and runner.find(step["target"], step.get("timeout"))[0] is None:
                 ev["skipped"] = True
             else:
