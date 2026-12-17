@@ -30,6 +30,7 @@ class Desktop:
         self.iconic, self.over, self.raisable = False, 0, True
         self.posted, self.shown, self.raised, self.refuse = [], [], [], ()
         self.t = 0.0
+        self.classes, self.at_item = {LABEL: "BUTTON"}, 0
 
     def root(self, hwnd):
         while hwnd in self.parents:
@@ -72,6 +73,16 @@ class Desktop:
     def centre(self, hwnd):
         l, t, r, b = self.rects[hwnd]
         return (r - l) // 2, (b - t) // 2, self.over or hwnd
+
+    def winforms_class(self, hwnd):
+        return self.classes.get(hwnd, "")
+
+    def pid_of(self, hwnd):
+        return 1 if hwnd != OTHER else 99
+
+    def item_point(self, x, y):
+        """The window at a point of the screen, and the point in that window's own coordinates."""
+        return self.at_item, x - 10, y - 10
 
     def post(self, hwnd, msg, wparam, lparam):
         if msg in self.refuse:
@@ -289,3 +300,65 @@ def test_the_agent_is_told_that_a_text_reading_like_a_command_may_be_clickable()
     from uiagent.mcp_server import INSTRUCTIONS, TOOLS
     for text in (INSTRUCTIONS, next(d for n, d, _ in TOOLS if n == "ui_act")):
         assert "Open ..." in text and "message:click" in text and "check what changed" in " ".join(text.split())
+
+
+# ------------------------------------------------------------------ pressing WinForms controls without holding UIA up
+DROP = 60                                        # an open drop-down of an app-drawn menu
+FORMS = {"framework": "WinForm", "patterns": ("invoke", "legacy"), "pid": 1}
+
+
+def test_a_winforms_button_is_pressed_by_message_so_that_a_dialog_it_opens_does_not_hold_uia_up(win, monkeypatch):
+    r = act(monkeypatch, role="button", **FORMS)
+    assert r["method"] == "bm_click" and win.posted == [(LABEL, 0xF5, 0, 0)] and win.pressed == []
+
+
+@pytest.mark.parametrize("why", ["other framework", "no window", "own drawing", "behind a dialog", "refused"])
+def test_any_other_button_is_invoked_as_before(win, monkeypatch, why):
+    attrs = dict(FORMS)
+    if why == "other framework":
+        attrs["framework"] = "Win32"
+    elif why == "no window":
+        attrs["hwnd"] = 0
+    elif why == "own drawing":
+        win.classes = {}
+    elif why == "behind a dialog":
+        win.disabled.add(FORM)
+    else:
+        win.refuse = (0xF5,)
+    assert act(monkeypatch, role="button", **attrs)["method"] == "invoke"
+    assert win.pressed == ["invoke"] and win.posted == []
+
+
+def test_a_winforms_button_whose_handler_blocks_the_app_is_busy(win, monkeypatch):
+    monkeypatch.setattr(A._uia, "not_answering", lambda pid, wait=0.0: [FORM])
+    r = act(monkeypatch, role="button", **FORMS)
+    assert r["method"] == "bm_click" + A.BUSY and len(win.posted) == 1 and win.pressed == []
+
+
+def test_a_scripts_click_on_a_winforms_button_is_the_same_press(win):
+    n = app(("window", "vFlash", {"hwnd": FORM}, [("button", "Go", {"hwnd": LABEL, **FORMS})]))
+    PywinautoBackend(1).act(n.children[0].children[0], "invoke")
+    assert win.posted == [(LABEL, 0xF5, 0, 0)] and win.pressed == []
+
+
+def test_an_item_of_an_open_winforms_menu_is_clicked_in_its_drop_down(win, monkeypatch):
+    win.at_item, win.classes[DROP], win.rects[DROP] = DROP, "drop-down", (0, 0, 200, 60)
+    r = act(monkeypatch, role="menuitem", name="Open...", hwnd=0, **{**FORMS, "framework": ""})      # as UIA has them
+    assert r["method"] == "message:menu_item" and win.pressed == []
+    at = 10 << 16 | 50
+    assert win.posted == [(DROP, 0x0200, 0, at), (DROP, DOWN, 1, at), (DROP, UP, 0, at)]
+
+
+@pytest.mark.parametrize("why", ["closed", "another program's window", "not inside it", "the form itself"])
+def test_a_menu_item_that_is_not_in_an_open_drop_down_is_invoked(win, monkeypatch, why):
+    win.at_item, win.classes[DROP], win.rects[DROP] = DROP, "drop-down", (0, 0, 200, 60)
+    if why == "closed":
+        win.at_item = 0
+    elif why == "another program's window":
+        win.at_item, win.classes[OTHER], win.rects[OTHER] = OTHER, "drop-down", (0, 0, 200, 60)
+    elif why == "not inside it":
+        win.rects[DROP] = (0, 0, 60, 60)
+    else:
+        win.classes[DROP] = "Window"                 # the menu is closed, the form lies where it was
+    assert act(monkeypatch, role="menuitem", name="Open...", hwnd=0, **FORMS)["method"] == "invoke"
+    assert win.pressed == ["invoke"] and win.posted == []

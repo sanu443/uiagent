@@ -1,6 +1,7 @@
 """A left click without the mouse: button down and up posted as window messages to a control's own window.
 
     click(node)  -> "message:click"
+    press(node)  -> "bm_click" | "message:menu_item" | None     # instead of UIA's Invoke, see below
 
 For a Disguised control: one the app reacts to although its accessibility entry offers no action, such as a WinForms
 Label with a click handler (vFlash's start page: "Open ..." is reported as plain text). `actions.click` tries this after
@@ -16,6 +17,13 @@ every accessibility action and before the mouse, when its caller allows it.
   the control is disabled): a posted message would.
 - The point is computed in the DPI context of the control's window, the one its own coordinates are in.
 
+`press` is for WinForms buttons and the items of an open WinForms menu, which do offer Invoke. Their Invoke returns only
+when the click's handler has ended, and until then UI Automation answers nobody about that process (no window of it, not
+even in another thread): a handler that opens a modal dialog makes the dialog unreadable until it is closed. The same press
+posted as a message leaves UI Automation free. A button gets `BM_CLICK`, which WinForms answers as Invoke does
+(`PerformClick`; covered and minimized windows too); a menu item a click at its place in its drop-down window. `None`: not
+such a control, or nothing was sent: use Invoke.
+
 Posted messages are fire-and-forget: that the app reacted shows only in what changed. Windows calls go through `Win32`
 so tests can fake them.
 """
@@ -26,6 +34,8 @@ import time
 from ctypes import wintypes
 from typing import Callable, Optional
 
+BM_CLICK = 0x00F5
+WM_MOUSEMOVE = 0x0200
 WM_LBUTTONDOWN = 0x0201
 WM_LBUTTONUP = 0x0202
 MK_LBUTTON = 1
@@ -158,6 +168,41 @@ class Win32:
         get.argtypes, enter.argtypes = [wintypes.HWND], [ctypes.c_void_p]
         return enter(get(hwnd)) or 0
 
+    def winforms_class(self, hwnd: int) -> str:
+        """What a WinForms window is: "BUTTON" in `WindowsForms10.BUTTON.app.0.…`, "Window" for a form or a control that draws
+        itself, "drop-down" for an open menu (its class style, the hexadecimal part, has CS_SAVEBITS); "" for any other
+        program's window."""
+        buf = ctypes.create_unicode_buffer(256)
+        self.u.GetClassNameW(hwnd, buf, 256)
+        parts = buf.value.split(".")
+        if len(parts) < 3 or not parts[0].startswith("WindowsForms"):
+            return ""
+        menu = parts[1] == "Window" and parts[2].isalnum() and int(parts[2], 16) & 0x0800
+        return "drop-down" if menu else parts[1]
+
+    def pid_of(self, hwnd: int) -> int:
+        pid = wintypes.DWORD()
+        self.u.GetWindowThreadProcessId(wintypes.HWND(hwnd), ctypes.byref(pid))
+        return pid.value
+
+    def item_point(self, x: int, y: int) -> tuple:
+        """(window, x, y): the window at a point of the screen, and that point in the window's own coordinates."""
+        p = wintypes.POINT(x, y)
+        hwnd = self.u.WindowFromPoint(p) or 0
+        if not hwnd:
+            return 0, 0, 0
+        try:
+            self.u.PhysicalToLogicalPointForPerMonitorDPI(wintypes.HWND(hwnd), ctypes.byref(p))
+        except AttributeError:                                           # Windows before 8.1
+            pass
+        before = self._dpi_context(hwnd)
+        try:
+            self.u.ScreenToClient(wintypes.HWND(hwnd), ctypes.byref(p))
+        finally:
+            if before:
+                self.u.SetThreadDpiAwarenessContext(ctypes.c_void_p(before))
+        return hwnd, p.x, p.y
+
     def post(self, hwnd: int, msg: int, wparam: int, lparam: int) -> bool:
         return bool(self.u.PostMessageW(hwnd, msg, wparam, lparam))
 
@@ -194,15 +239,49 @@ def click(node, win=None) -> str:
         x, y, there = win.centre(hwnd)
     if there != hwnd:
         raise ClickMessageError(f'it is covered by "{win.name(there)}"' if there else "it is not at its place on the screen")
-    at = (y & 0xFFFF) << 16 | (x & 0xFFFF)
-    if not win.post(hwnd, WM_LBUTTONDOWN, MK_LBUTTON, at):
+    if not _post_click(win, hwnd, x, y):
         raise ClickMessageError("Windows did not let the message through (an app running as administrator takes none "
                                 "from a normal program)")
-    if not win.post(hwnd, WM_LBUTTONUP, 0, at):
+    return "message:click"
+
+
+def press(node, win=None) -> Optional[str]:
+    """Press a WinForms button or menu item by message; the method used, or None when nothing was sent (use Invoke)."""
+    if node.role != "menuitem" and (node.role != "button" or node.framework != "WinForm"):
+        return None                             # the items of a MenuStrip name no framework: their window tells
+    win = win or Win32()
+    if node.role == "button":
+        hwnd = node.hwnd
+        if not hwnd or win.winforms_class(hwnd) != "BUTTON" or not win.enabled(win.root(hwnd) or hwnd):
+            return None                         # behind a dialog: UI Automation decides, as for any control
+        return "bm_click" if win.post(hwnd, BM_CLICK, 0, 0) else None
+    l, t, r, b = node.rect
+    if r <= l or b <= t:
+        return None
+    drop, x, y = win.item_point((l + r) // 2, (t + b) // 2)
+    if not drop or win.winforms_class(drop) != "drop-down" or win.pid_of(drop) != node.pid:
+        return None                             # its menu isn't open, or something lies over it
+    dl, dt, dr, db = win.rect(drop) or (0, 0, 0, 0)
+    if l < dl - SLACK or t < dt - SLACK or r > dr + SLACK or b > db + SLACK:
+        return None
+    win.post(drop, WM_MOUSEMOVE, 0, _at(x, y))          # the item under the mouse is the one a press goes to
+    return "message:menu_item" if _post_click(win, drop, x, y) else None
+
+
+def _at(x: int, y: int) -> int:
+    return (y & 0xFFFF) << 16 | (x & 0xFFFF)
+
+
+def _post_click(win, hwnd: int, x: int, y: int) -> bool:
+    """Button down and up at (x, y) of `hwnd`; False when nothing was sent. ActionError for half a click: no other way of
+    clicking may follow it."""
+    if not win.post(hwnd, WM_LBUTTONDOWN, MK_LBUTTON, _at(x, y)):
+        return False
+    if not win.post(hwnd, WM_LBUTTONUP, 0, _at(x, y)):
         from .actions import ActionError
         raise ActionError("the click was sent by half: the window took the button down but not the button up (it closed?); "
                           "look at the app before trying again")
-    return "message:click"
+    return True
 
 
 def _check_not_blocked(win, hwnd: int, root: int) -> None:

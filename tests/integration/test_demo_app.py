@@ -38,7 +38,7 @@ def test_no_input_form_flow_and_tree_verification(demo):
     assert r["method"].startswith("select_option")
     demo.act("check", "checkbox#createTests")
     r = demo.act("click", "button#add")
-    assert r["method"] == "invoke"
+    assert r["method"] == "bm_click"
     assert any(c.startswith("+") and "Alpha (Plugin, tests)" in c for c in r["changes"])
     v = demo.expect([{"target": "text#status", "name": "Added Alpha"},
                      {"target": "edit#projectName", "value": ""},
@@ -55,7 +55,7 @@ def test_native_menu_read_and_fire(demo):
     assert r["method"] == "native_menu:wm_command"
     assert demo.expect([{"target": "edit#projectName", "value": "FromMenu"}])["ok"]
     with pytest.raises(LookupError, match="disabled"):
-        demo.act("menu", None, "File > Disabled item")
+        demo.act("menu", None, "File > Disabled item", timeout=0.5)
     with pytest.raises(LookupError, match="available"):
         demo.act("menu", None, "File > Nope")
 
@@ -95,7 +95,7 @@ def test_errors_help_the_agent(demo):
         demo.resolve("button")
     assert "elements match" in str(e.value) and "selector:" in str(e.value)
     with pytest.raises(ActionError, match="disabled"):
-        demo.act("click", "button#add")
+        demo.act("click", "button#add", timeout=0.5)
 
 
 def test_no_input_policy_refuses_physical_input(demo):

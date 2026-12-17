@@ -170,6 +170,11 @@ def process_name(pid: int) -> str:
         _kernel32.CloseHandle(h)
 
 
+def window_enabled(hwnd: int) -> bool:
+    """Whether Windows has the window enabled: microseconds, where asking UI Automation means reading the app."""
+    return bool(_user32.IsWindowEnabled(wintypes.HWND(hwnd)))
+
+
 def window_text(hwnd: int) -> str:
     if not hwnd:
         return ""

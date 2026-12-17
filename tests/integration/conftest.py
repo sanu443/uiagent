@@ -1,6 +1,7 @@
 import ctypes
 import os
 import subprocess
+import sys
 import time
 import uuid
 from ctypes import wintypes
@@ -17,6 +18,15 @@ def cursor():
     p = wintypes.POINT()
     ctypes.windll.user32.GetCursorPos(ctypes.byref(p))
     return p.x, p.y
+
+
+def on_hidden_desktop(file: str, desktop: str) -> int:
+    """Run the tests of `file` (started as a program, with pytest's arguments) on the hidden desktop `desktop`."""
+    from uiagent import background as B
+    if B.name() != desktop or not B.hidden():
+        os.environ["UIAGENT_DESKTOP"] = desktop
+        return B.run(["run-py", file, *sys.argv[1:]], desktop=desktop)
+    return pytest.main([file, "-q", "-p", "no:cacheprovider", *sys.argv[1:]])
 
 
 @pytest.fixture
