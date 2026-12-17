@@ -27,7 +27,7 @@ from pathlib import Path
 from typing import Optional
 
 from .model import Node, stable_selector
-from .selector import Index
+from .selector import Index, SelectorError, select
 
 # Rows of data (tree/list items, cells) change between runs: not part of a screen's layout.
 DATA_ROLES = {"treeitem", "listitem", "dataitem", "row", "cell", "text", "titlebar", "image"}
@@ -113,11 +113,14 @@ class GuiMap:
         m = cls(app, path)
         if m.path.exists():
             try:
-                m.data = json.loads(m.path.read_text(encoding="utf-8"))
+                data = json.loads(m.path.read_text(encoding="utf-8"))
+                if isinstance(data, dict):
+                    m.data = data
             except (OSError, ValueError):
                 pass  # a broken map is rebuilt, never fatal
-        m.data.setdefault("screens", {})
-        m.data.setdefault("transitions", [])
+        screens, ways = m.data.get("screens"), m.data.get("transitions")
+        m.data["screens"] = {k: v for k, v in screens.items() if isinstance(v, dict)} if isinstance(screens, dict) else {}
+        m.data["transitions"] = ways if isinstance(ways, list) else []
         m.data.setdefault("menus", None)
         return m
 
@@ -136,6 +139,31 @@ class GuiMap:
         scr["controls"] = controls_of(window, root)
         scr["updated"] = time.strftime("%Y-%m-%dT%H:%M:%S")
         return name
+
+    def clickable(self, name: str) -> list:
+        """What proved clickable on a screen although the app's entry doesn't say so: [{selector, by}]."""
+        known = self.data["screens"].get(name, {}).get("clickable")
+        return [e for e in known if isinstance(e, dict) and isinstance(e.get("selector"), str)] if isinstance(known, list) else []
+
+    def record_clickable(self, name: str, selector: str, by: str = "message") -> None:
+        known = self.clickable(name)
+        if all(e["selector"] != selector for e in known):
+            known.append({"selector": selector, "by": by, "since": time.strftime("%Y-%m-%d")})
+        self.data["screens"].setdefault(name, {"seen": 0})["clickable"] = known     # record_screen replaces only `controls`
+
+    def mark_clickable(self, root: Node) -> None:
+        """Set `Node.clickable` on the controls of a snapshot that proved clickable on their screen. One whose selector
+        finds several controls now is left alone: which of them it was can't be told."""
+        if not any(self.clickable(name) for name in self.data["screens"]):
+            return
+        for w in toplevels(root):
+            for e in self.clickable(screen_name(w)):
+                try:
+                    found = [n for n in select(root, e["selector"]) if window_of(n) is w]
+                except SelectorError:
+                    continue
+                if len(found) == 1:
+                    found[0].clickable = True
 
     def record_transition(self, src: Optional[str], dst: str, step: dict, secs: float = 0.0) -> None:
         step = {k: v for k, v in step.items() if v is not None}
@@ -196,7 +224,7 @@ class GuiMap:
             how.setdefault(t["to"], t)
         for name in sorted(sc, key=lambda s: (not sc[s].get("main"), s.lower())):
             info = sc[name]
-            n = len(info.get("controls", []))
+            n = len(info.get("controls", [])) + len(self.clickable(name))
             if info.get("main"):
                 lines.append(f'screen "{name}" (main window, {n} controls)')
                 continue
@@ -215,10 +243,12 @@ class GuiMap:
             known = ", ".join(f'"{s}"' for s in self.data["screens"])
             raise LookupError(f"no screen {name!r} in the map. Known: {known or 'none'}")
         info = self.data["screens"].get(key, {})
-        out = [f'screen "{key}": {len(info.get("controls", []))} controls (selectors work with ui_act / ui_batch)']
+        proved = self.clickable(key)
+        out = [f'screen "{key}": {len(info.get("controls", [])) + len(proved)} controls (selectors work with ui_act / ui_batch)']
         for c in info.get("controls", []):
             out.append(f"  {c['selector']}" + (f"   = {c['is']}" if c.get("is") else "")
                        + (f"   [{', '.join(c['actions'])}]" if c.get("actions") else ""))
+        out += [f"  {e['selector']}   [click] {{clickable}}" for e in proved]
         return "\n".join(out)
 
 

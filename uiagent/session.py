@@ -219,6 +219,11 @@ class Session:
         if not root.children:
             raise TargetError(f"process {self.pid} has no windows (closed?)")
         self.refs.assign(root)
+        if self.map is not None:
+            try:
+                self.map.mark_clickable(root)
+            except Exception:  # noqa: BLE001 - the map only helps: a read never fails because of it
+                pass
         self.last = root
         return root
 
@@ -359,7 +364,7 @@ class Session:
             "path": " > ".join(a.line(with_ref=True) for a in reversed(anc)),
             "label": n.label or None,
             "actions": n.actions,
-            "states": n.states(),
+            "states": n.marks,
             "value": n.shown_value,
             "help": n.help or None,
             "class": n.cls,
@@ -585,6 +590,12 @@ class Session:
                 S.check_answering(self.pid)
             except NotAnswering:
                 busy = True
+        if after is not None and method == "message:click":
+            if _changed(before, after):
+                self._learn_clickable(node, sel)
+            else:
+                said[-1] = (f"message click sent, nothing changed: {said[-1]}. The control may not react to a click, or later: "
+                            "check, then try another way")
         if after is not None:
             opened = self._after_action(before, after, node, menu_hwnd, action, sel, value, time.time() - t_start)
             if opened:
@@ -622,6 +633,17 @@ class Session:
             self.map.save()
         except OSError:
             pass  # the map is an optimisation: never fail an action because of it
+
+    def _learn_clickable(self, node: Node, sel: str) -> None:
+        """A control the app never called clickable changed something when clicked by message: marked from now on."""
+        win = window_of(node)
+        if self.map is None or win is None:
+            return
+        try:
+            self.map.record_clickable(screen_name(win), sel)
+            self.map.save()
+        except Exception:  # noqa: BLE001 - the click worked: never fail it because of the map
+            pass
 
     def _after_action(self, before: Node, after: Node, node: Optional[Node], menu_hwnd: Optional[int],
                       action: str, sel: Optional[str], value, secs: float) -> dict:

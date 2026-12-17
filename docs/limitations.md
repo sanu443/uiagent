@@ -128,7 +128,9 @@ known cost or gap; **risk** = may misbehave, not proven either way. Evidence for
   - A minimized window is shown and a covered one brought to the front, without activation, because WinForms ignores the
     click otherwise. The window stays there. Under a window that is always on top the click is refused.
   - Refused behind a modal dialog (named in the error): a posted message would get through where a user's click can't.
-  - "ok" means it was sent. A plain caption takes it too and does nothing, so check what changed.
+  - "ok" means it was sent. A plain caption takes it too and does nothing; the reply then says "message click sent, nothing
+    changed". A control that changed something is marked `{clickable}` from then on ([gui-map.md](gui-map.md)). The mark is only as
+    good as that change: something else that changed at that moment marks it too, and nothing takes the mark away.
   - Left click only. An app running as administrator takes none from a normal uiagent (B2).
   - Only `ui_act` (and what runs through it, `ui_batch` and recipes) uses it. Script steps and Surveys don't.
   - Proven on the WinForms demo (`-StartPage`) on a hidden desktop. Not tested: vFlash, a locked session, and with this
@@ -278,7 +280,7 @@ returned **a shortened tree with no error** (2 of 13 elements); later reads came
 
 | # | Kind | Issue |
 |---|---|---|
-| M1 | limit | **Screens are keyed by window title.** Dialogs with dynamic titles ("Properties for Foo", "Untitled - Notepad", a file name in the caption) become a new screen for every title. `find_screen` then finds several matches and returns nothing, so `ui_goto` fails |
+| M1 | limit | **Screens are keyed by window title.** Dialogs with dynamic titles ("Properties for Foo", "Untitled - Notepad", a file name in the caption) become a new screen for every title. `find_screen` then finds several matches and returns nothing, so `ui_goto` fails. A `{clickable}` mark is kept per screen, so it is learned again under each title |
 | M2 | limit | **Only window-opening actions are edges.** Wizard pages (Next/Back in the same window), tabs, panes and views are not screens. A screen's `controls` are just whatever page was seen last |
 | M3 | limit | **Transitions have no preconditions.** An edge recorded while a tree item was selected, or a menu item was enabled, is replayed blindly by `goto`. It fails when the state differs (disabled item, nothing selected) |
 | M4 | limit | `goto` replays with the session's **current** policy. An edge learned through `keys` under `keyboard` policy fails under `no-input` |

@@ -80,7 +80,8 @@ Slow path: ui_snapshot -> ui_act -> ui_verify, one step at a time.
   menu use act(action="context_menu") instead.
 - A text that reads like a command ("Open ...", "New ...") may be clickable although the tree calls it plain text: try
   click on it and check what changed. The method message:click means a click posted to its window (no mouse): the app
-  never said the control is clickable, so "ok" only means it was sent.
+  never said the control is clickable, so "ok" only means it was sent. "message click sent, nothing changed": check, then
+  try another way. A text marked {clickable} in a snapshot or in ui_map did react to such a click before.
 - Targets are refs from the last snapshot (e.g. "e42", stable across snapshots) or
   selectors. Every snapshot line minus its [ref] is a valid selector:
   button "Finish" | edit[label="Project name"] | window "New" >> button "OK" |

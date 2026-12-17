@@ -37,7 +37,7 @@ def start(title, *options):
     proc = subprocess.Popen(["powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(DEMO),
                              "-Title", title, *(options or ("-StartPage",))])
     s = Session(learn=False)
-    s.proc = proc
+    s.proc, s.title = proc, title
     try:
         s.attach(window="^" + title + "$", timeout=40)
         s.hwnd = s.resolve(f'window "{title}"').hwnd           # a hidden desktop adds input indicator windows before it
@@ -165,8 +165,27 @@ def test_behind_a_modal_dialog_nothing_is_sent_and_the_dialog_is_named(page):
 def test_a_caption_takes_the_click_and_nothing_changes(page):
     before = user_state(page)
     r = page.act("click", "text#recent")
-    assert r["method"] == "message:click" and r["changes"][0].startswith("no visible change in the UI tree after watching it for ")
+    assert r["method"] == "message:click" and r["changes"][0].startswith("message click sent, nothing changed")
+    assert "after watching it for 2." in r["changes"][0]
     assert user_state(page) == before
+
+
+def test_what_proved_clickable_is_marked_also_in_a_new_session_and_the_caption_is_not(page, monkeypatch, tmp_path):
+    monkeypatch.setenv("UIAGENT_MAP_DIR", str(tmp_path))
+    first, title = Session(learn=True), page.title
+    first.attach(pid=page.pid)
+    assert "{clickable}" not in first.snapshot()
+    first.act("click", "text#recent")
+    r = first.act("click", OPEN)
+    assert r["method"] == "message:click" and any("Opened 1" in c for c in r["changes"]), r
+    again = Session(learn=True)
+    again.attach(pid=page.pid)
+    marked = [x.strip() for x in again.snapshot().splitlines() if "{clickable}" in x]
+    print(marked, again.gui_map(title), sep="\n")
+    assert len(marked) == 1 and marked[0].endswith('text "Open ..." #openProject {clickable}')
+    assert again.gui_map(title).count("{clickable}") == 1
+    r = again.act("click", marked[0].split("] ", 1)[1], expect=[{"target": STATUS, "name": "Opened 2"}])
+    assert r["ok"] and again.resolve(OPEN).role == "text"
 
 
 def test_an_item_of_a_menu_bar_the_app_draws_itself(page):

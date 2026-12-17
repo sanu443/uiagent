@@ -1547,7 +1547,8 @@ Lists top-level windows: process, pid, title. Use it first to find the app's tit
 
 ### `snapshot --window REGEX [--interactive] [--root SEL]`
 Prints the app's UI tree as an outline, one control per line:
-`[e12] button "Connect" #btnConnect {disabled}`. Each line without its `[ref]` is a valid selector.
+`[e12] button "Connect" #btnConnect {disabled}`. Each line without its `[ref]` is a valid selector;
+the `{...}` states copied with it are ignored. `{clickable}`: a plain text that reacted to a click before (`call ui_act`).
 `--interactive` keeps only controls you can act on. Read-only, never changes the app.
 
 ### `tree --window REGEX [--watch]`
@@ -1911,6 +1912,8 @@ call ui_act --action ACTION [--target TARGET] [--value TEXT] [--expect JSON] [--
   With `--expect` the reply comes when the checks hold (5 s at most), and the report shows the app at that moment.
   A text that reads like a command ("Open ...", "New ...") may be clickable although the tree calls it plain text: try `click` on
   it and check what changed. The method `message:click` means the click was posted to the control's window, without the mouse.
+  "message click sent, nothing changed" (with the time watched): the control may not react to clicks; check, then try another way.
+  One that did change something is remembered for this app and shown as `{clickable}` in later snapshots and in `ui_map`.
   uiagent.exe call ui_act --action menu --value "File > New"
   uiagent.exe call ui_act --action click --target e12 --no-changes
 call ui_menu [--path PATH] [--window TITLE]
@@ -1939,7 +1942,7 @@ call ui_recipe_run --recipe FILE [--params JSON] [--[no-]stop-on-error]
   Replay a recipe in the attached app.
   uiagent.exe call ui_recipe_run --recipe new-tab.recipe.json
 call ui_map [--screen NAME]
-  The app's screens as earlier runs saw them; `menus`: the menu tree.
+  The app's screens as earlier runs saw them, with the texts that proved `{clickable}`; `menus`: the menu tree.
   uiagent.exe call ui_map --screen menus
 call ui_explore [--dialogs] [--limit N] [--include REGEX]
   Read the menu tree into that map; --dialogs also opens and cancels dialogs.
