@@ -49,6 +49,13 @@ def test_an_app_open_on_the_users_desktop_is_a_question_naming_the_flags(desks):
     assert "--use-open" in str(e.value) and "--new-instance" in str(e.value)
 
 
+def test_the_question_names_the_users_copy_when_other_desktops_have_one_too(desks):
+    desks.add("another-hidden-one", pid=9)
+    desks.add("Default")
+    with pytest.raises(B.AlreadyOpen, match=r"open on your desktop \(notepad\+\+\.exe, pid 10\)"):
+        B.check_open(NPP)
+
+
 def test_no_question_when_the_app_is_closed_or_already_in_the_background(desks):
     desks.add("Default", process="explorer.exe")
     B.check_open(NPP)

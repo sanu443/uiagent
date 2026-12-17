@@ -13,7 +13,7 @@ from pathlib import Path
 import pytest
 
 from .box import NOTEPAD_PP
-from .checks import eclipse_new_project, eclipse_project_on_disk, npp_new_tab_with_text, user_files
+from .checks import eclipse_new_project, eclipse_project_on_disk, eclipse_state, npp_new_tab_with_text, settled, user_files
 
 SCRIPTS = Path(__file__).resolve().parent / "scripts"
 NPP = "notepad-plus-plus"
@@ -36,11 +36,11 @@ class Ran:
     result: dict
 
 
-def run_test(box, app, script, params=None, ok=0):
+def run_test(box, app, script, params=None, ok=0, new_instance=True):
     """`test APP/SCRIPT` of the Box's workspace run by the engine (`POST /api/runs`: start, new_instance, background), with
-    a log in the Box; asserts its exit code `ok`."""
+    a log in the Box; asserts its exit code `ok`. `new_instance=False`: in the copy already open on the Box's desktop."""
     log = box.logs / f"{script}-{uuid.uuid4().hex[:4]}.jsonl"
-    ran = box.api.run_file("test", f"{app}/{script}", start=True, new_instance=True, background=True, log=str(log),
+    ran = box.api.run_file("test", f"{app}/{script}", start=True, new_instance=new_instance, background=True, log=str(log),
                            params=params or {})
     out = "\n".join(e["text"] for e in ran.of("line"))
     assert ran.done["code"] == ok, f"code {ran.done['code']}, wanted {ok}:\n{out}"
@@ -66,16 +66,22 @@ def test_notepad_pp_new_tab_then_text(box, untouched, text):
         npp_new_tab_with_text(w, text)
 
 
-@pytest.mark.parametrize("name", ["BbAlpha", "BbBeta"])
-def test_eclipse_new_project_in_its_workspace(box, untouched, name):
-    name = f"{name}{uuid.uuid4().hex[:4]}"
+def test_eclipse_new_project_in_its_workspace_and_again_in_the_same_eclipse(box, untouched):
+    """Two runs, one Eclipse: the first starts it, the second works in the open one. The Script's postcondition for the
+    next run: it leaves the UI as it found it but for the project (the same windows, no dialog, the same tabs)."""
     ws = box.eclipse_app()
     box.add_script("eclipse", "new-project", SCRIPTS / "eclipse" / "new-project" / "script.json")
-    with box.witness(process="eclipse.exe", wait=300, name="eclipse") as w:
-        r = run_test(box, "eclipse", "new-project", {"name": name})
-        assert "::done PASSED" in r.out and r.steps and all(e["ok"] for e in r.steps)
-        eclipse_new_project(w, ws, name)
-    eclipse_project_on_disk(ws, name)
+    left = []
+    for prefix in ("BbAlpha", "BbBeta"):
+        name = f"{prefix}{uuid.uuid4().hex[:4]}"
+        with box.witness(process="eclipse.exe", wait=300, name=prefix) as w:
+            r = run_test(box, "eclipse", "new-project", {"name": name}, new_instance=not left)
+            assert "::done PASSED" in r.out and r.steps and all(e["ok"] for e in r.steps)
+            eclipse_new_project(w, ws, name)
+        eclipse_project_on_disk(ws, name)
+        left.append((settled(box, eclipse_state, process="eclipse.exe"), [x["pid"] for x in box.background()]))
+    assert left[0] == left[1], "the second run left another UI, or another Eclipse"
+    assert "Project Explorer" in left[0][0]["tabs"] and "Welcome" not in left[0][0]["tabs"], left[0]
 
 
 @pytest.mark.parametrize("script, step", [("wrong-selector", "Type x7 (wrong selector)"),

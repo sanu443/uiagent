@@ -428,9 +428,10 @@ def choose(app: dict, use_open: bool = False) -> str:
 
 
 def open_elsewhere(app: dict, found: dict, how: str = "in the background") -> str:
-    """The already-open fact every caller gives (`check_open`, a background file run, an Exploration): the first desktop
-    of `found` (`open_on`), the process and its pid."""
-    d, w = next(iter(found.items()))
+    """The already-open fact every caller gives (`check_open`, a background file run, an Exploration): the desktop of
+    `found` (`open_on`), the process and its pid. The user's own copy is the one to say when it is among them."""
+    d = USER_DESKTOP if USER_DESKTOP in found else next(iter(found))
+    w = found[d]
     where = "your desktop" if d == USER_DESKTOP else f"the desktop {d!r}"
     return f"{app.get('name') or w['process']} is already open on {where} ({w['process']}, pid {w['pid']}), so it " \
            f"was not started {how}"

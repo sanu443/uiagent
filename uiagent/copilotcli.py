@@ -124,6 +124,8 @@ def _sha256(path: Path) -> str:
     return h.hexdigest()
 
 
+VERSION_KEPT = 300.0                    # seconds a version read from the program is believed (a launcher may start a newer copy)
+_versions: dict = {}                    # path -> (size, mtime, when it was read, version) of a program asked for its version
 _checked: dict = {}                     # path -> (size, mtime) of an exe whose hash matched in this process
 
 
@@ -177,15 +179,22 @@ def find(settings: Optional[dict] = None) -> Cli:
 
 
 def version_of(cli: Cli) -> Optional[str]:
-    """`copilot --version`, read from the program (uiagent's copy: the pinned version, without starting it)."""
+    """`copilot --version`, read from the program (uiagent's copy: the pinned version, without starting it). Kept for
+    `VERSION_KEPT` while its file is the same: every `GET /api/state` asks, and a start costs about 0.5 s."""
     if cli.version:
         return cli.version
     try:
+        st = os.stat(cli.path)
+        kept = _versions.get(cli.path)
+        if kept and kept[:2] == (st.st_size, st.st_mtime_ns) and time.monotonic() - kept[2] < VERSION_KEPT:
+            return kept[3]
         p = subprocess.run([cli.path, "--version"], capture_output=True, text=True, encoding="utf-8", errors="replace",
                            timeout=60, env=cli.environ(), creationflags=NO_WINDOW)
     except (OSError, subprocess.SubprocessError):
         return None
     m = re.search(r"\d+\.\d+\.\d+[^\s.,;]*", p.stdout + p.stderr)
+    if m:
+        _versions[cli.path] = (st.st_size, st.st_mtime_ns, time.monotonic(), m.group(0))
     return m.group(0) if m else None
 
 

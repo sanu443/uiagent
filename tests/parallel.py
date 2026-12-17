@@ -81,6 +81,7 @@ class Worker:
         d["seconds"] = round(d["seconds"] + report.duration, 2)
         if report.failed or report.skipped and d["outcome"] == "passed":
             d["outcome"] = report.outcome
+        d["ended"] = report.when == "teardown"      # a test whose process died has no teardown: it did not pass
         self.save()
 
     def pytest_sessionfinish(self):
@@ -103,7 +104,8 @@ def problems(workers: list, codes: list) -> list:
                 said.append(f"ran twice: {t}")
             done[t] = d
     said += [f"FAILED {t}" for t, d in done.items() if d["outcome"] == "failed"]
-    said += [f"no outcome: {t}" for t in sorted(set().union(*collected) - set(done))]
+    ended = {t for t, d in done.items() if d.get("ended")}
+    said += [f"no outcome: {t}" for t in sorted(set().union(*collected) - ended)]
     said += [f"worker {n} ended with exit code {c}" for n, c in enumerate(codes) if c not in (0, 1, 5)]     # 5: it got no test
     if not said and any(c == 1 for c in codes):
         said.append(f"a worker failed: exit codes {codes}")

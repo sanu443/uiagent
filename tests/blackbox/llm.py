@@ -477,15 +477,19 @@ def param_of(box, app, sid, wanted) -> str:
     return names[0]
 
 
-def runs_twice(box, app, sid, wanted, values, judge, deadline, process):
+def runs_twice(box, app, sid, wanted, values, judge, deadline, process, same_app=False):
     """Close the apps of the Box's desktop, then run the published Script (`POST .../run`, `published`) with each value,
     the app started anew in the background each time, while a Witness watches it; `judge(w, value)` decides with the
-    witness checks, never the run's own "passed"."""
+    witness checks, never the run's own "passed". `same_app`: only the first run starts it, the others work in the open
+    one (a Script known to leave the UI as the next run needs it: the suite's own, not whatever an LLM wrote)."""
     param = param_of(box, app, sid, wanted)
-    for value in values:
-        box.discard_apps()
+    for n, value in enumerate(values):
+        fresh = n == 0 or not same_app
+        if fresh:
+            box.discard_apps()
         with box.witness(process=process, wait=300, name=f"run-{value}") as w:
-            ran = box.api.run_script(app, sid, published=True, values={param: value}, new_instance=True, confirm=True)
+            ran = box.api.run_script(app, sid, published=True, values={param: value}, new_instance=fresh,
+                                     confirm=True)
             assert ran.done.get("ok"), f"the run of {value!r} failed: {ran.events[-6:]}"
             judge(w, value)
     box.discard_apps()

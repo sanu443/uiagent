@@ -107,7 +107,7 @@ def test_an_llm_plays_the_user_for_eclipse(tries, sides, untouched):
             eclipse_new_project(w, ws, name, seconds=300)
             eclipse_project_on_disk(ws, name)
         names = [f"LlmRun{uuid.uuid4().hex[:4]}", f"LlmRun{uuid.uuid4().hex[:4]}"]
-        llm.runs_twice(box, app, sid, "name", names, judge, deadline, "eclipse.exe")
+        llm.runs_twice(box, app, sid, "name", names, judge, deadline, "eclipse.exe", same_app=sides.provider == "fake")
     tries(body, minutes=60)
 
 

@@ -30,7 +30,7 @@ environment, see below); never `shutil.which("copilot")` and never `{**os.enviro
 
 A path given in 1 or 2 that does not exist is an error, not a reason to try the next. Nothing found: `Missing`, whose text
 names `provider install copilot`, `--from` with the pinned URL, and `UIAGENT_COPILOT`. `provider status` shows the source,
-path and version (`copilot --version`, except for uiagent's copy, whose version is the pinned one); a command that needs
+path and version (`copilot --version`, kept 5 minutes while the file is the same, since every `GET /api/state` shows it; except for uiagent's copy, whose version is the pinned one); a command that needs
 Copilot (a chat, `provider models`, `login`, `token`, `status --deep`) fails with that text, exit 1.
 
 ## uiagent's copy

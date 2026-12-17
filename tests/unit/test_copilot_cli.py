@@ -156,6 +156,22 @@ def test_status_names_the_program_its_source_and_version(pc, monkeypatch):
     assert st["source"] == "UIAGENT_COPILOT" and st["version"] == "1.2.3"
 
 
+def test_the_version_is_read_once_until_the_program_changes(pc, monkeypatch):
+    """Every `GET /api/state` (each command, the page) shows it: starting `copilot --version` each time cost 0.5 s."""
+    exe = on_path(pc / "bin")
+    monkeypatch.setenv("PATH", str(exe.parent))
+    starts = []
+    real = C.subprocess.run
+    monkeypatch.setattr(C.subprocess, "run", lambda *a, **kw: starts.append(a) or real(*a, **kw))
+    first = C.status()["version"]
+    assert first and C.status()["version"] == first and len(starts) == 1
+    exe.write_text(exe.read_text(encoding="utf-8").replace(first, "9.8.76"), encoding="utf-8")
+    assert C.status()["version"] == "9.8.76" and len(starts) == 2
+    now = C.time.monotonic()
+    monkeypatch.setattr(C.time, "monotonic", lambda: now + C.VERSION_KEPT + 1)      # a launcher of a copy upgraded elsewhere
+    assert C.status()["version"] == "9.8.76" and len(starts) == 3
+
+
 def test_it_runs_with_its_own_config_folders_and_never_updates_itself(pc):
     env = C.install(zip_of(pc)).env
     assert env["COPILOT_HOME"] == str(pc / "studio" / "copilot" / "home")

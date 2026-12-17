@@ -3,6 +3,7 @@ run, whoever made the Script (test_scripts.py's own, and an LLM's in the LLM gro
 own "passed". Guide: docs/blackbox-tests.md ("Witness checks"). Never imports uiagent."""
 import hashlib
 import os
+import time
 from pathlib import Path
 
 from .box import find, walk
@@ -78,6 +79,24 @@ def eclipse_new_project(w, workspace: Path, name: str, seconds=60) -> list:
         ("the window 'New Project'", eclipse_wizard),
         (f"the project {name!r} in the Project Explorer, the wizard closed", lambda x: eclipse_project_shown(x, name))],
         seconds)
+
+
+def eclipse_state(line) -> dict:
+    """What the next run finds: the windows (a dialog left open is one more) and the open tabs, views and editors."""
+    return {"windows": sorted(e["name"] for e in walk(line["windows"]) if e["role"] == "window"),
+            "tabs": sorted(e["name"] for e in find(line, role="tabitem"))}
+
+
+def settled(box, state, seconds=30, **app) -> dict:
+    """`state(tree)` of an app of the Box (`process` or `pid`), once two reads half a second apart agree."""
+    end, last = time.monotonic() + seconds, None
+    while True:
+        now = state(box.api.post("/api/read/tree", {**app, "background": True}))
+        if now == last:
+            return now
+        assert time.monotonic() < end, f"the UI does not come to rest: {last} / {now}"
+        last = now
+        time.sleep(0.5)
 
 
 def eclipse_project_on_disk(workspace: Path, name: str):
