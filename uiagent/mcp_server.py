@@ -38,6 +38,9 @@ Fast path (fewest model turns):
 3. ui_batch runs several steps in one call (fill a form, click OK, check the result).
 4. Every ui_act / ui_batch reply already says what changed, and lists the controls of
    any window it opened ("opened"). Do not take a new snapshot just to see the result.
+   The reply comes at the first visible change; more may follow, so give ui_act an "expect" for a result you rely on.
+   "no visible change ... after watching it for N s": the app may still be working. Look or wait (ui_wait, ui_verify)
+   before you repeat the action: pressing again could do it twice.
    On a big app, ui_act(changes=false) skips that report (and the reads it costs) for a step
    whose result you don't need; on a ref from your last snapshot it then reads only that control.
 The map learns by itself: each window an action opens is recorded for the next run.
@@ -162,6 +165,8 @@ TOOLS = [
                "(method message:click: sent to its window without the mouse). "
                "A disabled target or menu item is waited for within timeout (default 5 s), then refused with nothing sent; a missing "
                "menu item fails at once. "
+               "The reply comes at the first visible change, or after about 2 s with how long it watched; with expect, when the "
+               "checks hold. When nothing changed, check or wait before repeating the action: it was sent. "
                "changes=false: no change report and no 'opened' (saves reading the whole app, twice on a ref from your "
                "last snapshot); use it for steps whose result you don't need to see, or check with expect.",
      _schema({"action": {"type": "string", "enum": sorted(ACTIONS)}, "target": S, "value": S,

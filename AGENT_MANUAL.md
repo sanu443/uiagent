@@ -110,7 +110,9 @@ a **selector** such as `window "Find" >> button "Count"` in Scripts, because ref
 | keystrokes posted to the control's window (`wm_char`, ...) | `type` and `keys`: editors, grid cells, file dialogs that ignore a set value |
 | the real keyboard or mouse | only when the input policy was raised to `keyboard` or `mouse`; never in the background |
 
-After the action it reads the tree again and prints the difference: `+` appeared, `-` is gone, `~` changed.
+After the action it reads the tree until something visible changed, and prints the difference: `+` appeared, `-` is gone, `~` changed.
+When nothing changed for 2 s it says so, with the time it watched. The first change may not be the last one: give an `expect` for a
+result you rely on.
 
 **Three words that are easily mixed up:**
 
@@ -1904,6 +1906,9 @@ call ui_act --action ACTION [--target TARGET] [--value TEXT] [--expect JSON] [--
   on a ref from the last snapshot only that control is read. For steps whose result you don't need to see on a big app.
   A disabled control or native menu item is waited for, up to `--timeout` (5 s): no `ui_wait` is needed before it. Then the error says
   "still disabled" and nothing was sent. A menu item that doesn't exist fails at once with the items there are.
+  The reply comes at the first visible change, so a dialog that opens after 1.5 s is in it. "no visible change ... after watching
+  it for N s" (2 s at least) means: sent, and nothing to see yet. Check or wait (`ui_wait`, `ui_verify`) before you repeat the action.
+  With `--expect` the reply comes when the checks hold (5 s at most), and the report shows the app at that moment.
   A text that reads like a command ("Open ...", "New ...") may be clickable although the tree calls it plain text: try `click` on
   it and check what changed. The method `message:click` means the click was posted to the control's window, without the mouse.
   uiagent.exe call ui_act --action menu --value "File > New"
@@ -3214,7 +3219,7 @@ one.
 | tree is empty or `access denied` reading the app | The app runs elevated (as administrator) and uiagent does not. Run uiagent at the same level, or report it |
 | `... does not answer: its window ... handled no message` | The app hangs or is busy. Wait and read again (a Script step waits until its `timeout`). When it stays so on the hidden desktop, where the user can't reach it: `POST /api/background/close {pids: [PID], force: true}` (`background close PID --force`) ends it; tell the user that its unsaved work is lost. Never force-close an app that may be writing to a device (a flash half-written can break the ECU): ask the user. An app on the user's desktop is theirs: tell them, don't close it |
 | `busy: true` after an action | The action was sent and the app works on it. Don't send it again; wait for the app to answer (RULES 7) |
-| `ui_act` says ok but nothing changed | The control ignores the UIA pattern. Try `type` (posted keystrokes); with permission `ui_policy keyboard` |
+| `ui_act` says ok but nothing changed | The app may be slower than the 2 s watched: `ui_wait` for what should come, before you repeat the action. Else the control ignores the UIA pattern. Try `type` (posted keystrokes); with permission `ui_policy keyboard` |
 | `session 'default' ended: ...` or `no session 'default'` | Its app closed, it was unused too long, or nothing was attached: `call ui_attach` again |
 | `PolicyRefused` | The action needs a higher input policy than `UIAGENT_MAX_POLICY` allows on this PC, or that variable has a value nobody knows (the message says which) |
 | step times out on a slow operation | `--timeout` higher; report the time the app really needed |

@@ -153,6 +153,15 @@ known cost or gap; **risk** = may misbehave, not proven either way. Evidence for
 - **A disabled control or menu item is waited for** by `ui_act`, within its `timeout` (5 s unless given), so a call on one that never
   becomes enabled fails after that time, not at once ("was found but is still disabled after N s"). A missing native menu item still
   fails at once. A disabled item of a right-click menu does too.
+- **The change report is the first visible change, not the last** (`Session._watch`, 2026-12-17). `ui_act` answers when the tree
+  first differs, so it can miss what follows (a status text first, the dialog a second later), and anything else that
+  changes meanwhile (a clock, a progress bar) ends the watch too. For a certain result give an `expect`.
+  - "no visible change ... after watching it for N s" is not proof either: an app slower than 2 s (A19) changes later. Such
+    an action now takes 2 s longer than one that changes something; `changes: false` skips it.
+  - Notepad++ on a hidden desktop, median of 5, before and after: open Find 0.69 → 0.44 s, new tab 0.58 → 0.32 s, open Find
+    with an `expect` 0.91 → 0.42 s, Select All (nothing visible) 0.59 → 2.45 s. The Save As dialog takes as long as it takes to open
+    (1.5 → 1.4 s). Every dialog was complete in the first read that showed it.
+  - Steps inside a `ui_batch` or a recipe still pause 0.3 s each; only the batch's combined report watches.
 - **A write can be lost while the app swaps a control** (Notepad, 2026-12-16: for about 0.5 s after a new tab the
   tree still shows the old tab's editor). After a Script's `set_value` with a non-empty value, the Runner reads the
   control back once (one more read of the app per such step; not for a file dialog's name, already read back) and, while it is empty, finds it again and writes

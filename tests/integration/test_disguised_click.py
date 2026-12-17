@@ -165,7 +165,7 @@ def test_behind_a_modal_dialog_nothing_is_sent_and_the_dialog_is_named(page):
 def test_a_caption_takes_the_click_and_nothing_changes(page):
     before = user_state(page)
     r = page.act("click", "text#recent")
-    assert r["method"] == "message:click" and r["changes"] == ["no visible change in the UI tree"]
+    assert r["method"] == "message:click" and r["changes"][0].startswith("no visible change in the UI tree after watching it for ")
     assert user_state(page) == before
 
 

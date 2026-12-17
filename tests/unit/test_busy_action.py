@@ -35,6 +35,7 @@ class BlockingApp:
         tree = app(("window", "Flash", {"hwnd": 1}, [("button", "Start", {"patterns": ("invoke",)})]))
         monkeypatch.setattr(A, "W", lambda n: Wrapper())
         monkeypatch.setattr(A, "settle", lambda s: None)
+        monkeypatch.setattr(SM, "WATCH_SECONDS", 0)
         monkeypatch.setattr(SM.S, "app_root", lambda pid: tree)
         monkeypatch.setattr(SM.S, "check_answering", answering)
         monkeypatch.setattr(SM, "AFTER_READ_SECONDS", 0.3)
@@ -59,7 +60,7 @@ def test_a_click_that_blocks_the_app_is_sent_and_says_busy(monkeypatch):
 
 
 def test_a_check_after_a_click_that_blocks_the_app_does_not_fail_the_click(monkeypatch):
-    BlockingApp(monkeypatch)
+    BlockingApp(monkeypatch, block=9)                    # longer than the check waits for an answer
     r = session().act("click", 'button "Start"', expect=[{"target": 'button "Start"'}], timeout=1)
     assert r["ok"] is True and r["busy"] is True and r["verify"]["busy"] is True
 

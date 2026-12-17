@@ -21,6 +21,7 @@ class App:
         monkeypatch.setattr(SM.S, "refresh", self.refresh)
         monkeypatch.setattr(A, "click", lambda n, **kw: self.clicked.append(n.runtime_id) or "invoke")
         monkeypatch.setattr(A, "settle", lambda s: None)
+        monkeypatch.setattr(SM, "WATCH_SECONDS", 0)
         self.clicked = []
 
     def app_root(self, pid):
@@ -70,7 +71,7 @@ def test_an_action_without_a_change_report_reads_the_app_once(monkeypatch):
 def test_the_change_report_is_still_there_by_default(monkeypatch):
     app = App(monkeypatch, main_window())
     r = session().act("click", 'button "Save"')
-    assert r["changes"] == ["no visible change in the UI tree"] and app.whole == 2
+    assert r["changes"] == ["no visible change in the UI tree after watching it for 0.0 s"] and app.whole == 2
 
 
 def test_a_ref_is_read_alone_and_is_the_element_a_whole_read_finds(monkeypatch):
