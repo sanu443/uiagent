@@ -93,7 +93,7 @@ def test_a_ref_read_alone_answers_with_its_state_now(monkeypatch):
     ref = s.resolve('button "Open"').ref
     app.now.children[0].children[1].enabled = False
     with pytest.raises(A.ActionError, match="disabled"):
-        s.act("click", ref, changes=False)
+        s.act("click", ref, changes=False, timeout=0.3)
     assert app.clicked == []
 
 

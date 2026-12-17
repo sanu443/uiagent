@@ -32,6 +32,13 @@ class PolicyRefused(ActionError, PermissionError):
     """The input policy (or this PC's cap) refused the action before anything touched the app."""
 
 
+def still_disabled(what: str, seconds: float) -> str:
+    """The error for a control or menu item that was there but stayed disabled for as long as it was waited for; the same
+    words for `ui_act` and a Script step."""
+    return (f"{what} was found but is still disabled after {seconds:.1f} s; nothing was sent. Do first what enables it in "
+            "the app, or give it more time (timeout)")
+
+
 def policy_name(value) -> str:
     """The input policy `value` names, as it is shown: any case, and `headless` (the old name) for `no-input`. Every reader
     of a policy goes through here. PolicyRefused when nobody knows it."""

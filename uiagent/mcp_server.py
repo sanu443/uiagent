@@ -160,6 +160,8 @@ TOOLS = [
                "physical mouse input, refused under no-input; for a right-click menu use context_menu. "
                "A text that reads like a command (\"Open ...\") may be clickable: try click on it and check what changed "
                "(method message:click: sent to its window without the mouse). "
+               "A disabled target or menu item is waited for within timeout (default 5 s), then refused with nothing sent; a missing "
+               "menu item fails at once. "
                "changes=false: no change report and no 'opened' (saves reading the whole app, twice on a ref from your "
                "last snapshot); use it for steps whose result you don't need to see, or check with expect.",
      _schema({"action": {"type": "string", "enum": sorted(ACTIONS)}, "target": S, "value": S,
