@@ -388,18 +388,50 @@ def starts_apart(a: dict) -> bool:
     return not uses_project and isinstance(prof.get("new_instance"), list) and bool(prof["new_instance"])
 
 
+CLOSE_WAIT = 20.0           # seconds an app gets to end after it was asked to close
+CLOSE_POLL = 0.05           # between two looks at the processes (a look takes about 10 ms)
+
+
+def _running_here(proc: str) -> set:
+    """The pids of program `proc` that a restart on this desktop waits for: not a copy whose windows are on another
+    desktop (nor the helpers it started), nor another signed-in user's."""
+    shown = {}
+    for w in B.windows():
+        shown.setdefault(w["pid"], set()).add(w["desktop"])
+    here = {pid for pid, desktops in shown.items() if B.here() in desktops}
+    away = set(shown) - here
+    return {pid for pid, parent, exe in B.processes() if exe.lower() == proc.lower()
+            and (pid in here or (pid not in away and parent not in away and B.same_session(pid)))}
+
+
+def _close(a: dict, proc: str) -> None:
+    """Ask the app to close, as a click on X does (never by force), and return once its processes have ended;
+    RuntimeError when one still runs after `CLOSE_WAIT`. Not with `taskkill`: on a desktop of our own it said SUCCESS and
+    closed none of three apps (2026-12-17), and it doesn't choose between copies on several desktops."""
+    old = _running_here(proc)
+    ask = B.ask_to_close(old)
+    end = time.monotonic() + CLOSE_WAIT
+    while old & {pid for pid, _, exe in B.processes() if exe.lower() == proc.lower()}:
+        if time.monotonic() >= end:
+            raise RuntimeError(f"{a.get('name') or proc} is still open {CLOSE_WAIT:g} s after it was asked to close, and "
+                               "may be asking something (about unsaved work?): nothing was started. Answer it or close "
+                               "it yourself, then run again")
+        time.sleep(CLOSE_POLL)
+        ask()
+
+
 def restart(a: dict, project: dict, new_instance: bool = False) -> None:
     """Close the app and start it on the Project (the fallback, after the user accepted losing unsaved work): with
     the profile's start command, else the Project path as the only argument. On the hidden desktop an app that the user
-    has open too raises `background.AlreadyOpen` unless `new_instance`, before anything is closed."""
+    has open too raises `background.AlreadyOpen` unless `new_instance`, before anything is closed. On the user's desktop
+    the app starts as soon as the old one has ended; one that stays open is a RuntimeError and nothing starts (`_close`)."""
     proc, exe = a.get("process") or "", a.get("exe") or ""
     if B.hidden():
         B.check_open(a, new_instance, restart=True)
         B.close_here(a)
         return B.start(a, new_instance, command=start_command(a, project) or [exe, project["path"]])
     if proc:
-        subprocess.run(["taskkill", "/IM", proc], capture_output=True)
-        time.sleep(3)
+        _close(a, proc)
     if is_uri(exe) and not start_command(a, project):
         return start_uri(exe)             # a URI app takes no Project argument
     if not os.path.isfile(exe):
