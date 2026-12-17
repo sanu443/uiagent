@@ -177,6 +177,13 @@ def test_a_dangerous_step_needs_confirmation_and_declining_runs_nothing(studio):
     assert ticked(studio.pc.apps[-1]) == ["Delete project contents on disk"]
 
 
+def test_a_dangerous_step_is_found_when_its_window_is_named_with_a_wildcard(studio):
+    wild = json.loads(json.dumps(DELETE).replace("Delete Resources", "Delete Res*"))
+    a, [sid] = app_with(studio, wild)
+    pre = studio("POST", f"/api/apps/{a['id']}/scripts/{sid}/preview", {"values": {"disk": True}})[1]
+    assert [d["index"] for d in pre["danger"]] == [2, 3]
+
+
 def test_runs_are_recorded_listed_on_request_and_run_again_with_their_values(studio):
     a, [sid] = app_with(studio, TWO)
     base = f"/api/apps/{a['id']}/scripts/{sid}"

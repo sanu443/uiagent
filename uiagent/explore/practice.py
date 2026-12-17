@@ -31,7 +31,7 @@ import weakref
 from pathlib import Path
 from typing import Optional
 
-from ..selector import select
+from ..selector import literal_star, nearest, select
 from .agent import AgentError, check_capability
 from .appmodel import AppModel, models_dir
 from .backend import fingerprint, label_of, window_title
@@ -290,6 +290,16 @@ class Runner:
         now = self.snap()
         return report(now, now)
 
+    def missing(self, sel: str, root) -> str:
+        """What to add to "not found" for `sel`: the nearest controls (`selector.nearest`), so that its Script can be
+        repaired from the error. `root`: the tree it was not found in."""
+        if root in self._partial and not root.children:       # its window isn't there: the others were not read
+            root = self.snap()
+        near = nearest(root, sel)
+        return ("; nearest: " + ", ".join(near) if near else "") + (
+            "; `*` stands for any text only in the quoted name of a window, elsewhere use [name*=\"...\"]"
+            if literal_star(sel, sure=False) else "")
+
     def find(self, sel: str, timeout: Optional[float] = None, root=None):
         """The first match and its tree; `root`: a tree read just now for `sel`, searched first (a read costs about 1 ms
         per element in the app, the main cost of a step)."""
@@ -338,7 +348,8 @@ class Runner:
                 raise StepFailed(f"refused: context menu {path!r} is on the deny list", [])
             node, root = self.find(step["target"], step.get("timeout"), before)
             if node is None:
-                raise StepFailed(f"target not found: {step['target']}", self.report(before, root))
+                raise StepFailed(f"target not found: {step['target']}" + self.missing(step["target"], root),
+                                 self.report(before, root))
             if not hasattr(self.b, "context_menu"):
                 raise StepFailed("this Backend has no context menus", [])
             try:
@@ -347,13 +358,16 @@ class Runner:
                 raise StepFailed(str(e), self.report(before, self.look(step["target"])[0])) from None
         elif do == "wait":
             if not self.wait(step["target"], step.get("state", "exists"), step.get("timeout"), before, **_more(step)):
-                raise StepFailed(f"timed out waiting for {step['target']} to be {step.get('state', 'exists')}",
-                                 self.report(before, self.look(step["target"])[0]))
+                root, hits = self.look(step["target"])
+                near = self.missing(step["target"], root) if not hits and step.get("state") != "gone" else ""
+                raise StepFailed(f"timed out waiting for {step['target']} to be {step.get('state', 'exists')}" + near,
+                                 self.report(before, root))
             return
         elif do in ACTIONS:
             node, root = self.find(step["target"], step.get("timeout"), before)
             if node is None:
-                raise StepFailed(f"target not found: {step['target']}", self.report(before, root))
+                raise StepFailed(f"target not found: {step['target']}" + self.missing(step["target"], root),
+                                 self.report(before, root))
             value = step.get("value")
             if do in ("check", "uncheck"):
                 value = "on" if do == "check" else "off"
@@ -363,8 +377,9 @@ class Runner:
             if self.deny is not None and ACTIONS[do] == "invoke" and self.deny.search(lab) \
                     and not NEVER_IN_SURVEY.match(lab):              # OK/Finish/Apply: allowed in a Sandbox
                 raise StepFailed(f"refused: {lab!r} is on the deny list", self.report(before, root))
-            self.busy = self.b.act(node, ACTIONS[do], value) == "busy"   # sent; the next step's reads wait for it
-            if ACTIONS[do] == "set_value" and value:
+            how = self.b.act(node, ACTIONS[do], value)
+            self.busy = how == "busy"                    # sent; the next step's reads wait for it
+            if ACTIONS[do] == "set_value" and value and how != "held":
                 self._rewrite_if_lost(step["target"], value)
         else:
             raise StepFailed(f"unknown step {do!r}", [])

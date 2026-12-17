@@ -104,3 +104,89 @@ def test_a_pseudo_right_after_an_automation_id_is_a_pseudo():
     assert [(a.key, a.value) for a in comp.attrs] == [("id", "FileTabButton")] and comp.pseudos == [("nth", 0)]
     assert parse("#A1:last").steps[0][1].pseudos == [("last", None)]
     assert parse("#ns:part.x").steps[0][1].attrs[0].value == "ns:part.x"          # a colon inside an id stays
+
+
+# ------------------------------------------------------------------ wildcards in a window's quoted name
+def titled(*titles):
+    from .fakes import app
+    return app(*[("window", t, {"hwnd": i}, [("button", "Save", {})]) for i, t in enumerate(titles, 1)])
+
+
+@pytest.mark.parametrize("sel, title, hit", [
+    ('window "*new* - Notepad++*"', "new 1 - Notepad++", True),
+    ('window "*new* - Notepad++*"', "*new 6 - Notepad++ [Administrator]", True),
+    ('window "*new* - Notepad++*"', "hello.txt - Notepad++", False),
+    ('window "new * - Notepad++"', "new 1 - Notepad++", True),
+    ('window "new * - Notepad++"', "*new 1 - Notepad++", False),         # no star in front: none is guessed
+    ('dialog "Save*"', "Save As", True),
+    ('window "save*"', "Save As", False),                                # exact names are case-sensitive; so are these
+    # a star in front alone is Notepad++'s and Eclipse's mark for unsaved text
+    ('window "*new 1 - Notepad++"', "*new 1 - Notepad++", True),
+    ('window "*new 1 - Notepad++"', "new 1 - Notepad++", False),
+    # spelled as an attribute a name stays literal, stars and all
+    ('window[name="a*c"]', "a*c", True),
+    ('window[name="a*c"]', "abc", False),
+])
+def test_a_star_in_a_windows_quoted_name_stands_for_any_text_unless_it_is_only_the_first_character(sel, title, hit):
+    from uiagent import scope
+    from uiagent.selector import Index
+    root = titled(title)
+    want = [title] if hit else []
+    assert names(select(root, sel)) == want
+    assert names(select(root, sel, index=Index(root))) == want
+    assert scope.window_step(sel).match(root.children[0]) is hit
+    assert len(select(root, sel + ' >> button "Save"')) == len(want)
+
+
+def test_a_star_in_any_other_controls_name_is_itself():
+    from .fakes import app
+    root = app(("window", "Open", {}, [("listitem", "All files (*.*)", {}), ("listitem", "All files (a.b)", {}),
+                                       ("tabitem", "*new 1", {}), ("tabitem", "new 1", {})]))
+    assert names(select(root, 'listitem "All files (*.*)"')) == ["All files (*.*)"]
+    assert names(select(root, 'tabitem "*new 1"')) == ["*new 1"]
+
+
+def test_the_colon_after_a_label_may_be_there_or_not(t):
+    assert select(t, 'edit[label="Project name:"]') == select(t, 'edit[label="Project name"]') != []
+    t2 = titled("W")
+    t2.children[0].children[0].label = "File name:"                      # a Backend that keeps the colon
+    assert len(select(t2, 'button[label="File name"]')) == 1
+    assert select(t2, 'button[label="File"]') == []
+
+
+def test_a_label_of_only_a_colon_is_not_every_control_without_a_label(t):
+    assert select(t, 'pane[label=":"]') == []
+
+
+def test_a_stable_selector_of_a_title_with_a_star_in_it_stays_literal():
+    from uiagent.model import stable_selector
+    root = titled("a*c", "abc")
+    assert names(select(root, stable_selector(root.children[0], root))) == ["a*c"]
+
+
+# ------------------------------------------------------------------ a selector that matches nothing
+def test_the_nearest_controls_are_those_of_its_role_in_the_window_it_names_most_alike_first(t):
+    from uiagent.selector import nearest
+    assert nearest(t, 'window "New Project" >> button "Finsh"')[0] == 'button "Finish"'
+    assert len(nearest(t, 'window "New Project" >> button "Finsh"')) == 3
+    assert nearest(t, 'window "New Project" >> edit[label="Projekt"]') == ['edit[label="Project name"]', 'edit[label="Location"]']
+    assert nearest(t, 'window "New Projekt" >> button "OK"') == ['window "New Project"', 'window "Main"']
+    assert nearest(t, 'window "Main" >> slider "Zoom"') == [] == nearest(t, 'button "Finish"')
+
+
+def test_the_nearest_controls_never_show_a_value():
+    from .fakes import app
+    from uiagent.selector import nearest
+    root = app(("window", "W", {}, [("edit", "Key", {"value": "s3cret", "patterns": ("value",)})]))
+    assert nearest(root, 'edit "Kay"') == ['edit "Key"']
+
+
+@pytest.mark.parametrize("sel, warned", [
+    ('button "*Save*"', True), ('window "Save*" >> button "Sa*ve"', True), ('edit[label="*name*"]', True),
+    ('window[name="*new*"]', True),
+    ('window "*Save*"', False), ('listitem "All files (*.*)"', False), ('listitem "Text (*.txt;*.log)"', False),
+    ('tabitem "*new 1"', False), ('edit "Password*"', False), ('button[name*="Save"]', False), ('text "2 * 3"', False),
+])
+def test_a_star_that_can_only_be_meant_as_a_wildcard_but_is_not_one_is_told(sel, warned):
+    from uiagent.selector import literal_star
+    assert bool(literal_star(sel)) is warned

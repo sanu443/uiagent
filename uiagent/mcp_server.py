@@ -82,6 +82,7 @@ Slow path: ui_snapshot -> ui_act -> ui_verify, one step at a time.
   selectors. Every snapshot line minus its [ref] is a valid selector:
   button "Finish" | edit[label="Project name"] | window "New" >> button "OK" |
   menubar > menuitem "File" | treeitem[name*="src"]:nth(0)
+  Names are exact. Only in a window's name a * stands for any text: window "*new* - Notepad++*".
 - Menu bars: use ui_menu to read and act(action="menu", value="File > New > Project")
   to fire items. This works without opening the menu on screen.
 - Right-click menus: act(action="context_menu", target=<the item, row or cell>, value="New > Folder")
@@ -90,7 +91,7 @@ Slow path: ui_snapshot -> ui_act -> ui_verify, one step at a time.
   The result's method says which; if the control opens no menu, policy "keyboard" tries Shift+F10.
 - Typing: act(action="type", target=..., value="text") posts the characters to the control's window
   (no real keyboard; "\n" = Enter, "\t" = Tab, "{F12}" a named key); action="keys" sends single keys ("enter",
-  "f12"). Some apps (Excel cells, file dialogs) report set_value as done but ignore it: if a value does not
+  "f12"). Some apps (Excel cells) report set_value as done but ignore it: if a value does not
   stick when read back, use type.
 - Dialogs are separate windows of the same app and appear in the same snapshot.
 - When a target is missing or ambiguous, the error lists the closest candidates and

@@ -135,7 +135,7 @@ docstring; that list is the reference.
 | `uiagent/studio/store.py` | Studio state, App Model reading (`model_summary`, `read_page`), Script and Parameter file CRUD, `pick`, `system_prompt(app, tools)` |
 | `uiagent/studio/static/` | The UI. `app.js`: state `S`, one render function per region (`renderSidebar` (with `quickRun`, the ▶ one-click Run), `renderChatView`/`renderComposer`, `renderStepsView` (step-list Script; `openStepsMenu` is its ⋯ menu; its Values (`valuesHtml`/`fieldHtml`, `openSetMenu`), Chats, Revisions and Runs panels, `openRunConfirm` (preview), `runSteps`: starts the run with `wait: false` and reads `/api/operations/<id>/events` through `api.follow`) / `renderScriptView` (Python Script: `renderScriptRunPage`, the code editor behind Edit code), `renderModel`, `renderRunSidebar` (Run view, `S.mode`)), chats loaded from and saved by the server; `md.js`: escaping Markdown renderer |
 | `uiagent/studio/sample/eclipse/` | Hand-written sample App Model (from the verified Eclipse recipes) for the "Load sample" button, with one step-list Script |
-| `uiagent/script.py` | Script runtime: `normalize` (a Script taken in), `opened` (one saved earlier), `say`/`steps_text`, typed Parameters (`coerce`, `problems`, `required`, `concrete`, `window_of`), `run`, `generate`, `main`, `backend_for` (`AppNotRunning`); and the helpers of Python Scripts: `header`, `with_header`, `params` (reads the Parameter file), `step` |
+| `uiagent/script.py` | Script runtime: `normalize` (a Script taken in), `opened` (one saved earlier), `say`/`steps_text`, typed Parameters (`coerce`, `problems`, `required`, `concrete`, `window_of`), `${env.FOLDER}` (`FOLDERS`), `warnings`, `run`, `generate`, `main`, `backend_for` (`AppNotRunning`); and the helpers of Python Scripts: `header`, `with_header`, `params` (reads the Parameter file), `step` |
 
 ## Providers and sign-in
 
@@ -241,6 +241,10 @@ A Script is a **step list** ([adr/0003](adr/0003-script-is-a-step-list.md)) in t
   `check`/`uncheck`, `expand`, `close`, `wait` with a `state`) plus `expect` (one condition, or `checks: [...]`);
   an action may carry recipe-style `expect` conditions checked right after it. States: exists, gone,
   enabled, disabled, checked, unchecked, selected, expanded, collapsed (and `value`). `timeout` per step or condition (default 10 s).
+- **Folders:** `${env.DOCUMENTS}` and the others of `script.FOLDERS` are filled in by `concrete` on the PC that runs the Script; any
+  other `${env.NAME}` is refused when saved (400), and fails its step in a Script saved earlier: the environment also holds tokens.
+- **Warnings** (`script.warnings`, `warnings` in the Script's answer, printed by `script save`): a `*` in a name outside a window step
+  that looks meant as a wildcard. The Script is saved all the same; Studio's GUI does not show them yet.
 - **Parameters** (`params`): typed and tied to a control, see [Parameters](#parameters). A Capability's
   `{name: {example}}` is accepted. Every `${name}` in the steps (and every `each`) must be a Parameter, or
   saving is refused (400).
@@ -252,7 +256,7 @@ A Script is a **step list** ([adr/0003](adr/0003-script-is-a-step-list.md)) in t
 **Runtime** (`uiagent.script.run(script, values, backend)`): fills in the values, runs each step through the
 Practice `Runner` on a Backend (no deny list: it is the user's own Script), and yields events: `start`
 (`total`, `steps`, `values`), `step` (`index`, `text`, `ok`, `seconds`; a failure adds `expected` (the
-selector and state the step needed), `found` (what was there, with the windows open at that moment) and
+selector and state the step needed), `found` (what was there: for a target that wasn't, the nearest controls of its role (`selector.nearest`); with the windows open at that moment) and
 `change`), and `done` (`ok`, `failed_step`). It stops at the first failure. Studio runs it in-process and
 streams the events as SSE ([Running](#running)); the Backend comes from the server's
 `backend_factory(app, script)` (tests inject `tests/unit/scriptapp.py`), else `script.backend_for` attaches to

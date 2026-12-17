@@ -316,6 +316,7 @@ def render(root: Node, *, max_depth: int = 50, max_nodes: int = 400,
 # Stable selectors
 # ---------------------------------------------------------------------------
 def _compound(n: Node, use_name: bool = True) -> str:
+    from .selector import has_wildcard  # local import to avoid cycle
     s = n.role
     if n.aid and is_simple(n.aid) and not n.aid.isdigit():
         s += "#" + n.aid
@@ -325,7 +326,9 @@ def _compound(n: Node, use_name: bool = True) -> str:
         return s + f"[class={quote(n.cls)}]"
     if not use_name:
         return s
-    if n.name:
+    if n.name and n.role == "window" and has_wildcard(n.name):
+        s += f"[name={quote(n.name)}]"              # quoted alone, its star would be a wildcard
+    elif n.name:
         s += " " + quote(n.name)
     elif n.label:
         s += f"[label={quote(n.label)}]"

@@ -35,7 +35,7 @@ known cost or gap; **risk** = may misbehave, not proven either way. Evidence for
   `expect` that already holds reads it once. Toolkits that virtualize (WPF, WinUI, Excel's grid) expose only the rows
   on screen, so a big document there is not a big tree.
 - **A Script step reads only the windows its selector names, on big apps** (`uiagent/scope.py`,
-  `PywinautoBackend.snapshot_scope`, `Runner.look`): when the target starts with `window "X"` (an exact name; no
+  `PywinautoBackend.snapshot_scope`, `Runner.look`): when the target starts with `window "X"` (an exact name or one with wildcards; no
   `:nth`, `:visible`, `label` or `title` in that first step) and the app's last whole read had 1,000 elements or more,
   a condition search finds every Window element of the app wherever UIA nests it, and only the windows named X are
   read. The search still walks the whole app (measured 2026-12-16: 1.8 s beside a 5.7 s whole read at 5,000
@@ -115,7 +115,7 @@ known cost or gap; **risk** = may misbehave, not proven either way. Evidence for
   after 2 s with the COMError -2146233083 (UIA's timeout). The same dialog opened by a posted click reads normally.
 - **A write can be lost while the app swaps a control** (Notepad, 2026-12-16: for about 0.5 s after a new tab the
   tree still shows the old tab's editor). After a Script's `set_value` with a non-empty value, the Runner reads the
-  control back once (one more read of the app per such step) and, while it is empty, finds it again and writes
+  control back once (one more read of the app per such step; not for a file dialog's name, already read back) and, while it is empty, finds it again and writes
   again (up to 3 times). A control showing any other value (its own form of it, such as `\r` for `\n`) is not
   retried; the step's own `expect` says if it is wrong.
 - Right-click menus (`context_menu`, `uiagent/contextmenu.py`, checked 2026-12-15) open without the mouse only if the
@@ -128,6 +128,7 @@ known cost or gap; **risk** = may misbehave, not proven either way. Evidence for
 - **A pattern call that succeeds is not proof** (Excel, checked 2026-12-15). `set_value` on an Excel cell, on the
   Save As dialog's file name box, and SelectionItem `select` on the items of a NetUI combobox (Excel's Sort dialog)
   all return without error and change what the UIA tree shows, but the app's own data does not change. The
+  file name is taken care of (below). For the rest, the
   way without input that works is the keyboard's, as posted window messages: `type` (characters as `WM_CHAR`, `\n` and
   `\t` as Enter/Tab, `{F12}`-style named keys) and `keys` (single named keys) under `no-input`
   (`uiagent/keymsg.py`). They go to the control's own window, else its nearest ancestor's (Excel's grid has none in
@@ -137,6 +138,18 @@ known cost or gap; **risk** = may misbehave, not proven either way. Evidence for
   the first character typed right after Tab/Enter otherwise), and in a dialog a plain letter can fire a button's
   mnemonic (typing "Salary" into the Sort dialog's combobox pressed "Add Level" on the "a"). Details:
   `workspace/documentation/excel/notes.md`.
+- **The file name of a file dialog** (`uiagent/filedialog.py`, measured on Notepad++ 2026-12-17): a Save As dialog shows
+  a name written by ValuePattern and saves under its old one. So `set_value` there posts the name as characters over the
+  old one and reads the box back until it holds (about 0.2 s for a 90-character path); one that doesn't hold fails. The
+  box is known by its window (an Edit in a `#32770` inside a `FloatNotifySink`, or with id 1148 or 1152), not by its
+  language. Not recognized: a dialog the app draws itself. Whether the folder exists is for the dialog to say, after Save.
+- **`type` on a whole window** goes to the window's focus control, which Windows tells per thread, also on the hidden
+  desktop and without a focus change. An app in the background may have none: then the step fails and asks for the control.
+  `keys` on a window still go to the window itself (an accelerator or Escape is handled there), and nothing checks that
+  anybody took them.
+- **Names are exact.** Wildcards exist only in a window's quoted name; a `*` in another control's name is itself
+  (`script.warnings` tells when it looks meant as a wildcard; the save is not refused, because a published Script may
+  hold such a name). A failed step names at most three controls of the role it asked for, not why none matched.
 - Physical input (`keyboard`/`mouse`) needs an unlocked, interactive session and takes focus from the
   user. Background runs work with the session locked (2026-12-16); on the user's own desktop that is
   untested (A6). Nobody can watch the focus or the cursor then: Windows reports neither.
