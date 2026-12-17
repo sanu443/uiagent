@@ -52,7 +52,7 @@ disagree, this prompt wins.
 
 STEP 2b: THE RELEASE TESTS (once per commit; skip if you already sent their report for this --version line)
 Follow AGENT_MANUAL.md, section RELEASE TESTS, exactly: it downloads the release into its own folder, checks the
-checksums, unpacks uiagent-tests.zip and runs it (about 5 minutes; give it a timeout of 40 minutes). Then read
+checksums, unpacks uiagent-tests.zip and runs it (about 2 minutes, more on a slow PC; give it a timeout of 40 minutes). Then read
 uiagent-tests\GUIDE.md. Keep the whole report.md and the exit code for your reply. Exit 0: go on with STEP 3.
 Exit 1 or 2: reply with report.md and the exit code, nothing else, and stop: the build is not fit to test with.
 

@@ -13,7 +13,7 @@
 - `danger(a, steps)`: steps the App Model marks dangerous: a step carrying its own `danger`, or an action on a
   control a Screen card lists under "danger" (knowledge.json `cards[<state>].danger`, for the State whose title
   is the step's window).
-- `start_or_attach(a, script, attach, launch)`: attach to the running app, else start it from its path and attach
+- `start_or_attach(a, script, attach, launch)`: attach to the running app, else start it at once from its path and attach
   once it is up. `attach(app, script)` raises `uiagent.script.AppNotRunning` when it isn't running.
 - The user's own app (docs/background.md "Jobs never take the user's app"): `guard(a, use_open)` before an engine's
   Exploration or Script run attaches: on the user's desktop an app open there is a question (`UsersApp`) unless the
@@ -35,6 +35,7 @@ from typing import Callable, Optional
 
 from .. import background as B
 from .. import script as SC
+from ..explore.practice import _unreadable
 from . import scripts as SS
 from .store import _read_json, _write_json, is_uri, start_uri
 
@@ -244,26 +245,44 @@ def own_settings(a: dict) -> Optional[list]:
     return None if _profile(a).get("shares_user_settings") is True else new_instance_command(a)
 
 
+COMING_UP = 10.0                     # seconds an app that runs already may take to show its window, before another is started
+COMING_UP_POLL = 0.2                 # seconds between two looks for that window, or for the one of an app just started
+
+
+def _at_once(script: dict) -> dict:
+    """`script` for an attach that looks once: `script.backend_for` else waits up to 10 s for the window."""
+    return {**script, "app": {**script["app"], "timeout": 0}} if script.get("app") else script
+
+
 def start_or_attach(a: dict, script: dict, attach: Callable, start: Callable = launch,
                     wait: Optional[float] = None, sleep: Callable = time.sleep) -> tuple:
     """(backend, started): attach if the app runs, else start it and attach once it is up (`wait` seconds,
-    default the app's `start_timeout` or 60). While the app is coming up any attach error counts as "not up yet":
-    a window still being made can fail UIA calls (Excel: a COM error) instead of being missing."""
-    try:
-        return attach(a, script), False
-    except SC.AppNotRunning:
-        pass
+    default the app's `start_timeout` or 60). An app that isn't running is started at once; only one that may be coming up
+    already (`background.coming_up`) is waited for first. While the app is coming up any attach error counts as
+    "not up yet": a window still being made can fail UIA calls (Excel: a COM error) instead of being missing."""
+    now = _at_once(script)
+    until = time.monotonic() + COMING_UP
+    while True:
+        try:
+            return attach(a, now), False
+        except SC.AppNotRunning:
+            if time.monotonic() >= until or not B.coming_up(a):
+                break
+        except Exception as e:  # noqa: BLE001 - a moment its window could not be read
+            if time.monotonic() >= until or not _unreadable(e):
+                raise
+        sleep(COMING_UP_POLL)
     start(a)
     end = time.monotonic() + float(wait if wait is not None else a.get("start_timeout") or 60)
     while True:
         try:
-            backend = attach(a, script)
+            backend = attach(a, now)
             B.save()                                # in the background: the app, also when a launcher started it
             return backend, True
         except Exception as e:  # noqa: BLE001 - AppNotRunning, or a half-made window's UIA error
             if time.monotonic() >= end:
                 raise RuntimeError(f"started {a.get('exe')}, but it did not come up: {e}") from None
-            sleep(1.0)
+            sleep(COMING_UP_POLL)
 
 
 # ------------------------------------------------------------------------------ run records (this PC)

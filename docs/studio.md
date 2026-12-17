@@ -352,8 +352,9 @@ before named sets becomes the Author set "Default".
 2. `runs.guard`: with the engine on the user's desktop and the app open there, 409 `{already_open, user_desktop}`
    unless `use_open: true` (the page's Run and Test send it; a command sends it with `--use-open`):
    [background.md](background.md#jobs-never-take-the-users-app).
-   `runs.start_or_attach`: attach (the `backend_factory`); if the app is not running (`AppNotRunning`),
-   start it from its path (the server's `app_launcher(app)`, default `runs.launch`: the app's `exe`) and
+   `runs.start_or_attach`: attach (the `backend_factory`); if the app is not running (`AppNotRunning`; one look, no
+   wait, unless `background.coming_up`: it has a window here, or a process of it shows no window yet),
+   start it at once from its path (the server's `app_launcher(app)`, default `runs.launch`: the app's `exe`) and
    attach once it is up (the app's `start_timeout`, default 60 s; while it comes up any attach error counts as
    "not up yet": a just-started Excel failed its first UIA call with a COM error). The stream then begins with `status`
    ("Started …").

@@ -177,7 +177,7 @@ class Session:
             if time.time() >= deadline:
                 raise TargetError(f"no window matches window={window!r} pid={pid} process={process!r}. "
                                   f"Open windows: {[x['title'] for x in self.windows()][:25]}")
-            time.sleep(0.5)
+            time.sleep(0.1)
 
     def launch(self, command: list | str, window: Optional[str] = None, timeout: float = 60.0) -> dict:
         from pywinauto import Application

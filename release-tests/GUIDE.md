@@ -34,8 +34,8 @@ powershell -NoProfile -Command "& ([scriptblock]::Create((Get-Content -Raw .\uia
 
 ## How long
 
-About 1.5 minutes per editor (Notepad++, Notepad) and 1 minute for Eclipse: about 5 minutes for all three (measured at home,
-2026-12-16); up to 30 on a slow PC. Give the command a timeout of at least 40 minutes, or start it in the background and wait for `report.md`. It prints one
+About half a minute per app: about 1.6 minutes for all three (measured at home,
+2026-12-17); several times that on a slow PC. Give the command a timeout of at least 40 minutes, or start it in the background and wait for `report.md`. It prints one
 line per test while it runs.
 
 ## Exit codes

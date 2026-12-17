@@ -149,12 +149,12 @@ What decides that a build may be published: tests of **the exact files staged**,
 - Closed: `.release\` is removed, so nothing can be published by mistake; the check folder keeps the reports and logs. Open: the
   copy of the build in the check folder is removed, the reports stay.
 - Close Notepad++, Notepad and Eclipse first: the release tests skip an app the user has open.
-- Times on this PC (2026-12-16): the release tests 4.6 minutes, the suite 23 minutes with the LLM group on fakes (105 tests; 19 minutes
+- Times on this PC (2026-12-16): the release tests 1.6 minutes (2026-12-17), the suite 23 minutes with the LLM group on fakes (105 tests; 19 minutes
   without it; [blackbox-tests.md](blackbox-tests.md#times-http-api-ticket-05-2026-12-16-this-pc)).
 
 **Which tests when.** Unit tests (`py -3 -m pytest tests/unit -q`, about 6 minutes): every change. A black-box group
 (`--group X`, 0.2 to 6 minutes): a change in what it covers. The release tests alone (`run-tests.ps1 -Exe dist\uiagent\uiagent.exe`,
-5 minutes): a change in them or in what the work PC runs. The gate (`publish-release.ps1 -StageOnly`, about 35 minutes): before
+2 minutes): a change in them or in what the work PC runs. The gate (`publish-release.ps1 -StageOnly`, about 35 minutes): before
 every publish, which reruns it anyway. The LLM group with a real LLM (`-Llm`, or `--group llm --llm`, 10 to 20 minutes and about 10
 to 30 real calls): when chats, the manual's API sections or the agent's tools changed, and only with the user's OK. The acceptance
 test ([below](#acceptance-test)): when commands, the manual or packaging changed, with the user's OK (real LLM calls).

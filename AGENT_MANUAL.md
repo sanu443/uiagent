@@ -3042,7 +3042,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\uiagent-tests\run-tests.ps
 ```
 
 Then read `uiagent-tests\GUIDE.md`: it is short and says the rest (options such as `-App notepad`, a form for PCs that refuse
-script files, how long it takes: about 5 minutes for all three programs, exit codes, what to send back, what never to do). In short:
+script files, how long it takes: about 2 minutes for all three programs, more on a slow PC, exit codes, what to send back, what never to do). In short:
 
 - Exit 0: every test of every app found passed. 1: a test failed, or no app could be tested. 2: it could not start.
 - Send back the whole `report.md` (its path is the last line printed) and the exit code, nothing else. It holds no user name,

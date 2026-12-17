@@ -16,6 +16,7 @@ and do the normal thing there.
     start(app, new_instance=False)          start a registered app on this desktop, under the already-open rule
     check_open(app, new_instance=False)     only the rule: `AlreadyOpen` when the app is open on another desktop
     open_on(app)                            {desktop: its first window} of the app, on every desktop
+    coming_up(app)                          whether it runs here or has no window yet: wait for it, don't start another
     choose(app, use_open=False)             the desktop a run should be on (--use-open: where the app is open)
     track()                                 from now on remember the apps this process starts (also through launchers)
     outside()                               start a helper process that is not one of those apps
@@ -539,16 +540,32 @@ def _children() -> list:
     return [int(p) for p in ids.ids[:ids.count] if p != os.getpid()]
 
 
-def parents() -> dict:
-    """{pid: the pid that started it} of every process."""
-    out, e = {}, _ProcessEntry(dwSize=ctypes.sizeof(_ProcessEntry))
+def processes() -> list:
+    """(pid, the pid that started it, its program's file name) of every process (one that is ending has no threads left)."""
+    out, e = [], _ProcessEntry(dwSize=ctypes.sizeof(_ProcessEntry))
     h = kernel32.CreateToolhelp32Snapshot(0x2, 0)           # TH32CS_SNAPPROCESS
     more = kernel32.Process32FirstW(h, ctypes.byref(e))
     while more:
-        out[e.pid] = e.parent
+        if e.threads:
+            out.append((e.pid, e.parent, e.exe))
         more = kernel32.Process32NextW(h, ctypes.byref(e))
     kernel32.CloseHandle(h)
     return out
+
+
+def parents() -> dict:
+    """{pid: the pid that started it} of every process."""
+    return {pid: parent for pid, parent, _ in processes()}
+
+
+def coming_up(app: dict) -> bool:
+    """The app runs but may not be ready: it has a window on this desktop, or a process of it has no window on any
+    desktop yet (starting, or between two windows). Then an attach is worth waiting for; a second start would be wrong."""
+    ws = windows()
+    if any(w["desktop"] == here() and _is_app(app, w) for w in ws):
+        return True
+    shown = {w["pid"] for w in ws}
+    return any(pid not in shown and _is_app(app, {"process": exe, "title": ""}) for pid, _, exe in processes())
 
 
 def save() -> None:

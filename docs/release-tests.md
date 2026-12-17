@@ -41,9 +41,9 @@ PowerShell 5.1 or PowerShell 7, and shares no code with it.
    PATH, Start menu shortcuts, a shallow search. Not found: skipped. **Open on the user's desktop** (`Open-ByUser`: `uiagent.exe
    windows` without `--background`), or for Notepad any running Notepad process (it runs one process for all windows): skipped,
    never touched. `-App` picks one. No app tested at all: the test `apps` fails.
-4. **The engine** (`Start-Engine`, test `engine`, before the first app tested): `engine start --background --json` from the copy,
-   on this run's desktop, then `GET /api/engine` must say `api: 1`. Each app gets an engine of its own: it is stopped
-   (`POST /api/engine/stop`) before the app's processes are swept, and started again for the next app. **Registering**
+4. **The engine** (`Start-Engine`, test `engine`, once, before the first app tested): `engine start --background --json` from the copy,
+   on this run's desktop, then `GET /api/engine` must say `api: 1`. One engine serves the whole run; the apps are tested one
+   after the other ([Speed](#speed)). **Registering**
    (`Register-App`, test `<app>/register`): `POST /api/apps` with the app's workspace folder as its App Model folder (its
    `profile.json` is there), and "explore this app first?" answered no.
 5. **Per editor** (`Test-Editor`; Notepad's flavor, Windows 11 or classic, is read from its tree by `Set-NotepadFlavor`):
@@ -63,8 +63,11 @@ PowerShell 5.1 or PowerShell 7, and shares no code with it.
    it writes them for every window, also ours) and `Settings`, Eclipse's `~\.eclipse` (Oomph's `locations.setup` gains each new
    workspace). Eclipse's `configuration\.settings` next to `eclipse.exe` is only compared (`-configuration` keeps it unchanged).
    Test `<app>/user-files`: fails if anything is still different; its note lists what was put back.
-8. **Cleanup** (`Close-App`, `Stop-Engine`, `Stop-Ours`, `Find-Ours`): `DELETE /api/sessions/S`, `background close --force`, the
-   engine stopped, then every process of
+8. **Cleanup** (`Close-App`, `Stop-Engine`, `Stop-Ours`, `Find-Ours`): after each test `DELETE /api/sessions/S`, every process of
+   the app with a window on this run's desktop remembered (`POST /api/read/windows`; Windows 11's Notepad starts through a stub, so
+   nothing else names it), `POST /api/background/close` with `force`, its `timeout` 0 where the test leaves unsaved text (the app
+   asks "Save?" and nobody answers), then what is left is ended. After the last app the
+   engine is stopped, then every process of
    this run is ended: in this Windows session, started after the run began, and either known to it (started by it, or a pid
    uiagent named, remembered with its start time: a pid is reused, once by a system `svchost.exe` during a run here), or from
    the exe copy, or started by one of those after it. Windows 11 Notepad isn't in uiagent's background record (it is started through a stub); the
@@ -82,6 +85,28 @@ process. `Start-Witness` runs `uiagent.exe tree <--pid P | --process X> --backgr
 each stage (`Test-Stage`: `editor` text, `saved` title, `menubar`, `window`, `created`) in some tree, in order; never that nothing
 happened between them (a state shorter than one read can be missed). The editor's text is its `name` in Notepad++ (Scintilla) and
 its `value` in Notepad. `-Break` changes one expected text per app, so the run must fail: the proof that the checks can fail.
+
+`Wait-FirstTree` and `Wait-Stage` let an observer see the first and the last state before the run goes on; they never judge. In
+the `script` test an optional step for a button that doesn't exist holds the Script for 1 s, so the witness sees the editor empty.
+
+## Speed
+
+All three apps take 94 s on this PC (2026-12-17, folder build, Windows PowerShell 5.1, three runs: 93.6 to 95.1 s); 269 s before
+that day's changes. The work PC needed 1133 s for the older release `72b7a98`: 64 starts of a one-file exe that unpacks itself each
+time ([release.md](release.md#start-time)), and the waits below. What the time was, so that it doesn't come back:
+
+| Waste | Was | Now |
+|---|---|---|
+| A Script run looked 10 s for the app's window before it started the app (a uiagent bug, every run of an app that wasn't open) | 10 s per start | started at once (`runs.start_or_attach`, `background.coming_up`) |
+| Closing an app with unsaved text waited for its "Save?" dialog | 20 s per test | ended at once |
+| Windows 11's Notepad wasn't known as this run's, so the witness waited for a close that didn't come | 20 s per test | found by its window on this run's desktop |
+| The wrong check in `must-fail` was retried for a step's whole default timeout | 10 s | `timeout: 1` on that check |
+| An engine per app, fixed sleeps | about 15 s | one engine; waits for a condition |
+
+What is left is work: Eclipse's start (10 s) and reading windows through UI Automation. A Save As dialog (222 elements, mostly its
+file list) takes 0.5 s to read, a step reads it about twice, and a witness reading at the same time slows the steps: it pauses 0.5 s
+between two reads (Eclipse 1 s). Don't test the apps at the same time, not even each on a desktop of its own: tried on 2026-12-17,
+it took 71 s instead of 99 s, but every step took two to three times as long, which on a slow PC comes near the steps' timeouts.
 
 ## Privacy of the report
 
@@ -112,9 +137,6 @@ stay on the PC (GUIDE.md says never to send them).
 - Restoring a guarded folder also undoes what another program wrote there during the run (at home: other agents' Eclipse runs in
   `locations.setup`, which is only a list of workspaces).
 - Constrained Language Mode (AppLocker, WDAC) stops the script's .NET calls; not handled.
-- Times on this PC (2026-12-16, folder build, through the API, Windows PowerShell 5.1): all three apps 4.6 minutes (Notepad++
-  1.4, Notepad 1.7, Eclipse 0.8, the rest closing apps and starting engines). Before the API and the folder build: Notepad++ about 3 minutes,
-  Notepad about 4, Eclipse about 1.5.
 - Windows PowerShell's `Invoke-RestMethod` reads JSON only up to 2 MB, and a tree of Eclipse is bigger: `Api` uses
   `Invoke-WebRequest` and the script's own JSON reader (`Parse-Json`). It talks to 127.0.0.1 without a proxy (`-NoProxy` on 7, an
   empty `WebProxy` on 5.1).

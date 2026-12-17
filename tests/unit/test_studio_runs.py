@@ -11,6 +11,7 @@ from pathlib import Path
 import pytest
 
 from uiagent.script import AppNotRunning
+from uiagent.studio import runs as R
 
 from .fakeapp import btn, dialog
 from .fakeprovider import FakeProvider
@@ -115,6 +116,37 @@ def test_an_app_still_coming_up_is_waited_for_when_attaching_fails_with_another_
     studio.httpd.backend_factory = flaky
     evs = run(studio, a, sid, {"values": {"name": "Alpha"}})
     assert fails and evs[-1]["ok"] is True and projects(studio.pc.apps[-1]) == ["Alpha"]
+
+
+@pytest.mark.parametrize("state, looks, starts", [("not running", 2, 1), ("coming up", 3, 0), ("ending", 4, 1)])
+def test_an_app_that_is_not_running_is_started_at_once_and_one_coming_up_is_waited_for(monkeypatch, state, looks, starts):
+    """The attach waits up to 10 s for a window; that wait used to come before every start (2026-12-17: 10.7 s to open
+    Notepad). Only an app that already runs and has no window yet is waited for (a second copy must not be started), and
+    not one that is ending."""
+    seen, started = [], []
+
+    def attach(app, script):
+        seen.append(script["app"]["timeout"])
+        if started or (state == "coming up" and len(seen) == 3):
+            return "backend"
+        raise AppNotRunning("no window")
+    monkeypatch.setattr(R.B, "coming_up", lambda a: state == "coming up" or state == "ending" and len(seen) < 3)
+    got = R.start_or_attach({"exe": "x.exe"}, {"app": {"process": "x.exe"}}, attach, started.append, sleep=lambda s: None)
+    assert got == ("backend", bool(starts)) and len(started) == starts and seen == [0] * looks
+
+
+def test_an_app_is_coming_up_when_it_has_a_window_here_or_a_process_without_any_window(monkeypatch):
+    B, app = R.B, {"exe": r"C:\x\pad.exe", "process": "pad.exe"}
+
+    def pc(windows, processes):
+        monkeypatch.setattr(B, "windows", lambda: [{"desktop": d, "pid": p, "process": "pad.exe", "title": "t"}
+                                                   for d, p in windows])
+        monkeypatch.setattr(B, "processes", lambda: [(p, 1, "Pad.exe") for p in processes] + [(99, 1, "other.exe")])
+        return B.coming_up(app)
+    assert pc([], []) is False
+    assert pc([(B.here(), 5)], [5]) is True
+    assert pc([], [5]) is True                                  # started, no window yet
+    assert pc([("another desktop", 5)], [5]) is False           # the user's own copy elsewhere: nothing to wait for
 
 
 def test_the_preview_is_the_step_list_with_the_values_filled_in_and_calls_no_llm(studio):

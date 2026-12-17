@@ -222,9 +222,30 @@ function Start-U([string[]]$argv, [string]$stdout) {
     return $p
 }
 
-function Start-Witness([string[]]$which, [string]$file, [int]$wait = 60, [int]$seconds = 900) {
+function Start-Witness([string[]]$which, [string]$file, [int]$wait = 60, [int]$seconds = 900, [double]$interval = 0.5) {
     # A second, read-only uiagent process that prints the app's tree each time it changes (`tree --watch`).
-    return Start-U (@("tree") + $which + @("--background", "--watch", "--wait", "$wait", "--seconds", "$seconds")) $file
+    # Each read keeps the app's own UI thread busy (a file dialog about 1 s), so it pauses $interval between two.
+    $pause = $interval.ToString([Globalization.CultureInfo]::InvariantCulture)
+    return Start-U (@("tree") + $which + @("--background", "--watch", "--wait", "$wait", "--seconds", "$seconds", "--interval", $pause)) $file
+}
+
+function Wait-Stage($a, $stage, [scriptblock]$lastTree, [int]$seconds = 10) {
+    # Let an observer see the last state before the app is closed. It only waits: Assert-Seen judges what was seen.
+    $end = (Get-Date).AddSeconds($seconds)
+    while ((Get-Date) -lt $end) {
+        $t = & $lastTree
+        if ($t -and (Test-Stage $a $stage $t (Get-Elements $t))) { return }
+        Start-Sleep -Milliseconds 100
+    }
+}
+
+function Last-Tree([string]$path) {
+    # The newest whole line of a witness's file.
+    $text = Read-Shared $path
+    $to = $text.LastIndexOf("`n")
+    if ($to -lt 1) { return $null }
+    $from = $text.LastIndexOf("`n", $to - 1) + 1
+    return (Parse-Json $text.Substring($from, $to - $from))
 }
 
 function Stop-Witness($w, [int]$seconds = 20) {
@@ -328,9 +349,27 @@ function Stop-Engine {
 function Start-Watch($which) {
     # The witness through the engine (Reads and the tree): POST /api/read/tree/watch, a long operation that has a `tree`
     # event each time the app's tree changes and ends with `done {reason}` when the app closes.
-    $b = @{ background = $true; seconds = 900 }
+    $b = @{ background = $true; seconds = 900; interval = 0.5 }
     foreach ($k in $which.Keys) { $b[$k] = $which[$k] }
     return Start-Operation "/api/read/tree/watch" $b
+}
+
+function Wait-FirstTree([string]$id, [int]$seconds = 20) {
+    # Until the watch has its first tree: the state before the first step.
+    $end = (Get-Date).AddSeconds($seconds)
+    while ((Get-Date) -lt $end) {
+        if ((Api "GET" "/api/operations/$id/events?after=0&follow=0" $null 30).text -match '"type":\s*"tree"') { return }
+        Start-Sleep -Milliseconds 50
+    }
+    throw [Fail]::new("the watch's first tree within $seconds s", "none")
+}
+
+function Last-Watched([string]$id) {
+    # The newest tree of a watch that goes on.
+    $now = (Api "GET" "/api/operations/$id/events?after=0&follow=0" $null 60).data
+    $last = $null
+    foreach ($x in @(Get-Field $now "events")) { $ev = Get-Field $x "event"; if ((Get-Field $ev "type") -eq "tree") { $last = $ev } }
+    return $last
 }
 
 function Read-Watch([string]$id, [string]$file) {
@@ -405,26 +444,29 @@ function Stop-Ours([string]$processName = "") {
     foreach ($round in 1..3) {
         $left = @(Find-Ours | Where-Object { -not $processName -or $_.Name -eq $processName })
         if (-not $left.Count) { return }
+        $ended = @(foreach ($p in $left) { Get-Process -Id ([int]$p.ProcessId) -ErrorAction SilentlyContinue })
         foreach ($p in $left) { Stop-Process -Id ([int]$p.ProcessId) -Force -ErrorAction SilentlyContinue }
-        Start-Sleep -Milliseconds 700
+        foreach ($p in $ended) { try { $p.WaitForExit(3000) | Out-Null } catch { } }
     }
 }
 
-function Wait-Gone([string]$processName, [int]$seconds = 30) {
-    $end = (Get-Date).AddSeconds($seconds)
-    while ((Get-Date) -lt $end) {
-        if (-not @(Find-Ours | Where-Object { $_.Name -eq $processName }).Count) { return $true }
-        Start-Sleep -Milliseconds 500
-    }
-    return $false
-}
-
-function Close-App($a, [string]$session = "") {
-    # Close what this run started of one app: the session, then the app (asked first, ended when it asks something).
+function Close-App($a, [string]$session = "", [int]$seconds = -1) {
+    # Close what this run started of one app: the session, then the app. It is asked first, and ended when it is still open
+    # after $seconds (default: the app's closeSeconds; 0 where the test leaves unsaved text, since the app then asks "Save?"
+    # and nobody answers). What uiagent has no record of (Windows 11's Notepad, started through a stub) is ended at once.
+    if ($seconds -lt 0) { $seconds = $a.closeSeconds }
     if ($session -and $script:Url) { Api "DELETE" "/api/sessions/$session" $null 60 | Out-Null }
-    Invoke-U @("background", "close", "--force", "--timeout", "$($a.closeSeconds)") ($a.closeSeconds + 30) | Out-Null
-    if (-not (Wait-Gone $a.process 5)) { Stop-Ours $a.process }
-    Wait-Gone $a.process 20 | Out-Null
+    if ($script:Url) {
+        try {
+            # every window on this run's own hidden desktop is this run's
+            $w = Get-Field (Api "POST" "/api/read/windows" @{ background = $true; timeout = 30 } 60).data "result"
+            foreach ($x in @($w)) { if ((Get-Field $x "process") -eq $a.process) { Remember-Pid ([int](Get-Field $x "pid")) } }
+            $bg = (Api "GET" "/api/background" $null 30).data
+            $pids = @(@(Get-Field $bg "apps") | Where-Object { (Get-Field $_ "process") -eq $a.process } | ForEach-Object { [int](Get-Field $_ "pid") })
+            if ($pids.Count) { Api "POST" "/api/background/close" @{ pids = $pids; force = $true; timeout = $seconds } ($seconds + 60) | Out-Null }
+        } catch { $script:Transcript.Add("closing through the API: $($_.Exception.Message)") }
+    } else { Invoke-U @("background", "close", "--force", "--timeout", "$seconds") ($seconds + 30) | Out-Null }
+    Stop-Ours $a.process
 }
 
 # ---------------------------------------------------------------- the user's folders an app writes to anyway
@@ -603,7 +645,6 @@ function Register-App($a) {
     # Studio's "add an app" through the API, with this folder as its App Model folder (profile.json and the Scripts live
     # there), and "explore this app first?" answered no.
     Run-Test $a.id "$($a.id)/register" "$($a.title): registered through the API, with its profile and no Exploration" {
-        if (-not $script:Url) { Start-Engine | Out-Null }    # each app gets an engine of its own (ended with the app's processes)
         $dir = Join-Path $script:Ws "apps\$($a.id)"
         $got = Api-Ok "POST" "/api/apps" ([ordered]@{ id = $a.id; name = $a.title; exe = $a.exe; process = $a.process
                                                       window = $a.window; model_dir = $dir })
@@ -705,8 +746,8 @@ function Call-Steps($a, [string]$session, [string]$text, [string]$file) {
     # Type and save, one tool call per step, in one session.
     $steps = @($a.newTab) + @(@{ action = "type"; target = $a.editor; value = $text }) + @($a.saveOpen) + @(
         @{ wait = "window `"$($a.dialog)`"" },
-        @{ action = "set_value"; target = "window `"$($a.dialog)`" >> combobox `"File name:`" >> edit"; value = "" },
-        @{ action = "type"; target = "window `"$($a.dialog)`" >> combobox `"File name:`" >> edit"; value = $file },
+        @{ action = "set_value"; target = "window `"$($a.dialog)`" >> combobox `"File name:`" >> edit"; value = ""; quiet = $true },
+        @{ action = "type"; target = "window `"$($a.dialog)`" >> combobox `"File name:`" >> edit"; value = $file; quiet = $true },
         @{ action = "click"; target = "window `"$($a.dialog)`" >> button `"Save`"" },
         @{ wait = "window `"$($a.dialog)`""; state = "gone" })
     foreach ($s in $steps) {
@@ -719,6 +760,7 @@ function Call-Steps($a, [string]$session, [string]$text, [string]$file) {
             $x = [ordered]@{ action = $s.action }
             if ($s.ContainsKey("target")) { $x.target = $s.target }
             if ($s.ContainsKey("value")) { $x.value = $s.value }
+            if ($s.ContainsKey("quiet")) { $x.changes = $false }    # no change report: a file dialog's tree is slow to read
             Call-Tool $session "ui_act" $x | Out-Null
         }
     }
@@ -757,12 +799,15 @@ function Script-Steps($a, [bool]$broken) {
         else { $steps += @{ do = $s.action; target = $s.target; say = "Open a new tab" } }
     }
     $steps += @{ do = "wait"; target = $a.editor; say = "Wait for the editor" }
+    # The app is up at once, and the witness must see it empty before the text is in it: a step that waits 1 s for nothing.
+    if (-not $broken) { $steps += @{ do = "click"; target = 'button "uiagent release test: no such button"'; optional = $true
+                                     timeout = 1; say = "Let the witness see the empty editor" } }
     # Windows 11 Notepad shows the old tab's editor for a moment after a new tab: a value written then is lost. `set_value`
     # reads it back and writes again (the Runner), so the Script uses it there; Notepad++'s editor takes only `type`.
     $steps += @{ do = $a.write; target = $a.editor; value = '${text}'; say = 'Write ${text}' }
     $check = @{ do = "expect"; target = $a.editor; say = "Check that the editor holds the text" }
     $want = '${text}'
-    if ($broken) { $want = '${text} (never typed)'; $check.say = "Check the text (deliberately wrong)" }
+    if ($broken) { $want = '${text} (never typed)'; $check.say = "Check the text (deliberately wrong)"; $check.timeout = 1 }
     $check[$a.content] = $want
     $steps += $check
     foreach ($s in $a.saveOpen) {
@@ -832,8 +877,9 @@ function Test-Editor($a) {
         $wf = Join-Path $script:Witness "$id-call.jsonl"
         Run-Test $id "$id/call" "$($a.title): type and save by tool calls in the session; the tree watch and the file confirm it" {
             $watch = Start-Watch @{ pid = $script:pidOf }
-            Start-Sleep -Seconds 2                                  # its first tree: the state before the first step
+            Wait-FirstTree $watch                                   # the state before the first step
             Call-Steps $a $session $text $file
+            Wait-Stage $a (Stage-Saved $a $file) { Last-Watched $watch }
             Close-App $a $session
             $w = Read-Watch $watch $wf
             $seen = Assert-Seen $a $w @((Stage-Editor $a "the editor holds the typed text" $text), (Stage-Saved $a $file))
@@ -856,6 +902,7 @@ function Test-Editor($a) {
             $run = Run-Steps $a $sid ([ordered]@{ text = $text; path = $file })
             $done = @($run.events | Where-Object { (Get-Field $_ "type") -eq "done" })
             Check ($run.state -eq "done" -and $done.Count -eq 1 -and (Get-Field $done[0] "ok") -eq $true) "the run ends with done, ok" ("state $($run.state); steps: " + (Step-Lines $run))
+            Wait-Stage $a (Stage-Saved $a $file) { Last-Tree $wf }
         } finally { Close-App $a; Stop-Witness $wit }
         $w = Read-Witness $wf
         $want = $text; if ($Break) { $want = "$text (broken on purpose by -Break)" }
@@ -888,7 +935,7 @@ function Test-Editor($a) {
             Check ((Get-Field $run.result "code") -eq 1) "the run's code is 1 (a step failed)" "code $(Get-Field $run.result 'code'), state $($run.state)"
             Check ($fail.Count -eq 1 -and ([string](Get-Field $fail[0] "name")).Contains("deliberately wrong")) "the one failed step is 'Check the text (deliberately wrong)'" ("failed steps: " + (($fail | ForEach-Object { Get-Field $_ "name" }) -join " | "))
             Check ($steps.Count -and (Get-Field $steps[$steps.Count - 1] "index") -eq (Get-Field $fail[0] "index") -and $lines -notmatch '::step ok [0-9.]+ Save') "no step after it ran" "a later step ran"
-        } finally { Close-App $a; Stop-Witness $wit }
+        } finally { Close-App $a "" 0; Stop-Witness $wit }
         $w = Read-Witness $wf
         $seen = Assert-Seen $a $w @((Stage-Editor $a "the editor holds the typed text (what the app really shows)" $text))
         Check (-not (Test-Path -LiteralPath $file2)) "no file saved" "the file exists"
@@ -901,7 +948,7 @@ function Test-Editor($a) {
     Run-Test $id "$id/mcp" "$($a.title): the MCP server starts the app, types, reads it back; the engine's tree read confirms" {
         Test-Mcp $a $text $log
     } (Rel $log) | Out-Null
-    Close-App $a
+    Close-App $a "" 0
 }
 
 function Test-Mcp($a, [string]$text, [string]$log) {
@@ -1013,8 +1060,8 @@ function Test-Eclipse($a) {
     Write-Script $a "new-project" $scr
     $wf = Join-Path $script:Witness "$id-project.jsonl"
     $log = Join-Path $script:Logs "$id-project.log"
-    $ok = Run-Test $id "$id/project" "Eclipse: a Script file run by the engine creates a project in a new workspace; the witness and the files confirm it" {
-        $wit = Start-Witness @("--process", $a.process) $wf 300 1800
+    Run-Test $id "$id/project" "Eclipse: a Script file run by the engine creates a project in a new workspace; the witness and the files confirm it" {
+        $wit = Start-Witness @("--process", $a.process) $wf 300 1800 1
         $op = Start-Operation "/api/runs" ([ordered]@{ command = "test"; target = "eclipse/new-project"; start = $true
             new_instance = $true; background = $true; params = [ordered]@{ name = $name }; log = $log; goal = "release test" })
         $run = Wait-Operation $op 900
@@ -1036,7 +1083,7 @@ function Test-Eclipse($a) {
         Check (Test-Path -LiteralPath $proj) "the workspace holds $name\.project" "no such file"
         Check ([IO.File]::ReadAllText($proj).Contains("<name>$name</name>")) ".project names the project" "it doesn't"
         $seen
-    } (Rel $log)
+    } (Rel $log) | Out-Null
     Close-App $a
 }
 
@@ -1155,43 +1202,48 @@ try {
     $version = $script:version
 
     $appList = New-Apps
-    $tested = 0
+    $tested = 0; $todo = @()
     foreach ($a in $appList) {
-        Say ""
-        Say "$($a.title)"
-        if (-not $a.exe) {
-            [void]$script:Apps.Add([ordered]@{ app = $a.id; status = "skipped"; reason = "not found on this PC (give its path: see GUIDE.md)" })
-            Say "  SKIPPED not found on this PC"
+        $why = ""
+        if (-not $a.exe) { $why = "not found on this PC (give its path: see GUIDE.md)"; $say = "not found on this PC" }
+        else {
+            $busy = Open-ByUser $a.process
+            if (-not $busy -and $a.ContainsKey("single") -and @(Get-Process -Name ([IO.Path]::GetFileNameWithoutExtension($a.process)) -ErrorAction SilentlyContinue).Count) { $busy = $true }
+            if ($busy) { $why = "the user has it open; it is not touched (close it to test it)"; $say = "open on the user's desktop: not touched" }
+        }
+        if ($why) {
+            [void]$script:Apps.Add([ordered]@{ app = $a.id; status = "skipped"; reason = $why })
+            Say "$($a.title): SKIPPED $say"
             continue
         }
-        $busy = Open-ByUser $a.process
-        if (-not $busy -and $a.ContainsKey("single") -and @(Get-Process -Name ([IO.Path]::GetFileNameWithoutExtension($a.process)) -ErrorAction SilentlyContinue).Count) { $busy = $true }
-        if ($busy) {
-            [void]$script:Apps.Add([ordered]@{ app = $a.id; status = "skipped"; reason = "the user has it open; it is not touched (close it to test it)" })
-            Say "  SKIPPED open on the user's desktop: not touched"
-            continue
-        }
-        $tested++
+        $tested++; $todo += $a
         [void]$script:Apps.Add([ordered]@{ app = $a.id; status = "tested"; reason = "" })
-        if ($tested -eq 1) {
-            Run-Test "uiagent" "engine" "the engine starts from the copy on this run's hidden desktop and answers its API (api 1)" { Start-Engine } | Out-Null
-        }
-        Write-AppFiles $a
-        Save-Guards $a
+    }
+    if ($tested) {
+        Run-Test "uiagent" "engine" "the engine starts from the copy on this run's hidden desktop and answers its API (api 1)" { Start-Engine } | Out-Null
         try {
-            Register-App $a
-            if ($a.kind -eq "editor") { Test-Editor $a } else { Test-Eclipse $a }
-        } catch {
-            Add-Result $a.id "$($a.id)/run" "$($a.title): the tests run to their end" "failed" 0 "no error" "$($_.Exception.Message) (line $($_.InvocationInfo.ScriptLineNumber))"
+            foreach ($a in $todo) { Write-AppFiles $a; Save-Guards $a; Register-App $a }
+            foreach ($a in $todo) {
+                Say ""
+                Say "$($a.title)"
+                try {
+                    if ($a.kind -eq "editor") { Test-Editor $a } else { Test-Eclipse $a }
+                } catch {
+                    Add-Result $a.id "$($a.id)/run" "$($a.title): the tests run to their end" "failed" 0 "no error" "$($_.Exception.Message) (line $($_.InvocationInfo.ScriptLineNumber))"
+                } finally { Close-App $a }
+            }
         } finally {
-            Close-App $a
+            # Every process of this run is ended first, then the folders are put back: nothing can write there again.
             Stop-Engine
             Stop-Ours
-            $g = Restore-Guards $a
-            Run-Test $a.id "$($a.id)/user-files" "$($a.title): the user's settings and documents are as before" {
-                Check ($g.still.Count -eq 0) "the user's folders as before the test" ("still different: " + ($g.still -join "; "))
-                if ($g.changed.Count) { "the app wrote there and it was put back: " + ($g.changed -join "; ") } else { "untouched" }
-            } | Out-Null
+            Say ""
+            foreach ($a in $todo) {
+                $g = Restore-Guards $a
+                Run-Test $a.id "$($a.id)/user-files" "$($a.title): the user's settings and documents are as before" {
+                    Check ($g.still.Count -eq 0) "the user's folders as before the test" ("still different: " + ($g.still -join "; "))
+                    if ($g.changed.Count) { "the app wrote there and it was put back: " + ($g.changed -join "; ") } else { "untouched" }
+                } | Out-Null
+            }
         }
     }
     Say ""
@@ -1202,10 +1254,9 @@ try {
     Add-Result "uiagent" "run" "the release tests run to their end" "failed" 0 "no error" "$($_.Exception.Message) (line $($_.InvocationInfo.ScriptLineNumber))"
 } finally {
     # Whatever happened: end every process of this run, then check that none is left.
-    try { Invoke-U @("background", "close", "--force", "--timeout", "20") 60 | Out-Null } catch { }
+    if ($script:Url) { try { Invoke-U @("background", "close", "--force", "--timeout", "20") 60 | Out-Null } catch { } }
     Stop-Engine
     Stop-Ours
-    Start-Sleep -Seconds 1
     $left = @(Find-Ours)
     Add-Result "uiagent" "no-leftovers" "no process of this run is left" $(if ($left.Count) { "failed" } else { "passed" }) 0 `
         "none" (($left | ForEach-Object { "$($_.Name) (pid $($_.ProcessId))" }) -join ", ")
