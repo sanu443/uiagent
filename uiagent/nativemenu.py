@@ -71,6 +71,11 @@ def has_menu(hwnd: int) -> bool:
     return bool(hwnd and user32.IsWindow(hwnd) and user32.GetMenu(hwnd))
 
 
+def has_items(hwnd: int) -> bool:
+    """The window has a menu bar with something in it: known in 0.02 ms, without reading the menu (`tree`)."""
+    return has_menu(hwnd) and user32.GetMenuItemCount(user32.GetMenu(hwnd)) > 0
+
+
 def _bar(hwnd: int) -> Menu:
     h = user32.GetMenu(hwnd)
     if not h:

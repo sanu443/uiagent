@@ -112,6 +112,18 @@ def refresh(node: Node, max_depth: int = 200) -> Optional[Node]:
     return root
 
 
+def window(hwnd: int) -> Optional[Node]:
+    """One top-level window read whole by its handle, as `app_root` gives it (title, minimized; its labels are the
+    caller's to infer); None when it is gone or UIA has no element for it."""
+    try:
+        el = uia().ElementFromHandleBuildCache(hwnd, _uia.cache_request(subtree=True))
+        n = _build(el, None, 0, 200)
+    except (comtypes.COMError, OSError, ValueError):            # ValueError: a NULL element
+        return None
+    _as_top(n)
+    return n
+
+
 def window_elements(pid: int) -> List[tuple]:
     """Every element of `pid` whose control type is Window, wherever it is nested, as (top, node, minimized): `top` the
     index of the top-level window it is in (in `app_root`'s order), `node` read alone (no children, no label; the
@@ -194,6 +206,19 @@ def top_windows(pid: Optional[int] = None) -> List[Node]:
     return out
 
 
+def _as_top(w: Node) -> None:
+    """What a whole read adds to a top-level window: its caption when UIA names it otherwise, and minimized windows."""
+    cap = window_text(w.hwnd)
+    if cap and cap != w.name:
+        w.title = cap
+    if w.hwnd and _user32.IsIconic(w.hwnd):
+        # UIA reports everything inside a minimized window as offscreen, yet the
+        # controls still answer patterns. Show them instead of an empty window.
+        w.minimized = True
+        for d in w.walk():
+            d.offscreen = False
+
+
 def app_root(pid: int, max_depth: int = 200, raw: bool = False) -> Node:
     """Synthetic root whose children are full snapshots of every window of `pid`.
 
@@ -206,16 +231,7 @@ def app_root(pid: int, max_depth: int = 200, raw: bool = False) -> Node:
     arr = a.GetRootElement().FindAllBuildCache(_uia.TreeScope_Children, cond, cr)
     root = Node(role="app", name=process_name(pid), pid=pid)
     for el in _uia.as_list(arr):
-        w = _build(el, root, 0, max_depth)
-        cap = window_text(w.hwnd)
-        if cap and cap != w.name:
-            w.title = cap
-        if w.hwnd and _user32.IsIconic(w.hwnd):
-            # UIA reports everything inside a minimized window as offscreen, yet the
-            # controls still answer patterns. Show them instead of an empty window.
-            w.minimized = True
-            for d in w.walk():
-                d.offscreen = False
+        _as_top(_build(el, root, 0, max_depth))
     # Popup menus of the app are often hosted in top-level windows of class #32768
     # that report the right pid; they are already covered by the condition above.
     infer_labels(root)

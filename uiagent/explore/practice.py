@@ -31,6 +31,7 @@ import weakref
 from pathlib import Path
 from typing import Optional
 
+from ..model import Node
 from ..selector import select
 from .agent import AgentError, check_capability
 from .appmodel import AppModel, models_dir
@@ -196,9 +197,17 @@ class Cancelled(Exception):
     """The run was cancelled while a step waited (`Runner.stop`)."""
 
 
+TICK = 0.02             # seconds between two looks at the app's window list while a wait sleeps (0.02-0.1 ms each)
+KEEP = 0.5              # seconds a tree read by one step may still serve the next one, when nothing was done since
+
+
 class Runner:
     """Deterministic runner of Capability steps on a Backend (Practice mode). `stop`: asked while a step waits; true
-    ends the step at once with `Cancelled` (a Script run's cancel, studio/runs.py `play`)."""
+    ends the step at once with `Cancelled` (a Script run's cancel, studio/runs.py `play`).
+
+    It asks the cheapest source that can tell (docs/adr/0006): the window list (`windows`) finds the main window and
+    wakes every wait (`changed`); one window is read when the target names one (`look`); the tree a looking step ended
+    on serves the next step (`keep`). What the app shows is always decided on a tree."""
 
     def __init__(self, backend, timeout: float = 10.0, poll: float = 0.25, deny=None, scoped: bool = False):
         self.b, self.timeout, self.poll = backend, timeout, poll
@@ -211,17 +220,94 @@ class Runner:
         self._partial = weakref.WeakSet()       # trees read by `look` that hold only some windows
         self.stop = None
         self.busy = False           # the last step's action left the app busy (the Backend's `act` answered "busy")
+        self._seen = None           # the window list just before the last read: a change since then wakes a wait
+        self._read = None           # the last read: (tree, when it ended, the window list then, the window step it was
+        self._kept = None           # scoped to or None); `_kept`: the one the next step may search first (`keep`)
+        self._reused = None         # the tree `look` took from an earlier step
+
+    # ---- the window list: what Windows can tell without asking the app
+    def windows(self) -> Optional[tuple]:
+        """The app's windows now (`windowlist.windows`), to compare with a later list; None when the Backend has none."""
+        f = getattr(self.b, "window_list", None)
+        return f() if f else None
+
+    def changed(self, seen: Optional[tuple], seconds: float) -> bool:
+        """Sleep up to `seconds`, or until the app's windows are no longer `seen` (a `windows()` taken earlier): True
+        then, at once when they already differ. `Cancelled` when the run was cancelled. The list only says *that*
+        something happened: read the tree for what. Without a list (`seen` None) it just sleeps."""
+        end = self.b.now() + seconds
+        while True:
+            if self.stop is not None and self.stop():
+                raise Cancelled("cancelled")
+            if seen is None:
+                self.b.sleep(seconds)
+                return False
+            if self.windows() != seen:
+                return True
+            left = end - self.b.now()
+            if left <= 1e-6:
+                return False
+            self.b.sleep(min(TICK, left))
 
     def _pause(self) -> None:
-        """The poll's sleep in a wait, or `Cancelled` when the run was cancelled."""
-        if self.stop is not None and self.stop():
-            raise Cancelled("cancelled")
-        self.b.sleep(self.poll)
+        """Between two reads of a wait: the poll, cut short when the window list changed since the last read began."""
+        self.changed(self._seen, self.poll)
+
+    def _has_menu(self, w) -> bool:
+        f = getattr(self.b, "has_menu", None)
+        return f(w.hwnd) if f else bool(self.b.menu_items(w))
 
     def main(self, root):
         if self.main_hwnd is None:
-            self.main_hwnd = next((w.hwnd for w in root.children if self.b.menu_items(w)), root.children[0].hwnd)
+            self.main_hwnd = next((w.hwnd for w in root.children if self._has_menu(w)), root.children[0].hwnd)
         return next((w for w in root.children if w.hwnd == self.main_hwnd), root.children[0])
+
+    def _listed_main(self) -> Optional[Node]:
+        """The main window (no children) from the window list alone; None when only a read can tell: no list, several
+        windows with a menu, or an app that does not answer now (a read waits for it). The first call that finds it
+        settles it for the run, as `main` does."""
+        if not self.scoped or self._settle_main() != 1:
+            return None
+        w = next((w for w in self.windows() or () if w.hwnd == self.main_hwnd), None)
+        return Node(role="window", name=w.title, hwnd=w.hwnd, enabled=w.enabled) if w and self._answering() else None
+
+    def _settle_main(self) -> int:
+        """How many windows can be the main one, as far as the window list tells (1: settled, now or before)."""
+        if self.main_hwnd is None:
+            menus = [w.hwnd for w in self.windows() or () if self.b.has_menu(w.hwnd)] \
+                if getattr(self.b, "has_menu", None) else []
+            if len(menus) != 1:
+                return len(menus)
+            self.main_hwnd = menus[0]
+        return 1
+
+    def _answering(self) -> bool:
+        f = getattr(self.b, "answering", None)
+        return f() if f else True
+
+    # ---- reading the tree
+    def keep(self) -> None:
+        """The step that only looked is over: its last tree may serve the next step (`look`)."""
+        self._kept = self._read
+
+    def _earlier(self, sel: str) -> tuple:
+        """(tree, matches) of `sel` in the tree an earlier step kept, when it can stand for a read now: no action since
+        (`run_step` drops it), at most KEEP seconds old, the same windows, an app that answers, and a scoped tree only
+        for the window it was scoped to. Else (None, [])."""
+        kept, self._kept = self._kept, None                 # once: a wait's second look must be a new read
+        if kept is None:
+            return None, []
+        tree, when, windows, step = kept
+        if self.b.now() - when > KEEP or self.windows() != windows or not self._answering():
+            return None, []
+        if step is None:
+            hits = select(tree, sel)
+        else:
+            from ..scope import select_in, window_step
+            hits = (select_in(tree, sel) or []) if window_step(sel) == step else []
+        if hits:
+            self._read, self._seen, self._reused = kept, windows, tree
+        return tree, hits
 
     def read(self, until: Optional[float] = None):
         """The app's tree. A moment with no window (an SWT editor opening), a read that fails while a window
@@ -229,6 +315,7 @@ class Runner:
         timeout, or up to `until` (the end of a step that waits longer), then the step fails in words."""
         end = max(self.b.now() + self.timeout, until or 0)
         while True:
+            self._seen = self.windows()
             try:
                 root, err = self.b.snapshot(), None
             except Exception as e:  # noqa: BLE001 - only an unreadable moment is retried
@@ -236,6 +323,7 @@ class Runner:
                     raise
                 root, err = None, e
             if root is not None and root.children:
+                self._read, self._reused = (root, self.b.now(), self.windows(), None), None
                 return root
             if self.b.now() >= end:
                 raise StepFailed(f"the app's UI could not be read: {err}" if err else "the app shows no window", [])
@@ -252,13 +340,29 @@ class Runner:
                 self.seen_states.append(sid)
         return root
 
-    def look(self, sel: str, until: Optional[float] = None) -> tuple:
+    def _until_listed(self, sel: str, until: Optional[float] = None) -> None:
+        """Give the window `sel` names up to one poll (not past `until`) to be listed before the first read. A read begun while the app
+        is still opening it blocks until the app is done and is then a whole one; the window alone is read sooner."""
+        from ..scope import listed
+        end = min(self.b.now() + self.poll, float("inf") if until is None else until)
+        seen = self.windows() if self.scoped else None
+        while seen is not None and listed(seen, sel) == [] and self.changed(seen, max(0.0, end - self.b.now())):
+            seen = self.windows()
+
+    def look(self, sel: str, until: Optional[float] = None, wanted: bool = False) -> tuple:
         """(tree, matches of `sel` in it). With `scoped`, a Backend that has `snapshot_scope` may read only the windows
         `sel` starts in: taken when it holds one match or none, which is then what a whole read finds
-        (`uiagent/scope.py`); otherwise the whole app is read (`snap`)."""
+        (`uiagent/scope.py`); otherwise the whole app is read (`snap`). The tree an earlier step kept is searched
+        first. `wanted`: the caller goes on when there is a match, so a window that is not there yet gets a moment."""
+        root, hits = self._earlier(sel)
+        if hits:
+            return root, hits
+        if wanted:
+            self._until_listed(sel, until)
         part = getattr(self.b, "snapshot_scope", None) if self.scoped else None
-        if part is not None:
-            from ..scope import select_in
+        if part is not None and self._settle_main() <= 1:       # several: the first whole read says which, as `main` does
+            from ..scope import select_in, window_step
+            self._seen = self.windows()
             try:
                 root = part(sel)
             except Exception as e:  # noqa: BLE001 - an unreadable moment: the whole read below waits it out
@@ -268,15 +372,28 @@ class Runner:
             hits = select_in(root, sel) if root is not None else None
             if hits is not None:
                 self._partial.add(root)
+                self._read, self._reused = (root, self.b.now(), self.windows(), window_step(sel)), None
                 return root, hits
         root = self.snap(until)
         return root, select(root, sel)
 
-    def _hits(self, sel: str, root, until: Optional[float] = None) -> tuple:
-        """`look`, or the matches in `root`, a tree read just now for this selector."""
-        if root is None:
-            return self.look(sel, until)
-        return root, select(root, sel)
+    def until(self, sel: str, holds, timeout: Optional[float] = None, root=None) -> tuple:
+        """Look for `sel` until `holds(matches)` or the timeout (default: the Runner's): (matches, their tree, the first
+        tree). The one loop every wait uses. `root`: a tree read just now for `sel`, searched first (a read costs about
+        1 ms per element in the app, the main cost of a step)."""
+        end = self.b.now() + (self.timeout if timeout is None else float(timeout))
+        first = None
+        while True:
+            root, hits = (root, select(root, sel)) if root is not None else \
+                self.look(sel, end, wanted=first is None and not holds([]))
+            first = first or root
+            if holds(hits):
+                return hits, root, first
+            if root is not self._reused:                # an earlier step's tree is never the last word
+                if self.b.now() >= end:
+                    return hits, root, first
+                self._pause()
+            root = None
 
     def report(self, before, after) -> list:
         """`report` for a failed step. Two trees of the same windows (`look`) give their changes, and the open windows
@@ -291,47 +408,39 @@ class Runner:
         return report(now, now)
 
     def find(self, sel: str, timeout: Optional[float] = None, root=None):
-        """The first match and its tree; `root`: a tree read just now for `sel`, searched first (a read costs about 1 ms
-        per element in the app, the main cost of a step)."""
-        end = self.b.now() + (self.timeout if timeout is None else timeout)
-        while True:
-            root, hits = self._hits(sel, root, end)
-            if hits:
-                return hits[0], root
-            if self.b.now() >= end:
-                return None, root
-            root = None
-            self._pause()
+        """The first match (None: there is none at the timeout) and its tree; `root` as in `until`."""
+        hits, root, _ = self.until(sel, bool, timeout, root)
+        return (hits[0] if hits else None), root
 
     def wait(self, sel: str, state: str = "exists", timeout: Optional[float] = None, root=None, **cond) -> bool:
         """Until `sel` is in `state` (script.STATES), and holds `cond`'s other keys (script.CHECK_KEYS); a state or key nobody
-        knows fails at once. `root` as in `find`."""
+        knows fails at once. `root` as in `until`."""
         from ..script import STATES, _bad_condition, _state_of
         if state not in STATES:
             raise StepFailed(f"unknown state {state!r} (use {', '.join(STATES)})", [])
         bad = _bad_condition(cond)
         if bad:
             raise StepFailed(bad, [])
-        end = self.b.now() + (self.timeout if timeout is None else float(timeout))
-        while True:
-            root, hits = self._hits(sel, root, end)
-            if _state_of(hits, {**cond, "state": state}) is None:
-                return True
-            if self.b.now() >= end:
-                return False
-            root = None
-            self._pause()
+        want = {**cond, "state": state}
+        hits = self.until(sel, lambda found: _state_of(found, want) is None, timeout, root)[0]
+        if _state_of(hits, want) is not None:
+            return False
+        self.keep()
+        return True
 
     def run_step(self, step: dict) -> None:
         do = step.get("do")
         self.busy = False
-        # the tree before the step: the whole app for a menu, else what `look` reads for the step's target
-        before = self.snap() if do == "menu" or not step.get("target") else self.look(step["target"])[0]
+        # a menu needs its window only; the tree before any other step is what `look` reads for the step's target
+        listed = self._listed_main() if do == "menu" else None
+        before = None if listed else self.snap() if do == "menu" or not step.get("target") else \
+            self.look(step["target"], wanted=step.get("state") != "gone")[0]
+        self._kept = None                           # an action may follow: no earlier tree is used after it
         if do == "menu":
             path = step.get("value") or step.get("path")
             if self.deny is not None and self.deny.search(path or ""):
                 raise StepFailed(f"refused: menu {path!r} is on the deny list", [])
-            self.b.invoke_menu(self.main(before), path)
+            self.b.invoke_menu(listed or self.main(before), path)
         elif do == "context_menu":
             path = step.get("value") or step.get("path")
             if self.deny is not None and self.deny.search(path or ""):

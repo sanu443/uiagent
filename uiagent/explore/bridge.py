@@ -16,7 +16,7 @@ from pathlib import Path
 from typing import Optional
 
 from ..model import Node, infer_labels
-from .backend import exe_version, flatten, native_menu_items
+from .backend import ListsWindows, exe_version, flatten, native_menu_items
 
 HERE = Path(__file__).resolve().parent / "uia_bridge"
 EXE = HERE / "bridge.exe"
@@ -47,7 +47,7 @@ def _roles() -> dict:
     return CONTROL_TYPES
 
 
-class BridgeBackend:
+class BridgeBackend(ListsWindows):
     def __init__(self, pid: int, timeout: float = 30.0):
         self.pid = pid
         self.timeout = timeout

@@ -22,6 +22,7 @@ import random
 from dataclasses import dataclass
 
 from uiagent.model import Node, infer_labels
+from uiagent.windowlist import Window
 
 from .fakes import tree
 
@@ -209,3 +210,44 @@ def edit(lab, value="", **kw):
 
 def main_window(*children):
     return ("window", "Main", {"cls": "MainFrame"}, [("menubar", "Application", {"aid": "MenuBar"}), *children])
+
+
+class LateApp(FakeApp):
+    """A FakeApp that also answers the Backend's cheap questions (`window_list`, `has_menu`, `answering`) and reacts late:
+    `later(seconds, fn)` calls `fn(app)` when the fake clock has got that far, also in the middle of a read."""
+
+    def __init__(self, *a, **kw):
+        super().__init__(*a, **kw)
+        self._due: list = []
+        self.answers, self.menu_walks = True, 0
+
+    def later(self, seconds: float, fn) -> None:
+        self._due.append((self.t + seconds, fn))
+
+    def _catch_up(self) -> None:
+        due = [d for d in self._due if d[0] <= self.t + 1e-9]
+        self._due = [d for d in self._due if d not in due]
+        for _, fn in sorted(due, key=lambda d: d[0]):
+            fn(self)
+
+    def sleep(self, s: float) -> None:
+        super().sleep(s)
+        self._catch_up()
+
+    def snapshot(self) -> Node:
+        root = super().snapshot()               # as the app was when the read began
+        self._catch_up()
+        return root
+
+    def window_list(self) -> tuple:
+        return tuple(Window(w.hwnd, w.root.name, w.root.enabled) for w in self.windows)
+
+    def has_menu(self, hwnd: int) -> bool:
+        return hwnd == self.main.hwnd and bool(self.menus)
+
+    def answering(self) -> bool:
+        return self.answers
+
+    def menu_items(self, window: Node) -> list:
+        self.menu_walks += 1
+        return super().menu_items(window)

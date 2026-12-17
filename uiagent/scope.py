@@ -1,19 +1,27 @@
 """Scoped reads: the windows a selector starts in, read instead of the whole app, with the answer a whole read gives.
 
-A selector `window "X" >> …` can only match inside the windows named X. `snapshot.window_elements` finds every
+A selector `window "X" >> …` can only match inside the windows named X. Windows' own list (`windowlist`, 0.1 ms) often
+tells which one that is: `read_listed` reads the only top-level window with that title by its handle. With none or
+several, `read` asks UIA: `snapshot.window_elements` finds every
 element of the app whose control type is Window (a condition search, cheaper than a whole read only on big trees),
 so the set of windows named X is known for sure, wherever UIA nests them; only those are read (`snapshot.refresh`).
 Every match of the whole read is then in the scoped tree and nothing else is. The order of several matches can
-differ, so a caller trusts a scoped tree only when it holds one match or none (`select_in`), else reads the whole app.
+differ, so a caller trusts a tree of several windows only when it holds one match or none (`select_in`), else reads the
+whole app. One window read by its handle keeps the whole read's order: all its matches count.
+
+The one case `read_listed` cannot see is an element of type Window, without a window handle and with the very title of a
+top-level window, elsewhere in the app; windows inside a window (MDI children) do have a handle and are looked for.
 
 Used by the Script runner through `PywinautoBackend.snapshot_scope` (docs/limitations.md, "Speed and turns").
 """
 from __future__ import annotations
 
+import weakref
 from typing import Optional
 
 from . import snapshot as S
-from .model import Node
+from . import windowlist
+from .model import Node, infer_labels
 from .selector import Compound, SelectorError, parse
 
 # Positional pseudos depend on the order of all matches; :visible/:offscreen/:interactive on what a whole read changes.
@@ -33,6 +41,50 @@ def window_step(selector: str) -> Optional[Compound]:
     if any(a.key not in _SAFE_ATTRS for a in first.attrs) or any(p not in _SAFE_PSEUDOS for p, _ in first.pseudos):
         return None
     return first
+
+
+def listed(windows, selector: str) -> Optional[list]:
+    """Those of Windows' list (`windowlist.Window`s) whose title the selector's first step names; None when it names no
+    window exactly (`window_step`)."""
+    first = window_step(selector)
+    if first is None:
+        return None
+    name = _name_of(first)
+    return [w for w in windows if name(w.title)]
+
+
+def _name_of(first: Compound):
+    by_name = Compound(attrs=[a for a in first.attrs if a.key == "name"])
+    return lambda title: bool(title) and by_name.match(Node(role="window", name=title))
+
+
+def read_listed(pid: int, selector: str) -> Optional[Node]:
+    """An app root holding the one visible top-level window whose title the selector's first step names, read by its
+    handle (for an app of any size); None when Windows lists none or several, when something inside the app's windows has
+    that title too, or when UIA names the window otherwise: then only `read` or a whole read can tell."""
+    first, now = window_step(selector), windowlist.windows(pid)
+    hits = listed(now, selector)
+    if hits is None or len(hits) != 1:
+        return None
+    named = _name_of(first)
+    if any(named(t) for w in now for t in windowlist.child_titles(w.hwnd)):
+        return None
+    win = S.window(hits[0].hwnd)
+    if win is None or not first.match(win):
+        return None
+    root = Node(role="app", name=S.process_name(pid), pid=pid)
+    root.add(win)
+    infer_labels(root)
+    return root
+
+
+def in_order(tree: Node) -> Node:
+    """Marks a tree whose matches come in a whole read's order (`read_listed`), also when there are several."""
+    _IN_ORDER.add(tree)
+    return tree
+
+
+_IN_ORDER: weakref.WeakSet = weakref.WeakSet()
 
 
 def read(pid: int, selector: str, worth=None) -> Optional[Node]:
@@ -65,7 +117,7 @@ def read(pid: int, selector: str, worth=None) -> Optional[Node]:
 
 
 def select_in(tree: Node, selector: str) -> Optional[list]:
-    """The matches in a scoped tree when they are the whole read's (one or none), else None."""
+    """The matches in a scoped tree when they are the whole read's (one or none, or any of `in_order`), else None."""
     from .selector import select
     found = select(tree, selector)
-    return found if len(found) <= 1 else None
+    return found if len(found) <= 1 or tree in _IN_ORDER else None

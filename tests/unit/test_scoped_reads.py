@@ -131,6 +131,7 @@ def test_without_an_earlier_read_a_ref_is_looked_up_in_a_whole_read(monkeypatch)
 # ------------------------------------------------------------------ Script steps: the windows a selector names
 from uiagent import scope  # noqa: E402
 from uiagent import script  # noqa: E402
+from uiagent import windowlist as WL  # noqa: E402
 from uiagent.explore import backend as BK  # noqa: E402
 from uiagent.selector import select  # noqa: E402
 
@@ -211,11 +212,78 @@ def test_selectors_that_dont_name_their_window_exactly_are_not_scoped():
     assert scope.window_step('window "About" >> button "OK"') is not None
 
 
-def test_a_small_app_is_always_read_whole(monkeypatch):
+def test_a_small_app_is_read_whole_when_windows_lists_no_window_of_that_name(monkeypatch):
+    """Finding the windows through UIA costs most of a whole read there."""
     WindowsApp(monkeypatch, numbered(main_window()))
     b = BK.PywinautoBackend(7)
     b.snapshot()
     assert b.snapshot_scope('window "Main" >> button "Save"') is None
+
+
+class ListedApp(WindowsApp):
+    """`WindowsApp` whose windows with a handle are in Windows' own list too (`windowlist`); `inner`: captions inside
+    the windows; `by_handle`: the windows read by their handle."""
+
+    def __init__(self, monkeypatch, now, inner=()):
+        super().__init__(monkeypatch, now)
+        self.by_handle = []
+        monkeypatch.setattr(WL, "windows", lambda pid: tuple(WL.Window(n.hwnd, n.title or n.name, n.enabled)
+                                                             for n in self.now.descendants() if n.hwnd))
+        monkeypatch.setattr(WL, "child_titles", lambda hwnd: set(inner))
+        monkeypatch.setattr(SM.S, "window", self.window)
+
+    def window(self, hwnd):
+        self.by_handle.append(hwnd)
+        n = next((copy.deepcopy(n) for n in self.now.descendants() if n.hwnd == hwnd), None)
+        if n is not None:
+            n.parent = None
+        return n
+
+
+def test_one_window_is_read_by_its_handle_at_any_app_size(monkeypatch):
+    app = ListedApp(monkeypatch, numbered(main_window()))
+    b = BK.PywinautoBackend(7)
+    part = b.snapshot_scope('window "Main" >> button "Open"')           # the app was never read
+    assert ids(scope.select_in(part, 'window "Main" >> button "Open"')) == [(42, 1, 2)]
+    assert app.by_handle == [1] and app.whole == app.searches == 0
+
+
+def test_a_window_read_by_its_handle_gives_what_a_whole_read_gives(monkeypatch):
+    app = ListedApp(monkeypatch, big_app(), inner=["OK", "Find"])       # a window named Find is inside Main
+    b = BK.PywinautoBackend(7)
+    whole = b.snapshot()
+    answers = 0
+    for sel in SELECTORS + ['window "Main" >> button', 'window "About" >> *:nth(1)']:
+        part = b.snapshot_scope(sel)
+        hits = scope.select_in(part, sel) if part is not None else None
+        if hits is not None:
+            answers += 1
+            assert ids(hits) == ids(select(whole, sel)), sel
+    assert answers > 7 and set(app.by_handle) == {1, 2}                 # Find: two of them, so never by its handle
+
+
+@pytest.mark.parametrize("change", ["two windows", "renamed for UIA", "gone"])
+def test_a_window_that_the_list_cannot_tell_is_read_whole(monkeypatch, change):
+    tops = [("window", "Main", {"hwnd": 1}, [("button", "Save")])]
+    if change == "two windows":
+        tops.append(("window", "Main", {"hwnd": 2}, [("button", "Save")]))
+    app = ListedApp(monkeypatch, numbered(root(*tops)))
+    if change == "renamed for UIA":                                     # its caption is Main, its UIA name isn't
+        app.now.children[0].name, app.now.children[0].title = "Start", "Main"
+    if change == "gone":
+        monkeypatch.setattr(SM.S, "window", lambda hwnd: None)
+    b = BK.PywinautoBackend(7)
+    b.snapshot()
+    assert b.snapshot_scope('window "Main" >> button "Save"') is None
+
+
+def test_a_script_on_a_small_app_reads_only_the_windows_it_names(monkeypatch):
+    app = ListedApp(monkeypatch, numbered(main_window()))
+    steps = [{"do": "click", "target": 'window "Main" >> button "Save"'},
+             {"do": "click", "target": 'window "Main" >> button "Open"'}]
+    evs = list(script.run({"title": "t", "steps": steps}, {}, BK.PywinautoBackend(7), timeout=1, poll=0))
+    assert all(e["ok"] for e in evs if e["type"] != "start"), evs
+    assert app.clicked == [(42, 1, 1), (42, 1, 2)] and app.by_handle == [1, 1] and app.whole == 0
 
 
 def test_a_script_step_in_a_dialog_of_a_big_app_reads_only_the_dialog(monkeypatch):
@@ -225,7 +293,7 @@ def test_a_script_step_in_a_dialog_of_a_big_app_reads_only_the_dialog(monkeypatc
               "expect": [{"target": 'window "About" >> text', "name_contains": "1.0"}]}]
     evs = list(script.run({"title": "t", "steps": steps}, {}, BK.PywinautoBackend(7), timeout=1, poll=0))
     assert all(e["ok"] for e in evs if e["type"] != "start"), evs
-    assert app.whole == 1 and app.clicked and len(app.parts) == 2      # the click and its expect: About alone
+    assert app.whole == 1 and app.clicked and len(app.parts) == 1      # the expect: About alone (the click uses the wait's tree)
 
 
 def test_a_failed_scoped_step_reports_the_open_windows_of_a_whole_read(monkeypatch):

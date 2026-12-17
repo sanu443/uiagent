@@ -42,6 +42,8 @@ class Backend(Protocol):
     def app_version(self) -> str: ...
     def now(self) -> float: ...
     def sleep(self, s: float) -> None: ...
+    # optional, what can be told without reading the tree (uiagent/windowlist.py, docs/adr/0006; the Script runner works
+    # without them, slower): window_list() -> the app's windows, comparable with ==; has_menu(hwnd); answering()
     # optional: attach(pid) - follow a restarted app (WorkspaceSandbox); without it the Sandbox sets .pid
 
 
@@ -163,7 +165,7 @@ def flatten(root: Node) -> Node:
 
 
 # ----------------------------------------------------------------- pywinauto
-SCOPE_FROM = 1000       # elements: from this size on a Script step reads only the windows its selector names
+SCOPE_FROM = 1000       # elements: from this size on it pays to look for the windows a selector names through UIA
 
 
 def _window_sizes(root: Node) -> tuple:
@@ -178,7 +180,25 @@ def _window_sizes(root: Node) -> tuple:
     return total[id(root)] - 1, sizes
 
 
-class PywinautoBackend:
+class ListsWindows:
+    """What a Backend of a process (`pid`) can tell without reading its tree: the same for every UIA client."""
+    pid: int
+
+    def window_list(self) -> tuple:
+        from ..windowlist import windows
+        return windows(self.pid)
+
+    def has_menu(self, hwnd: int) -> bool:
+        from .. import nativemenu
+        return nativemenu.has_items(hwnd)
+
+    def answering(self) -> bool:
+        """The app handles messages now (microseconds when it does)."""
+        from .._uia import not_answering
+        return not not_answering(self.pid, 0.1)
+
+
+class PywinautoBackend(ListsWindows):
     """Native UIA client (comtypes via pywinauto). Broken on PCs hit by A9: use BridgeBackend there."""
 
     def __init__(self, pid: int):
@@ -197,14 +217,20 @@ class PywinautoBackend:
         return flatten(root)
 
     def snapshot_scope(self, selector: str) -> Optional[Node]:
-        """Only the windows `selector` starts in (`uiagent/scope.py`), flattened like `snapshot`; None when only a
-        whole read can tell, or when it would not be cheaper: the last whole read had fewer than SCOPE_FROM elements
-        (finding the windows costs most of a whole read there), or those windows held half of it."""
+        """Only the windows `selector` starts in (`uiagent/scope.py`), flattened like `snapshot`: the one top-level window
+        with that title, else found through UIA. None when only a whole read can tell, or when UIA's way would not be
+        cheaper: the last whole read had fewer than SCOPE_FROM elements (finding the windows costs most of a whole read
+        there), or those windows held half of it."""
         from .. import scope
         from ..snapshot import check_answering
-        if self._whole < SCOPE_FROM:
+        if scope.window_step(selector) is None:
             return None
         check_answering(self.pid)
+        one = scope.read_listed(self.pid, selector)
+        if one is not None:
+            return scope.in_order(flatten(one))
+        if self._whole < SCOPE_FROM:
+            return None
 
         def worth(windows) -> bool:
             return 2 * sum(self._sizes.get(w.runtime_id, 0) for w in windows) <= self._whole
