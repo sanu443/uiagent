@@ -35,7 +35,7 @@ known cost or gap; **risk** = may misbehave, not proven either way. Evidence for
   `expect` that already holds reads it once. Toolkits that virtualize (WPF, WinUI, Excel's grid) expose only the rows
   on screen, so a big document there is not a big tree.
 - **A Script step reads only the windows its selector names, on big apps** (`uiagent/scope.py`,
-  `PywinautoBackend.snapshot_scope`, `Runner.look`): when the target starts with `window "X"` (an exact name; no
+  `PywinautoBackend.snapshot_scope`, `Runner.look`): when the target starts with `window "X"` (an exact name or one with wildcards; no
   `:nth`, `:visible`, `label` or `title` in that first step) and the app's last whole read had 1,000 elements or more,
   a condition search finds every Window element of the app wherever UIA nests it, and only the windows named X are
   read. The search still walks the whole app (measured 2026-12-16: 1.8 s beside a 5.7 s whole read at 5,000
@@ -93,9 +93,29 @@ known cost or gap; **risk** = may misbehave, not proven either way. Evidence for
   opened by `ui_act` and by a Script's `click`/`expand` step through its item's UIA Expand or Invoke
   (`actions.open_drawn_menu`), without focus; only if that fails is `keyboard` needed. WinUI's Expand returns only
   after about 2 s; a call still running is given up to 3 s more before it counts as failed.
+- **Disguised controls** (a text with a click handler, such as "Open ..." on vFlash's start page; 2026-12-17). `ui_act`
+  `click` posts button down and up to the control's own window (`uiagent/clickmsg.py`, method `message:click`) when every
+  accessibility action failed or none exists. Its limits:
+  - Only for a control with a window of its own (WinForms, Win32). The controls of WPF, Electron and canvas apps have
+    none, and the click never goes to a parent window by position: it could press something else.
+  - A minimized window is shown and a covered one brought to the front, without activation, because WinForms ignores the
+    click otherwise. The window stays there. Under a window that is always on top the click is refused.
+  - Refused behind a modal dialog (named in the error): a posted message would get through where a user's click can't.
+  - "ok" means it was sent. A plain caption takes it too and does nothing, so check what changed.
+  - Left click only. An app running as administrator takes none from a normal uiagent (B2).
+  - Only `ui_act` (and what runs through it, `ui_batch` and recipes) uses it. Script steps and Surveys don't.
+  - Proven on the WinForms demo (`-StartPage`) on a hidden desktop. Not tested: vFlash, a locked session, and with this
+    code the user's own desktop, where alone Windows can show that the foreground window stays.
+  - Rejected: code injected into the app (.NET reflection: security software is likely to block it), OCR or OmniParser
+    (pywinauto is the only dependency allowed), running the app in a VM (IT policy).
+- **Controls missing from the tree entirely** are an open point: uiagent can't find them. Walking the keyboard focus or
+  comparing with OCR were not tried.
+- **A WinForms modal dialog opened by Invoke can't be read on the hidden desktop** (seen 2026-12-17 on the demo app's
+  "About..." button, cause unknown): the Invoke call doesn't return while the dialog is open, and every read of the app then fails
+  after 2 s with the COMError -2146233083 (UIA's timeout). The same dialog opened by a posted click reads normally.
 - **A write can be lost while the app swaps a control** (Notepad, 2026-12-16: for about 0.5 s after a new tab the
   tree still shows the old tab's editor). After a Script's `set_value` with a non-empty value, the Runner reads the
-  control back once (one more read of the app per such step) and, while it is empty, finds it again and writes
+  control back once (one more read of the app per such step; not for a file dialog's name, already read back) and, while it is empty, finds it again and writes
   again (up to 3 times). A control showing any other value (its own form of it, such as `\r` for `\n`) is not
   retried; the step's own `expect` says if it is wrong.
 - Right-click menus (`context_menu`, `uiagent/contextmenu.py`, checked 2026-12-15) open without the mouse only if the
@@ -108,6 +128,7 @@ known cost or gap; **risk** = may misbehave, not proven either way. Evidence for
 - **A pattern call that succeeds is not proof** (Excel, checked 2026-12-15). `set_value` on an Excel cell, on the
   Save As dialog's file name box, and SelectionItem `select` on the items of a NetUI combobox (Excel's Sort dialog)
   all return without error and change what the UIA tree shows, but the app's own data does not change. The
+  file name is taken care of (below). For the rest, the
   way without input that works is the keyboard's, as posted window messages: `type` (characters as `WM_CHAR`, `\n` and
   `\t` as Enter/Tab, `{F12}`-style named keys) and `keys` (single named keys) under `no-input`
   (`uiagent/keymsg.py`). They go to the control's own window, else its nearest ancestor's (Excel's grid has none in
@@ -117,6 +138,18 @@ known cost or gap; **risk** = may misbehave, not proven either way. Evidence for
   the first character typed right after Tab/Enter otherwise), and in a dialog a plain letter can fire a button's
   mnemonic (typing "Salary" into the Sort dialog's combobox pressed "Add Level" on the "a"). Details:
   `workspace/documentation/excel/notes.md`.
+- **The file name of a file dialog** (`uiagent/filedialog.py`, measured on Notepad++ 2026-12-17): a Save As dialog shows
+  a name written by ValuePattern and saves under its old one. So `set_value` there posts the name as characters over the
+  old one and reads the box back until it holds (about 0.2 s for a 90-character path); one that doesn't hold fails. The
+  box is known by its window (an Edit in a `#32770` inside a `FloatNotifySink`, or with id 1148 or 1152), not by its
+  language. Not recognized: a dialog the app draws itself. Whether the folder exists is for the dialog to say, after Save.
+- **`type` on a whole window** goes to the window's focus control, which Windows tells per thread, also on the hidden
+  desktop and without a focus change. An app in the background may have none: then the step fails and asks for the control.
+  `keys` on a window still go to the window itself (an accelerator or Escape is handled there), and nothing checks that
+  anybody took them.
+- **Names are exact.** Wildcards exist only in a window's quoted name; a `*` in another control's name is itself
+  (`script.warnings` tells when it looks meant as a wildcard; the save is not refused, because a published Script may
+  hold such a name). A failed step names at most three controls of the role it asked for, not why none matched.
 - Physical input (`keyboard`/`mouse`) needs an unlocked, interactive session and takes focus from the
   user. Background runs work with the session locked (2026-12-16); on the user's own desktop that is
   untested (A6). Nobody can watch the focus or the cursor then: Windows reports neither.
@@ -246,6 +279,11 @@ Found by the end-to-end Eclipse runs (2026-12-11, `.scratch/semantic-exploration
   Sandbox too; an instance the user started (or Studio's after it was closed and the pid reused) counts as an
   unknown Project, as before (`ask`, `switch: here`); and the check attaches to the first window matching the app's
   pattern, so with the user's own Excel open beside it the chat may stay in `ask` (the safe side).
+- A restart on another Project on the user's desktop waits up to 20 s until the app's processes have ended (`projects.restart`),
+  and never ends one by force. An app that keeps a process without a window after its windows closed, or a Store app that
+  Windows only suspends, therefore counts as still open: nothing is started, and the user has to end it. Checked 2026-12-17
+  with a copy of Notepad++ on a desktop of its own: closed and started again in 0.13-0.24 s; with unsaved text it asked, and
+  nothing was started. Not checked on Eclipse or vFlash.
 - An engine's own work (an Exploration, a Script run through it) never takes the user's copy of the app or starts it with the
   user's settings unasked ([background.md](background.md#jobs-never-take-the-users-app)). Limits: the app is recognised by
   its process or exe name (by window title only when neither is known), so another program with the same exe name counts as

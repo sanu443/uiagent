@@ -295,7 +295,7 @@ inside `args` or at the top level of the body.
 |---|---|---|
 | `danger` | `confirm` | a run has dangerous steps: a step with its own `"danger"` key, or an action on a control the App Model's Screen cards mark. Data: `[{index, text, why}]`, `index` counted from 0 as in the run's `step` events; `confirm: true` covers every step listed. Only `POST .../scripts/SCRIPT/run` asks it; `POST /api/runs` never does: run a Script with dangerous steps there only with the user's yes |
 | `explore_first` | `explore` | a session's `start` on an app with no App Model that nobody answered "explore this app first?" for: `false` goes on without, `true` starts nothing (plan an Exploration). Data: `{app, app_model}` |
-| `project_open` | `switch` (`open`, `restart`, `here`) | the app shows another or an unknown Project. A Project counts as shown when a window title names its path or its folder or file name, or when uiagent started this very instance on it (`open_project`, `new_instance`); otherwise it is unknown. `here` is right when you opened it yourself; `restart` loses unsaved work. Data: `{open, target, can_open, warning}` |
+| `project_open` | `switch` (`open`, `restart`, `here`) | the app shows another or an unknown Project. A Project counts as shown when a window title names its path or its folder or file name, or when uiagent started this very instance on it (`open_project`, `new_instance`); otherwise it is unknown. `here` is right when you opened it yourself; `restart` loses unsaved work; when the app has not closed within 20 s (it may be asking about that work) nothing is started and the answer is 400 "... is still open": have the user answer it, then run again. Data: `{open, target, can_open, warning}` |
 | `no_playground`, `real_project` | `confirm_real` | a Test run would act on a real Project; a job or a session's `start` would start the app with the user's own settings (its `profile.json` has no `new_instance` command line of its own). Data: `{warning}` |
 | `already_open` | `new_instance`, or `use_open` when the body has `user_desktop` | the app is open on the user's desktop; `new_instance: true` starts a second copy on the hidden desktop, `use_open: true` works in the user's copy (only when the user said so). `user_desktop: true`: this engine runs on the user's desktop too, the only case where `use_open` can work. For an app that allows one copy only (vFlash and other Vector tools; when you are not sure, assume it does), never answer with `new_instance`: its second start goes to the user's copy, on their screen, with any Project you pass. Stop and ask the user to close their copy, or, only when they say so, work in it: `use_open` with the engine on the user's desktop. Never pass a Project to an app open on the user's desktop |
 | `needs_app`, `needs_project` | `app_path`, `project_path` (query) | an imported Script's app or Project is not known here |
@@ -704,11 +704,11 @@ GET /api/apps/APP/scripts
     {path, kind: "python", ...}.
     api GET /api/apps/notepad/scripts
 POST /api/apps/APP/scripts   {script}
-    Creates a step-list Script: {id, revision, script, steps_text, values}; `id` is made from its title. 400 names
+    Creates a step-list Script: {id, revision, script, steps_text, warnings, values}; `id` is made from its title. 400 names
     what is wrong with the step list. Build `script` from a file, or keep every `${name}` in single quotes.
     api POST /api/apps/notepad/scripts @{script = (Get-Content new-tab.json -Raw -Encoding UTF8 | ConvertFrom-Json)}
 GET /api/apps/APP/scripts/SCRIPT
-    The Script {id, script, steps_text, revision, published, needs_passing_run?, not_verified_on_version?, ...}.
+    The Script {id, script, steps_text, warnings, revision, published, needs_passing_run?, not_verified_on_version?, ...}.
     api GET /api/apps/notepad/scripts/new-tab
 POST /api/apps/APP/scripts/SCRIPT   {script}
     Saves it as a new revision and answers it.
@@ -1463,7 +1463,7 @@ Script failed:
 ::step ok 4.02 Select Project
 ::step fail 11.58 Click Next >
 ::expected window "New Project" >> button "Next >" exists (to click it)
-::found target not found: window "New Project" >> button "Next >"; open windows now: 'Eclipse SDK', 'New Project'
+::found target not found: window "New Project" >> button "Next >"; nearest: button "< Back", button "Finish", button "Cancel"; open windows now: 'Eclipse SDK', 'New Project'
 ::done FAILED 25.12s
 ```
 
@@ -1902,6 +1902,8 @@ call ui_act --action ACTION [--target TARGET] [--value TEXT] [--expect JSON] [--
   toggle, expand, collapse, menu, context_menu, close (windows and dialogs only), focus, scroll_into_view, set_range.
   `--no-changes` (MCP: `"changes": false`): no change report and no `opened`, so the app is not read again after the action;
   on a ref from the last snapshot only that control is read. For steps whose result you don't need to see on a big app.
+  A text that reads like a command ("Open ...", "New ...") may be clickable although the tree calls it plain text: try `click` on
+  it and check what changed. The method `message:click` means the click was posted to the control's window, without the mouse.
   uiagent.exe call ui_act --action menu --value "File > New"
   uiagent.exe call ui_act --action click --target e12 --no-changes
 call ui_menu [--path PATH] [--window TITLE]
@@ -2473,7 +2475,8 @@ launcher. To start it on data of its own, write `profile.json` into the app's `m
 - `open_project`: the command line that opens the app on a Project; `${project}` is the Project's path (a folder, or a file
   for an app whose Project is a file: vFlash's `.vflashpack`). Chats, Test runs and Explorations on the playground start
   a closed app with it. When the app shows another Project a run asks `project_open`: `switch: "open"` opens the target in
-  the running app, `"restart"` closes the app (unsaved work is lost) and starts it on the target, `"here"` runs in what is
+  the running app, `"restart"` closes the app (unsaved work is lost) and starts it on the target once it has ended (still open after
+  20 s: an error, nothing is started), `"here"` runs in what is
   open now.
 - `new_instance`: the command line of a second, separate instance, for `--new-instance`. Also used for the playground when
   there is no `open_project` (a background chat on the playground then starts it even while the user has the app open),
@@ -2760,7 +2763,8 @@ with the user, who can keep working. The reading commands need it too to see an 
 |---|---|
 | `button "Finish"` | role and exact name (`&` mnemonics ignored) |
 | `edit#projectName` | role and AutomationId |
-| `edit[label="Project name"]` | the input labelled by that text |
+| `edit[label="Project name"]` | the input labelled by that text (with or without its colon) |
+| `window "*new* - Notepad++*"` | a window whose title has any text where the `*` are: only in the quoted name of a `window`, and only when a `*` is not just the first character. `window "*new 1"` is the title with the mark of unsaved text, `listitem "All files (*.*)"` and `[name="..."]` are exact |
 | `[name*="flash"]` `[name^="New"]` `[name$="..."]` `[name~="^v\d+"]` | contains, prefix, suffix, regex (case-insensitive) |
 | `window "Options" >> checkbox "Verify"` | descendant |
 | `menubar > menuitem "File"` | direct child |
@@ -2794,8 +2798,8 @@ two WORKED EXAMPLES.
 | `menu` | `value`: `File > Open...` | chooses from the menu bar, without opening it |
 | `context_menu` | `target`; `value`: `New > Folder` | chooses from the target's right-click menu |
 | `click` | `target` | presses a button, opens an item; also where a person would double-click |
-| `set_value` | `target`, `value` | sets the text of a field at once |
-| `type` | `target`, `value` | types the text as keystrokes posted to the control: `\n` Enter, `\t` Tab, `{F12}` a named key. For what ignores `set_value`: editors, grid cells, file dialogs |
+| `set_value` | `target`, `value` | sets the text of a field at once; in a file dialog's `File name:` it types the name and fails when the dialog doesn't keep it |
+| `type` | `target`, `value` | types the text as keystrokes posted to the control: `\n` Enter, `\t` Tab, `{F12}` a named key. For what ignores `set_value`: editors, grid cells. On a whole window: to the control in it that has the keyboard focus; fails when there is none, so better name the control |
 | `keys` | `target`; `value`: `down enter` | single keys: enter, tab, esc, space, backspace, delete, insert, home, end, pageup, pagedown, up, down, left, right, f1 to f24. No Ctrl or Alt |
 | `select` | `target` | selects a tab, a row, a tree item, a radio button |
 | `check`, `uncheck`, `toggle` | `target` | a checkbox. `check` with `"value": "${flag}"` ticks or unticks it as the checkbox Parameter says |
@@ -2872,9 +2876,17 @@ print(s.act("click", 'button "Close"', changes=False)["ok"])
 ask the user yourself.
 
 `type` sends the text as keystrokes: in the JSON, `\n` (a newline in the string) is Enter and `\t` Tab; `{F12}` is a named key
-and `{{` / `}}` a brace. A Parameter's value is typed as it is: its braces are text, never key names. A Windows file dialog
-(Save As, Open) takes a typed name: clear the `File name:` field with `set_value` `""`, `type` the path, `expect` its
-`value`, click `Save` (WORKED EXAMPLE: NOTEPAD++ OVER HTTP).
+and `{{` / `}}` a brace. A Parameter's value is typed as it is: its braces are text, never key names. In a Windows file dialog
+(Save As, Open) `set_value` on the `File name:` field with the whole path is enough, then click `Save`. (Builds from before
+2026-12-17 need more, which still works: `set_value` `""`, `type` the path, `expect` its `value`.)
+
+**Folders**: `${env.DOCUMENTS}`, `${env.DESKTOP}`, `${env.DOWNLOADS}`, `${env.USERPROFILE}` and `${env.TEMP}` in a step are those
+folders on the PC that runs the Script (an environment variable of that name wins). Any other `${env.NAME}` is refused
+when the Script is saved: make it a Parameter.
+
+**A step that finds nothing** says `target not found: SELECTOR; nearest: ...` with up to three controls of that role, as
+selectors: repair the Script from them. Saving a Script answers `warnings` when a name outside a window step has a `*`
+that looks meant as a wildcard (`button "*Save*"`): it is saved, but matches only a name with that star.
 
 Some text areas have no name of their own (Notepad++'s editor is `pane [class="Scintilla"]`): the text they hold is shown as their
 name. `type` into them works, `set_value` does not. To check the text: `pane[class="Scintilla"][name="..."]`. Windows leaves a single
@@ -3153,10 +3165,13 @@ When one of these applies, tell the user. Don't work around it silently.
 
 **Actions**
 - No drag and drop, no drawing, no gestures. No Ctrl or Alt combinations without the `keyboard` policy: use the menu item instead.
-- "ok" is not proof. Some controls accept a value and ignore it (Excel cells, some file dialogs): check the result, and use `type`
+- "ok" is not proof. Some controls accept a value and ignore it (Excel cells): check the result, and use `type`
   instead of `set_value` there.
 - `double_click`, `right_click` and whatever needs the policies `keyboard` or `mouse` use the real mouse and keyboard, take the
   focus, need an unlocked screen and don't work in the background. `click` and `context_menu` need none of that.
+- `click` on a control that offers no action (a text with a click handler) is posted to its own window (`message:click`). It is
+  refused when the control has no window of its own (WPF, Electron), stays covered, or is behind a dialog. It may show the app's window
+  or bring it to the front, without the focus. Script steps don't have it yet: `click` fails there on such a control.
 - `context_menu` works only in apps that react to a window message (Eclipse and Excel do).
 - One session drives one app. For two apps use two sessions (`call ... --session NAME`).
 

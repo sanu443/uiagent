@@ -262,6 +262,13 @@ def test_a_window_read_by_its_handle_gives_what_a_whole_read_gives(monkeypatch):
     assert answers > 7 and set(app.by_handle) == {1, 2}                 # Find: two of them, so never by its handle
 
 
+def test_a_window_named_with_a_wildcard_is_read_by_its_handle(monkeypatch):
+    app = ListedApp(monkeypatch, numbered(main_window()))
+    sel = 'window "M*n" >> button "Open"'
+    part = BK.PywinautoBackend(7).snapshot_scope(sel)
+    assert ids(scope.select_in(part, sel)) == [(42, 1, 2)] and app.by_handle == [1]
+
+
 @pytest.mark.parametrize("change", ["two windows", "renamed for UIA", "gone"])
 def test_a_window_that_the_list_cannot_tell_is_read_whole(monkeypatch, change):
     tops = [("window", "Main", {"hwnd": 1}, [("button", "Save")])]

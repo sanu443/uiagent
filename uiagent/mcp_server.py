@@ -75,10 +75,14 @@ Slow path: ui_snapshot -> ui_act -> ui_verify, one step at a time.
   no mouse, also for list items and tiles you would double-click by hand (a start screen's "Blank workbook").
   double_click and right_click are always physical mouse input (refused under "no-input"); for a right-click
   menu use act(action="context_menu") instead.
+- A text that reads like a command ("Open ...", "New ...") may be clickable although the tree calls it plain text: try
+  click on it and check what changed. The method message:click means a click posted to its window (no mouse): the app
+  never said the control is clickable, so "ok" only means it was sent.
 - Targets are refs from the last snapshot (e.g. "e42", stable across snapshots) or
   selectors. Every snapshot line minus its [ref] is a valid selector:
   button "Finish" | edit[label="Project name"] | window "New" >> button "OK" |
   menubar > menuitem "File" | treeitem[name*="src"]:nth(0)
+  Names are exact. Only in a window's name a * stands for any text: window "*new* - Notepad++*".
 - Menu bars: use ui_menu to read and act(action="menu", value="File > New > Project")
   to fire items. This works without opening the menu on screen.
 - Right-click menus: act(action="context_menu", target=<the item, row or cell>, value="New > Folder")
@@ -87,7 +91,7 @@ Slow path: ui_snapshot -> ui_act -> ui_verify, one step at a time.
   The result's method says which; if the control opens no menu, policy "keyboard" tries Shift+F10.
 - Typing: act(action="type", target=..., value="text") posts the characters to the control's window
   (no real keyboard; "\n" = Enter, "\t" = Tab, "{F12}" a named key); action="keys" sends single keys ("enter",
-  "f12"). Some apps (Excel cells, file dialogs) report set_value as done but ignore it: if a value does not
+  "f12"). Some apps (Excel cells) report set_value as done but ignore it: if a value does not
   stick when read back, use type.
 - Dialogs are separate windows of the same app and appear in the same snapshot.
 - When a target is missing or ambiguous, the error lists the closest candidates and
@@ -154,6 +158,8 @@ TOOLS = [
                "right-click menu, opened without the mouse). expect: checks verified after the action. Prefer click "
                "(no mouse: through UIA, also for items you would double-click by hand); double_click and right_click are "
                "physical mouse input, refused under no-input; for a right-click menu use context_menu. "
+               "A text that reads like a command (\"Open ...\") may be clickable: try click on it and check what changed "
+               "(method message:click: sent to its window without the mouse). "
                "changes=false: no change report and no 'opened' (saves reading the whole app, twice on a ref from your "
                "last snapshot); use it for steps whose result you don't need to see, or check with expect.",
      _schema({"action": {"type": "string", "enum": sorted(ACTIONS)}, "target": S, "value": S,

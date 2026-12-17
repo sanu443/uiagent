@@ -1,0 +1,50 @@
+{
+ "title": "Create hello.txt",
+ "group": "Files",
+ "steps": [
+  {
+   "do": "menu",
+   "value": "File > New",
+   "say": "Create a new document"
+  },
+  {
+   "do": "type",
+   "target": "window \"*new* - Notepad++*\"",
+   "value": "Hello world"
+  },
+  {
+   "do": "menu",
+   "value": "File > Save As...",
+   "say": "Open Save As"
+  },
+  {
+   "do": "wait",
+   "target": "window \"Save As\""
+  },
+  {
+   "do": "set_value",
+   "target": "window \"Save As\" >> edit[label=\"File name:\"]",
+   "value": "${env.DOCUMENTS}\\hello.txt"
+  },
+  {
+   "do": "click",
+   "target": "window \"Save As\" >> button \"Save\"",
+   "danger": "Save the new document as hello.txt in Documents"
+  },
+  {
+   "do": "wait",
+   "target": "window \"Save As\"",
+   "state": "gone"
+  }
+ ],
+ "postcondition": [
+  {
+   "target": "window \"*hello.txt* - Notepad++*\"",
+   "state": "exists"
+  }
+ ],
+ "scope": "general",
+ "params": [],
+ "status": "draft",
+ "app": {}
+}

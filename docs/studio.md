@@ -135,7 +135,7 @@ docstring; that list is the reference.
 | `uiagent/studio/store.py` | Studio state, App Model reading (`model_summary`, `read_page`), Script and Parameter file CRUD, `pick`, `system_prompt(app, tools)` |
 | `uiagent/studio/static/` | The UI. `app.js`: state `S`, one render function per region (`renderSidebar` (with `quickRun`, the ▶ one-click Run), `renderChatView`/`renderComposer`, `renderStepsView` (step-list Script; `openStepsMenu` is its ⋯ menu; its Values (`valuesHtml`/`fieldHtml`, `openSetMenu`), Chats, Revisions and Runs panels, `openRunConfirm` (preview), `runSteps`: starts the run with `wait: false` and reads `/api/operations/<id>/events` through `api.follow`) / `renderScriptView` (Python Script: `renderScriptRunPage`, the code editor behind Edit code), `renderModel`, `renderRunSidebar` (Run view, `S.mode`)), chats loaded from and saved by the server; `md.js`: escaping Markdown renderer |
 | `uiagent/studio/sample/eclipse/` | Hand-written sample App Model (from the verified Eclipse recipes) for the "Load sample" button, with one step-list Script |
-| `uiagent/script.py` | Script runtime: `normalize` (a Script taken in), `opened` (one saved earlier), `say`/`steps_text`, typed Parameters (`coerce`, `problems`, `required`, `concrete`, `window_of`), `run`, `generate`, `main`, `backend_for` (`AppNotRunning`); and the helpers of Python Scripts: `header`, `with_header`, `params` (reads the Parameter file), `step` |
+| `uiagent/script.py` | Script runtime: `normalize` (a Script taken in), `opened` (one saved earlier), `say`/`steps_text`, typed Parameters (`coerce`, `problems`, `required`, `concrete`, `window_of`), `${env.FOLDER}` (`FOLDERS`), `warnings`, `run`, `generate`, `main`, `backend_for` (`AppNotRunning`); and the helpers of Python Scripts: `header`, `with_header`, `params` (reads the Parameter file), `step` |
 
 ## Providers and sign-in
 
@@ -241,6 +241,10 @@ A Script is a **step list** ([adr/0003](adr/0003-script-is-a-step-list.md)) in t
   `check`/`uncheck`, `expand`, `close`, `wait` with a `state`) plus `expect` (one condition, or `checks: [...]`);
   an action may carry recipe-style `expect` conditions checked right after it. States: exists, gone,
   enabled, disabled, checked, unchecked, selected, expanded, collapsed (and `value`). `timeout` per step or condition (default 10 s).
+- **Folders:** `${env.DOCUMENTS}` and the others of `script.FOLDERS` are filled in by `concrete` on the PC that runs the Script; any
+  other `${env.NAME}` is refused when saved (400), and fails its step in a Script saved earlier: the environment also holds tokens.
+- **Warnings** (`script.warnings`, `warnings` in the Script's answer, printed by `script save`): a `*` in a name outside a window step
+  that looks meant as a wildcard. The Script is saved all the same; Studio's GUI does not show them yet.
 - **Parameters** (`params`): typed and tied to a control, see [Parameters](#parameters). A Capability's
   `{name: {example}}` is accepted. Every `${name}` in the steps (and every `each`) must be a Parameter, or
   saving is refused (400).
@@ -252,7 +256,7 @@ A Script is a **step list** ([adr/0003](adr/0003-script-is-a-step-list.md)) in t
 **Runtime** (`uiagent.script.run(script, values, backend)`): fills in the values, runs each step through the
 Practice `Runner` on a Backend (no deny list: it is the user's own Script), and yields events: `start`
 (`total`, `steps`, `values`), `step` (`index`, `text`, `ok`, `seconds`; a failure adds `expected` (the
-selector and state the step needed), `found` (what was there, with the windows open at that moment) and
+selector and state the step needed), `found` (what was there: for a target that wasn't, the nearest controls of its role (`selector.nearest`); with the windows open at that moment) and
 `change`), and `done` (`ok`, `failed_step`). It stops at the first failure. Studio runs it in-process and
 streams the events as SSE ([Running](#running)); the Backend comes from the server's
 `backend_factory(app, script)` (tests inject `tests/unit/scriptapp.py`), else `script.backend_for` attaches to
@@ -404,7 +408,11 @@ Project per app can be the **playground** (`playground: true`): the app's Sandbo
   (`capabilities/*.json` with `"opens_project": true`; its Parameter marked `project`, else its first, gets the path)
   in the running app and checks the title again; when there is no such Capability or it failed, the answer is 409
   again with the unsaved-work warning, and only `switch: "restart"` (after the user accepted it) closes the app and
-  starts it on the Project (`projects.restart`: taskkill, then `exe <path>`). A stream `status` says "Opened …" or
+  starts it on the Project (`projects.restart`). On the user's desktop it asks the app's windows to close, as a click on X
+  does, looks at the processes every 50 ms and starts `exe <path>` (or the profile's command) as soon as they have ended. If
+  one still runs after 20 s (`CLOSE_WAIT`; it may be asking about unsaved work), nothing is started, the app is never ended
+  by force, and the run is recorded as failed with a 400 that says the app is still open. Copies on another desktop and other
+  signed-in users' are neither closed nor waited for. On the hidden desktop: `background.close_here`. A stream `status` says "Opened …" or
   "Restarted …". Detection/open/restart are the server's injectable `project_probe`, `project_opener`, `app_restarter`.
   **Unknown Project open**: when `detect` names no registered Project and no window title shows the target's path or
   folder name (`projects.shows`), Studio can't tell what is open → 409 `project_open {open: null, unknown: true}`
@@ -671,7 +679,8 @@ published Scripts and runs the published revision, not a newer draft.
 Project, and the open-Project Capability in its App Model; `app_restarter` injected): import, a Project chat's draft
 is that Project's Script with the marked Project Parameter, listings (general vs own vs "Recently used here"), Run on
 this Project fills the path, another Project open → 409 and nothing ran, then opened through the Capability; without
-the Capability only a restart after the warning; the same Project open runs without asking; a fresh start passes the
+the Capability only a restart after the warning; the real restart on faked process calls and a fake clock (the app closes at
+once, late, never; copies it leaves alone); the same Project open runs without asking; a fresh start passes the
 profile's start command, else opens the target through the Capability, else 409 (then `switch: "here"`); a path typed
 into the Project Parameter is the target; an unknown Project open asks, an unregistered target the title shows runs.
 

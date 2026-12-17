@@ -363,3 +363,100 @@ def test_a_process_is_known_by_its_pid_and_start_time():
     from uiagent.studio.projects import process_started
     assert process_started(os.getpid()) == process_started(os.getpid()) is not None
     assert process_started(None) is None and process_started(0x7FFFFFF0) is None
+
+
+# ------------------------------------------------------------------------------ restarting on the user's desktop
+
+class Desk:
+    """The user's desktop with the app open on alpha (pid 7) and a clock of its own. The app ends `closes_after`
+    seconds after it was asked to close (None: never). Stands in for Windows' process calls."""
+
+    def __init__(self, monkeypatch, closes_after):
+        from types import SimpleNamespace
+        from uiagent.studio import projects as PJ
+        self.now, self.closes_after, self.asked, self.started = 0.0, closes_after, [], []
+        self.windows = [self.window("Default", 7)]
+        self.others = []                                        # processes that don't end: (pid, parent, program)
+        monkeypatch.setattr(PJ, "time", SimpleNamespace(
+            monotonic=lambda: self.now, sleep=self.sleep, strftime=lambda *a: "2026-12-17 10:00"))
+        monkeypatch.setattr(PJ, "subprocess", SimpleNamespace(Popen=self.popen))      # no `taskkill` either
+        monkeypatch.setattr(PJ.B, "_ask_to_close", self.ask)
+        monkeypatch.setattr(PJ.B, "kill", lambda pid: pytest.fail("ended by force"))
+        monkeypatch.setattr(PJ.B, "here", lambda: "Default")
+        monkeypatch.setattr(PJ.B, "windows", lambda: list(self.windows))
+        monkeypatch.setattr(PJ.B, "processes", self.processes)
+        monkeypatch.setattr(PJ.B, "same_session", lambda pid: pid != 70, raising=False)
+
+    @staticmethod
+    def window(desktop, pid):
+        return {"desktop": desktop, "hwnd": pid * 10, "pid": pid, "process": "fake.exe", "title": "Main",
+                "visible": True, "enabled": True}
+
+    def sleep(self, seconds):
+        self.now += seconds
+
+    def open(self):
+        return not self.asked or self.closes_after is None or self.now < self.asked[0][0] + self.closes_after
+
+    def processes(self):
+        return [(1, 0, "explorer.exe"), *([(7, 1, "Fake.exe")] if self.open() else []), *self.others]
+
+    def ask(self, hwnd):
+        self.asked.append((self.now, hwnd))
+
+    def popen(self, args, **kw):
+        assert not self.open(), "started while the old app was still open"
+        self.started.append((self.now, args))
+
+
+def restart(dirs):  # noqa: F811
+    from uiagent.studio import projects as PJ
+    exe = dirs / "fake.exe"
+    exe.write_bytes(b"")
+    PJ.restart({"name": "Fake", "exe": str(exe), "process": "fake.exe", "model_dir": str(dirs)}, {"path": r"C:\work"})
+    return [str(exe), r"C:\work"]
+
+
+def test_a_restart_starts_the_app_at_once_when_the_old_one_closes_at_once(dirs, monkeypatch):  # noqa: F811
+    desk = Desk(monkeypatch, closes_after=0)
+    command = restart(dirs)
+    assert desk.started == [(0, command)]
+
+
+def test_a_restart_waits_for_an_app_that_closes_late_and_no_longer(dirs, monkeypatch):  # noqa: F811
+    desk = Desk(monkeypatch, closes_after=12)
+    command = restart(dirs)
+    [(at, args)] = desk.started
+    assert args == command and 12 <= at < 12.2
+
+
+def test_a_restart_starts_nothing_while_the_old_app_stays_open(studio, dirs, monkeypatch):  # noqa: F811
+    studio.pc.app = project_app(str(dirs / "work" / "alpha"))
+    a, alpha, beta = setup(studio, dirs, capability=False)
+    (dirs / "fake.exe").write_bytes(b"")
+    a = studio("POST", "/api/apps", {"id": a["id"], "name": "Fake", "exe": str(dirs / "fake.exe")})[1]
+    sid = studio("POST", f"/api/apps/{a['id']}/scripts", {"script": GENERAL})[1]["id"]
+    studio.httpd.app_restarter = None                           # the real restart, on the faked process calls
+    desk = Desk(monkeypatch, closes_after=None)
+    code, said = studio("POST", f"/api/apps/{a['id']}/scripts/{sid}/run",
+                        {"project": beta["id"], "values": {"name": "P9"}, "switch": "restart", "use_open": True})
+    assert code == 400 and "Fake is still open" in said["error"] and "asking" in said["error"], said
+    assert desk.started == [] and 20 <= desk.now < 20.2 and projects(studio.pc.app) == []
+    assert desk.asked == [(0, 70)]                              # its window, once
+
+
+def test_a_restart_does_not_wait_for_copies_it_does_not_close(dirs, monkeypatch):  # noqa: F811
+    """One on the hidden desktop with a helper of its own, and one of another signed-in user."""
+    desk = Desk(monkeypatch, closes_after=1)
+    desk.windows.append(desk.window("uiagent", 8))
+    desk.others = [(8, 1, "fake.exe"), (9, 8, "fake.exe"), (70, 1, "fake.exe")]
+    restart(dirs)
+    assert 1 <= desk.started[0][0] < 1.2 and desk.asked == [(0, 70)]
+
+
+def test_a_restart_waits_for_a_process_of_the_app_without_a_window(dirs, monkeypatch):  # noqa: F811
+    desk = Desk(monkeypatch, closes_after=0)
+    desk.others = [(8, 7, "fake.exe")]
+    with pytest.raises(RuntimeError, match="still open"):
+        restart(dirs)
+    assert desk.started == []
