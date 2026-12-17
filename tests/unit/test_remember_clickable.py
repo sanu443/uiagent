@@ -151,3 +151,26 @@ def test_the_mark_changes_nothing_a_survey_goes_by():
     before = (text.is_interactive(), text.actions, text.states())
     text.clickable = True
     assert (text.is_interactive(), text.actions, text.states()) == before
+
+
+def test_a_minimized_window_shown_for_the_click_is_no_proof(monkeypatch, file):
+    page = StartPage(monkeypatch)
+    real, up = page.tree, []
+
+    def click(node, shown=None, **kw):
+        up.append(1)
+        shown()
+        return "message:click"
+    monkeypatch.setattr(A, "click", click)
+
+    def tree():
+        root = real()
+        root.children[0].minimized = not up
+        if not up:
+            root.children[0].children.pop()
+        return root
+    page.tree = tree
+    s = session(file)
+    r = s.act("click", CAPTION)
+    assert r["changes"][-1].startswith("message click sent, nothing changed"), r["changes"]
+    assert "{clickable}" not in s.snapshot()

@@ -5,7 +5,8 @@
 
 For a Disguised control: one the app reacts to although its accessibility entry offers no action, such as a WinForms
 Label with a click handler (vFlash's start page: "Open ..." is reported as plain text). `actions.click` tries this after
-every accessibility action and before the mouse, when its caller allows it.
+every accessibility action and before the mouse, when its caller allows it: `ui_act` and a Script's `click` (the Backends'
+`click`) do, Surveys and Practice never.
 
 - It goes only to an element with a window handle of its own whose rectangle is the element's, never to an ancestor:
   a wrong position there could press something else.
@@ -213,16 +214,19 @@ class Win32:
         time.sleep(s)
 
 
-def click(node, win=None) -> str:
+def click(node, win=None, shown: Optional[Callable[[], None]] = None) -> str:
     """Post a left click to the centre of `node`'s own window; returns the method used. ClickMessageError when it was
-    refused (nothing sent)."""
+    refused (nothing sent). `shown`: called right before the click when the window was minimized and had to be shown: its
+    tree looks different then (controls come back, another button in the title bar), so whoever wants to see what the click
+    changes reads it here."""
     win = win or Win32()
     hwnd = getattr(node, "hwnd", 0)
     if not hwnd:
         raise ClickMessageError("it has no window of its own to send a click to")
     root = win.root(hwnd) or hwnd
     _check_not_blocked(win, hwnd, root)
-    if win.minimized(root):
+    minimized = win.minimized(root)
+    if minimized:
         win.show(root)
         _until(win, lambda: not win.minimized(root) and _matches(win, node))
     if not _matches(win, node):
@@ -239,6 +243,8 @@ def click(node, win=None) -> str:
         x, y, there = win.centre(hwnd)
     if there != hwnd:
         raise ClickMessageError(f'it is covered by "{win.name(there)}"' if there else "it is not at its place on the screen")
+    if minimized and shown:
+        shown()
     if not _post_click(win, hwnd, x, y):
         raise ClickMessageError("Windows did not let the message through (an app running as administrator takes none "
                                 "from a normal program)")

@@ -124,7 +124,7 @@ known cost or gap; **risk** = may misbehave, not proven either way. Evidence for
   (`actions.open_drawn_menu`), without focus; only if that fails is `keyboard` needed. WinUI's Expand returns only
   after about 2 s; a call still running is given up to 3 s more before it counts as failed.
 - **Disguised controls** (a text with a click handler, such as "Open ..." on vFlash's start page; 2026-12-17). `ui_act`
-  `click` posts button down and up to the control's own window (`uiagent/clickmsg.py`, method `message:click`) when every
+  `click` and a Script's `click` step, on both UIA clients, post button down and up to the control's own window (`uiagent/clickmsg.py`, method `message:click`) when every
   accessibility action failed or none exists. Its limits:
   - Only for a control with a window of its own (WinForms, Win32). The controls of WPF, Electron and canvas apps have
     none, and the click never goes to a parent window by position: it could press something else.
@@ -135,7 +135,11 @@ known cost or gap; **risk** = may misbehave, not proven either way. Evidence for
     changed". A control that changed something is marked `{clickable}` from then on ([gui-map.md](gui-map.md)). The mark is only as
     good as that change: something else that changed at that moment marks it too, and nothing takes the mark away.
   - Left click only. An app running as administrator takes none from a normal uiagent (B2).
-  - Only `ui_act` (and what runs through it, `ui_batch` and recipes) uses it. Script steps and Surveys don't.
+  - `ui_act` (and what runs through it, `ui_batch` and recipes) and Scripts use it. Surveys and Practice never do.
+  - In a Script such a click fails its step when nothing changes within the step's timeout (10 s unless given), unless the step's own `expect`
+    or a `wait` / `expect` right after it decides. Only the windows the target was searched in are compared (and the list of
+    windows), so an effect elsewhere needs such a check. Any change counts: a clock makes a click on a caption pass.
+  - The GUI map doesn't learn from Scripts: they have no Session.
   - Proven on the WinForms demo (`-StartPage`) on a hidden desktop. Not tested: vFlash, a locked session, and with this
     code the user's own desktop, where alone Windows can show that the foreground window stays.
   - Rejected: code injected into the app (.NET reflection: security software is likely to block it), OCR or OmniParser

@@ -674,7 +674,7 @@ def _do(runner, step: dict, then: Optional[list] = (), next_do: Optional[str] = 
     try:
         runner.run_step(step, then, next_do)
     except StepFailed as e:
-        raise _Mismatch(_expected(step), str(e) + _windows(e.change), e.change) from None
+        raise _Mismatch(e.expected or _expected(step), str(e) + _windows(e.change), e.change) from None
     for c in step.get("expect") or []:          # recipe-style checks right after an action
         _await(runner, c, c.get("timeout", step.get("timeout")))
 
@@ -694,13 +694,13 @@ def run(script: dict, values: Optional[dict], backend, *, timeout: float = 10.0,
     t0 = time.perf_counter()
     yield {"type": "start", "title": script["title"], "total": len(steps), "values": vals,
            "steps": [say(s) for s in steps]}
-    runner = Runner(backend, timeout=timeout, poll=poll, scoped=True)   # no deny list: the user runs their own Script
+    runner = Runner(backend, timeout=timeout, poll=poll, scoped=True, messages=True)   # no deny list: the user runs their own Script
     runner.stop = stop
     failed, outputs = None, {}
     for i, step in enumerate(steps):
         t = time.perf_counter()
         ev = {"type": "step", "index": i, "text": say(step), "ok": True}
-        runner.busy = runner.no_reaction = False
+        runner.busy, runner.no_reaction, runner.method = False, False, ""
         try:
             bad = _unknown_folders(step)
             if bad:
@@ -727,6 +727,8 @@ def run(script: dict, values: Optional[dict], backend, *, timeout: float = 10.0,
             ev.update(ok=False, expected=e.expected, found=e.found, change=e.change)
         except Exception as e:  # noqa: BLE001 - any Backend error fails the step, the run stops
             ev.update(ok=False, expected=_expected(step), found=f"{type(e).__name__}: {e}", change=[])
+        if runner.method:                           # how the click was done, also for a step that then failed
+            ev["method"] = runner.method
         ev["seconds"] = round(time.perf_counter() - t, 3)
         if diagnose and not ev["ok"]:
             from .runlog import screen_of

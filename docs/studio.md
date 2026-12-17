@@ -243,6 +243,7 @@ A Script is a **step list** ([adr/0003](adr/0003-script-is-a-step-list.md)) in t
   enabled, disabled, checked, unchecked, selected, expanded, collapsed (and `value`). `timeout` per step or condition (default 10 s). An
   action waits that long until its control or menu item is there and enabled. Before another action (or a `read`) it then waits until
   the app visibly reacted, at most 2 s: without a reaction the step passes and its event and run record carry `no_reaction: true`.
+  A `click` carries its `method`; a `message:click` that changed nothing fails ([practice.md](app-model/practice.md)).
 - **Folders:** `${env.DOCUMENTS}` and the others of `script.FOLDERS` are filled in by `concrete` on the PC that runs the Script; any
   other `${env.NAME}` is refused when saved (400), and fails its step in a Script saved earlier: the environment also holds tokens.
 - **Warnings** (`script.warnings`, `warnings` in the Script's answer, printed by `script save`): a `*` in a name outside a window step

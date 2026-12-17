@@ -11,7 +11,7 @@ import hashlib
 import re
 import time
 from dataclasses import dataclass
-from typing import Optional, Protocol
+from typing import Callable, Optional, Protocol
 
 from ..model import Node
 
@@ -39,6 +39,9 @@ class Backend(Protocol):
     # back; else None
     # action: invoke | select | toggle | expand | set_value | close (close = the window's own close)
     # toggle's value "on" / "off": the state wanted (a three-state checkbox may need two toggles); may be ignored
+    # optional: click(node, shown) -> method ("invoke", "message:click", ...) or "busy": a Script's click, `act` "invoke" with
+    # a click posted to the control's own window as the last way (uiagent/clickmsg.py, `shown` too). Only Scripts call it: Surveys and
+    # Practice use `act`, which never posts one
     # optional: context_menu(node, path) -> method - open node's context menu and fire path (uiagent/contextmenu.py)
     def app_version(self) -> str: ...
     def now(self) -> float: ...
@@ -254,16 +257,28 @@ class PywinautoBackend(ListsWindows):
         from .. import contextmenu
         return contextmenu.choose(node, path, snapshot=self.snapshot, act=self.act)
 
-    def act(self, node: Node, action: str, value: Optional[str] = None) -> Optional[str]:
+    def click(self, node: Node, shown: Optional[Callable[[], None]] = None, message: bool = True) -> str:
+        from .. import actions as A
+        from .._uia import not_answering
+        if self._drawn_menu(node):
+            return A.open_drawn_menu(node, "no-input")
+        how = A.click(node, message=message, shown=shown)
+        if how.endswith(A.BUSY):
+            return "busy" if not_answering(self.pid) else how[:-len(A.BUSY)]     # the press blocks the app: sent, busy
+        return how
+
+    def _drawn_menu(self, node: Node) -> bool:
+        """An item of a menu bar the app draws itself (WinUI, WPF): opened by its UIA pattern, as Session does."""
         from .. import actions as A
         from .. import nativemenu
-        from .._uia import not_answering
-        if action in ("invoke", "expand") and A.is_menubar_item(node) \
-                and not nativemenu.has_menu(A._top_hwnd(node)):
-            A.open_drawn_menu(node, "no-input")      # an app-drawn menu bar (WinUI, WPF): its UIA pattern, as Session
-        elif action == "invoke":
-            if A.click(node).endswith(A.BUSY) and not_answering(self.pid):   # the press blocks the app: sent, busy
-                return "busy"
+        return A.is_menubar_item(node) and not nativemenu.has_menu(A._top_hwnd(node))
+
+    def act(self, node: Node, action: str, value: Optional[str] = None) -> Optional[str]:
+        from .. import actions as A
+        if action == "invoke":
+            return "busy" if self.click(node, message=False) == "busy" else None
+        if action == "expand" and self._drawn_menu(node):
+            A.open_drawn_menu(node, "no-input")
         elif action == "select":
             A.select(node)
         elif action == "toggle":

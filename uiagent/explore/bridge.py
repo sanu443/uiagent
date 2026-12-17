@@ -13,7 +13,7 @@ import subprocess
 import threading
 import time
 from pathlib import Path
-from typing import Optional
+from typing import Callable, Optional
 
 from ..model import Node, infer_labels
 from .backend import ListsWindows, exe_version, flatten, native_menu_items
@@ -24,6 +24,9 @@ TOGGLE = {"On": "on", "Off": "off", "Indeterminate": "mixed"}
 EXPAND = {"Collapsed": "collapsed", "Expanded": "expanded", "PartiallyExpanded": "partial"}
 ACTIONS = {"invoke": "invoke", "select": "select", "toggle": "toggle", "expand": "expand",
            "collapse": "collapse", "set_value": "setvalue", "close": "close"}
+# what a click can mean, by pattern, and for which roles (None: all); the order of `actions.click`
+CLICKS = {"invoke": None, "toggle": None, "select": ("listitem", "treeitem", "tabitem", "radio", "dataitem"),
+          "expand": ("combobox", "splitbutton", "treeitem")}
 
 
 class BridgeError(RuntimeError):
@@ -124,6 +127,32 @@ class BridgeBackend(ListsWindows):
     def context_menu(self, node: Node, path: str) -> str:
         from .. import contextmenu
         return contextmenu.choose(node, path, snapshot=self.snapshot, act=self.act)
+
+    def click(self, node: Node, shown: Optional[Callable[[], None]] = None) -> str:
+        """A Script's click, in the order of `actions.click`: the patterns a click can mean, then a click posted from here to
+        the control's own window (uiagent/clickmsg.py)."""
+        from .. import clickmsg
+        from ..actions import ActionError
+        ways = [w for w, roles in CLICKS.items() if w in node.patterns and (roles is None or node.role in roles)]
+        errors = []
+        for way in ways:
+            try:
+                self.act(node, "collapse" if way == "expand" and node.expand == "expanded" else way)
+                return way
+            except BridgeError as e:
+                errors.append(str(e))
+        win = clickmsg.Win32()
+        win.element_rect = self.rect                 # the element lives in the bridge's process
+        try:
+            return clickmsg.click(node, win, shown)
+        except clickmsg.ClickMessageError as e:
+            raise ActionError(f"{node.line()} was not clicked: " + "; ".join([*(errors or ["it exposes no actionable pattern"]),
+                              f"no click was sent to its window: {e}"])) from None
+
+    def rect(self, node: Node) -> Optional[tuple]:
+        """Where UI Automation says the element is now, in screen pixels; None when it can't tell."""
+        r = self.call(cmd="rect", id=node.element)
+        return tuple(r["rect"]) if r.get("ok") and r.get("rect") else None
 
     def act(self, node: Node, action: str, value: Optional[str] = None) -> Optional[str]:
         if action in ("type", "keys"):              # posted window messages from here (uiagent/keymsg.py)

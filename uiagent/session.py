@@ -522,7 +522,10 @@ class Session:
             keyboard = (lambda: A.keys(node, "+{F10}", policy=policy)) if A.allows(policy, "keyboard") else None
             method = CM.choose(node, str(value), snapshot=self.snap, act=lambda n, a: ui[a](n), open_keyboard=keyboard)
         elif action == "click":
-            method = A.click(node, policy=policy, message=True)
+            def shown() -> None:                # its window was minimized: the report starts from how it looks now
+                nonlocal before
+                before = self._after_snap()[0] or before
+            method = A.click(node, policy=policy, message=True, shown=shown if changes else None)
         elif action == "double_click":
             method = A.physical_click(node, double=True, policy=policy)
         elif action == "right_click":

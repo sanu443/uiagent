@@ -263,9 +263,9 @@ def open_submenu(n: Node, policy: str) -> str:
     raise ActionError("could not open the submenu")
 
 
-def click(n: Node, timeout: float = 1.5, policy: str = "no-input", message: bool = False) -> str:
+def click(n: Node, timeout: float = 1.5, policy: str = "no-input", message: bool = False, shown=None) -> str:
     """`message`: a control that no accessibility action can click gets a click posted to its own window (`clickmsg`)
-    before the mouse is considered."""
+    before the mouse is considered (`shown`: see there)."""
     p = set(n.patterns)
     if is_menubar_item(n):
         return open_menubar_item(n, policy)
@@ -304,7 +304,7 @@ def click(n: Node, timeout: float = 1.5, policy: str = "no-input", message: bool
     if message:
         from . import clickmsg
         try:
-            return clickmsg.click(n)
+            return clickmsg.click(n, shown=shown)
         except clickmsg.Blocked as e:           # the mouse would not get through either
             raise ActionError(f"{n.line()} was not clicked: {e}") from None
         except clickmsg.ClickMessageError as e:
