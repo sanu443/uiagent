@@ -157,3 +157,11 @@ What this project is betting on. Updated whenever evidence changes.
 - Implication if broken further: an app that ignores posted clicks, or whose controls have no window of their own (WPF, Electron, canvas), needs the `mouse` policy for them.
 - Not checked: vFlash itself, the visible desktop with this code, a locked session. Scripts don't use the message click yet.
 - Last checked: 2026-12-17
+
+## A19: An app's reaction to an action shows in its tree within 2 s
+- Status: holding for dialogs on Notepad++ and Eclipse; untested on vFlash and on a slow PC
+- Evidence: on 2026-12-17 `ui_act` listed the dialog in all 21 openings (Notepad++: 3 dialogs, 3 times each, reply in 0.6 to 1.1 s; Eclipse: 4 dialogs, 3 times each, about 1 s). With the watch, Notepad++'s Find and Save As dialogs were listed every time on a hidden desktop (5 openings each per run), in 0.4 to 2 s on a loaded PC. The demo app's dialog that opens 1.5 s after the press is listed and learned (`tests/integration/test_late_app.py`).
+- Used by: `Session._watch` (`WATCH_SECONDS`), the report of `ui_act` and `ui_batch`.
+- Implication if broken: `ui_act` says "no visible change" although the change is still coming. The reply names the time watched, and the model is told to check or wait before it repeats the action.
+- Not checked: vFlash, a slow PC, Eclipse with the watch itself.
+- Last checked: 2026-12-17

@@ -121,6 +121,7 @@ def win(monkeypatch):
     monkeypatch.setattr(A, "_focus_window_of", lambda n: None)
     monkeypatch.setattr(A.inputs, "click_at", lambda x, y, **kw: d.mouse.append((x, y)))
     monkeypatch.setattr(A, "settle", lambda s: None)
+    monkeypatch.setattr(SM, "WATCH_SECONDS", 0)
     monkeypatch.setattr(SM.S, "check_answering", lambda pid: None)
     monkeypatch.delenv("UIAGENT_MAX_POLICY", raising=False)
     return d

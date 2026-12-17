@@ -1,5 +1,6 @@
 """An app that reacts some time after a press, on the WinForms demo with `-Late 1.5` (the probe's cases of
-.scratch/wait-for-the-app/spec.md): `ui_act` waits until the control or menu item can be used (ticket 02), and so does a Script step (ticket 01).
+.scratch/wait-for-the-app/spec.md): `ui_act` waits until the control or menu item can be used (ticket 02) and reports what
+comes late, or that nothing came (ticket 03); a Script step waits the same way (ticket 01).
 
     py -3 tests/integration/test_late_app.py [pytest args]        # on a hidden desktop of its own
     py -3 -m pytest tests/integration/test_late_app.py            # on this desktop
@@ -16,6 +17,7 @@ import pytest
 
 from tests.integration.test_disguised_click import STATUS, start
 from uiagent.actions import ActionError
+from uiagent.guimap import GuiMap
 
 DESKTOP = "uiagent-late"
 LATE = 1.5
@@ -85,6 +87,28 @@ def test_a_script_step_on_what_stays_disabled_says_so(late, step):
     ev = play(late, {**step, "timeout": 1})[0]
     assert not ev["ok"] and "still disabled after 1." in ev["found"], ev
     assert late.expect([{"target": STATUS, "name": "Ready"}])["ok"]
+
+
+def test_a_dialog_that_opens_late_is_reported_and_learned(late, tmp_path):
+    late.map = GuiMap("demo", path=tmp_path / "demo.json")
+    secs, r = timed(late, "click", "button#lateDialog")
+    assert list(r["opened"]) == ["About demo"] and 'button "OK"' in r["opened"]["About demo"], r
+    assert LATE < secs < LATE + 1.2        # a few reads of a loaded machine
+    tr = late.map.data["transitions"]
+    assert len(tr) == 1 and tr[0]["from"].startswith("uiagent late") and tr[0]["to"] == "About demo"
+    assert "About demo" in late.map.data["screens"]
+
+
+def test_with_an_expect_the_check_waits_for_the_late_dialog(late):
+    secs, r = timed(late, "click", "button#lateDialog", expect=[{"target": 'window "About demo" >> button "OK"'}])
+    assert r["ok"] and "About demo" in r["opened"] and secs < LATE + 1.5
+
+
+def test_a_press_that_changes_nothing_says_how_long_it_watched(late):
+    secs, r = timed(late, "click", "button#load")                        # enables "Go" after 1.5 s: that is the change
+    assert any("#go" in c for c in r["changes"]) and LATE - 0.1 < secs < LATE + 1.2
+    secs, r = timed(late, "click", "button#load")                        # already enabled: nothing comes
+    assert "after watching it for 2." in r["changes"][-1] and 2 <= secs < 3.5
 
 
 def test_the_late_dialog_and_the_late_page_come_when_the_fixture_says(late):

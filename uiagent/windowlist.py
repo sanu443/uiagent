@@ -4,7 +4,8 @@
 tree costs 100 ms and more). It can only say *that* something happened (a window opened, closed, was renamed, or was
 disabled by a dialog in front of it); what the app shows is always read from the tree.
 
-Used by the Script runner: `Runner.changed` (every wait wakes on it), `snapshot_scope` (which window has that title).
+Used by the Script runner (`Runner.changed`: every wait wakes on it; `snapshot_scope`: which window has that title) and by
+`Session._watch` (the change report after an action).
 """
 from __future__ import annotations
 

@@ -47,7 +47,14 @@ redirected stdin under code page 65001.
    WinForms buttons and menu items are pressed by message instead of Invoke, which would hold up every read while a
    dialog is open (`clickmsg.press`; [limitations.md](limitations.md)). A `click` that no pattern can do is posted to the control's own window before the mouse is considered
    (`clickmsg.click`, `message:click`; limits: [limitations.md](limitations.md), "Disguised controls").
-4. **Settle** (0.3 s), then snapshot again (not with `changes=false`, which also skips steps 5 and 6). The action already ran, so a read UIA fails for a moment while a
+   `check` / `uncheck` on a box that already has that state sends nothing, also when it is disabled.
+4. **Watch** (`Session._watch`): read the app at once, then again as soon as its window list changes (`windowlist.windows`,
+   looked at every 20 ms), else every 0.25 s, until `diff` shows something, for at most 2 s (`WATCH_SECONDS`). A moved focus
+   alone doesn't end it, except for `focus`. Nothing sent (a menu only listed) means one read.
+   With `expect` the check waits instead (step 7) and the read it ended on is the report's: no second wait.
+   `changes=false` pauses 0.3 s and skips this and steps 5 and 6. `watch=False` (a batch's and a recipe's steps, `explore`) pauses 0.3 s and
+   reads once; `batch` watches for its combined report, unless its last step was a check.
+   The action already ran, so a read UIA fails for a moment while a
    window opens or closes (COMError, e.g. Office's Backstage) is retried for up to 3 s (`AFTER_READ_SECONDS`), then
    reported as a change line ("could not be read after the action") instead of an error.
 5. **Report**: `diff(before, after)` gives `+` appeared, `-` gone, `~` changed. Rebuilt but identical
@@ -56,7 +63,7 @@ redirected stdin under code page 65001.
    interactive controls rendered (up to 80 nodes). The window is recorded in the GUI map as a screen,
    plus a transition: "this action, from that screen, opened this window". In parked mode it is
    moved off-screen.
-7. **Verify**: an optional `expect` list is polled by reading the tree. Conditions that are all on refs read only
+7. **Verify** (before the report, see 4): an optional `expect` list is polled by reading the tree. Conditions that are all on refs read only
    their elements (`Session._refs_alone`); a ref that no longer answers, or a selector, reads the whole app.
 8. **Record**: if a recipe recording is running, the successful step is appended with its stable selector.
 

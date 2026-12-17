@@ -129,7 +129,9 @@ known cost or gap; **risk** = may misbehave, not proven either way. Evidence for
   - A minimized window is shown and a covered one brought to the front, without activation, because WinForms ignores the
     click otherwise. The window stays there. Under a window that is always on top the click is refused.
   - Refused behind a modal dialog (named in the error): a posted message would get through where a user's click can't.
-  - "ok" means it was sent. A plain caption takes it too and does nothing, so check what changed.
+  - "ok" means it was sent. A plain caption takes it too and does nothing; the reply then says "message click sent, nothing
+    changed". A control that changed something is marked `{clickable}` from then on ([gui-map.md](gui-map.md)). The mark is only as
+    good as that change: something else that changed at that moment marks it too, and nothing takes the mark away.
   - Left click only. An app running as administrator takes none from a normal uiagent (B2).
   - Only `ui_act` (and what runs through it, `ui_batch` and recipes) uses it. Script steps and Surveys don't.
   - Proven on the WinForms demo (`-StartPage`) on a hidden desktop. Not tested: vFlash, a locked session, and with this
@@ -159,6 +161,15 @@ known cost or gap; **risk** = may misbehave, not proven either way. Evidence for
   a misspelled menu path, fails after the timeout, not at once. Not waited for: `close`, a checkbox that is already as wanted, a
   path that ends at a submenu, a disabled item of a right-click menu. `type` and `keys` wait too, although a posted key may
   reach a disabled control: an app usually ignores it.
+- **The change report is the first visible change, not the last** (`Session._watch`, 2026-12-17). `ui_act` answers when the tree
+  first differs, so it can miss what follows (a status text first, the dialog a second later), and anything else that
+  changes meanwhile (a clock, a progress bar) ends the watch too. For a certain result give an `expect`.
+  - "no visible change ... after watching it for N s" is not proof either: an app slower than 2 s (A19) changes later. Such
+    an action now takes 2 s longer than one that changes something; `changes: false` skips it.
+  - Notepad++ on a hidden desktop, median of 5, before and after: open Find 0.69 → 0.44 s, new tab 0.58 → 0.32 s, open Find
+    with an `expect` 0.91 → 0.42 s, Select All (nothing visible) 0.59 → 2.45 s. The Save As dialog takes as long as it takes to open
+    (1.5 → 1.4 s). Every dialog was complete in the first read that showed it.
+  - Steps inside a `ui_batch` or a recipe still pause 0.3 s each; only the batch's combined report watches.
 - **A write can be lost while the app swaps a control** (Notepad, 2026-12-16: for about 0.5 s after a new tab the
   tree still shows the old tab's editor). After a Script's `set_value` with a non-empty value, the Runner reads the
   control back once (one more read of the app per such step; not for a file dialog's name, already read back) and, while it is empty, finds it again and writes
@@ -275,7 +286,7 @@ returned **a shortened tree with no error** (2 of 13 elements); later reads came
 
 | # | Kind | Issue |
 |---|---|---|
-| M1 | limit | **Screens are keyed by window title.** Dialogs with dynamic titles ("Properties for Foo", "Untitled - Notepad", a file name in the caption) become a new screen for every title. `find_screen` then finds several matches and returns nothing, so `ui_goto` fails |
+| M1 | limit | **Screens are keyed by window title.** Dialogs with dynamic titles ("Properties for Foo", "Untitled - Notepad", a file name in the caption) become a new screen for every title. `find_screen` then finds several matches and returns nothing, so `ui_goto` fails. A `{clickable}` mark is kept per screen, so it is learned again under each title |
 | M2 | limit | **Only window-opening actions are edges.** Wizard pages (Next/Back in the same window), tabs, panes and views are not screens. A screen's `controls` are just whatever page was seen last |
 | M3 | limit | **Transitions have no preconditions.** An edge recorded while a tree item was selected, or a menu item was enabled, is replayed blindly by `goto`. It fails when the state differs (disabled item, nothing selected) |
 | M4 | limit | `goto` replays with the session's **current** policy. An edge learned through `keys` under `keyboard` policy fails under `no-input` |

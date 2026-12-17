@@ -18,6 +18,7 @@ from typing import Optional
 from . import actions as A
 from . import nativemenu
 from . import snapshot as S
+from . import windowlist
 from ._uia import NotAnswering
 from .guimap import GuiMap, screen_name, toplevels, window_of
 from .model import Node, quote, render, stable_selector
@@ -38,6 +39,9 @@ BUSY_NOTE = ("the action was sent and the app is busy with it (it answers no mes
 CHECK_KEYS = {"target", "state", "timeout", "count", "value", "value_contains", "value_matches", "name", "name_contains",
               "text_contains", "range_value", "range_at_least"}     # what `check` knows (a Script's check keys)
 AFTER_READ_SECONDS = 3.0     # how long Session.act waits out a tree that can't be read right after an action
+WATCH_SECONDS = 2.0          # how long Session.act looks for a visible change before it says there is none (A19)
+LOOK_SECONDS = 0.25          # the pause between two reads while it looks, unless Windows' window list changes sooner
+NO_CHANGE = "no visible change in the UI tree"
 NO_WINDOW_SECONDS = 3.0         # how long a running app may show no window before that is an error
 
 
@@ -215,6 +219,11 @@ class Session:
         if not root.children:
             raise TargetError(f"process {self.pid} has no windows (closed?)")
         self.refs.assign(root)
+        if self.map is not None:
+            try:
+                self.map.mark_clickable(root)
+            except Exception:  # noqa: BLE001 - the map only helps: a read never fails because of it
+                pass
         self.last = root
         return root
 
@@ -355,7 +364,7 @@ class Session:
             "path": " > ".join(a.line(with_ref=True) for a in reversed(anc)),
             "label": n.label or None,
             "actions": n.actions,
-            "states": n.states(),
+            "states": n.marks,
             "value": n.shown_value,
             "help": n.help or None,
             "class": n.cls,
@@ -447,13 +456,15 @@ class Session:
 
     def act(self, action: str, target: Optional[str] = None, value=None, *,
             timeout: float = 5.0, policy: Optional[str] = None, expect: Optional[list] = None,
-            window: Optional[str] = None, changes: bool = True) -> dict:
+            window: Optional[str] = None, changes: bool = True, watch: bool = True) -> dict:
         """Perform `action` on `target` (ref or selector) and report what changed.
 
         action "menu" takes `value` = "File > New > Java Project" and fires the item through
         the window's native menu (no focus, no mouse).
         changes=False: no change report and no `opened` (the app is not read again after the action, nor before it
         for the report), so the target is found with the smallest read that gives the same answer (`_locate`).
+        The report comes at the first visible change (`_watch`), or after `expect` when there is one.
+        watch=False: one look after a short pause instead, for a caller that waits for its own thing afterwards.
         """
         policy = A.check_cap(policy or self.policy)
         if self.pid is not None:                    # a hung app: refused before anything is read or done
@@ -461,10 +472,12 @@ class Session:
         t_start = time.time()
         menu_hwnd = None
         node = None
+        already = False                             # a box that has the wanted state: nothing to send, enabled or not
         if target:
             find = self.resolve if changes else self._locate
             node = find(target, timeout=timeout)
-            if action not in ("focus", "close"):
+            already = action in ("check", "uncheck") and node.toggle == ("on" if action == "check" else "off")
+            if action not in ("focus", "close") and not already:
                 node = self._wait_enabled(node, find, target, t_start + timeout)
             before = self.last
             sel = stable_selector(self._in_last(node), before)
@@ -474,7 +487,10 @@ class Session:
             sel, line = None, None
         extra = {}
 
-        if action == "menu":
+        if already:
+            method = "toggle"
+            extra["note"] = f"it was already {action}ed: nothing was sent"
+        elif action == "menu":
             hwnd = menu_hwnd = self._menu_window(node, window)
             try:
                 item = nativemenu.invoke(hwnd, value)
@@ -545,21 +561,41 @@ class Session:
         else:
             raise ValueError(f"unknown action {action!r}; one of {sorted(ACTIONS)}")
 
-        A.settle(self.settle)
         result = {"ok": True, "action": action, "method": method, "target": line, "selector": sel, **extra}
-        after, busy = None, False
-        if changes:
-            after, unreadable = self._after_snap()
+        after, busy, verify = None, False, None
+        if not changes:
+            A.settle(self.settle)
+        else:
+            if already or method == "native_menu:listed":       # nothing was sent: nothing to wait for
+                after, unreadable = self._after_snap()
+                said = diff(before, after) if after is not None else []
+            elif expect:                                        # the check decides how long; its last read is the report's
+                since = time.time()
+                verify, read = self._expect(expect)
+                after, unreadable = read or self._after_snap()
+                said = _report(before, after, time.time() - since) if after is not None else []
+            elif watch:
+                after, unreadable, said = self._watch(before, focus=action == "focus")
+            else:
+                A.settle(self.settle)
+                after, unreadable = self._after_snap()
+                said = diff(before, after) if after is not None else []
             busy = bool(unreadable) and unreadable.startswith("NotAnswering")
             gone = [BUSY_CHANGE] if busy else \
                 [f"the app's UI could not be read after the action ({unreadable}); look again"] if unreadable \
                 else ["application closed"]
-            result["changes"] = diff(before, after) if after is not None else gone
+            result["changes"] = said if after is not None else gone
         if not busy and method.endswith(A.BUSY) and self.pid is not None:   # the call never returned: does the app answer?
             try:
                 S.check_answering(self.pid)
             except NotAnswering:
                 busy = True
+        if after is not None and method == "message:click":
+            if _changed(before, after):
+                self._learn_clickable(node, sel)
+            else:
+                said[-1] = (f"message click sent, nothing changed: {said[-1]}. The control may not react to a click, or later: "
+                            "check, then try another way")
         if after is not None:
             opened = self._after_action(before, after, node, menu_hwnd, action, sel, value, time.time() - t_start)
             if opened:
@@ -572,7 +608,7 @@ class Session:
                 result["verify"] = {"ok": False, "busy": True,
                                     "results": ["not checked: the app does not answer yet; wait for it, then check"]}
         elif expect:
-            result["verify"] = self.expect(expect)
+            result["verify"] = verify or self.expect(expect)
             result["ok"] = result["verify"]["ok"]
         if self.recording is not None and method != "native_menu:listed":
             step = {"do": action}
@@ -597,6 +633,17 @@ class Session:
             self.map.save()
         except OSError:
             pass  # the map is an optimisation: never fail an action because of it
+
+    def _learn_clickable(self, node: Node, sel: str) -> None:
+        """A control the app never called clickable changed something when clicked by message: marked from now on."""
+        win = window_of(node)
+        if self.map is None or win is None:
+            return
+        try:
+            self.map.record_clickable(screen_name(win), sel)
+            self.map.save()
+        except Exception:  # noqa: BLE001 - the click worked: never fail it because of the map
+            pass
 
     def _after_action(self, before: Node, after: Node, node: Optional[Node], menu_hwnd: Optional[int],
                       action: str, sel: Optional[str], value, secs: float) -> dict:
@@ -711,7 +758,7 @@ class Session:
                     continue   # mapped on an earlier run: exploration is incremental
                 before = {w.hwnd for w in toplevels(self.snap())}
                 try:
-                    self.act("menu", None, path)
+                    self.act("menu", None, path, watch=False)       # waited for below
                 except Exception as e:  # noqa: BLE001 - an item that fails is just not mapped
                     report["dialogs"].append(f"{path}: failed ({e})")
                     continue
@@ -752,9 +799,9 @@ class Session:
             pick = by["ok"]
         try:
             if pick is not None:
-                self.act("click", pick.ref, timeout=1)
+                self.act("click", pick.ref, timeout=1, watch=False)
             else:
-                self.act("close", w.ref, timeout=1)
+                self.act("close", w.ref, timeout=1, watch=False)
         except Exception:  # noqa: BLE001 - the check below decides
             pass
         deadline = time.time() + 5
@@ -770,11 +817,13 @@ class Session:
         from . import recipe as R
         before = self.snap()
         rep = R.run({"name": "batch", "steps": steps}, self, stop_on_error=stop_on_error)
-        after, unreadable = self._after_snap()
+        last = rep["steps"][-1] if rep["steps"] else {}
+        acted = last.get("do") in ACTIONS and last["ok"] and "verify" not in last      # a check has waited already
+        after, unreadable, said = self._watch(before, limit=None if acted else 0)
         gone = [f"the app's UI could not be read after the steps ({unreadable}); look again"] if unreadable \
             else ["application closed"]
         out = {"ok": rep["ok"], "report": R.format_report(rep),
-               "changes": diff(before, after) if after is not None else gone}
+               "changes": said if after is not None else gone}
         if after is not None:
             old = {w.hwnd for w in toplevels(before)}
             new = [w for w in toplevels(after) if w.hwnd not in old]
@@ -821,7 +870,7 @@ class Session:
         """The tree right after an action, which already ran: (tree, None); (None, None) when the app closed. While
         a window opens or closes UIA can fail a read for a moment (COMError, OSError): retried for
         AFTER_READ_SECONDS, then (None, the error) instead of raising, so the action is not reported as failed."""
-        end = time.time() + AFTER_READ_SECONDS
+        end, pause = time.time() + AFTER_READ_SECONDS, 0.05         # a closing dialog is over in a moment
         while True:
             try:
                 return self._safe_snap(), None
@@ -830,7 +879,31 @@ class Session:
                     raise
                 if time.time() >= end:
                     return None, f"{type(e).__name__}: {e}"
-                time.sleep(0.25)
+                time.sleep(pause)
+                pause = min(0.25, 2 * pause)
+
+    def _watch(self, before: Node, focus: bool = False, limit: Optional[float] = None) -> tuple:
+        """Read the app until it shows a change against `before`, for at most WATCH_SECONDS: (the tree, why it can't be
+        read, the change report), the first two as `_after_snap` gives them. It reads at once, then when Windows' window
+        list changed, else every LOOK_SECONDS. The first change ends it, though more may follow. `focus`: a moved focus is
+        enough (a press moves it before the app does anything)."""
+        since = time.time()
+        limit = WATCH_SECONDS if limit is None else limit
+        woken = False
+        while True:
+            listed, began = windowlist.windows(self.pid), time.time()
+            after, unreadable = self._after_snap()
+            if after is None:
+                return None, unreadable, []
+            if _changed(before, after, focus):
+                return after, None, diff(before, after)
+            if began - since >= limit:
+                return after, None, _report(before, after, time.time() - since)
+            until = min(time.time() + LOOK_SECONDS, since + limit)
+            eager, woken = not woken, False             # woken for nothing: pause in full, the list may never rest
+            while time.time() < until and not woken:
+                time.sleep(min(0.02, until - time.time()))
+                woken = eager and windowlist.windows(self.pid) != listed
 
     def _safe_snap(self) -> Optional[Node]:
         try:
@@ -902,21 +975,27 @@ class Session:
     def expect(self, conds: list, timeout: float = 5.0) -> dict:
         """All conditions must hold; polls until `timeout` because trees lag behind actions. A read that fails while a
         window closes proves nothing, not even `gone`: read again."""
+        return self._expect(conds, timeout)[0]
+
+    def _expect(self, conds: list, timeout: float = 5.0) -> tuple:
+        """`expect`'s answer, and the read of the whole app it rests on, as `_after_snap` gives one (None when it read
+        only single elements, or nothing)."""
         deadline = time.time() + float(timeout)
         for c in conds:
             if c.get("target") and not REF_RE.match(c["target"].strip()):
                 try:
                     parse(c["target"])
                 except SelectorError as e:          # waiting can't repair it
-                    return {"ok": False, "results": [f"bad selector {c['target']!r}: {e}"]}
+                    return {"ok": False, "results": [f"bad selector {c['target']!r}: {e}"]}, None
         while True:
             alone = self._refs_alone(conds)
             if alone is not None:                   # refs only, each element still answering: read those alone
                 res = [self.check(c, alone[c["target"].strip()]) for c in conds]
                 if all(r[0] for r in res) or time.time() >= deadline:
-                    return {"ok": all(r[0] for r in res), "results": [r[1] for r in res]}
+                    return {"ok": all(r[0] for r in res), "results": [r[1] for r in res]}, None
                 time.sleep(0.25)
                 continue
+            unreadable = None
             try:
                 tree = self._safe_snap()
                 res = [self.check(c, tree) if tree is not None else
@@ -924,10 +1003,11 @@ class Session:
             except Exception as e:  # noqa: BLE001 - only an unreadable moment is waited out
                 if not _unreadable(e):
                     raise
-                res = [(False, f"the app's UI could not be read: {type(e).__name__}: {e}")] * len(conds)
+                tree, unreadable = None, f"{type(e).__name__}: {e}"
+                res = [(False, f"the app's UI could not be read: {unreadable}")] * len(conds)
             ok = all(r[0] for r in res)
             if ok or time.time() >= deadline:
-                return {"ok": ok, "results": [r[1] for r in res]}
+                return {"ok": ok, "results": [r[1] for r in res]}, (tree, unreadable)
             time.sleep(0.25)
 
     def _refs_alone(self, conds: list) -> Optional[dict]:
@@ -997,12 +1077,26 @@ def _nm(name: str) -> str:
     return _SHORTCUT.sub("", name or "")
 
 
-def _sig(n: Node) -> tuple:
-    return (_nm(n.name), n.value, tuple(n.states()))
+def _sig(n: Node, focus: bool = True) -> tuple:
+    return (_nm(n.name), n.value, tuple(st for st in n.states() if focus or st != "focused"))
 
 
-def diff(before: Node, after: Node, limit: int = 25) -> list:
-    """Human/LLM-readable summary of what changed between two snapshots."""
+def _changed(before: Node, after: Node, focus: bool = False) -> bool:
+    """Whether `diff` has something to say, not counting a moved focus unless `focus`."""
+    return diff(before, after, focus=focus) != [NO_CHANGE]
+
+
+def _report(before: Node, after: Node, seconds: float) -> list:
+    """`diff`, and when the app shows no reaction (a moved focus is none), how long it was looked for."""
+    said = diff(before, after)
+    if _changed(before, after):
+        return said
+    return [c for c in said if c != NO_CHANGE] + [f"{NO_CHANGE} after watching it for {seconds:.1f} s" if said == [NO_CHANGE]
+                                                  else f"nothing else changed after watching it for {seconds:.1f} s"]
+
+
+def diff(before: Node, after: Node, limit: int = 25, focus: bool = True) -> list:
+    """Human/LLM-readable summary of what changed between two snapshots. focus=False: a moved focus is no change."""
     b = {n.ref: n for n in before.walk()}
     a = {n.ref: n for n in after.walk()}
     out = []
@@ -1044,8 +1138,8 @@ def diff(before: Node, after: Node, limit: int = 25) -> list:
             out.append(f"- {n.line()}")
     for k, n in a.items():
         o = b.get(k)
-        if o is not None and _sig(o) != _sig(n) and n.is_interesting() and not (o.offscreen and n.offscreen):
+        if o is not None and _sig(o, focus) != _sig(n, focus) and n.is_interesting() and not (o.offscreen and n.offscreen):
             out.append(f"~ {o.line()}  ->  {n.line(with_ref=False)}")
     if len(out) > limit:
         out = out[:limit] + [f"… {len(out) - limit} more changes (take a snapshot)"]
-    return out or ["no visible change in the UI tree"]
+    return out or [NO_CHANGE]

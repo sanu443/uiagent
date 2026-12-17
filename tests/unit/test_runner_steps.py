@@ -6,6 +6,7 @@ from .fakes import app
 from uiagent import actions as A
 from uiagent import script
 from uiagent.explore.practice import Runner, StepFailed
+from uiagent import session as SM
 from uiagent.session import Session
 
 
@@ -72,7 +73,8 @@ def test_check_and_uncheck_say_which_state_they_want():
 def drawn_menu_session(monkeypatch, expands):
     tree = app(("window", "W", {"hwnd": 0}, [("menubar", "m", {}, [
         ("menuitem", "File", {"patterns": ("expand",), "expand": "collapsed"})])]))
-    s = Session(learn=False, settle=0)
+    monkeypatch.setattr(SM, "WATCH_SECONDS", 0)
+    s = Session(learn=False)
     s.pid = 1
 
     def snap():

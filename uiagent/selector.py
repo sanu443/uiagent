@@ -164,6 +164,7 @@ _TOKEN = re.compile(r"""
   | (?P<child>>)
   | (?P<str>"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*')
   | (?P<attr>\[)
+  | (?P<states>\{[a-z]+(?:,\s*[a-z]+)*\})
   | (?P<hash>\#(?:[A-Za-z0-9_\-.]|:(?!(?:""" + _PSEUDO_START + r""")(?![A-Za-z0-9_\-.])))+)
   | (?P<pseudo>:[a-z]+(?:\(\s*-?\d+\s*\))?)
   | (?P<word>[A-Za-z_*][A-Za-z0-9_]*)
@@ -209,6 +210,10 @@ def parse(text: str) -> Selector:
         pos = m.end()
         if kind == "ws":
             continue
+        if kind == "states" and cur is not None:        # copied with a snapshot line: how it was, not what to look for
+            continue
+        if kind == "states":
+            raise SelectorError(f"{tok} alone selects nothing; write the element before it")
         if kind in ("desc", "child"):
             if cur is None:
                 raise SelectorError(f"combinator {tok!r} without left side")
