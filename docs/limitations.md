@@ -34,15 +34,42 @@ known cost or gap; **risk** = may misbehave, not proven either way. Evidence for
   0.5 s at 20,000 elements; `tests/unit/test_big_trees.py`). A Script step reads the app once before acting, and an
   `expect` that already holds reads it once. Toolkits that virtualize (WPF, WinUI, Excel's grid) expose only the rows
   on screen, so a big document there is not a big tree.
-- **A Script step reads only the windows its selector names, on big apps** (`uiagent/scope.py`,
-  `PywinautoBackend.snapshot_scope`, `Runner.look`): when the target starts with `window "X"` (an exact name or one with wildcards; no
-  `:nth`, `:visible`, `label` or `title` in that first step) and the app's last whole read had 1,000 elements or more,
-  a condition search finds every Window element of the app wherever UIA nests it, and only the windows named X are
-  read. The search still walks the whole app (measured 2026-12-16: 1.8 s beside a 5.7 s whole read at 5,000
-  elements, 0.5 of 0.7 s on Eclipse, 0.12 of 0.21 s on Notepad++), so smaller apps, and windows holding half the app
-  or more, are read whole. The answer is a whole read's: with several matches (their order may differ), a window
-  gone meanwhile or a selector that doesn't name its window, the step reads the whole app. A failed scoped step
-  reports the changes inside those windows and the open windows of a whole read. Practice keeps whole reads.
+- **A Script step asks the cheapest source that can tell** ([adr/0006](adr/0006-ask-the-cheapest-source-that-can-tell.md);
+  `uiagent/windowlist.py`, `practice.Runner`):
+  - *The main window* (for `menu` steps) is the one whose menu bar has items, known from Windows in microseconds. No tree is read
+    for a `menu` step, unless several windows have a menu at the first step or the app doesn't answer.
+  - *A wait* looks at the app's window list every 20 ms while it sleeps, and reads at once when a window came, went, was renamed,
+    enabled or disabled. A change inside a window is seen at the next read, every 0.25 s as before. An app that renames a
+    window all the time (a clock or a percentage in its title) is therefore read without pauses.
+  - *One window is read* when the target starts with `window "X"` (a name, also with wildcards; no `:nth`, `:visible`, `label` or
+    `title` in that first step) and exactly one top-level window has that title: by its handle, at any app size. Not when
+    something with a handle inside the app's windows has that title too (an MDI child, also a button "Find" in a window "Find").
+    With none or several, on apps of 1,000 elements or more (`SCOPE_FROM`) a condition search finds every Window element
+    wherever UIA nests it and those named X are read; it still walks the whole app (1.8 s beside a 5.7 s whole read at
+    5,000 elements), so smaller apps, and windows holding half the app or more, are read whole.
+  - *A window that isn't listed yet* gets up to 0.25 s before the first read. So a target in a window that only UIA knows (no
+    window handle) costs up to that much more per step.
+  - *The tree of a `wait`, `expect` or `read`* serves the next step for 0.5 s if no action was sent, no window changed and the app
+    answers. What it shows can be that old; it never fails a step.
+  - The answer is a whole read's: several matches in windows found through UIA (their order may differ), a window gone
+    meanwhile or a selector that doesn't name its window make the step read the whole app. The one exception is in the ADR. A
+    failed scoped step reports the changes inside those windows and the open windows of a whole read. Practice reads whole apps.
+- **A Script, measured 2026-12-17** with `tests/integration/measure_script.py` ("Create hello.txt" on an own Notepad++ on a hidden
+  desktop, seconds), before (1288834, median of 5) and after (median of 25), one after the other with other work on the PC:
+
+  | Step | before: reads + menu | after | whole step before → after |
+  |---|---|---|---|
+  | File > New | 0.13 + 0.51 | 0 | 0.92 → 0.28 |
+  | type into the editor | 0.12 | 0.15 | 0.37 → 0.40 |
+  | File > Save As... | 0.13 | 0 | 0.41 → 0.29 |
+  | wait for Save As | 0.77 | 0.65 | 0.80 → 0.70 |
+  | type the file name | 0.60 | 0 | 0.85 → 0.25 |
+  | click Save | 0.58 | 0.45 | 0.83 → 0.70 |
+  | wait until it is gone, check the title | 0.26 | 0.15 | 0.26 → 0.15 |
+  | **the Script** | 2.61 + 0.51 | 1.43 | **4.45 → 2.79** (2.65 in 5 more runs) |
+
+  1.25 s of what is left is the pause of 0.25 s after each action. On Eclipse (a new workspace) opening New > Project, filtering
+  and cancelling took 4.38 → 1.66 s (median of 5); the Excel table-and-sort Script 38 → 20 s (median of 3).
 - **Measured 2026-12-16** with `tests/integration/measure_reads.py` (median of 3, seconds, on its own hidden
   desktop; the WinForms demo with 5,000 rows, Notepad++ and Eclipse on new settings/workspace). Before = branch
   `http-api` at 7a2353a (UIA timeouts of ticket 03 in), after = this change (scoped reads, `changes: false`,

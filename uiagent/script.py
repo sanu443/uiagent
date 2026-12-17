@@ -606,21 +606,14 @@ def _state_of(hits: list, cond: dict) -> Optional[str]:
 
 
 def _await(runner, cond: dict, timeout: Optional[float]) -> None:
-    b = runner.b
-    end = b.now() + (runner.timeout if timeout is None else float(timeout))
-    root, hits = runner.look(cond["target"], end)
-    before = root
-    while True:
-        found = _state_of(hits, cond)
-        if found is None:
-            return
-        if b.now() >= end:
-            want = cond.get("state", "exists") + "".join(f" with {k} {cond[k]!r}" for k in CHECK_KEYS if k in cond)
-            if not hits and found == "not found":
-                found += runner.missing(cond["target"], root)
-            raise _Mismatch(f"{cond['target']} {want}", found, runner.report(before, root))
-        runner._pause()
-        root, hits = runner.look(cond["target"], end)
+    hits, root, before = runner.until(cond["target"], lambda h: _state_of(h, cond) is None, timeout)
+    found = _state_of(hits, cond)
+    if found is not None:
+        want = cond.get("state", "exists") + "".join(f" with {k} {cond[k]!r}" for k in CHECK_KEYS if k in cond)
+        if not hits and found == "not found":
+            found += runner.missing(cond["target"], root)
+        raise _Mismatch(f"{cond['target']} {want}", found, runner.report(before, root))
+    runner.keep()
 
 
 def _windows(change: list) -> str:
@@ -646,6 +639,7 @@ def _read(runner, step: dict) -> dict:
     if node is None:
         raise _Mismatch(f"{step['target']} exists (to read it)", "not found" + runner.missing(step["target"], root),
                         runner.report(root, root))
+    runner.keep()
     what = step.get("what")
     have = getattr(node, what) if what else (node.value if node.value not in (None, "") else node.name)
     if node.password and what in (None, "value"):
@@ -701,6 +695,8 @@ def run(script: dict, values: Optional[dict], backend, *, timeout: float = 10.0,
             if step.get("optional") and runner.find(step["target"], step.get("timeout"))[0] is None:
                 ev["skipped"] = True
             else:
+                if step.get("optional"):
+                    runner.keep()                   # the step itself starts on the tree that showed its target
                 got = _do(runner, step)
                 if got:
                     outputs.update(got)

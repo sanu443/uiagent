@@ -106,4 +106,5 @@ a recipe captures a whole task, which then runs without any model calls.
 | Change report noise | `session.diff`, `_sig`, `_nm` |
 | What a snapshot shows | `model.render`, `Node.is_interactive` / `is_interesting` |
 | Ref stability | `session.RefRegistry` (runtime id first, else position among look-alike siblings) |
-| Reading less than the whole app | `Session._ref_alone` (a ref), `uiagent/scope.py` + `PywinautoBackend.snapshot_scope` + `Runner.look` (a Script step's window); numbers in [limitations.md](limitations.md) ("Speed and turns"), harness `tests/integration/measure_reads.py` |
+| Reading less than the whole app | `Session._ref_alone` (a ref), `uiagent/scope.py` + `PywinautoBackend.snapshot_scope` + `Runner.look` (a Script step's window), `Runner.keep` (an earlier step's tree); why: [adr/0006](adr/0006-ask-the-cheapest-source-that-can-tell.md); numbers in [limitations.md](limitations.md) ("Speed and turns"), harnesses `tests/integration/measure_reads.py` (reads), `measure_script.py` (a Script, per step) |
+| How a Script step waits | `practice.Runner.until` (the one loop of `find`, `wait` and Script checks), `Runner.changed` (sleep until the window list changes), `uiagent/windowlist.py` |

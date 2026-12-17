@@ -9,7 +9,7 @@ Part of the [App Model guide](../app-model.md). Read it to run Exploration on a 
 ## Backends
 
 `explore/backend.py` defines the `Backend` protocol: `snapshot()` (synthetic root whose children are
-the top-level windows), `menu_items(window)`, `invoke_menu(window, path)`, `act(node, action, value)`
+the top-level windows), `menu_items(window)`, optionally `window_list()` / `has_menu(hwnd)` / `answering()` (told without a read), `invoke_menu(window, path)`, `act(node, action, value)`
 (`invoke`, `select`, `toggle`, `expand`, `set_value`, `close`), `app_version()`, `now()`, `sleep()`.
 
 | Backend | Use |
