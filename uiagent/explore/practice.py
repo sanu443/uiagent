@@ -586,9 +586,13 @@ class Runner:
 
         def rest() -> float:
             return max(0.0, self.poll - (self.b.now() - self._sent))
+        if how == "held":                                # read back from a file dialog's name box: nothing to wait for
+            if then is None and next_do != "read":       # only that box changed, and the next action finds its own control:
+                self.keep()                              # the tree from before serves it. Never a check, which would see the old name
+            return
         typed = _typed_text(step) if then is None and node is not None and node.value is not None and not node.password else ""
         back = None                                      # a tree read after the last write
-        if ACTIONS.get(do) == "set_value" and step.get("value") and how != "held":
+        if ACTIONS.get(do) == "set_value" and step.get("value"):
             back = self._rewrite_if_lost(step["target"], step["value"])
             if back is not None:
                 self.keep()
@@ -596,7 +600,7 @@ class Runner:
         # (`_reacted`), or before a menu command: it is posted behind them (`nativemenu`, `keymsg`) and can't overtake them.
         if do in ("type", "keys") and not typed and (then is not None or next_do != "menu"):
             self.changed(None, rest())
-        if self.busy or how == "held":                   # reads wait for a busy app; a file dialog showed the name
+        if self.busy:                                    # the next step's reads wait for it
             return
         if how == MESSAGE_CLICK and not then:
             self._must_react(step, before, seen)

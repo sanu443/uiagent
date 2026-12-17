@@ -208,7 +208,8 @@ chat's MCP server. `headless`, the old name of `no-input`, still works everywher
 `no-input` in `UIAGENT_MAX_POLICY`, so there keep `headless`.
 
 The file name of a Windows Open or Save As dialog is typed by `set_value` as window messages (method `wm_char`) and read
-back: the action fails when the dialog doesn't keep it. `type` on a whole window goes to the control in it that has the
+back: the action fails when the dialog doesn't keep it. `type` there replaces the suggested name in the same way (method
+`wm_char:file_name`). `type` on a whole window goes to the control in it that has the
 keyboard focus, and is refused when there is none.
 
 A pattern call can still succeed while the app ignores it (Excel's cells take `set_value` but keep their old data): use

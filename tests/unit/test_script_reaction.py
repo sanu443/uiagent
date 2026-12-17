@@ -236,3 +236,33 @@ def test_on_an_app_that_is_slow_to_read_the_first_read_does_not_come_too_early()
     app.snapshot = slow
     passed(run(app, NEXT, {**NOTHING, "expect": [{"target": "edit"}]}))
     assert app.snapshots == 3
+
+
+def held_app(monkeypatch):
+    """Its set_value is read back by the Backend, as a file dialog's name is ("held")."""
+    app = make_app()
+    act = app.act
+    monkeypatch.setattr(app, "act", lambda n, a, v=None: act(n, a, v) or ("held" if a == "set_value" else None))
+    app.reads = 0
+    snap = app.snapshot
+    monkeypatch.setattr(app, "snapshot", lambda: setattr(app, "reads", app.reads + 1) or snap())
+    return app
+
+
+def test_after_a_value_that_was_read_back_the_next_action_uses_the_same_tree(monkeypatch):
+    app = held_app(monkeypatch)
+    passed(run(app, {**FILL, "value": "first"}, NOTHING))
+    assert app.reads == 1
+
+
+@pytest.mark.parametrize("then", [{"do": "expect", "target": 'edit[label="Answer"]', "value": "default"},
+                                  {"do": "wait", "target": 'edit[label="Answer"]', "value": "default", "timeout": 1}])
+def test_a_check_after_it_never_passes_on_the_tree_from_before(monkeypatch, then):
+    app = held_app(monkeypatch)
+    assert not all(e["ok"] for e in run(app, {**FILL, "value": "first"}, then, timeout=1))
+
+
+def test_a_read_after_it_reads_the_new_value(monkeypatch):
+    app = held_app(monkeypatch)
+    evs = passed(run(app, {**FILL, "value": "first"}, {"do": "read", "target": 'edit[label="Answer"]', "as": "x"}))
+    assert [e["output"] for e in evs if "output" in e] == [{"x": "first"}]

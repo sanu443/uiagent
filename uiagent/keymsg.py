@@ -30,12 +30,14 @@ import time
 from ctypes import wintypes
 from typing import Callable, Optional
 
+from . import filedialog
 from .inputs import NAMED
 
 WM_KEYDOWN = 0x0100
 WM_KEYUP = 0x0101
 WM_CHAR = 0x0102
 PAUSE = 0.25                     # after each key, before the next message
+READ_BACK = "wm_char:file_name"  # `type_into` in a file dialog's name box: the whole text was read back from it
 
 VK = {"enter": 0x0D, "return": 0x0D, "tab": 0x09, "esc": 0x1B, "escape": 0x1B, "space": 0x20, "backspace": 0x08,
       "delete": 0x2E, "del": 0x2E, "insert": 0x2D, "home": 0x24, "end": 0x23, "pageup": 0x21, "pagedown": 0x22,
@@ -158,8 +160,14 @@ def _prepare(node, select: Callable) -> int:
 
 def type_into(node, text: str, *, select: Callable, win=None) -> str:
     """Select `node` (when it can be) and post `text` to its window, or, when `node` is a whole top-level window, to
-    the control in it that has the focus; returns the method used."""
-    tokens, win = parse(text), win or Win32()
+    the control in it that has the focus; returns the method used. A file dialog's name is typed over the suggested one
+    and read back first (`filedialog.type_name`), then come the keys after it."""
+    tokens = parse(text)
+    lead = next((i for i, (kind, _) in enumerate(tokens) if kind != "char"), len(tokens))
+    if lead and filedialog.type_name(node, "".join(c for _, c in tokens[:lead])):
+        _send(window_of(node), tokens[lead:], win or Win32())
+        return READ_BACK if lead == len(tokens) else "wm_char"
+    win = win or Win32()
     if node.role == "window" and node.hwnd and win.is_top(node.hwnd):
         hwnd = win.focused_in(node.hwnd)
         if not hwnd:
