@@ -18,7 +18,7 @@ import time
 
 import comtypes
 
-from . import _uia, inputs
+from . import _uia, filedialog, inputs
 from .model import Node
 
 POLICIES = ("no-input", "keyboard", "mouse")
@@ -288,6 +288,9 @@ def click(n: Node, timeout: float = 1.5, policy: str = "no-input") -> str:
 
 
 def set_value(n: Node, text: str, policy: str = "no-input") -> str:
+    how = filedialog.set_name(n, text)          # a file dialog ignores the pattern and saves under its own name
+    if how:
+        return how
     w = W(n)
     errors = []
     if "value" in n.patterns:

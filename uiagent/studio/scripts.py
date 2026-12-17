@@ -66,7 +66,7 @@ def _view(a: dict, sid: str) -> dict:
         raise KeyError(f"no Script {sid!r}")
     script = SC.opened(_read_json(d / FILE, {}))
     return {"id": sid, "kind": "steps", "script": script, "steps_text": SC.steps_text(script),
-            "values": values(a, sid),
+            "warnings": SC.warnings(script), "values": values(a, sid),
             "revision": _head(d), "published": _published(d),
             "modified": time.strftime("%Y-%m-%d %H:%M", time.localtime((d / FILE).stat().st_mtime))}
 

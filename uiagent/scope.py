@@ -14,7 +14,7 @@ from typing import Optional
 
 from . import snapshot as S
 from .model import Node
-from .selector import Compound, SelectorError, parse
+from .selector import WILD, Compound, SelectorError, parse
 
 # Positional pseudos depend on the order of all matches; :visible/:offscreen/:interactive on what a whole read changes.
 _SAFE_PSEUDOS = {"enabled", "disabled", "focused", "checked", "unchecked", "expanded", "collapsed", "selected"}
@@ -22,12 +22,12 @@ _SAFE_ATTRS = {"name", "id", "class", "help", "accel", "role", "value"}
 
 
 def window_step(selector: str) -> Optional[Compound]:
-    """The selector's first step when it names its window exactly (`window "X"`, more attributes allowed), else None."""
+    """The selector's first step when it names its window (`window "X"`, wildcards and more attributes allowed), else None."""
     try:
         first = parse(selector).steps[0][1]
     except SelectorError:
         return None
-    named = any(a.key == "name" and a.op == "=" and a.value.strip() for a in first.attrs)
+    named = any(a.key == "name" and a.op in ("=", WILD) and a.value.strip() for a in first.attrs)
     if first.role != "window" or not named:
         return None
     if any(a.key not in _SAFE_ATTRS for a in first.attrs) or any(p not in _SAFE_PSEUDOS for p, _ in first.pseudos):

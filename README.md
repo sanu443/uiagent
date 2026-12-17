@@ -183,7 +183,8 @@ Any snapshot line without its `[ref]` is a selector.
 |---|---|
 | `button "Finish"` | role + exact name (`&` mnemonics, accelerators and padding ignored) |
 | `edit#projectName` | role + AutomationId (may hold `:`; a pseudo right after it ends it: `button#FileTabButton:nth(0)`) |
-| `edit[label="Project name"]` | input labelled by that text (relation inferred from the preceding label) |
+| `edit[label="Project name"]` | input labelled by that text (relation inferred from the preceding label), written with or without its colon |
+| `window "*new* - Notepad++*"` | a window whose title has any text where the `*` are: only in the quoted name of a `window`, and only when a `*` is not just the first character. `window "*new 1"` is the title with the mark of unsaved text, `listitem "All files (*.*)"` and `[name="..."]` are exact |
 | `[name*="java"]` `[name^="New"]` `[name$="..."]` `[name~="^src(/main)?$"]` | contains / prefix / suffix / regex, case-insensitive |
 | `window "New" >> button "OK"` | descendant |
 | `menubar > menuitem "File"` | direct child |
@@ -206,9 +207,12 @@ are refused before anything is touched. A value that is none of the three allows
 chat's MCP server. `headless`, the old name of `no-input`, still works everywhere; builds from before the new name ignore
 `no-input` in `UIAGENT_MAX_POLICY`, so there keep `headless`.
 
-A pattern call can succeed while the app ignores it (Excel's cells and its Save As file name box take `set_value`
-but keep their old data): use `type`, which posts the keystrokes as window messages, and check the value with
-`expect` ([docs/limitations.md](docs/limitations.md)).
+The file name of a Windows Open or Save As dialog is typed by `set_value` as window messages (method `wm_char`) and read
+back: the action fails when the dialog doesn't keep it. `type` on a whole window goes to the control in it that has the
+keyboard focus, and is refused when there is none.
+
+A pattern call can still succeed while the app ignores it (Excel's cells take `set_value` but keep their old data): use
+`type`, which posts the keystrokes as window messages, and check the value with `expect` ([docs/limitations.md](docs/limitations.md)).
 
 ## GUI map: learn an app once
 

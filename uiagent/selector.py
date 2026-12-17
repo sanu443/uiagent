@@ -12,12 +12,18 @@ Designed so that any snapshot line (minus its [ref]) is a valid selector:
     edit[label^="Project name"]:enabled
 
 Attributes: name id class value role help label text accel title
-Operators:  =  exact   *=  contains(ci)   ^=  prefix(ci)   $= suffix(ci)   ~=  regex(ci)   != not equal
+`*` in the quoted name of a `window`, anywhere but as its first character only, stands for any text:
+    window "*new* - Notepad++*"          (then a star in front does too)
+    window "*new 1 - Notepad++"          only in front: itself, the mark many editors put on unsaved text
+In every other name and in `[name="..."]` a star is itself (`listitem "All files (*.*)"`); there, use `*=` or `~=`.
+
+Operators:  =  exact (label: with or without its colon)   *=  contains(ci)   ^=  prefix(ci)   $= suffix(ci)   ~=  regex(ci)   != not equal
 Pseudos:    :nth(k) (0-based, negative from end)  :first  :last  :enabled  :disabled
             :visible  :focused  :checked  :unchecked  :expanded  :collapsed  :selected
 """
 from __future__ import annotations
 
+import difflib
 import re
 from dataclasses import dataclass, field
 from functools import lru_cache
@@ -31,6 +37,9 @@ ROLE_ALIASES = {
     "list_item": "listitem", "tab_item": "tabitem", "label": "text", "statictext": "text",
     "hyperlink": "link", "dialog": "window", "*": "",
 }
+
+
+WILD = "wild"           # the operator of a window's quoted name with a wildcard (never written in a selector)
 
 
 class SelectorError(ValueError):
@@ -50,7 +59,12 @@ class Attr:
         except KeyError:
             raise SelectorError(f"unknown attribute {self.key!r}")
         if self.op == "=":
-            return v == self.value or (self.key == "name" and _norm(v) == _norm(self.value))
+            return v == self.value or (self.key == "name" and _norm(v) == _norm(self.value)) \
+                or (self.key == "label" and _no_colon(v) == _no_colon(self.value) != "")
+        if self.op == WILD:
+            if self._rx is None:
+                self._rx = re.compile(".*".join(map(re.escape, _norm(self.value).split("*"))), re.S)
+            return bool(self._rx.fullmatch(_norm(v)))
         if self.op == "!=":
             return v != self.value
         lv, lt = v.lower(), self.value.lower()
@@ -71,6 +85,21 @@ def _norm(s: str) -> str:
     """Normalise mnemonics/accelerators: '&File' -> 'File', 'Save\tCtrl+S' -> 'Save'."""
     s = s.replace("&&", "\0").replace("&", "").replace("\0", "&")
     return s.split("\t")[0].strip()
+
+
+def _no_colon(s: str) -> str:
+    return s.strip().rstrip(":").strip()
+
+
+def has_wildcard(name: str) -> bool:
+    """Whether `name`, quoted in a `window` step, holds a star that stands for any text."""
+    return "*" in name[1:]
+
+
+def title_matches(quoted: str, title: str) -> bool:
+    """Whether `window "<quoted>"` can name a window titled `title`, in any case (looking up what is known of it)."""
+    return Attr("name", WILD if has_wildcard(quoted) else "=", quoted.strip().lower()).match(
+        Node(role="window", name=title.strip().lower()))
 
 
 @dataclass
@@ -195,7 +224,8 @@ def parse(text: str) -> Selector:
             r = tok.lower()
             cur.role = ROLE_ALIASES.get(r, r)
         elif kind == "str":
-            cur.attrs.append(Attr("name", "=", _unquote(tok)))
+            name = _unquote(tok)
+            cur.attrs.append(Attr("name", WILD if cur.role == "window" and has_wildcard(name) else "=", name))
         elif kind == "hash":
             cur.attrs.append(Attr("id", "=", tok[1:]))
         elif kind == "pseudo":
@@ -283,3 +313,36 @@ def select(scope: Node, selector, include_scope: bool = False, index: Optional[I
         if not ctx:
             break
     return ctx
+
+
+_NAMING = ("name", "label", "title", "text")
+_MEANT = re.compile(r"\w\*\w|^\*.*\w.*\*$", re.S)       # not "All files (*.*)", "*new 1", "Password*", "2 * 3"
+
+
+def nearest(scope: Node, selector: str, limit: int = 3) -> List[str]:
+    """For a selector that matches nothing: the controls of the role it asks for, most alike first, as selectors (never
+    with a value). Looked for where its parent steps do match, so `window "A" >> button "B"` names buttons of A, or
+    windows when there is no A. [] when there is none of that role, or the selector does match."""
+    from .model import _compound
+    sel, found = parse(selector), [scope]
+    for i, (_, comp) in enumerate(sel.steps):
+        inside, found = found, select(scope, Selector(sel.steps[:i + 1]))
+        if not found:
+            break
+    else:
+        return []
+    want = [a.value.replace("*", "").lower() for a in comp.attrs if a.key in _NAMING + ("id", "class")]
+    pool = {id(n): n for p in inside for n in p.descendants() if n.role == comp.role or not comp.role and n.name}
+
+    def alike(n: Node) -> float:
+        have = [x.lower() for x in (n.name, n.label, n.aid, n.cls) if x]
+        return max((difflib.SequenceMatcher(None, w, h).ratio() for w in want for h in have), default=0)
+    ranked = sorted(pool.values(), key=lambda n: (n.offscreen, -alike(n)))
+    return list(dict.fromkeys(_compound(n) for n in ranked))[:limit]
+
+
+def literal_star(selector: str, sure: bool = True) -> Optional[str]:
+    """The exact name or label in `selector` with a star that reads like a wildcard and is none, else None. `sure`:
+    only a star that can hardly be part of a real name (`"*Save*"`, not `"All files (*.*)"`); else any star."""
+    return next((a.value for _, c in parse(selector).steps for a in c.attrs if a.op == "=" and a.key in _NAMING
+                 and (_MEANT.search(a.value) if sure else "*" in a.value)), None)

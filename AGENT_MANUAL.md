@@ -704,11 +704,11 @@ GET /api/apps/APP/scripts
     {path, kind: "python", ...}.
     api GET /api/apps/notepad/scripts
 POST /api/apps/APP/scripts   {script}
-    Creates a step-list Script: {id, revision, script, steps_text, values}; `id` is made from its title. 400 names
+    Creates a step-list Script: {id, revision, script, steps_text, warnings, values}; `id` is made from its title. 400 names
     what is wrong with the step list. Build `script` from a file, or keep every `${name}` in single quotes.
     api POST /api/apps/notepad/scripts @{script = (Get-Content new-tab.json -Raw -Encoding UTF8 | ConvertFrom-Json)}
 GET /api/apps/APP/scripts/SCRIPT
-    The Script {id, script, steps_text, revision, published, needs_passing_run?, not_verified_on_version?, ...}.
+    The Script {id, script, steps_text, warnings, revision, published, needs_passing_run?, not_verified_on_version?, ...}.
     api GET /api/apps/notepad/scripts/new-tab
 POST /api/apps/APP/scripts/SCRIPT   {script}
     Saves it as a new revision and answers it.
@@ -1463,7 +1463,7 @@ Script failed:
 ::step ok 4.02 Select Project
 ::step fail 11.58 Click Next >
 ::expected window "New Project" >> button "Next >" exists (to click it)
-::found target not found: window "New Project" >> button "Next >"; open windows now: 'Eclipse SDK', 'New Project'
+::found target not found: window "New Project" >> button "Next >"; nearest: button "< Back", button "Finish", button "Cancel"; open windows now: 'Eclipse SDK', 'New Project'
 ::done FAILED 25.12s
 ```
 
@@ -2760,7 +2760,8 @@ with the user, who can keep working. The reading commands need it too to see an 
 |---|---|
 | `button "Finish"` | role and exact name (`&` mnemonics ignored) |
 | `edit#projectName` | role and AutomationId |
-| `edit[label="Project name"]` | the input labelled by that text |
+| `edit[label="Project name"]` | the input labelled by that text (with or without its colon) |
+| `window "*new* - Notepad++*"` | a window whose title has any text where the `*` are: only in the quoted name of a `window`, and only when a `*` is not just the first character. `window "*new 1"` is the title with the mark of unsaved text, `listitem "All files (*.*)"` and `[name="..."]` are exact |
 | `[name*="flash"]` `[name^="New"]` `[name$="..."]` `[name~="^v\d+"]` | contains, prefix, suffix, regex (case-insensitive) |
 | `window "Options" >> checkbox "Verify"` | descendant |
 | `menubar > menuitem "File"` | direct child |
@@ -2794,8 +2795,8 @@ two WORKED EXAMPLES.
 | `menu` | `value`: `File > Open...` | chooses from the menu bar, without opening it |
 | `context_menu` | `target`; `value`: `New > Folder` | chooses from the target's right-click menu |
 | `click` | `target` | presses a button, opens an item; also where a person would double-click |
-| `set_value` | `target`, `value` | sets the text of a field at once |
-| `type` | `target`, `value` | types the text as keystrokes posted to the control: `\n` Enter, `\t` Tab, `{F12}` a named key. For what ignores `set_value`: editors, grid cells, file dialogs |
+| `set_value` | `target`, `value` | sets the text of a field at once; in a file dialog's `File name:` it types the name and fails when the dialog doesn't keep it |
+| `type` | `target`, `value` | types the text as keystrokes posted to the control: `\n` Enter, `\t` Tab, `{F12}` a named key. For what ignores `set_value`: editors, grid cells. On a whole window: to the control in it that has the keyboard focus; fails when there is none, so better name the control |
 | `keys` | `target`; `value`: `down enter` | single keys: enter, tab, esc, space, backspace, delete, insert, home, end, pageup, pagedown, up, down, left, right, f1 to f24. No Ctrl or Alt |
 | `select` | `target` | selects a tab, a row, a tree item, a radio button |
 | `check`, `uncheck`, `toggle` | `target` | a checkbox. `check` with `"value": "${flag}"` ticks or unticks it as the checkbox Parameter says |
@@ -2872,9 +2873,17 @@ print(s.act("click", 'button "Close"', changes=False)["ok"])
 ask the user yourself.
 
 `type` sends the text as keystrokes: in the JSON, `\n` (a newline in the string) is Enter and `\t` Tab; `{F12}` is a named key
-and `{{` / `}}` a brace. A Parameter's value is typed as it is: its braces are text, never key names. A Windows file dialog
-(Save As, Open) takes a typed name: clear the `File name:` field with `set_value` `""`, `type` the path, `expect` its
-`value`, click `Save` (WORKED EXAMPLE: NOTEPAD++ OVER HTTP).
+and `{{` / `}}` a brace. A Parameter's value is typed as it is: its braces are text, never key names. In a Windows file dialog
+(Save As, Open) `set_value` on the `File name:` field with the whole path is enough, then click `Save`. (Builds from before
+2026-12-17 need more, which still works: `set_value` `""`, `type` the path, `expect` its `value`.)
+
+**Folders**: `${env.DOCUMENTS}`, `${env.DESKTOP}`, `${env.DOWNLOADS}`, `${env.USERPROFILE}` and `${env.TEMP}` in a step are those
+folders on the PC that runs the Script (an environment variable of that name wins). Any other `${env.NAME}` is refused
+when the Script is saved: make it a Parameter.
+
+**A step that finds nothing** says `target not found: SELECTOR; nearest: ...` with up to three controls of that role, as
+selectors: repair the Script from them. Saving a Script answers `warnings` when a name outside a window step has a `*`
+that looks meant as a wildcard (`button "*Save*"`): it is saved, but matches only a name with that star.
 
 Some text areas have no name of their own (Notepad++'s editor is `pane [class="Scintilla"]`): the text they hold is shown as their
 name. `type` into them works, `set_value` does not. To check the text: `pane[class="Scintilla"][name="..."]`. Windows leaves a single
@@ -3153,7 +3162,7 @@ When one of these applies, tell the user. Don't work around it silently.
 
 **Actions**
 - No drag and drop, no drawing, no gestures. No Ctrl or Alt combinations without the `keyboard` policy: use the menu item instead.
-- "ok" is not proof. Some controls accept a value and ignore it (Excel cells, some file dialogs): check the result, and use `type`
+- "ok" is not proof. Some controls accept a value and ignore it (Excel cells): check the result, and use `type`
   instead of `set_value` there.
 - `double_click`, `right_click` and whatever needs the policies `keyboard` or `mouse` use the real mouse and keyboard, take the
   focus, need an unlocked screen and don't work in the background. `click` and `context_menu` need none of that.

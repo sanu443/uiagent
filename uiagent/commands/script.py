@@ -97,6 +97,8 @@ def save(ctx, a) -> dict:
 
 def _saved(ctx, view: dict) -> dict:
     ctx.say(f"saved {view['id']} revision {view['revision']} ({view['script']['title']})")
+    for w in view.get("warnings") or []:
+        ctx.say(f"warning: {w}")
     return {"script": view}
 
 

@@ -14,6 +14,8 @@ WM_SETTEXT. Both take characters posted as `WM_CHAR` to their window, like a per
 - The message goes to the control's own window handle, else its nearest ancestor's (Excel's grid has no handle
   in UIA: its XLDESK / XLMAIN ancestors pass the characters to the active cell). The control is selected through
   UIA first when it can be (a cell, a list row), so the characters land in it. No focus change.
+- Text for a whole top-level window (`type` on `window "..."`) goes to the control in it that has the keyboard focus,
+  as a person's typing would: the frame itself ignores characters. With no focus in that window it is refused.
 - Chords (Ctrl+S, Alt+F) are refused: a posted message can't hold a modifier down (the app reads the real
   keyboard state). Use policy "keyboard" for those.
 
@@ -53,6 +55,7 @@ class Win32:
     def __init__(self):
         u = ctypes.windll.user32
         u.PostMessageW.argtypes = [wintypes.HWND, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM]
+        u.GetAncestor.argtypes, u.GetAncestor.restype = [wintypes.HWND, wintypes.UINT], wintypes.HWND
         self.u = u
 
     def post(self, hwnd: int, msg: int, wparam: int, lparam: int) -> bool:
@@ -60,6 +63,15 @@ class Win32:
 
     def scan_code(self, vk: int) -> int:
         return self.u.MapVirtualKeyW(vk, 0)
+
+    def is_top(self, hwnd: int) -> bool:
+        return self.u.GetAncestor(hwnd, 2) == hwnd                  # GA_ROOT
+
+    def focused_in(self, hwnd: int) -> int:
+        """The window with the keyboard focus of `hwnd`'s thread when it is `hwnd` or inside it, else 0."""
+        from .contextmenu import Win32 as Threads
+        focus = Threads().focus_window(hwnd)
+        return focus if focus and self.u.GetAncestor(focus, 2) == hwnd else 0
 
     def sleep(self, s: float) -> None:
         time.sleep(s)
@@ -145,9 +157,17 @@ def _prepare(node, select: Callable) -> int:
 
 
 def type_into(node, text: str, *, select: Callable, win=None) -> str:
-    """Select `node` (when it can be) and post `text` to its window; returns the method used."""
-    tokens = parse(text)
-    _send(_prepare(node, select), tokens, win or Win32())
+    """Select `node` (when it can be) and post `text` to its window, or, when `node` is a whole top-level window, to
+    the control in it that has the focus; returns the method used."""
+    tokens, win = parse(text), win or Win32()
+    if node.role == "window" and node.hwnd and win.is_top(node.hwnd):
+        hwnd = win.focused_in(node.hwnd)
+        if not hwnd:
+            raise KeyMessageError(f"nothing in {node.line(with_ref=False)} has the keyboard focus, so the text would go "
+                                  "nowhere: name the control to type into as the target")
+    else:
+        hwnd = _prepare(node, select)
+    _send(hwnd, tokens, win)
     return "wm_char"
 
 

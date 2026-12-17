@@ -114,3 +114,41 @@ def test_type_and_keys_steps_need_a_target_and_a_value():
     for do in ("type", "keys"):
         with pytest.raises(ValueError, match="value"):
             SC.normalize({"title": "x", "steps": [{"do": do, "target": "edit"}]})
+
+
+# ------------------------------------------------------------------ typing into a window as a whole
+class FocusWin(FakeWin):
+    """`focus`: the window of the thread that has the keyboard focus; `inside`: the windows inside window 10."""
+    def __init__(self, focus):
+        super().__init__()
+        self.focus, self.inside = focus, {20}
+
+    def focused_in(self, hwnd):
+        return self.focus if hwnd == 10 and self.focus in self.inside | {10} else 0
+
+    def is_top(self, hwnd):
+        return hwnd == 10
+
+
+def editor_window():
+    return app(("window", "new 1 - Notepad++", {"hwnd": 10}, [("pane", "", {"hwnd": 20, "cls": "Scintilla"})])).children[0]
+
+
+def test_text_for_a_window_goes_to_the_control_in_it_that_has_the_keyboard_focus():
+    win = FocusWin(20)
+    K.type_into(editor_window(), "Hello", select=None, win=win)
+    assert sent(win) == ["Hello"] and {e[0] for e in win.log} == {20}
+
+
+@pytest.mark.parametrize("focus", [0, 99])              # none, or in another window of the app (a dialog)
+def test_text_for_a_window_where_nothing_has_the_focus_is_refused_and_not_sent(focus):
+    win = FocusWin(focus)
+    with pytest.raises(K.KeyMessageError, match="name the control"):
+        K.type_into(editor_window(), "Hello", select=None, win=win)
+    assert win.log == []
+
+
+def test_a_control_of_its_own_gets_the_text_wherever_the_focus_is():
+    win = FocusWin(0)
+    K.type_into(editor_window().children[0], "Hello", select=None, win=win)
+    assert {e[0] for e in win.log} == {20}
