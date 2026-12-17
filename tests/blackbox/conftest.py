@@ -85,7 +85,8 @@ def pytest_collection_finish(session):
     session.config._bb_version = subprocess.run([session.config.getoption("--exe"), "--version"], capture_output=True,
                                                 text=True, timeout=120).stdout.strip()
     root = Path(session.config.getoption("--runs-root"))
-    left = sweep(root)                                     # boxes of an earlier run that was killed or stopped
+    workers = getattr(session.config, "_parallel", None)     # tests/parallel.py: one worker sweeps for all
+    left = sweep(root) if workers is None or workers.claim("sweep") else []       # boxes of an earlier run that was killed
     if left:
         pytest.exit(f"uiagent black-box suite: an earlier run left processes it could not end: {left}", returncode=1)
     run = root / f"{time.strftime('%m%d-%H%M%S')}-{os.getpid()}"

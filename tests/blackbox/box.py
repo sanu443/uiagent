@@ -231,6 +231,16 @@ class Box:
         """`GET /api/background`: the apps uiagent started on this Box's desktop."""
         return self.api.get("/api/background")["apps"]
 
+    def discard_apps(self, api: Api = None):
+        """Close every app of this Box's desktop, with what is unsaved in it. An app with unsaved text asks "Save?" and nobody
+        answers, so it is ended at once; Eclipse gets its time to close (killed, it could leave its own files half written)."""
+        api = api or self.api
+        apps = (api.get("/api/background", ok=None) or {}).get("apps", [])
+        for pids, seconds in (([x["pid"] for x in apps if x["process"].lower() != "eclipse.exe"], 0),
+                              ([x["pid"] for x in apps if x["process"].lower() == "eclipse.exe"], 20)):
+            if pids:
+                api.post("/api/background/close", {"pids": pids, "force": True, "timeout": seconds}, ok=None, timeout=120)
+
     def demo(self, title: str = None) -> App:
         """The WinForms demo app (tests/fixtures/demo_app.ps1, copied into the Box). Its process is powershell.exe."""
         title = title or f"bb demo {uuid.uuid4().hex[:6]}"
@@ -345,8 +355,7 @@ class Box:
         apps = api.get("/api/background", ok=None) or {}
         for x in apps.get("apps", []):
             self.own(x["pid"])
-        if apps.get("apps"):
-            api.post("/api/background/close", {"force": True, "timeout": 20}, ok=None, timeout=120)
+        self.discard_apps(api)
         for s in (api.get("/api/sessions", ok=None) or {}).get("sessions", []):
             if s.get("running"):
                 api.delete(f"/api/sessions/{s['name']}", ok=None, timeout=60)

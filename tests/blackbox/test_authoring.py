@@ -54,7 +54,7 @@ def test_a_script_is_saved_revised_compared_rolled_back_test_run_and_published(b
     assert api.post(f"{base}/publish", {})["published"] == 3
     assert api.get(f"{base}/published")["revision"] == 3
     assert [s["id"] for s in api.get(f"/api/apps/{app}/published")["scripts"]] == [sid]
-    box.api.post("/api/background/close", {"force": True})
+    box.discard_apps()
 
     api.delete(base)
     assert sid in api.get(base, ok=404)["error"]
@@ -74,7 +74,7 @@ def test_a_failed_run_is_repaired_in_a_chat_and_published_only_after_a_run_passe
     [bad] = [e for e in failed.of("step") if not e["ok"]]
     assert bad["index"] == 3 and bad.get("expected") and "found" in bad, bad
     assert failed.events[-1]["type"] == "repair" and failed.events[-1]["chat"]       # after done: put into a Script chat
-    box.api.post("/api/background/close", {"force": True})
+    box.discard_apps()
 
     chat = api.post(f"{base}/runs/{failed.done['run']}/repair", {"provider": "claude"})
     assert "never typed" in json.dumps(chat["pending"]), chat            # the failure waits to be sent
@@ -87,7 +87,7 @@ def test_a_failed_run_is_repaired_in_a_chat_and_published_only_after_a_run_passe
     assert "passing run" in refused["error"], refused
     assert api.run_script(app, sid, test=True, new_instance=True).done["ok"]
     assert api.post(f"{base}/publish", {})["published"] == 2
-    box.api.post("/api/background/close", {"force": True})
+    box.discard_apps()
 
 
 PARAMS = {

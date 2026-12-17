@@ -104,6 +104,9 @@ class Fake {
 """
 
 
+pytestmark = pytest.mark.together("release-tests")      # one build of the fakes for the file
+
+
 @pytest.fixture(scope="module")
 def fake_exe(tmp_path_factory):
     """A uiagent.exe that only knows --version, `windows` and `background`: enough for a run in which no app is tested."""
