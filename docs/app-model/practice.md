@@ -6,9 +6,14 @@ Part of the [App Model guide](../app-model.md). Read it to change how a Goal bec
 - **Called by:** `fill_gap` in `lookup.py` (and so `ui_learn`); `practice()` directly. The `Runner` (and
   `StepFailed`, `report`) is also the engine of the Script runtime, `uiagent.script.run` ([studio guide](../studio.md#scripts)):
   keep its step schema and failure messages stable. A Script run makes it `scoped`: a step whose target names its window
-  (`window "X" >> …`) reads only that window on a big app (`Runner.look`, [limitations.md](../limitations.md), "Speed and
-  turns"); Practice keeps whole reads, because `seen_states` learns from every window.
-- **Checks:** `tests/unit/test_explore_practice.py`; on Eclipse `tests/integration/test_explore_eclipse.py::test_goal_create_java_project_becomes_a_verified_capability`.
+  (`window "X" >> …`) reads only that window, and a `menu` step reads nothing; Practice keeps whole reads, because
+  `seen_states` learns from every window.
+- **Waiting and reading** ([adr/0006](../adr/0006-ask-the-cheapest-source-that-can-tell.md), [limitations.md](../limitations.md),
+  "Speed and turns"): `Runner.until` is the one loop of every wait (`find`, `wait`, a Script's checks): `look`, then `_pause`.
+  `look` searches the tree an earlier step kept (`keep`, dropped by any action), else reads one window or the app. Something new
+  that waits uses `windows()` (before) and `changed(seen, seconds)` (sleeps until the window list differs, cancel ends it). A
+  Backend without `window_list`, `has_menu` and `answering` is polled as before.
+- **Checks:** `tests/unit/test_explore_practice.py`, `test_runner_steps.py`, `test_script_wakes.py`; on Eclipse `tests/integration/test_explore_eclipse.py::test_goal_create_java_project_becomes_a_verified_capability`.
 
 ## Practice: verified Capabilities
 
