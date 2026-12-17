@@ -266,6 +266,11 @@ Found by the end-to-end Eclipse runs (2026-12-11, `.scratch/semantic-exploration
   Sandbox too; an instance the user started (or Studio's after it was closed and the pid reused) counts as an
   unknown Project, as before (`ask`, `switch: here`); and the check attaches to the first window matching the app's
   pattern, so with the user's own Excel open beside it the chat may stay in `ask` (the safe side).
+- A restart on another Project on the user's desktop waits up to 20 s until the app's processes have ended (`projects.restart`),
+  and never ends one by force. An app that keeps a process without a window after its windows closed, or a Store app that
+  Windows only suspends, therefore counts as still open: nothing is started, and the user has to end it. Checked 2026-12-17
+  with a copy of Notepad++ on a desktop of its own: closed and started again in 0.13-0.24 s; with unsaved text it asked, and
+  nothing was started. Not checked on Eclipse or vFlash.
 - An engine's own work (an Exploration, a Script run through it) never takes the user's copy of the app or starts it with the
   user's settings unasked ([background.md](background.md#jobs-never-take-the-users-app)). Limits: the app is recognised by
   its process or exe name (by window title only when neither is known), so another program with the same exe name counts as

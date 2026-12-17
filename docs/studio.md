@@ -404,7 +404,11 @@ Project per app can be the **playground** (`playground: true`): the app's Sandbo
   (`capabilities/*.json` with `"opens_project": true`; its Parameter marked `project`, else its first, gets the path)
   in the running app and checks the title again; when there is no such Capability or it failed, the answer is 409
   again with the unsaved-work warning, and only `switch: "restart"` (after the user accepted it) closes the app and
-  starts it on the Project (`projects.restart`: taskkill, then `exe <path>`). A stream `status` says "Opened …" or
+  starts it on the Project (`projects.restart`). On the user's desktop it asks the app's windows to close, as a click on X
+  does, looks at the processes every 50 ms and starts `exe <path>` (or the profile's command) as soon as they have ended. If
+  one still runs after 20 s (`CLOSE_WAIT`; it may be asking about unsaved work), nothing is started, the app is never ended
+  by force, and the run is recorded as failed with a 400 that says the app is still open. Copies on another desktop and other
+  signed-in users' are neither closed nor waited for. On the hidden desktop: `background.close_here`. A stream `status` says "Opened …" or
   "Restarted …". Detection/open/restart are the server's injectable `project_probe`, `project_opener`, `app_restarter`.
   **Unknown Project open**: when `detect` names no registered Project and no window title shows the target's path or
   folder name (`projects.shows`), Studio can't tell what is open → 409 `project_open {open: null, unknown: true}`
@@ -671,7 +675,8 @@ published Scripts and runs the published revision, not a newer draft.
 Project, and the open-Project Capability in its App Model; `app_restarter` injected): import, a Project chat's draft
 is that Project's Script with the marked Project Parameter, listings (general vs own vs "Recently used here"), Run on
 this Project fills the path, another Project open → 409 and nothing ran, then opened through the Capability; without
-the Capability only a restart after the warning; the same Project open runs without asking; a fresh start passes the
+the Capability only a restart after the warning; the real restart on faked process calls and a fake clock (the app closes at
+once, late, never; copies it leaves alone); the same Project open runs without asking; a fresh start passes the
 profile's start command, else opens the target through the Capability, else 409 (then `switch: "here"`); a path typed
 into the Project Parameter is the target; an unknown Project open asks, an unregistered target the title shows runs.
 
