@@ -20,6 +20,8 @@ import tempfile
 import time
 from pathlib import Path
 
+import pytest
+
 ROOT = Path(__file__).resolve().parents[1]
 TIMES = Path(os.environ.get("LOCALAPPDATA", tempfile.gettempdir())) / "uiagent-tests" / "times.json"
 
@@ -63,6 +65,7 @@ class Worker:
         config.addinivalue_line("markers", "together(name): tests/parallel.py runs the tests of one name in one process, in order")
         config._parallel = self
 
+    @pytest.hookimpl(tryfirst=True)
     def pytest_runtestloop(self, session):
         if session.testsfailed and not session.config.option.continue_on_collection_errors:
             raise session.Interrupted(f"{session.testsfailed} errors during collection")
@@ -74,7 +77,6 @@ class Worker:
             for n, item in enumerate(items):        # the unit's last test tears everything down: the next unit may be any
                 item.config.hook.pytest_runtest_protocol(item=item, nextitem=items[n + 1] if n + 1 < len(items) else None)
         return True
-    pytest_runtestloop.tryfirst = True
 
     def pytest_runtest_logreport(self, report):
         d = self.done.setdefault(report.nodeid, {"outcome": "passed", "seconds": 0.0})
@@ -125,7 +127,6 @@ def merged(reports: list, code: int) -> dict:
 
 def worker(folder: str, number: str, args: list) -> int:
     sys.path[0] = str(ROOT)                         # as `python -m pytest` from the repo, not this file's folder
-    import pytest
     return int(pytest.main(args, plugins=[Worker(Path(folder), int(number))]))
 
 

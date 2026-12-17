@@ -91,7 +91,7 @@ def settled(box, state, seconds=30, **app) -> dict:
     """`state(tree)` of an app of the Box (`process` or `pid`), once two reads half a second apart agree."""
     end, last = time.monotonic() + seconds, None
     while True:
-        now = state(box.api.post("/api/read/tree", {**app, "background": True}))
+        now = state(box.api.post("/api/read/tree", {**app, "background": True})["result"])
         if now == last:
             return now
         assert time.monotonic() < end, f"the UI does not come to rest: {last} / {now}"

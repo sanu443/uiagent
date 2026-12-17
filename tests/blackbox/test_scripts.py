@@ -1,7 +1,7 @@
 """Group "Scripts": the engine runs a Script file as `test` or `run-script` would (`POST /api/runs`) while the Witness (the
 engine's tree watch) watches the app, so a run is judged by what the app showed and by the files on disk, not by the
-Script's own "passed". Notepad++ and Eclipse, each started anew in the Box's background (`start`, `new_instance`,
-`background`) with its own settings or workspace. As AGENT_MANUAL.md promises (API REFERENCE, "Script files"): the run's
+Script's own "passed". Notepad++ and Eclipse, started in the Box's background (`start`, `new_instance`,
+`background`) with their own settings or workspace. As AGENT_MANUAL.md promises (API REFERENCE, "Script files"): the run's
 `code` is `test`'s exit code, 0 passed, 1 a step failed; the app open on another desktop is the 409 `already_open` and
 nothing runs; `POST /api/report` gives a log's report. The Scripts are in tests/blackbox/scripts/; the witness checks in
 checks.py."""

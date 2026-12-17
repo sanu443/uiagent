@@ -114,7 +114,7 @@ version: [copilot-cli.md](copilot-cli.md). Why it is not embedded: [research/cop
 
 1. Refuses a dirty tree or a HEAD that is not on `origin/<branch>` (the release must be a commit anyone can
    see), unless `-AllowUnpushed`.
-2. `py -3 -m pytest tests/unit` (without the stdio handshake test, which needs visible windows); `-SkipTests` skips it.
+2. `py -3 tests/parallel.py -n 10 tests/unit` (in 10 processes, [blackbox-tests.md](blackbox-tests.md#in-parallel); without the stdio handshake test, which needs visible windows); `-SkipTests` skips it.
 3. `build-exe.ps1`, then `dist\uiagent\uiagent.exe --version` must show HEAD's short hash, and `dist\uiagent\uiagent-studio.exe --version`
    the same line with `studio exe`.
 4. Stages in `.release\` (ignored by git): `dist\uiagent\` zipped as `uiagent.zip` (its files at the top), `uiagent-tests.zip`
@@ -137,8 +137,8 @@ What decides that a build may be published: tests of **the exact files staged**,
   `SHA256SUMS.txt`, unpacks `uiagent.zip` and `uiagent-tests.zip` there as the work PC does (AGENT_MANUAL.md, RELEASE TESTS), and
   checks that the unpacked `uiagent.exe --version` is the build's line.
 - **The release tests** run from that folder with Windows PowerShell 5.1 (`uiagent-tests\run-tests.ps1`, results in
-  `release-tests\`), then **the black-box suite** on the unpacked exe: `py -3 -m pytest tests/blackbox --exe <it> --report suite.json`
-  with `--llm-fake` (the LLM group on fakes, no LLM), or `--llm` with `-Llm` (a real LLM on both sides: it costs the plan; ticket 08
+  `release-tests\`), then **the black-box suite** on the unpacked exe: `py -3 tests/parallel.py -n 4 tests/blackbox --exe <it> --report suite.json`
+  (4 processes, [In parallel](blackbox-tests.md#in-parallel)) with `--llm-fake` (the LLM group on fakes, no LLM), or `--llm` with `-Llm` (a real LLM on both sides: it costs the plan; ticket 08
   of http-api counts the calls).
 - **`release-gate.ps1`** reads both reports and prints `GATE: OPEN` or `GATE: CLOSED` with every reason. Open only when both
   reports name this build's `--version` line, no suite test failed, no suite test outside the LLM group was skipped (a skip there
@@ -149,12 +149,12 @@ What decides that a build may be published: tests of **the exact files staged**,
 - Closed: `.release\` is removed, so nothing can be published by mistake; the check folder keeps the reports and logs. Open: the
   copy of the build in the check folder is removed, the reports stay.
 - Close Notepad++, Notepad and Eclipse first: the release tests skip an app the user has open.
-- Times on this PC (2026-12-16): the release tests 1.6 minutes (2026-12-17), the suite 23 minutes with the LLM group on fakes (105 tests; 19 minutes
-  without it; [blackbox-tests.md](blackbox-tests.md#times-http-api-ticket-05-2026-12-16-this-pc)).
+- Times on this PC (2026-12-17): the release tests 1.6 minutes, the suite 8 minutes in 4 processes with the LLM group on fakes
+  (115 tests; 27 minutes in one process).
 
-**Which tests when.** Unit tests (`py -3 -m pytest tests/unit -q`, about 6 minutes): every change. A black-box group
+**Which tests when.** Unit tests (`py -3 tests/parallel.py -n 10 tests/unit -q`, about 1 minute; 6 to 7 in one process): every change. A black-box group
 (`--group X`, 0.2 to 6 minutes): a change in what it covers. The release tests alone (`run-tests.ps1 -Exe dist\uiagent\uiagent.exe`,
-2 minutes): a change in them or in what the work PC runs. The gate (`publish-release.ps1 -StageOnly`, about 35 minutes): before
+2 minutes): a change in them or in what the work PC runs. The gate (`publish-release.ps1 -StageOnly`, about 12 minutes): before
 every publish, which reruns it anyway. The LLM group with a real LLM (`-Llm`, or `--group llm --llm`, 10 to 20 minutes and about 10
 to 30 real calls): when chats, the manual's API sections or the agent's tools changed, and only with the user's OK. The acceptance
 test ([below](#acceptance-test)): when commands, the manual or packaging changed, with the user's OK (real LLM calls).

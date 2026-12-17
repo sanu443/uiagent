@@ -33,7 +33,7 @@ if (-not ($AllowUnpushed -or $StageOnly)) {
 
 # 2. Unit tests (no GUI). The stdio handshake test lists real windows, which a remote session may not have.
 if (-not $SkipTests) {
-    & py -3 -m pytest tests/unit -q --deselect tests/unit/test_mcp.py::test_stdio_server_process_handshake
+    & py -3 tests/parallel.py -n 10 tests/unit -q --deselect tests/unit/test_mcp.py::test_stdio_server_process_handshake
     if ($LASTEXITCODE) { throw "unit tests failed" }
 }
 
@@ -83,7 +83,7 @@ if (-not $SkipGate) {
     & powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $check "uiagent-tests\run-tests.ps1") -Out (Join-Path $check "release-tests")
     Write-Host "Black-box suite on the staged build"
     $llmOption = if ($Llm) { "--llm" } else { "--llm-fake" }
-    & py -3 -m pytest tests/blackbox -q -p no:cacheprovider --exe $tested --report (Join-Path $check "suite.json") $llmOption
+    & py -3 tests/parallel.py -n 4 tests/blackbox -q -p no:cacheprovider --exe $tested --report (Join-Path $check "suite.json") $llmOption
     & "$PSScriptRoot\release-gate.ps1" -Suite (Join-Path $check "suite.json") -ReleaseTests (Join-Path $check "release-tests\report.json") `
         -Version $version -RequiredApps $RequiredApps | Tee-Object -Variable gate
     if ($LASTEXITCODE) {

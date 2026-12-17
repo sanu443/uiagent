@@ -38,6 +38,29 @@ py -3 -m pytest tests/blackbox --report suite.json      # also a JSON report (wh
 - The apps run on hidden desktops, so the PC stays usable. Other copies of Notepad++ or Eclipse may be open: the suite
   uses its own, and never closes one it did not start.
 
+## In parallel
+
+```powershell
+py -3 tests/parallel.py -n 4 tests/blackbox --llm-fake --report suite.json     # 8 minutes instead of 27
+py -3 tests/parallel.py -n 10 tests/unit -q                                    # 1 minute instead of 6 to 7
+```
+
+`tests/parallel.py` runs any pytest arguments in `-n` processes without a pytest plugin package. Each test is claimed by one
+worker, the slowest first (times of the last run in `%LOCALAPPDATA%\uiagent-tests\times.json`); the workers' `--report` files
+become one. It passes only when every worker ended well and every collected test has an outcome (`tests/unit/test_parallel.py`).
+
+- Tests that share something say so: `pytest.mark.together("name")` keeps the tests of one name in one process, in file order.
+- A Box is already alone (own desktop, data, port), so most tests need nothing. A test that looks at *every* copy of an app on
+  the PC must allow for other Boxes' copies (`test_users_app.py`).
+- More processes are not faster for the black-box suite: UI Automation reads of different apps hold each other up (one read of
+  Notepad++ 0.13 s alone, 1.0 s beside three others). 4 took 461 s, 6 took 402 s with two failures from the load (a Survey's read
+  timed out). A single group is quickest with plain pytest.
+
+**An app kept open between runs.** Starting Eclipse costs 10 s or more, so a Script's second run works in the Eclipse the first
+one left open (`test_scripts.py`, and `runs_twice(same_app=True)` in the LLM group on fakes). That holds only because the Script
+leaves the UI as the next run needs it; the test checks it: the same windows, no dialog, the same tabs and the same process
+after both runs (`checks.settled`, `checks.eclipse_state`). Notepad++ starts in 1 to 3 s and is started anew.
+
 ## Groups
 
 A group is one file `test_<group>.py`; `--group <group>` runs it. Everything is tested through routes (`box.api`); a command
@@ -49,7 +72,7 @@ is used only where the command itself is tested: the `cli` group (exit codes, `-
 | `test_suite.py` | The suite's own promises: no import of uiagent, a Box reaches no Python and no repo, a missing or old exe, closing ends only what was started (also after a killed run, and the engine with its sessions), a failed test keeps its folder, a test outside the command-line groups that starts the exe for a command fails |
 | `test_reading.py` | The read routes (`POST /api/read/WHAT`: `windows`, `snapshot`, `find`, `describe`, `menu`, `tree`) and the tree watch (the Witness) on the demo app and Notepad++: the answers the commands print with `--json`, no matching window, a wrong selector, nothing to describe (`ok: false` with the error) |
 | `test_mcp.py` | MCP and sessions: `mcp` driven by a scripted client (`Mcp`, JSON lines on its stdio, no LLM): the tools it lists are the manual's and each is called once (demo app), Notepad++ typed and read back with the Witness agreeing, a byte order mark before the first message; `call` with refs kept between commands, two sessions on Notepad++ and Eclipse at once, the input policy's caps (`UIAGENT_MAX_POLICY`, the hidden desktop) with the app unchanged, a closed app and an unknown session (exit 1), a server started from the `mcp-config` entry and `report` on its failed call |
-| `test_scripts.py` | Scripts run by the engine as `test` (and an exported zip, made through the API, as `run-script`), both `POST /api/runs`, on Notepad++ and Eclipse started anew, judged by the Witness and the files: a new tab then its text; the right workspace, the wizard, then the project (and its `.project` on disk); twice each with other Parameter values; a wrong selector and a false expected value fail at that step (`code` 1; the report, and `POST /api/report` on the log, name it); a Script that passes but does something else is caught; an app open on another desktop is the 409 `already_open` (a second engine there; `GET /api/background` of it empty); the user's Notepad++ settings and Eclipse workspaces unchanged. Its Scripts: `scripts/<app>/<name>/script.json` |
+| `test_scripts.py` | Scripts run by the engine as `test` (and an exported zip, made through the API, as `run-script`), both `POST /api/runs`, on Notepad++ started anew and on one Eclipse (the second run in the open one, which the first must leave as it was: [In parallel](#in-parallel)), judged by the Witness and the files: a new tab then its text; the right workspace, the wizard, then the project (and its `.project` on disk); twice each with other Parameter values; a wrong selector and a false expected value fail at that step (`code` 1; the report, and `POST /api/report` on the log, name it); a Script that passes but does something else is caught; an app open on another desktop is the 409 `already_open` (a second engine there; `GET /api/background` of it empty); the user's Notepad++ settings and Eclipse workspaces unchanged. Its Scripts: `scripts/<app>/<name>/script.json` |
 | `test_exploration.py` | "Explore this app first?" (the standing question in `.../explore-first`, a session's `ui_start` refused until it is answered, the answer remembered), a Survey of Notepad++ planned then started through the jobs routes, the App Model's pages against the dialogs the Witness saw, its settings and document unchanged, a job's events picked up again by its id and the job cancelled, App Model export / import into a clean data folder (a second engine), and what a chat turn and a plan say with no LLM provider. About 7 min, most of it the Survey |
 | `test_studio.py` | Studio's records through the API: apps and Projects added, shown, changed and forgotten (the App Model stays on disk), a plan shown and dropped, the Eclipse sample; a program found by name; settings changed, a wrong key or value a 400 that changes nothing; the engine stopping only after `in_use` while a turn of the fake `claude` works; the providers' state with the fake `claude` (only `auth status` called) and no Copilot |
 | `test_chats.py` | Conversations by id with no LLM: created, listed, renamed, deleted; each wrong chat, app or provider a 404 naming it; a turn of the fake `claude` answered, its events picked up again by the chat's id, a second message a 400 while it answers, cancelled, reset |
@@ -73,7 +96,7 @@ in `test_sessions.py`: `test_a_wait_that_does_not_hold_says_so`; in `test_covera
 in `test_llm.py`: `test_the_judges_can_say_no`; in `test_example.py`: `test_the_example_stops_at_the_first_surprise`; in `test_suite.py`: `test_a_missing_or_old_exe_says_what_to_do` and
 `test_a_test_that_starts_the_exe_for_a_command_fails`), so that a check that can't fail is noticed.
 
-## Times (http-api ticket 05, 2026-12-16, this PC)
+## Times (http-api ticket 05, 2026-12-16, this PC, one process)
 
 Minutes per group (setup + call + teardown, from `--durations=0`). Before: the one-file exe, every Studio function through a
 command (the groups of `exe-blackbox-tests-09` for the ported ones). After: the folder build (ticket 04) and Studio through
