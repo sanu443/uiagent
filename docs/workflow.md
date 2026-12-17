@@ -49,11 +49,13 @@ redirected stdin under code page 65001.
    (`clickmsg.click`, `message:click`; limits: [limitations.md](limitations.md), "Disguised controls").
    `check` / `uncheck` on a box that already has that state sends nothing, also when it is disabled.
 4. **Watch** (`Session._watch`): read the app at once, then again as soon as its window list changes (`windowlist.windows`,
-   looked at every 20 ms), else every 0.25 s, until `diff` shows something, for at most 2 s (`WATCH_SECONDS`). A moved focus
+   looked at every 20 ms), else every 0.25 s, until `diff` shows something, for at most 2 s (`model.REACTION_SECONDS`). A moved focus
    alone doesn't end it, except for `focus`. Nothing sent (a menu only listed) means one read.
-   With `expect` the check waits instead (step 7) and the read it ended on is the report's: no second wait.
+   With `expect` the check waits instead (step 7) and the read it ended on is the report's: no second wait. A check that already
+   held before the action could pass on the old screen: then the app gets 0.3 s first, or until its window list changes (`_old_pause`).
    `changes=false` pauses 0.3 s and skips this and steps 5 and 6. `watch=False` (`explore`, a batch's or recipe's step before a check) pauses 0.3 s and
-   reads once; `watch="between"` (such a step before another action) watches too and marks `no_reaction`; `batch` watches for its combined report, unless its last step was a check.
+   reads once; `watch="between"` (such a step before another action) watches too and marks `no_reaction`; `batch` watches for its combined report, unless its last step was a check; it waits for a change since the tree just before
+   the last action, and reports the changes of the whole batch.
    The action already ran, so a read UIA fails for a moment while a
    window opens or closes (COMError, e.g. Office's Backstage) is retried for up to 3 s (`AFTER_READ_SECONDS`), then
    reported as a change line ("could not be read after the action") instead of an error.

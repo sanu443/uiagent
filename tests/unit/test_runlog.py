@@ -320,3 +320,12 @@ def test_a_step_that_showed_no_change_is_marked_in_the_log_and_the_run_record(tm
     rec.rec = {"steps": []}
     rec.event({"type": "step", **{k: v for k, v in steps[0].items() if k != "kind"}})
     assert rec.rec["steps"][0]["no_reaction"] is True
+
+
+def test_a_commit_hash_of_digits_only_is_no_private_number(tmp_path):
+    """HEAD was 1288834 once; any other long number is still found, also on that line."""
+    log = L.RunLog(tmp_path / "r.jsonl", san(), "test")
+    log.event("script.step", index=0, text="Click", ok=False, expected="x", found="y")
+    text = L.report(log.path, commit_line="1288834")
+    assert "- Commit: 1288834" in text and L.leaks(text, san()) == []
+    assert L.leaks("- Commit: 1288834 of 4711471", san()) == L.leaks("serial 4711471", san()) == ["line 1: long number"]

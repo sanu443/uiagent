@@ -190,8 +190,8 @@ What the Witness must have seen when a Script ran, per app, for any Script (this
 
 - `in_order(w, [(say, check), ...])`: each state in a later tree line than the one before; a failure names the first state
   never seen, the ones seen, and the last tree's windows.
-- Notepad++: `npp_new_tab_with_text(w, text)` (a new tab shown while its editor doesn't hold the text yet, then the text in
-  that tab: the window `*new 2 - Notepad++`), with `npp_tabs`, `npp_texts` (a Scintilla pane's name is its text), `npp_window`.
+- Notepad++: `npp_new_tab_with_text(w, text)` (one tab more, shown and holding exactly the text: the window
+  `*new 2 - Notepad++`; and no tree with the text in another tab), with `npp_tabs`, `npp_texts` (a Scintilla pane's name is its text), `npp_window`.
 - Eclipse: `eclipse_new_project(w, workspace, name)` (the workbench whose title starts with the workspace folder's name, the
   window `New Project` anywhere in the tree, then the project as a tree item with the wizard gone) and
   `eclipse_project_on_disk(workspace, name)` (its `.project`).
@@ -199,8 +199,8 @@ What the Witness must have seen when a Script ran, per app, for any Script (this
   `~/eclipse-w*` workspaces (plus their registered projects). Equal before and after (`test_scripts.py`'s fixture
   `untouched`). It can't see Eclipse's `.metadata`, which an Eclipse the user has open writes to.
 
-A state shorter than one read plus the interval can be missed (Notepad++ ~0.3 s, Eclipse ~1.5 s): choose states that last
-until the next one, as `npp_new_tab_with_text` does (the tab without the full text lasts while the text is typed).
+A state shorter than one read plus the interval can be missed (Notepad++ ~0.3 s, Eclipse ~1.5 s): choose states that last,
+as `npp_new_tab_with_text` does (a Script types before a read can show the new tab empty).
 
 ## The LLM group
 

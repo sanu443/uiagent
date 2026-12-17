@@ -48,7 +48,7 @@ class LateApp:
         monkeypatch.setattr(SM, "time", Clock)
         monkeypatch.setattr(A, "W", lambda n: Wrapper())
         monkeypatch.setattr(A, "settle", lambda s: None)
-        monkeypatch.setattr(SM, "WATCH_SECONDS", 0)
+        monkeypatch.setattr(SM, "REACTION_SECONDS", 0)
         monkeypatch.setattr(A, "focus", lambda n: "focus")
         monkeypatch.setattr(A, "close_window", lambda n: "window:close")
         monkeypatch.setattr(SM.S, "app_root", self.tree)

@@ -53,10 +53,12 @@ import time
 from contextlib import contextmanager
 from typing import Iterator, Optional
 
+from .model import REACTION_SECONDS
+
 BUSY_NOTE = ("sent; the app is busy with it and answers no message: never run this step again; the next step waits for "
              "the app to answer within its timeout (give a `wait` step one long enough)")
 
-NO_REACTION_NOTE = ("sent; no visible change in the app within 2 s, so the next step may act on the old screen: if this action "
+NO_REACTION_NOTE = (f"sent; no visible change in the app within {REACTION_SECONDS:g} s, so the next step may act on the old screen: if this action "
                     "changes the screen, add a `wait` for something only the new screen has")
 
 HEADER = re.compile(r"^#\s*uiagent-script:\s*(\{.*\})\s*$")
@@ -660,8 +662,9 @@ def checks_after(steps: list, i: int, post: list = ()) -> Optional[list]:
     return _conditions(steps[i + 1]) if steps[i + 1].get("do") in ("wait", "expect") else None
 
 
-def _do(runner, step: dict, then: Optional[list] = (), next_do: Optional[str] = None) -> Optional[dict]:
-    """Run one step (`then`: `checks_after`, `next_do`: what the next step does); a `read` step answers {name: value}."""
+def _do(runner, step: dict, then: Optional[list] = (), next_do: Optional[str] = None,
+        left: Optional[float] = None) -> Optional[dict]:
+    """Run one step (`then`: `checks_after`, `next_do`: what the next step does, `left`: see `Runner.run_step`); a `read` step answers {name: value}."""
     from .explore.practice import StepFailed
     if step["do"] == "read":
         return _read(runner, step)
@@ -672,7 +675,7 @@ def _do(runner, step: dict, then: Optional[list] = (), next_do: Optional[str] = 
             _await(runner, c, c.get("timeout", step.get("timeout")))
         return
     try:
-        runner.run_step(step, then, next_do)
+        runner.run_step(step, then, next_do, left)
     except StepFailed as e:
         raise _Mismatch(e.expected or _expected(step), str(e) + _windows(e.change), e.change) from None
     for c in step.get("expect") or []:          # recipe-style checks right after an action
@@ -709,11 +712,14 @@ def run(script: dict, values: Optional[dict], backend, *, timeout: float = 10.0,
             if step.get("optional") and runner.find(step["target"], step.get("timeout"))[0] is None:
                 ev["skipped"] = True
             else:
+                left = None
                 if step.get("optional"):
                     runner.keep()                   # the step itself starts on the tree that showed its target
-                    left = float(step.get("timeout") or timeout) - (backend.now() - since)
-                    step = {**step, "timeout": max(0.0, left)}              # one timeout for all of its waiting
-                got = _do(runner, step, checks_after(steps, i), steps[i + 1]["do"] if i + 1 < len(steps) else None)
+                    # looking for the target and acting share one timeout; what is checked after it has its own
+                    left = max(0.0, float(timeout if step.get("timeout") is None else step["timeout"]) - (backend.now() - since))
+                    if step["do"] in ("wait", "expect", "read"):
+                        step = {**step, "timeout": left}
+                got = _do(runner, step, checks_after(steps, i), steps[i + 1]["do"] if i + 1 < len(steps) else None, left)
                 if got:
                     outputs.update(got)
                     ev["output"] = got

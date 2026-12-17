@@ -135,7 +135,8 @@ known cost or gap; **risk** = may misbehave, not proven either way. Evidence for
     changed". A control that changed something is marked `{clickable}` from then on ([gui-map.md](gui-map.md)). The mark is only as
     good as that change: something else that changed at that moment marks it too, and nothing takes the mark away.
   - Left click only. An app running as administrator takes none from a normal uiagent (B2).
-  - `ui_act` (and what runs through it, `ui_batch` and recipes) and Scripts use it. Surveys and Practice never do.
+  - `ui_act` (and what runs through it, `ui_batch` and recipes) and Scripts use it. Surveys and Practice never do: they press no text that the app doesn't call clickable.
+    (A WinForms button they do press with a posted `BM_CLICK`, as everyone does: an Invoke would make the dialog it opens unreadable, below.)
   - In a Script such a click fails its step when nothing changes within the step's timeout (10 s unless given), unless the step's own `expect`
     or a `wait` / `expect` right after it decides. Only the windows the target was searched in are compared (and the list of
     windows), so an effect elsewhere needs such a check. Any change counts: a clock makes a click on a caption pass.
@@ -181,10 +182,12 @@ known cost or gap; **risk** = may misbehave, not proven either way. Evidence for
     something that the new screen alone has is sure. A moved focus doesn't count.
   - A Script compares the windows that the step's target was searched in. A change elsewhere is missed unless a window came, went
     or was renamed: the step then costs 2 s and is marked `no_reaction`, wrongly. So does an action that really shows nothing.
+  - Where a check follows, the app gets the old pause (0.25 s, `ui_act` 0.3 s) only if a check may have held before the action: it could
+    pass on the old screen. An app slower than that still lets such a check pass: check for something only the new screen has.
   - Typed text that the control doesn't tell (a Scintilla editor) is taken to have arrived after the old pause, or at once before a `menu`
     step, whose command is posted to the same queue.
   - Measured 2026-12-17 on a hidden desktop with other work on the PC, old and new code in turn, medians in seconds: "Create
-    hello.txt" 2.6 → 1.9 (4 times 5 runs each), then 1.6 to 1.7 when the tree also served `click` Save (29 runs), Notepad++ new-tab 1.56 → 1.00 (5), Eclipse's New Project dialog 1.73 → 1.13 (10),
+    hello.txt" 2.6 → 1.9 (4 times 5 runs each), then 1.6 to 1.7 when the tree also served `click` Save (29 runs; again 1.55 to 1.69 in 20 runs after the code review's fixes), Notepad++ new-tab 1.56 → 1.00 (5), Eclipse's New Project dialog 1.73 → 1.13 (10),
     Eclipse "Set up a small Java project 2" 38 to 57 → 24 to 30 (3), Excel table-and-sort 27.5 → 21.8 (3; the load varied, pair by
     pair 27.5/27.8, 28.2/20.0, 21.9/21.8: no slower). No step of them was marked. Not measured: Windows 11 Notepad, which
     would reopen the user's own tabs.

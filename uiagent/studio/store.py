@@ -22,6 +22,7 @@ from typing import Optional
 
 from .. import script as SC
 from ..jsonfile import read_json, replace_file, write_json
+from ..model import REACTION_SECONDS
 
 try:
     from ..explore.appmodel import models_dir
@@ -628,7 +629,7 @@ follow it with an expect that reads the value back; name the control, not its wi
 unchecked, selected, expanded, collapsed, and a condition may also have "count" (how many match), "name", \
 "name_contains", "value", "value_contains", "value_matches" (a regex) or "text_contains"; no other keys. \
 After an action that changes the screen (Next, a tab, OK), add a wait for something only the new screen has (its title, or a \
-control the old one lacks): without it the next action comes at the first visible change, or after 2 s, and can land on the old screen. Give a step a "say" (plain-language text the user reads) when the generated one would be unclear. \
+control the old one lacks): without it the next action comes at the first visible change, or after {REACTION_SECONDS:g} s, and can land on the old screen. Give a step a "say" (plain-language text the user reads) when the generated one would be unclear. \
 Fill in the obvious steps yourself from the App Model; ask only what it can't tell you. Parameters ("params", \
 used as ${{name}}) are exactly the values the user said should change, nothing else; when the user later asks for \
 another one, add it and send the whole Script again. Each Parameter is {{"name", "label", "kind", "default", \

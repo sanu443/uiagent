@@ -27,7 +27,7 @@ def fake_app(monkeypatch, reads):
     monkeypatch.setattr(SM.S, "app_root", app_root)
     monkeypatch.setattr(A, "click", lambda n, **kw: "invoke")
     monkeypatch.setattr(A, "settle", lambda s: None)
-    monkeypatch.setattr(SM, "WATCH_SECONDS", 0)
+    monkeypatch.setattr(SM, "REACTION_SECONDS", 0)
     return calls
 
 

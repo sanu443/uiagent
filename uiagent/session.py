@@ -21,7 +21,7 @@ from . import snapshot as S
 from . import windowlist
 from ._uia import NotAnswering
 from .guimap import GuiMap, screen_name, toplevels, window_of
-from .model import Node, changes_nothing, quote, render, stable_selector
+from .model import REACTION_SECONDS, Node, changes_nothing, quote, render, stable_selector
 from .selector import Index, SelectorError, parse, select
 
 REF_RE = re.compile(r"^e\d+$")
@@ -39,7 +39,6 @@ BUSY_NOTE = ("the action was sent and the app is busy with it (it answers no mes
 CHECK_KEYS = {"target", "state", "timeout", "count", "value", "value_contains", "value_matches", "name", "name_contains",
               "text_contains", "range_value", "range_at_least"}     # what `check` knows (a Script's check keys)
 AFTER_READ_SECONDS = 3.0     # how long Session.act waits out a tree that can't be read right after an action
-WATCH_SECONDS = 2.0          # how long Session.act looks for a visible change before it says there is none (A19)
 LOOK_SECONDS = 0.25          # the pause between two reads while it looks, unless Windows' window list changes sooner
 NO_CHANGE = "no visible change in the UI tree"
 NO_WINDOW_SECONDS = 3.0         # how long a running app may show no window before that is an error
@@ -138,6 +137,7 @@ class Session:
         self.settle = settle
         self.refs = RefRegistry()
         self.last: Optional[Node] = None
+        self._owes: Optional[Node] = None       # the tree just before the last action; None when it can't show a change
         self.recording: Optional[dict] = None
 
     # ------------------------------------------------------------------ attach
@@ -566,6 +566,8 @@ class Session:
         else:
             raise ValueError(f"unknown action {action!r}; one of {sorted(ACTIONS)}")
 
+        idle = already or method == "native_menu:listed" or node is not None and node.password or changes_nothing(action, node, value)
+        self._owes = None if idle else before
         result = {"ok": True, "action": action, "method": method, "target": line, "selector": sel, **extra}
         after, busy, verify = None, False, None
         if not changes:
@@ -576,10 +578,11 @@ class Session:
                 said = diff(before, after) if after is not None else []
             elif expect:                                        # the check decides how long; its last read is the report's
                 since = time.time()
+                self._old_pause(expect, before)
                 verify, read = self._expect(expect)
                 after, unreadable = read or self._after_snap()
                 said = _report(before, after, time.time() - since) if after is not None else []
-            elif watch and not (watch == "between" and (node is not None and node.password or changes_nothing(action, node, value))):
+            elif watch and not (watch == "between" and idle):
                 if watch == "between" and action in ("type", "keys"):
                     A.settle(self.settle)                       # characters arrive one by one: not the first of them
                 after, unreadable, said = self._watch(before, focus=action == "focus")
@@ -824,17 +827,17 @@ class Session:
         """Several steps in one call (same step format as recipes). One model turn
         instead of one per click; returns one combined change report."""
         from . import recipe as R
-        before = self.snap()
+        start, self._owes = self.snap(), None
         rep = R.run({"name": "batch", "steps": steps}, self, stop_on_error=stop_on_error)
         last = rep["steps"][-1] if rep["steps"] else {}
         acted = last.get("do") in ACTIONS and last["ok"] and "verify" not in last      # a check has waited already
-        after, unreadable, said = self._watch(before, limit=None if acted else 0)
+        after, unreadable, said = self._watch(acted and self._owes or start, limit=None if acted else 0, start=start)
         gone = [f"the app's UI could not be read after the steps ({unreadable}); look again"] if unreadable \
             else ["application closed"]
         out = {"ok": rep["ok"], "report": R.format_report(rep),
                "changes": said if after is not None else gone}
         if after is not None:
-            old = {w.hwnd for w in toplevels(before)}
+            old = {w.hwnd for w in toplevels(start)}
             new = [w for w in toplevels(after) if w.hwnd not in old]
             if new:
                 out["opened"] = {screen_name(w): render(w, interactive_only=True, max_nodes=80) for w in new}
@@ -891,13 +894,13 @@ class Session:
                 time.sleep(pause)
                 pause = min(0.25, 2 * pause)
 
-    def _watch(self, before: Node, focus: bool = False, limit: Optional[float] = None) -> tuple:
-        """Read the app until it shows a change against `before`, for at most WATCH_SECONDS: (the tree, why it can't be
+    def _watch(self, before: Node, focus: bool = False, limit: Optional[float] = None, start: Optional[Node] = None) -> tuple:
+        """Read the app until it shows a change against `before`, for at most REACTION_SECONDS: (the tree, why it can't be
         read, the change report), the first two as `_after_snap` gives them. It reads at once, then when Windows' window
         list changed, else every LOOK_SECONDS. The first change ends it, though more may follow. `focus`: a moved focus is
-        enough (a press moves it before the app does anything)."""
+        enough (a press moves it before the app does anything). `start`: the tree the report begins at, when earlier than `before`."""
         since = time.time()
-        limit = WATCH_SECONDS if limit is None else limit
+        limit = REACTION_SECONDS if limit is None else limit
         woken = False
         while True:
             listed, began = windowlist.windows(self.pid), time.time()
@@ -905,9 +908,9 @@ class Session:
             if after is None:
                 return None, unreadable, []
             if _changed(before, after, focus):
-                return after, None, diff(before, after)
+                return after, None, diff(start or before, after)
             if began - since >= limit:
-                return after, None, _report(before, after, time.time() - since)
+                return after, None, _report(start or before, after, time.time() - since, reacted=False)
             until = min(time.time() + LOOK_SECONDS, since + limit)
             eager, woken = not woken, False             # woken for nothing: pause in full, the list may never rest
             while time.time() < until and not woken:
@@ -985,6 +988,15 @@ class Session:
         """All conditions must hold; polls until `timeout` because trees lag behind actions. A read that fails while a
         window closes proves nothing, not even `gone`: read again."""
         return self._expect(conds, timeout)[0]
+
+    def _old_pause(self, conds: list, before: Node) -> None:
+        """Before the checks after an action: one that already held before it could pass on the old screen, so the app
+        gets `settle` seconds first, or until Windows' window list changes (the Runner's rule, `practice._after`)."""
+        if before is None or not any(self.check(c, before)[0] for c in conds):
+            return
+        listed, until = windowlist.windows(self.pid), time.time() + self.settle
+        while time.time() < until and windowlist.windows(self.pid) == listed:
+            time.sleep(min(0.02, until - time.time()))
 
     def _expect(self, conds: list, timeout: float = 5.0) -> tuple:
         """`expect`'s answer, and the read of the whole app it rests on, as `_after_snap` gives one (None when it read
@@ -1095,10 +1107,11 @@ def _changed(before: Node, after: Node, focus: bool = False) -> bool:
     return diff(before, after, focus=focus) != [NO_CHANGE]
 
 
-def _report(before: Node, after: Node, seconds: float) -> list:
-    """`diff`, and when the app shows no reaction (a moved focus is none), how long it was looked for."""
+def _report(before: Node, after: Node, seconds: float, reacted: Optional[bool] = None) -> list:
+    """`diff`, and when the app shows no reaction (a moved focus is none), how long it was looked for. `reacted`: whether it
+    did, when the trees don't tell (they also hold what earlier steps changed)."""
     said = diff(before, after)
-    if _changed(before, after):
+    if _changed(before, after) if reacted is None else reacted:
         return said
     return [c for c in said if c != NO_CHANGE] + [f"{NO_CHANGE} after watching it for {seconds:.1f} s" if said == [NO_CHANGE]
                                                   else f"nothing else changed after watching it for {seconds:.1f} s"]

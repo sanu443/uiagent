@@ -21,7 +21,7 @@ class App:
         monkeypatch.setattr(SM.S, "refresh", self.refresh)
         monkeypatch.setattr(A, "click", lambda n, **kw: self.clicked.append(n.runtime_id) or "invoke")
         monkeypatch.setattr(A, "settle", lambda s: None)
-        monkeypatch.setattr(SM, "WATCH_SECONDS", 0)
+        monkeypatch.setattr(SM, "REACTION_SECONDS", 0)
         self.clicked = []
 
     def app_root(self, pid):

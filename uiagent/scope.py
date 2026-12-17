@@ -53,6 +53,12 @@ def listed(windows, selector: str) -> Optional[list]:
     return [w for w in windows if name(w.title)]
 
 
+def only_window(selector: str) -> bool:
+    """The selector is a window's name and nothing more, so Windows' list alone tells whether it matches."""
+    first = window_step(selector)
+    return first is not None and len(first.attrs) == 1 and not first.pseudos and len(parse(selector).steps) == 1
+
+
 def _name_of(first: Compound):
     by_name = Compound(attrs=[a for a in first.attrs if a.key == "name"])
     return lambda title: bool(title) and by_name.match(Node(role="window", name=title))

@@ -43,14 +43,16 @@ def npp_window(line) -> str:
 
 
 def npp_new_tab_with_text(w, text, tabs_before=("new 1",), seconds=60) -> list:
-    """A new tab opened (one more tab than `tabs_before`, shown and still empty), then `text` typed into that tab and not
-    into another one. Returns the two line indexes."""
+    """`text` typed into a new tab and nowhere else: one tab more than `tabs_before`, the new one is the tab shown, it has
+    unsaved text and holds exactly `text` (a part typed elsewhere would be missing here), and no tree showed `text` in
+    another tab. The moment before the first letter is not asked for: it can be shorter than a read. Returns the line index."""
     new = f"new {len(tabs_before) + 1}"
-    return in_order(w, [
-        (f"a new tab {new!r} shown, empty",
-         lambda x: npp_tabs(x) == [*tabs_before, new] and npp_window(x) == f"{new} - Notepad++"),
-        (f"the text {text!r} in the tab {new!r}",
-         lambda x: text in npp_texts(x) and npp_window(x) == f"*{new} - Notepad++")], seconds)
+    at = in_order(w, [(f"a new tab {new!r} with the text {text!r}",
+                       lambda x: npp_tabs(x) == [*tabs_before, new] and npp_window(x) == f"*{new} - Notepad++"
+                       and text in npp_texts(x))], seconds)
+    elsewhere = {npp_window(x) for x in w.trees() if text in npp_texts(x)} - {f"{new} - Notepad++", f"*{new} - Notepad++"}
+    assert not elsewhere, f"the text {text!r} was shown in another tab too: {elsewhere}"
+    return at
 
 
 # -- Eclipse --------------------------------------------------------------------------------------------------------

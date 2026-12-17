@@ -73,7 +73,7 @@ def test_check_and_uncheck_say_which_state_they_want():
 def drawn_menu_session(monkeypatch, expands):
     tree = app(("window", "W", {"hwnd": 0}, [("menubar", "m", {}, [
         ("menuitem", "File", {"patterns": ("expand",), "expand": "collapsed"})])]))
-    monkeypatch.setattr(SM, "WATCH_SECONDS", 0)
+    monkeypatch.setattr(SM, "REACTION_SECONDS", 0)
     s = Session(learn=False)
     s.pid = 1
 

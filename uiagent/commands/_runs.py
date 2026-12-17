@@ -6,6 +6,7 @@ from __future__ import annotations
 
 from typing import Callable, Optional
 
+from ..model import REACTION_SECONDS
 from ..studio.client import ApiError
 from . import Failed, Question, run_in_background
 
@@ -13,7 +14,7 @@ from . import Failed, Question, run_in_background
 def say_step(ctx, s: dict) -> None:
     ctx.say(f"{'ok  ' if s['ok'] else 'FAIL'} {s['index'] + 1:>3}. {s['text']}  ({s.get('seconds') or 0:.2f} s)")
     if s.get("no_reaction"):
-        ctx.say("          no visible change within 2 s")
+        ctx.say(f"          no visible change within {REACTION_SECONDS:g} s")
     if not s["ok"]:
         ctx.say(f"          expected: {s.get('expected')}")
         ctx.say(f"          found:    {s.get('found')}")
