@@ -2,6 +2,8 @@
 
 **Status:** ready-for-agent
 
+**Read [speed.md](speed.md) too**: added later the same day, it comes first and wins where the two disagree.
+
 Comes from a question of the user (2026-12-17): why are there fixed delays between actions, when the accessibility tree can
 tell us that the app changed? Checked against the code, the docs and four probe runs the same day (evidence below).
 

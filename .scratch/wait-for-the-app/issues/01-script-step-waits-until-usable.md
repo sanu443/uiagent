@@ -4,7 +4,7 @@
 
 Shared decisions: [spec](../spec.md), "For every wait" and P1.
 
-**Blocked by:** None (can start immediately)
+**Blocked by:** 07 (it changes the same waits)
 
 **Status:** ready-for-agent
 

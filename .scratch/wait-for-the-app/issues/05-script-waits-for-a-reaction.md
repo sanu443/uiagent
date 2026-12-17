@@ -18,3 +18,4 @@ Shared decisions: [spec](../spec.md), P3, including its speed condition and fall
 - [ ] The authoring rule is in the agent's prompt, the `add-script` skill and the manual: after an action that changes the screen, `wait` for something only the new screen has
 - [ ] Tests at the Script-run seam that fail on the baseline first, plus the probe's wizard case on the demo app, on a hidden desktop. Tests that zeroed the old pause still test what they did
 - [ ] Documentation updated: workflow, Practice and Studio guides, limitations with the rejected ideas from the spec, test map
+- [ ] From the [speed addendum](../speed.md): a changed window list counts as a reaction without reading; the read made to see a reaction is the next step's read; the working hello Script takes at most 2.0 s (median of 5), measured with `measure_script.py`. Also blocked by 07
