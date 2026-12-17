@@ -54,6 +54,7 @@ class Node:
     framework: str = ""
     legacy_action: str = ""
     label: str = ""                     # inferred relation: the text that labels this control
+    clickable: bool = False             # proved to react to a message click (GUI map); the app's own entry says nothing
     title: str = ""                     # Win32 caption of top-level windows, when it differs from name
     children: list = field(default_factory=list)
     parent: Optional["Node"] = None
@@ -165,6 +166,11 @@ class Node:
         return s
 
     @property
+    def marks(self) -> list:
+        """The states as shown to an agent: the app's own, plus what uiagent learned (no state of the app, so no change)."""
+        return self.states() + (["clickable"] if self.clickable else [])
+
+    @property
     def stable_aid(self) -> str:
         """AutomationId worth showing: Win32 control ids (pure digits) are not stable."""
         return "" if self.aid.isdigit() else self.aid
@@ -198,7 +204,7 @@ class Node:
             parts.append(f"label={quote(clip(self.label, max_text))}")
         if self.value not in (None, "") and self.value != self.name and not self.password:
             parts.append(f"value={quote(clip(self.value, max_text))}")
-        st = self.states()
+        st = self.marks
         if st:
             parts.append("{" + ", ".join(st) + "}")
         if self.accel:
@@ -209,7 +215,7 @@ class Node:
         return {
             "ref": self.ref, "role": self.role, "name": self.name, "id": self.aid,
             "class": self.cls, "value": self.shown_value, "label": self.label, "title": self.title or None,
-            "states": self.states(), "actions": self.actions, "rect": list(self.rect),
+            "states": self.marks, "actions": self.actions, "rect": list(self.rect),
         }
 
 
@@ -278,7 +284,7 @@ def render(root: Node, *, max_depth: int = 50, max_nodes: int = 400,
         if not visible(n):
             return False
         if interactive_only:
-            return n.is_interactive() or (n.role not in WRAPPER_ROLES and bool(n.name or n.stable_aid)
+            return n.is_interactive() or n.clickable or (n.role not in WRAPPER_ROLES and bool(n.name or n.stable_aid)
                                           and n.role in ("window", "tab", "toolbar", "menubar", "menu", "tree", "list", "group", "table"))
         if collapse_wrappers and not n.is_interesting():
             return False

@@ -135,7 +135,8 @@ def run(recipe, session: Optional[Session] = None, params: Optional[dict] = None
                 ok, entry["result"] = r["ok"], r["results"]
             else:
                 r = s.act(do, step.get("target"), step.get("value"), timeout=timeout,
-                          policy=step.get("policy", recipe.get("policy")), window=step.get("window"))
+                          policy=step.get("policy", recipe.get("policy")), window=step.get("window"),
+                          watch=False)
                 entry["method"] = r["method"]
                 ok = True
                 if step.get("expect"):
