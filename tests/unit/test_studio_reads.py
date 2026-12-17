@@ -175,6 +175,24 @@ def test_a_read_session_ends_with_its_app_and_the_next_read_says_so(server, pc):
     assert code == 200 and out["ok"] is False and ("closed" in out.get("ended", "") or out["error"])
 
 
+def test_a_read_right_after_the_app_closed_never_gets_the_closed_apps_session(server, pc, monkeypatch):  # noqa: F811
+    """Found by the black-box suite (2026-12-17): a watch asked for right after the app was closed got the closed copy's
+    session, which had not noticed yet, and ended at once as `closed` instead of waiting for the next copy."""
+    monkeypatch.setattr(S, "TICK", 60)                  # the session notices only when asked
+    body = {"window": "Main", "args": {"selector": "button"}}
+    first = read(server, "find", body)[1]["session"]
+    pc.app.kill()
+    pc.app.wait()
+    again = subprocess.Popen([sys.executable, "-c", "input()"], stdin=subprocess.PIPE)
+    try:
+        pc.pid = again.pid
+        code, out = read(server, "find", body)
+        assert code == 200 and out["ok"], out
+        assert out["session"]["name"] != first["name"] and out["session"]["app_pid"] == again.pid
+    finally:
+        again.kill()
+
+
 def test_windows_with_no_read_session_starts_one_for_the_desktop_and_keeps_it(server, pc):  # noqa: F811
     code, out = read(server, "windows", {"background": True})
     assert code == 200 and out["ok"] and out["result"][0]["title"] == "Main" and pc.starts == ["hidden-test"]

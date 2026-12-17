@@ -65,7 +65,8 @@ killed when UI Automation hangs).
   session's own `Session`, so `find` and `snapshot` give the refs its tool calls take. It queues behind that session's calls.
 - **Naming the app**: `POST /api/read/<what>` with `window` / `process` / `pid`: `reads.session_for` reuses a running
   **read session** (name `read-<app>-<user|bg>-<hex>`, prefix `PREFIX`) on the asked desktop whose record matches the app
-  (pid, else process and window regex against the recorded title), else opens one with `ui_attach` (`READ_IDLE` 30
+  (pid, else process and window regex against the recorded title) and whose app still runs (a session notices its app's
+  end a moment later), else opens one with `ui_attach` (`READ_IDLE` 30
   minutes; `wait_window` is the attach's wait). `windows` names no app: any read session on that desktop, else one with no
   app (`sessions.ensure`; a session whose first message is a read stays open without an app). A lock keeps two reads from
   opening two sessions for one app. A failed attach is 200 `{ok: false, error}`, and no session stays.

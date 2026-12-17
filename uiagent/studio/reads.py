@@ -113,6 +113,8 @@ def session_for(b: dict, what: str) -> str:
         for rec in S.sessions():
             if not (rec["running"] and rec["name"].startswith(PREFIX) and rec.get("desktop") == desktop):
                 continue
+            if rec.get("app_pid") and B.running_since(rec["app_pid"]) is None:
+                continue                                # its app has closed; the session ends as soon as it notices
             if what == "windows" or (rec.get("app_pid") and _matches(rec, app)):
                 return rec["name"]
         name = _name(app, desktop)

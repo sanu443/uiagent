@@ -315,6 +315,7 @@ class Box:
         of the command line that never started the engine); then every recorded process and its children by pid.
         Returns what is left (should be nothing)."""
         problems = []
+        family = procs.descendants(self.started)    # now: once its parent is gone, a child that is still ending has no family
         try:
             api = self._running_engine()        # (`_api` may be an engine a test stopped)
             if api is not None:
@@ -323,7 +324,7 @@ class Box:
                 self._close_through_commands()
         except Exception as e:                  # the exe misbehaving must not stop the pid clean-up below
             problems.append(f"closing through the exe: {e!r}")
-        left = procs.end_all(self.started)
+        left = procs.end_all([*self.started, *family])
         if left:
             problems.append(f"still running: {[(p, procs.name(p)) for p, _ in left]}")
         if not problems:

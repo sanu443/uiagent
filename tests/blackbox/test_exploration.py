@@ -144,7 +144,11 @@ def test_a_survey_of_notepad_plus_plus_and_its_app_model(box):
     app = register(box, model)
     playground = box.dir / "playground"            # with a playground, the Survey starts the app by profile.json
     playground.mkdir()
-    api.post(f"/api/apps/{app}/projects", {"path": str(playground), "playground": True})
+    reading = api.post(f"/api/apps/{app}/projects", {"path": str(playground), "playground": True})["job"]
+    # adding a Project looks up to 10 s for the running app: over before the Survey starts it, else it writes a Project
+    # profile, which an export leaves out (the pages compared below)
+    api.stream("GET", f"/api/apps/{app}/jobs/{reading['id']}/events")
+    assert api.get(f"/api/apps/{app}/jobs/{reading['id']}")["job"]["status"] == "failed"          # not running
 
     # the plan first: nothing runs until the yes
     planned = api.post(f"/api/apps/{app}/explore", {"mode": "survey", "budget": {"actions": 6, "seconds": 180}})["job"]
