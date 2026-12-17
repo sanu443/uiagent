@@ -249,7 +249,9 @@ def open_submenu(n: Node, policy: str) -> str:
     raise ActionError("could not open the submenu")
 
 
-def click(n: Node, timeout: float = 1.5, policy: str = "no-input") -> str:
+def click(n: Node, timeout: float = 1.5, policy: str = "no-input", message: bool = False) -> str:
+    """`message`: a control that no accessibility action can click gets a click posted to its own window (`clickmsg`)
+    before the mouse is considered."""
     p = set(n.patterns)
     if is_menubar_item(n):
         return open_menubar_item(n, policy)
@@ -280,6 +282,14 @@ def click(n: Node, timeout: float = 1.5, policy: str = "no-input") -> str:
         if err is None:
             return name
         errors.append(f"{name}: {err}")
+    if message:
+        from . import clickmsg
+        try:
+            return clickmsg.click(n)
+        except clickmsg.Blocked as e:           # the mouse would not get through either
+            raise ActionError(f"{n.line()} was not clicked: {e}") from None
+        except clickmsg.ClickMessageError as e:
+            errors = [*(errors or ["it exposes no actionable pattern"]), f"no click was sent to its window: {e}"]
     if allows(policy, "mouse"):
         return physical_click(n, policy=policy)
     raise ActionError("no UIA pattern could click this element ("

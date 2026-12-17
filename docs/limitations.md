@@ -93,6 +93,26 @@ known cost or gap; **risk** = may misbehave, not proven either way. Evidence for
   opened by `ui_act` and by a Script's `click`/`expand` step through its item's UIA Expand or Invoke
   (`actions.open_drawn_menu`), without focus; only if that fails is `keyboard` needed. WinUI's Expand returns only
   after about 2 s; a call still running is given up to 3 s more before it counts as failed.
+- **Disguised controls** (a text with a click handler, such as "Open ..." on vFlash's start page; 2026-12-17). `ui_act`
+  `click` posts button down and up to the control's own window (`uiagent/clickmsg.py`, method `message:click`) when every
+  accessibility action failed or none exists. Its limits:
+  - Only for a control with a window of its own (WinForms, Win32). The controls of WPF, Electron and canvas apps have
+    none, and the click never goes to a parent window by position: it could press something else.
+  - A minimized window is shown and a covered one brought to the front, without activation, because WinForms ignores the
+    click otherwise. The window stays there. Under a window that is always on top the click is refused.
+  - Refused behind a modal dialog (named in the error): a posted message would get through where a user's click can't.
+  - "ok" means it was sent. A plain caption takes it too and does nothing, so check what changed.
+  - Left click only. An app running as administrator takes none from a normal uiagent (B2).
+  - Only `ui_act` (and what runs through it, `ui_batch` and recipes) uses it. Script steps and Surveys don't.
+  - Proven on the WinForms demo (`-StartPage`) on a hidden desktop. Not tested: vFlash, a locked session, and with this
+    code the user's own desktop, where alone Windows can show that the foreground window stays.
+  - Rejected: code injected into the app (.NET reflection: security software is likely to block it), OCR or OmniParser
+    (pywinauto is the only dependency allowed), running the app in a VM (IT policy).
+- **Controls missing from the tree entirely** are an open point: uiagent can't find them. Walking the keyboard focus or
+  comparing with OCR were not tried.
+- **A WinForms modal dialog opened by Invoke can't be read on the hidden desktop** (seen 2026-12-17 on the demo app's
+  "About..." button, cause unknown): the Invoke call doesn't return while the dialog is open, and every read of the app then fails
+  after 2 s with the COMError -2146233083 (UIA's timeout). The same dialog opened by a posted click reads normally.
 - **A write can be lost while the app swaps a control** (Notepad, 2026-12-16: for about 0.5 s after a new tab the
   tree still shows the old tab's editor). After a Script's `set_value` with a non-empty value, the Runner reads the
   control back once (one more read of the app per such step; not for a file dialog's name, already read back) and, while it is empty, finds it again and writes
@@ -259,6 +279,11 @@ Found by the end-to-end Eclipse runs (2026-12-11, `.scratch/semantic-exploration
   Sandbox too; an instance the user started (or Studio's after it was closed and the pid reused) counts as an
   unknown Project, as before (`ask`, `switch: here`); and the check attaches to the first window matching the app's
   pattern, so with the user's own Excel open beside it the chat may stay in `ask` (the safe side).
+- A restart on another Project on the user's desktop waits up to 20 s until the app's processes have ended (`projects.restart`),
+  and never ends one by force. An app that keeps a process without a window after its windows closed, or a Store app that
+  Windows only suspends, therefore counts as still open: nothing is started, and the user has to end it. Checked 2026-12-17
+  with a copy of Notepad++ on a desktop of its own: closed and started again in 0.13-0.24 s; with unsaved text it asked, and
+  nothing was started. Not checked on Eclipse or vFlash.
 - An engine's own work (an Exploration, a Script run through it) never takes the user's copy of the app or starts it with the
   user's settings unasked ([background.md](background.md#jobs-never-take-the-users-app)). Limits: the app is recognised by
   its process or exe name (by window title only when neither is known), so another program with the same exe name counts as

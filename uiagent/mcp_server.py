@@ -75,6 +75,9 @@ Slow path: ui_snapshot -> ui_act -> ui_verify, one step at a time.
   no mouse, also for list items and tiles you would double-click by hand (a start screen's "Blank workbook").
   double_click and right_click are always physical mouse input (refused under "no-input"); for a right-click
   menu use act(action="context_menu") instead.
+- A text that reads like a command ("Open ...", "New ...") may be clickable although the tree calls it plain text: try
+  click on it and check what changed. The method message:click means a click posted to its window (no mouse): the app
+  never said the control is clickable, so "ok" only means it was sent.
 - Targets are refs from the last snapshot (e.g. "e42", stable across snapshots) or
   selectors. Every snapshot line minus its [ref] is a valid selector:
   button "Finish" | edit[label="Project name"] | window "New" >> button "OK" |
@@ -155,6 +158,8 @@ TOOLS = [
                "right-click menu, opened without the mouse). expect: checks verified after the action. Prefer click "
                "(no mouse: through UIA, also for items you would double-click by hand); double_click and right_click are "
                "physical mouse input, refused under no-input; for a right-click menu use context_menu. "
+               "A text that reads like a command (\"Open ...\") may be clickable: try click on it and check what changed "
+               "(method message:click: sent to its window without the mouse). "
                "changes=false: no change report and no 'opened' (saves reading the whole app, twice on a ref from your "
                "last snapshot); use it for steps whose result you don't need to see, or check with expect.",
      _schema({"action": {"type": "string", "enum": sorted(ACTIONS)}, "target": S, "value": S,

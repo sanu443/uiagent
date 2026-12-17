@@ -134,7 +134,7 @@ mouse; `uiagent mcp-config --background` prints that entry ([docs/background.md]
 | `ui_snapshot` | compact outline of all the app's windows and dialogs (`root`, `interactive_only`, `max_nodes`, `max_depth`) |
 | `ui_find` | elements matching a selector, each with its stable selector |
 | `ui_describe` | relations of one element: path, label, siblings, children, actions, selector |
-| `ui_act` | `click`, `set_value`, `select` (with `value` = option text), `check`, `uncheck`, `toggle`, `expand`, `collapse`, `focus`, `scroll_into_view`, `set_range`, `close`, `menu`, `context_menu` (target + `value` = item path: opens its right-click menu by window message, no mouse), `keys`, `type` (under `no-input` posted to the control's window as `WM_CHAR` / `WM_KEYDOWN`: characters, `\n` = Enter, `\t` = Tab, `{F12}`; `keys` single keys only, chords need `keyboard`), `double_click`, `right_click` (always physical mouse input, refused under `no-input`: prefer `click`, which goes through UIA, also for items a person double-clicks such as a start screen's tile, and `context_menu` for right-click menus; the tool description and `INSTRUCTIONS` tell the agent so); returns the change report; optional `expect`; `changes: false` skips the report and the reads it costs (a ref from the last snapshot is then read alone) |
+| `ui_act` | `click`, `set_value`, `select` (with `value` = option text), `check`, `uncheck`, `toggle`, `expand`, `collapse`, `focus`, `scroll_into_view`, `set_range`, `close`, `menu`, `context_menu` (target + `value` = item path: opens its right-click menu by window message, no mouse), `keys`, `type` (under `no-input` posted to the control's window as `WM_CHAR` / `WM_KEYDOWN`: characters, `\n` = Enter, `\t` = Tab, `{F12}`; `keys` single keys only, chords need `keyboard`), `double_click`, `right_click` (always physical mouse input, refused under `no-input`: prefer `click`, which goes through UIA, also for items a person double-clicks such as a start screen's tile, and `context_menu` for right-click menus; a text that reads like a command ("Open ...") may be clickable: `click` then posts a click to its own window, method `message:click`, so check what changed; the tool description and `INSTRUCTIONS` tell the agent so); returns the change report; optional `expect`; `changes: false` skips the report and the reads it costs (a ref from the last snapshot is then read alone) |
 | `ui_menu` | read a native menu bar or submenu without opening it |
 | `ui_wait` / `ui_verify` | wait for / check states by reading the tree |
 | `ui_read` | full text of an element |
@@ -200,7 +200,7 @@ Attributes: `name id class value role help label text title accel`.
 | `keyboard` | + bring window to front, keystrokes | controls without patterns, shortcuts |
 | `mouse` | + click at an element's centre (from the tree, never from pixels) | last resort for custom-drawn controls |
 
-Every result says which method was used (`invoke`, `value`, `toggle`, `native_menu:wm_command`, `wm_char`, `input:keyboard`, ...).
+Every result says which method was used (`invoke`, `value`, `toggle`, `native_menu:wm_command`, `wm_char`, `message:click`, `input:keyboard`, ...).
 
 To forbid physical input on a PC, set `UIAGENT_MAX_POLICY` (e.g. `no-input`): `ui_policy` and any action above it
 are refused before anything is touched. A value that is none of the three allows only `no-input`. Studio passes it on to each

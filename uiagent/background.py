@@ -117,6 +117,7 @@ prototype(kernel32.DeleteProcThreadAttributeList, None, ctypes.c_void_p)
 prototype(kernel32.SetInformationJobObject, W.BOOL, W.HANDLE, ctypes.c_int, ctypes.c_void_p, W.DWORD)
 prototype(kernel32.OpenProcess, W.HANDLE, W.DWORD, W.BOOL, W.DWORD)
 prototype(kernel32.ResumeThread, W.DWORD, W.HANDLE)
+prototype(kernel32.ProcessIdToSessionId, W.BOOL, W.DWORD, ctypes.POINTER(W.DWORD))
 prototype(kernel32.TerminateProcess, W.BOOL, W.HANDLE, W.UINT)
 prototype(kernel32.WaitForSingleObject, W.DWORD, W.HANDLE, W.DWORD)
 prototype(kernel32.GetExitCodeProcess, W.BOOL, W.HANDLE, ctypes.POINTER(W.DWORD))
@@ -559,6 +560,13 @@ def parents() -> dict:
     return {pid: parent for pid, parent, _ in processes()}
 
 
+def same_session(pid: int) -> bool:
+    """Whether `pid` belongs to this Windows sign-in session (False too when Windows doesn't say: another user's)."""
+    mine, its = W.DWORD(), W.DWORD()
+    return bool(kernel32.ProcessIdToSessionId(os.getpid(), ctypes.byref(mine))
+                and kernel32.ProcessIdToSessionId(pid, ctypes.byref(its)) and its.value == mine.value)
+
+
 def coming_up(app: dict) -> bool:
     """The app runs but may not be ready: it has a window on this desktop, or a process of it has no window on any
     desktop yet (starting, or between two windows). Then an attach is worth waiting for; a second start would be wrong."""
@@ -629,6 +637,21 @@ def _ask_to_close(hwnd: int) -> None:
     _u32.PostMessageW(hwnd, WM_CLOSE, 0, 0)
 
 
+def ask_to_close(pids):
+    """Ask each visible window that these processes have on this desktop now to close, once, as a click on X does. One that a
+    dialog blocks is asked when that dialog is gone: call the returned function while waiting. A question that comes up
+    because of it ("Save?") is new, and stays for the user."""
+    to_ask = {w["hwnd"] for w in _windows_of(pids)}
+
+    def ask():
+        for w in _windows_of(pids):
+            if w["hwnd"] in to_ask and w["enabled"]:
+                to_ask.discard(w["hwnd"])
+                _ask_to_close(w["hwnd"])
+    ask()
+    return ask
+
+
 def _is_hung(hwnd: int) -> bool:
     return bool(_u32.IsHungAppWindow(hwnd))
 
@@ -652,16 +675,7 @@ def close(pids=None, force: bool = False, timeout: float = 20.0) -> tuple:
     apps = [a for a in started() if not pids or a["pid"] in pids]
     alive, pids_ = _alive(), {a["pid"] for a in apps}
     family = {p: alive[p]["since"] for p in alive if _app_of(p, alive) in pids_}     # with what they started
-    to_ask = {w["hwnd"] for w in _windows_of(family)}
-
-    def ask():
-        """Each window that is open now is asked once. One that a dialog blocks is asked when that dialog is gone; a question
-        that comes up because of it ("Save?") is new, and stays for the user."""
-        for w in _windows_of(family):
-            if w["hwnd"] in to_ask and w["enabled"]:
-                to_ask.discard(w["hwnd"])
-                _ask_to_close(w["hwnd"])
-    ask()
+    ask = ask_to_close(family)
 
     def left():
         run_ = {a["pid"]: a for a in started()}

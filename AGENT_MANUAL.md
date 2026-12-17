@@ -295,7 +295,7 @@ inside `args` or at the top level of the body.
 |---|---|---|
 | `danger` | `confirm` | a run has dangerous steps: a step with its own `"danger"` key, or an action on a control the App Model's Screen cards mark. Data: `[{index, text, why}]`, `index` counted from 0 as in the run's `step` events; `confirm: true` covers every step listed. Only `POST .../scripts/SCRIPT/run` asks it; `POST /api/runs` never does: run a Script with dangerous steps there only with the user's yes |
 | `explore_first` | `explore` | a session's `start` on an app with no App Model that nobody answered "explore this app first?" for: `false` goes on without, `true` starts nothing (plan an Exploration). Data: `{app, app_model}` |
-| `project_open` | `switch` (`open`, `restart`, `here`) | the app shows another or an unknown Project. A Project counts as shown when a window title names its path or its folder or file name, or when uiagent started this very instance on it (`open_project`, `new_instance`); otherwise it is unknown. `here` is right when you opened it yourself; `restart` loses unsaved work. Data: `{open, target, can_open, warning}` |
+| `project_open` | `switch` (`open`, `restart`, `here`) | the app shows another or an unknown Project. A Project counts as shown when a window title names its path or its folder or file name, or when uiagent started this very instance on it (`open_project`, `new_instance`); otherwise it is unknown. `here` is right when you opened it yourself; `restart` loses unsaved work; when the app has not closed within 20 s (it may be asking about that work) nothing is started and the answer is 400 "... is still open": have the user answer it, then run again. Data: `{open, target, can_open, warning}` |
 | `no_playground`, `real_project` | `confirm_real` | a Test run would act on a real Project; a job or a session's `start` would start the app with the user's own settings (its `profile.json` has no `new_instance` command line of its own). Data: `{warning}` |
 | `already_open` | `new_instance`, or `use_open` when the body has `user_desktop` | the app is open on the user's desktop; `new_instance: true` starts a second copy on the hidden desktop, `use_open: true` works in the user's copy (only when the user said so). `user_desktop: true`: this engine runs on the user's desktop too, the only case where `use_open` can work. For an app that allows one copy only (vFlash and other Vector tools; when you are not sure, assume it does), never answer with `new_instance`: its second start goes to the user's copy, on their screen, with any Project you pass. Stop and ask the user to close their copy, or, only when they say so, work in it: `use_open` with the engine on the user's desktop. Never pass a Project to an app open on the user's desktop |
 | `needs_app`, `needs_project` | `app_path`, `project_path` (query) | an imported Script's app or Project is not known here |
@@ -1902,6 +1902,8 @@ call ui_act --action ACTION [--target TARGET] [--value TEXT] [--expect JSON] [--
   toggle, expand, collapse, menu, context_menu, close (windows and dialogs only), focus, scroll_into_view, set_range.
   `--no-changes` (MCP: `"changes": false`): no change report and no `opened`, so the app is not read again after the action;
   on a ref from the last snapshot only that control is read. For steps whose result you don't need to see on a big app.
+  A text that reads like a command ("Open ...", "New ...") may be clickable although the tree calls it plain text: try `click` on
+  it and check what changed. The method `message:click` means the click was posted to the control's window, without the mouse.
   uiagent.exe call ui_act --action menu --value "File > New"
   uiagent.exe call ui_act --action click --target e12 --no-changes
 call ui_menu [--path PATH] [--window TITLE]
@@ -2473,7 +2475,8 @@ launcher. To start it on data of its own, write `profile.json` into the app's `m
 - `open_project`: the command line that opens the app on a Project; `${project}` is the Project's path (a folder, or a file
   for an app whose Project is a file: vFlash's `.vflashpack`). Chats, Test runs and Explorations on the playground start
   a closed app with it. When the app shows another Project a run asks `project_open`: `switch: "open"` opens the target in
-  the running app, `"restart"` closes the app (unsaved work is lost) and starts it on the target, `"here"` runs in what is
+  the running app, `"restart"` closes the app (unsaved work is lost) and starts it on the target once it has ended (still open after
+  20 s: an error, nothing is started), `"here"` runs in what is
   open now.
 - `new_instance`: the command line of a second, separate instance, for `--new-instance`. Also used for the playground when
   there is no `open_project` (a background chat on the playground then starts it even while the user has the app open),
@@ -3166,6 +3169,9 @@ When one of these applies, tell the user. Don't work around it silently.
   instead of `set_value` there.
 - `double_click`, `right_click` and whatever needs the policies `keyboard` or `mouse` use the real mouse and keyboard, take the
   focus, need an unlocked screen and don't work in the background. `click` and `context_menu` need none of that.
+- `click` on a control that offers no action (a text with a click handler) is posted to its own window (`message:click`). It is
+  refused when the control has no window of its own (WPF, Electron), stays covered, or is behind a dialog. It may show the app's window
+  or bring it to the front, without the focus. Script steps don't have it yet: `click` fails there on such a control.
 - `context_menu` works only in apps that react to a window message (Eclipse and Excel do).
 - One session drives one app. For two apps use two sessions (`call ... --session NAME`).
 
