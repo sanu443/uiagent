@@ -252,8 +252,12 @@ def press(node, win=None) -> Optional[str]:
     win = win or Win32()
     if node.role == "button":
         hwnd = node.hwnd
-        if not hwnd or win.winforms_class(hwnd) != "BUTTON" or not win.enabled(win.root(hwnd) or hwnd):
-            return None                         # behind a dialog: UI Automation decides, as for any control
+        if not hwnd or win.winforms_class(hwnd) != "BUTTON":
+            return None
+        try:
+            _check_not_blocked(win, hwnd, win.root(hwnd) or hwnd)
+        except Blocked:
+            return None                         # disabled or behind a dialog: Invoke says so, a message would be ignored
         return "bm_click" if win.post(hwnd, BM_CLICK, 0, 0) else None
     l, t, r, b = node.rect
     if r <= l or b <= t:
