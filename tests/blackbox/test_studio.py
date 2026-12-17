@@ -98,6 +98,7 @@ def test_settings_are_changed_and_a_wrong_one_changes_nothing(box):
     assert api.get("/api/state")["settings"] == after
     tools = {t["name"]: t["kind"] for t in api.get("/api/tools")["tools"]}
     assert tools["ui_snapshot"] == "read" and tools["ui_act"] == "act"
+    assert tools["ui_start"] == "read" and "ui_start" in after["tools"]         # every new chat may start its app
 
 
 def test_the_engine_is_reused_and_stops_only_after_asking_while_busy(box):

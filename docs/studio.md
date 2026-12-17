@@ -158,12 +158,15 @@ file writes: Studio saves the Script the agent hands over in its answer ([Script
 tools, chosen in the composer's **Tools** menu:
 
 - the list comes from `GET /api/tools` (`providers.all_tools()`): every tool in `mcp_server.TOOLS`, each
-  marked `read` (in `READ_TOOLS`: `ui_windows`, `ui_snapshot`, `ui_find`, `ui_map`, `ui_capability` …),
+  marked `read` (in `READ_TOOLS`: `ui_start` and `ui_attach`, which start the app or attach to it and press nothing,
+  `ui_windows`, `ui_snapshot`, `ui_find`, `ui_map`, `ui_capability` …),
   `learn` (in `LEARN_TOOLS`: the `ui_note_*` knowledge writers, which write structured entries into the App
   Model, never files; [The agent acting in a chat](#the-agent-acting-in-a-chat)) or `act` (`ui_act`,
   `ui_batch`, `ui_goto`, `ui_explore` …);
 - presets None / Read only / Read and act, or one checkbox per tool. "Use for new chats" saves the set
-  as `settings.tools` (default: Read only). A **Script chat** (New script, or a chat about a Script) starts
+  as `settings.tools` (default: Read only, so every new chat may start its app; the system prompt tells the agent to, except in
+  `sandbox`, where Studio starts it). The default without `ui_start` that older builds wrote into `settings.json` counts as the
+  default; a list saved on purpose is marked there with `tools_chosen` and kept. A chat made earlier keeps its own list. A **Script chat** (New script, or a chat about a Script) starts
   with every tool, act tools included (through the API: a new chat with `script`, `project` or `for_script` and no
   `tools`): the safety mode, not the tool list, keeps a real Project safe;
 - enforced by the CLI, not by the prompt. Claude: `--allowedTools` lists `Read,Glob,Grep` plus the chosen
@@ -211,7 +214,8 @@ agent's next action does not fail with "no application attached".
   (`projects.note_started`: pid + process start time, `<Studio folder>/started/<app>.json`). Started with the
   profile's `new_instance` (`projects.starts_apart`), it starts on the hidden desktop also while the user has the app
   open, as `--new-instance` does. On any other
-  Project Studio never starts the app; the agent can, with `ui_start`.
+  Project Studio never starts the app; the agent can, with `ui_start`, in every chat that has the tool (all new ones) and with no
+  approval.
 - **Knowledge writers**: `ui_note_screen`, `ui_note_capability`, `ui_note_online`, `ui_note_project` write
   structured entries; the App Model re-renders its pages. The agent still has no file writes; `ui_recipe_save`
   in a Studio chat saves only under the App Model's `recipes/`.

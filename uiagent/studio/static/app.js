@@ -641,7 +641,7 @@ function toolsPopHtml(c) {
   return `<div class="tools-pop">
     <div class="top"><b>Tools for this chat</b>
       <div class="seg">${[["none", "None"], ["read", "Read only"], ["all", "Read and act"]].map(([k, l]) => `<button data-preset="${k}" class="${preset === k ? "on" : ""}">${l}</button>`).join("")}</div></div>
-    <div class="grp">${icon("eye")}Read the live app and the App Model</div>${read.map(opt).join("")}
+    <div class="grp">${icon("eye")}Start the app, read it and the App Model</div>${read.map(opt).join("")}
     ${learn.length ? `<div class="grp">${icon("book")}Write what it learned into the App Model</div>${learn.map(opt).join("")}` : ""}
     <div class="grp">${icon("pointer")}Act on the live app <span class="badge act">changes the app</span></div>${act.map(opt).join("")}
     <div class="grp">${icon("eye")}Where it works</div><label class="tool-opt"><input type="checkbox" id="chatBackground" ${c.background ? "checked" : ""}><b>In the background</b><span>The agent starts and drives the app on a hidden desktop, never on your screen.</span></label>

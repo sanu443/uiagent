@@ -23,7 +23,7 @@ including enterprise accounts, or to Claude, and look like a desktop app.
    `--mcp-config`), with the App Model folder as the CLI's working folder, so the agent reads the knowledge
    base with its own file tools.
 4. **Tool permissions are CLI flags**, set per chat from a tool picker: any subset of the uiagent tools
-   (default: the read-only ones). The CLI enforces them (`--allowedTools`/`--disallowedTools`,
+   (default: the ones that start and read the app). The CLI enforces them (`--allowedTools`/`--disallowedTools`,
    `--allow-tool`/`--deny-tool`), not the prompt.
    No shell and no file writes for the agent; saving Flows is a user action.
 5. (Narrowed by [0003](0003-script-is-a-step-list.md): the step list is the source, Python is generated.)

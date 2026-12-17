@@ -124,7 +124,7 @@ passes stdio through to the server on the hidden desktop, and that one ends when
   hidden desktop (`approvals.mcp_env`); the engine can stay where the user's Studio is. What that engine sees of the app is
   then another desktop's, so the chat is always in `ask` mode and no playground is opened for it. With `uiagent
   engine start --background` both look at the same desktop and a playground chat can be a Sandbox.
-- In a chat `ui_start` starts only the chat's app; `new_instance` needs the user's approval in `ask` mode. So does
+- In a chat `ui_start` (one of the tools every new chat has) starts only the chat's app, without approval; `new_instance` needs the user's approval in `ask` mode. So does
   `ui_attach(launch=…)` of anything but that app's bare `.exe`: the request shows the whole command line, and an approval
   holds for that one only. In `sandbox` mode neither starts anything, since a fresh instance may open a real Project.
 

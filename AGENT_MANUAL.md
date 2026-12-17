@@ -466,7 +466,8 @@ POST /api/settings   {KEY: VALUE, ...}
     one is unknown or its value wrong, and then nothing is saved.
     api POST /api/settings @{provider = "claude"}
 GET /api/tools
-    The MCP tools as Studio's chat offers them: {tools: [{name, description, kind: read|act}]}.
+    The MCP tools as Studio's chat offers them: {tools: [{name, description, kind: read|learn|act}]}. `read`: starts the app or
+    attaches to it (`ui_start`, `ui_attach`) and reads it, pressing nothing; `learn`: writes notes into the App Model; `act`: acts on the app.
     api GET /api/tools
 GET /api/programs?q=TEXT
     Programs on this PC whose name contains TEXT, best first, ready to register: {programs: [{name, exe, process,
@@ -891,7 +892,9 @@ POST /api/apps/APP/chats   {script?, project?, for_script?, provider?, model?, t
     A new chat (with `script`: that Script's; with `project`: "New script" on that Project): the chat. `tools`: the
     MCP tool names it may use (`GET /api/tools`). Left out, a Script chat (`script`, `project` or `for_script: true`)
     gets every tool, the ones that act included, so it can try the steps; any other chat the settings' `tools`
-    (reading only, unless changed). `background: true`: its tools and the apps they start are on the hidden desktop
+    (unless changed, the `read` ones: the agent may start the app with `ui_start` and read it, and presses nothing. It needs no
+    approval to start the chat's own app; a second copy, or a command line of its own in `ui_attach` `launch`, waits for
+    one, and a chat on the playground leaves the start to Studio). `background: true`: its tools and the apps they start are on the hidden desktop
     (THE ENGINE). The answer is the chat object itself, `{id, title, provider, tools, project, ...}` (not wrapped as the
     command's `--json`): keep `.id`. WORKED EXAMPLE: A CHAT OVER HTTP.
     api POST /api/apps/notepad/chats @{provider = "claude"; project = "play"; background = $true}
@@ -2199,7 +2202,7 @@ settings set KEY=VALUE...
   (the GHE.com host `connect` uses), copilot_token_env (set by `connect --use-env`), ...
   uiagent.exe settings set provider=claude models.claude=sonnet
 settings tools
-  The tools a chat can have: which read, learn or act.
+  The tools a chat can have: which read (also start the app: `ui_start`), learn or act.
   uiagent.exe settings tools
 ```
 

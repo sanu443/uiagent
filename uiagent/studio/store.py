@@ -69,7 +69,8 @@ def slug(s: str) -> str:
 
 # --------------------------------------------------------------------- settings
 
-# tools: uiagent MCP tools a new chat starts with (read-only ones). sidebar: "left" (default) or "right".
+# tools: uiagent MCP tools a new chat starts with (providers.READ_TOOLS: start the app and read it); `tools_chosen` beside it in
+# the file: somebody chose that list. sidebar: "left" (default) or "right".
 # chat_context_chars: past this many characters of history a chat's older turns are condensed (chats.condense).
 # copilot_path: a copilot.exe to run instead of the one that comes with uiagent; copilot_signin: "own" (uiagent's own
 # COPILOT_HOME) or "shared" (the user's own Copilot sign-in and settings); copilot_token_env: the token variable
@@ -86,7 +87,11 @@ def settings() -> dict:
     from .providers import READ_TOOLS
     s = dict(DEFAULT_SETTINGS)
     s.update(_read_json(studio_dir() / "settings.json", {}))
-    if not isinstance(s.get("tools"), list):
+    chosen, tools = s.pop("tools_chosen", False), s.get("tools")
+    # Any save used to write the default list into the file; up to 2026-12-17 that default could attach but not start
+    # (the first one also had no ui_log).
+    old = (set(READ_TOOLS) - {"ui_start"}, set(READ_TOOLS) - {"ui_start", "ui_log"})
+    if not isinstance(tools, list) or not chosen and set(tools) in old:
         s["tools"] = list(READ_TOOLS)
     return s
 
@@ -128,7 +133,9 @@ def save_settings(patch: dict) -> dict:
                 s["models"] = {**s["models"], **v}
             else:
                 s[k] = v
-    _write_json(studio_dir() / "settings.json", s)
+    chosen = (patch["tools"] is not None if "tools" in patch else
+              _read_json(studio_dir() / "settings.json", {}).get("tools_chosen"))
+    _write_json(studio_dir() / "settings.json", {**s, **({"tools_chosen": True} if chosen else {})})
     return s
 
 
@@ -600,6 +607,9 @@ def system_prompt(a: dict, tools) -> str:
     else:
         act = (f"The user enabled only reading tools: {', '.join(tools)}. Don't act on the live app; if a step "
                "can only be confirmed by acting, say so and mark it unverified.")
+    if "ui_start" in tools and a.get("safety") != "sandbox":        # there Studio starts it, on the playground
+        act += (" When the app isn't running, start it yourself with ui_start: that needs no approval, so don't ask the user "
+                "to open it.")
     return f"""You are the automation author inside uiagent Studio, for the Windows app "{a['name']}" \
 (executable {a.get('exe') or 'unknown'}, process {a.get('process') or 'unknown'}, window title like {a.get('window') or 'unknown'!r}).
 

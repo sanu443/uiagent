@@ -153,6 +153,32 @@ def test_system_prompt_names_the_selected_tools(dirs):
     assert r"C:\docs" in read and "```uiagent-script" in read and "never write Python" in read
 
 
+def test_a_new_chat_may_start_its_app(dirs):
+    from uiagent.studio import store as S
+    a = {"id": "calc", "name": "Calc", "exe": "calc.exe", "docs_dir": ""}
+    tools = S.settings()["tools"]
+    assert "ui_start" in tools and "ui_act" not in tools
+    assert "start it yourself with ui_start" in S.system_prompt(a, tools)
+    assert "start it yourself" not in S.system_prompt(a, ["ui_attach"])
+    assert "start it yourself" not in S.system_prompt({**a, "safety": "sandbox"}, tools)       # Studio starts it there
+
+
+def test_the_old_default_tools_saved_in_the_settings_get_ui_start_and_a_chosen_list_is_kept(dirs):
+    """Up to 2026-12-17 the default had no ui_start, and any saved setting wrote that default into settings.json."""
+    from uiagent.studio import store as S
+    old, file = [t for t in P.READ_TOOLS if t != "ui_start"], S.studio_dir() / "settings.json"
+    for saved in (old, [t for t in old if t != "ui_log"]):                  # the two defaults there were
+        S._write_json(file, {"provider": "claude", "tools": saved})
+        assert S.settings()["tools"] == list(P.READ_TOOLS) and S.settings()["provider"] == "claude"
+    S._write_json(file, {"tools": ["ui_snapshot"]})
+    assert S.settings()["tools"] == ["ui_snapshot"]                         # somebody's own list
+    S.save_settings({"tools": old})                                         # ui_start unticked on purpose
+    S.save_settings({"sidebar": "right"})
+    assert S.settings()["tools"] == old and "tools_chosen" not in S.settings()
+    S.save_settings({"tools": None})
+    assert S.settings()["tools"] == list(P.READ_TOOLS)
+
+
 def test_param_file_next_to_script(dirs, monkeypatch):
     from uiagent.studio import store as S
     a = S.save_app({"name": "P"})
