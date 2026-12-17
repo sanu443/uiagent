@@ -149,3 +149,11 @@ What this project is betting on. Updated whenever evidence changes.
 - A locked session works too (A6), but focus and cursor can't be observed in one.
 - Not checked: apps started through COM or a broker, GPU-heavy apps.
 - Last checked: 2026-12-15
+
+## A18: Every clickable control says it is clickable
+- Status: broken, mitigated
+- Evidence: vFlash 10 SP3's start page describes "New ..." and "Open ..." as plain text with no action, though a mouse click works (most likely WinForms Labels with a click handler; inferred). A probe on 2026-12-17 with such a Label showed the same entry, and button down and up posted to its window ran the handler while it was visible or parked, but not while it was covered or minimized.
+- Mitigation: `ui_act` `click` posts the click to the control's own window when no accessibility action works (`uiagent/clickmsg.py`), after showing a minimized window and bringing a covered one to the front. `tests/integration/test_disguised_click.py` passes on a hidden desktop at 125 % scaling (2026-12-17).
+- Implication if broken further: an app that ignores posted clicks, or whose controls have no window of their own (WPF, Electron, canvas), needs the `mouse` policy for them.
+- Not checked: vFlash itself, the visible desktop with this code, a locked session. Scripts don't use the message click yet.
+- Last checked: 2026-12-17

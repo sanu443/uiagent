@@ -41,6 +41,8 @@ redirected stdin under code page 65001.
 3. **Perform**: `menu` goes through `nativemenu.invoke` (posted `WM_COMMAND`). A click on a menu-bar
    item, when the policy is `no-input`, lists the item's children instead of opening the menu. Every
    other action goes through `actions.*`: pattern first, then keyboard/mouse only if the policy allows.
+   A `click` that no pattern can do is posted to the control's own window before the mouse is considered
+   (`clickmsg.click`, `message:click`; limits: [limitations.md](limitations.md), "Disguised controls").
 4. **Settle** (0.3 s), then snapshot again (not with `changes=false`, which also skips steps 5 and 6). The action already ran, so a read UIA fails for a moment while a
    window opens or closes (COMError, e.g. Office's Backstage) is retried for up to 3 s (`AFTER_READ_SECONDS`), then
    reported as a change line ("could not be read after the action") instead of an error.

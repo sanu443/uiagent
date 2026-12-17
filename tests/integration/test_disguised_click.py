@@ -1,0 +1,187 @@
+"""Clicking a Disguised control of a real app without the mouse (uiagent/clickmsg.py; ticket 01 of disguised-controls): the
+WinForms demo app with `-StartPage`, whose text "Open ..." has a click handler that UI Automation doesn't report. Each
+test checks that the app reacted and that mouse, foreground window and the app's keyboard focus stayed.
+
+    py -3 -m pytest tests/integration/test_disguised_click.py        # on this desktop: windows open and cover each other
+    py -3 tests/integration/test_disguised_click.py [pytest args]    # the same on a hidden desktop of its own
+
+On a hidden desktop nothing is ever in the foreground and the cursor is not its own, so there only the app's reaction
+and its own focus are proven.
+"""
+import ctypes
+import os
+import subprocess
+import sys
+import uuid
+from pathlib import Path
+
+if __name__ == "__main__":
+    sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+
+import pytest
+
+from uiagent import clickmsg as CM
+from uiagent.actions import ActionError
+from uiagent.session import Session
+
+DEMO = Path(__file__).resolve().parents[1] / "fixtures" / "demo_app.ps1"
+DESKTOP = "uiagent-disguised"
+OPEN, STATUS = "text#openProject", "text#status"
+pytestmark = pytest.mark.desktop
+u32 = ctypes.WinDLL("user32")
+u32.GetForegroundWindow.restype = ctypes.c_void_p
+
+
+def start(title):
+    """A demo app with a start page, attached in a new Session (`hwnd`: its window)."""
+    proc = subprocess.Popen(["powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(DEMO),
+                             "-Title", title, "-StartPage"])
+    s = Session(learn=False)
+    s.proc = proc
+    try:
+        s.attach(window="^" + title + "$", timeout=40)
+        s.hwnd = s.resolve(f'window "{title}"').hwnd           # a hidden desktop adds input indicator windows before it
+    except BaseException:
+        proc.kill()
+        raise
+    return s
+
+
+@pytest.fixture
+def page():
+    s = start(f"uiagent start page {uuid.uuid4().hex[:6]}")
+    yield s
+    s.proc.kill()
+
+
+@pytest.fixture
+def cover(page):
+    """A second window of the same size at the same place, over the first, from another process."""
+    s = start(f"uiagent cover {uuid.uuid4().hex[:6]}")
+    u32.SetWindowPos(s.hwnd, 0, 0, 0, 0, 0, 0x0013)
+    yield s
+    s.proc.kill()
+
+
+def user_state(*sessions):
+    """(cursor, foreground window, the active and focused window of each app's thread)."""
+    from ctypes import wintypes as W
+
+    class Info(ctypes.Structure):
+        _fields_ = [("cbSize", W.DWORD), ("flags", W.DWORD), ("active", W.HWND), ("focus", W.HWND), ("capture", W.HWND),
+                    ("menu", W.HWND), ("move", W.HWND), ("caret", W.HWND), ("rect", W.RECT)]
+    p, out = W.POINT(), []
+    u32.GetCursorPos(ctypes.byref(p))
+    for s in sessions:
+        i = Info(cbSize=ctypes.sizeof(Info))
+        assert u32.GetGUIThreadInfo(u32.GetWindowThreadProcessId(W.HWND(s.hwnd), None), ctypes.byref(i))
+        out.append((i.active, i.focus))
+    return (p.x, p.y), u32.GetForegroundWindow(), out
+
+
+def clicked(page, *others, **kw):
+    """Click "Open ...": the app reacted once, and nothing of the user's changed."""
+    before = user_state(page, *others)
+    r = page.act("click", OPEN, expect=[{"target": STATUS, "name": "Opened 1"}], **kw)
+    print(r, before)
+    assert r["ok"] and r["method"] == "message:click", r
+    assert user_state(page, *others) == before
+    return r
+
+
+def test_the_tree_calls_it_plain_text(page):
+    n = page.resolve(OPEN)
+    assert n.role == "text" and n.name == "Open ..." and n.hwnd and not n.legacy_action and "invoke" not in n.patterns
+
+
+def test_visible(page):
+    r = clicked(page)
+    assert any("Opened 1" in c for c in r["changes"])
+
+
+def covered_by(page):
+    """The top-level window that is now at the middle of "Open ..."."""
+    win = CM.Win32()
+    return win.root(win.centre(page.resolve(OPEN).hwnd)[2])
+
+
+def test_covered_by_another_app(page, cover):
+    assert covered_by(page) == cover.hwnd
+    clicked(page, cover)
+    assert covered_by(page) == page.hwnd                          # it stays in front
+    assert not u32.GetWindowLongW(page.hwnd, -20) & 0x8           # and is not topmost
+    assert cover.expect([{"target": STATUS, "name": "Ready"}])["ok"]
+
+
+def test_covered_by_a_window_that_stays_on_top_nothing_is_sent(page, cover):
+    u32.SetWindowPos(cover.hwnd, ctypes.c_void_p(-1), 0, 0, 0, 0, 0x0013)      # topmost
+    with pytest.raises(ActionError, match="covered by"):
+        page.act("click", OPEN)
+    for s in (page, cover):
+        assert s.expect([{"target": STATUS, "name": "Ready"}])["ok"]
+
+
+def test_minimized(page):
+    u32.ShowWindow(page.hwnd, 7)                                  # SW_SHOWMINNOACTIVE
+    assert u32.IsIconic(page.hwnd)
+    clicked(page)
+    assert not u32.IsIconic(page.hwnd)
+
+
+def test_minimized_and_covered(page, cover):
+    u32.ShowWindow(page.hwnd, 7)
+    clicked(page, cover)
+
+
+def test_minimized_while_maximized(page):
+    u32.ShowWindow(page.hwnd, 3)
+    u32.ShowWindow(page.hwnd, 7)
+    r = page.act("click", OPEN, expect=[{"target": STATUS, "name": "Opened 1"}])
+    assert r["ok"] and r["method"] == "message:click"
+    assert u32.IsZoomed(page.hwnd)                                # shown as it was
+
+
+def test_parked(page):
+    page.park(True)
+    try:
+        clicked(page)
+    finally:
+        page.park(False)
+
+
+def test_behind_a_modal_dialog_nothing_is_sent_and_the_dialog_is_named(page):
+    r = page.act("click", "text#aboutText")
+    assert r["method"] == "message:click" and "About demo" in r["opened"], r
+    before = user_state(page)
+    with pytest.raises(ActionError, match='dialog "About demo"') as e:
+        page.act("click", OPEN, timeout=1)
+    print(e.value)
+    assert user_state(page) == before
+    page.act("click", 'window "About demo" >> button "OK"')
+    assert page.expect([{"target": STATUS, "name": "About closed"}])["ok"]      # no click came through later
+    assert page.act("click", OPEN, expect=[{"target": STATUS, "name": "Opened 1"}])["ok"]
+
+
+def test_a_caption_takes_the_click_and_nothing_changes(page):
+    before = user_state(page)
+    r = page.act("click", "text#recent")
+    assert r["method"] == "message:click" and r["changes"] == ["no visible change in the UI tree"]
+    assert user_state(page) == before
+
+
+def test_an_item_of_a_menu_bar_the_app_draws_itself(page):
+    cursor, foreground, _ = user_state(page)
+    r = page.act("click", 'menubar#drawnMenu > menuitem "File"')
+    assert "input:" not in r["method"], r
+    r = page.act("click", 'menuitem "Open project"', expect=[{"target": STATUS, "name": "Opened from the menu bar"}])
+    print(r)
+    assert r["ok"] and "input:" not in r["method"], r
+    assert user_state(page)[:2] == (cursor, foreground)
+
+
+if __name__ == "__main__":
+    from uiagent import background as B
+    if B.name() != DESKTOP or not B.hidden():
+        os.environ["UIAGENT_DESKTOP"] = DESKTOP
+        sys.exit(B.run(["run-py", __file__, *sys.argv[1:]], desktop=DESKTOP))
+    sys.exit(pytest.main([__file__, "-q", "-p", "no:cacheprovider", *sys.argv[1:]]))
