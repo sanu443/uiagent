@@ -13,7 +13,16 @@ Part of the [App Model guide](../app-model.md). Read it to change how a Goal bec
   `look` searches the tree an earlier step kept (`keep`, dropped by any action), else reads one window or the app. Something new
   that waits uses `windows()` (before) and `changed(seen, seconds)` (sleeps until the window list differs, cancel ends it). A
   Backend without `window_list`, `has_menu` and `answering` is polled as before.
-- **Checks:** `tests/unit/test_explore_practice.py`, `test_runner_steps.py`, `test_script_wakes.py`; on Eclipse `tests/integration/test_explore_eclipse.py::test_goal_create_java_project_becomes_a_verified_capability`.
+- **An action waits until it can be done**, within the step's timeout: `usable` (its control is there and enabled; `close`, a checkbox
+  already as wanted and a denied control don't wait) and `_choose_menu` (the item is disabled or missing, or there is no menu yet).
+  Nothing is sent before. Out of time, the words are `actions.still_disabled`, as for `ui_act`.
+- **After an action** `_after` ends the step when the next one can start. `then` (`script.checks_after`) holds the checks that follow: one
+  that did not hold before the action is enough; one that did gets the old pause. With None another action follows, and `_reacted`
+  waits at most `REACTION` (2 s) for a change: another window list (no read), or another look of the windows read for the step
+  (`_look_of`: not the focus), and keeps that tree for the next step. Past it, `no_reaction`. Not waited for: an action that can't
+  change anything (`model.changes_nothing`), a password field, a busy app. Typed text must have arrived (`_arrived`), except before a
+  `menu`, whose command is posted behind it.
+- **Checks:** `tests/unit/test_script_reaction.py`, `test_script_usable.py`, `test_explore_practice.py`, `test_runner_steps.py`, `test_script_wakes.py`; on Eclipse `tests/integration/test_explore_eclipse.py::test_goal_create_java_project_becomes_a_verified_capability`.
 
 ## Practice: verified Capabilities
 

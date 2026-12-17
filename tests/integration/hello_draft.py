@@ -53,9 +53,9 @@ try:
             {"do": "set_value", "target": f'window "Open" >> {control}[label="File name:"]', "value": "${env.DOCUMENTS}\\other.txt"},
             {"do": "click", "target": 'window "Open" >> splitbutton "Open"'},
             {"do": "wait", "target": 'window "*other.txt - Notepad++*"'}]}, {"other.txt": "other"})
-    play("no focus in the frame", {"title": "Focus", "steps": [
+    play("a window behind a dialog", {"title": "Focus", "steps": [
         {"do": "menu", "value": "File > Save As..."}, {"do": "wait", "target": 'window "Save As" >> edit[label="File name"]'},
-        {"do": "type", "target": 'window "*new* - Notepad++*"', "value": "lost"}]})
+        {"do": "type", "target": 'window "*new* - Notepad++*"', "value": "lost", "timeout": 2}]})
 finally:
     with open(out, "w", encoding="utf-8") as f:
         json.dump(said, f, indent=1)

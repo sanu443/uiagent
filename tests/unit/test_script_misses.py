@@ -6,6 +6,7 @@ from pathlib import Path
 import pytest
 
 from uiagent import script as SC
+from uiagent.model import Node
 
 from .fakeapp import FakeApp, btn, dialog, edit
 
@@ -17,10 +18,16 @@ def notepad(title="new 1 - Notepad++"):
     def save(app, win, node, action, value):
         app.main.root.name = next(n.value for n in win.root.walk() if n.role == "edit") + " - Notepad++"
         app.close(win)
+
+    def new(app):
+        app.main.root.add(Node(role="tabitem", name="new 2"))
+
+    def typed(app, win, node, action, value):
+        app.main.root.add(Node(role="text", name="length : 11"))          # the status bar
     return FakeApp(main=("window", title, {"cls": "Notepad++"}, [("pane", "", {"cls": "Scintilla"})]),
-                   menus={"File > New": None, "File > Save As...": "Save As"},
+                   menus={"File > New": new, "File > Save As...": "Save As"},
                    dialogs={"Save As": dialog("Save As", *edit("File name", "new 1"), btn("Save"))},
-                   rules={("Save As", "Save"): save})
+                   rules={("Save As", "Save"): save, ("Main", title.strip("*"), "type"): typed, ("Main", title, "type"): typed})
 
 
 def last(events):

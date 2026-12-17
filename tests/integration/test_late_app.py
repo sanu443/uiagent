@@ -1,6 +1,7 @@
 """An app that reacts some time after a press, on the WinForms demo with `-Late 1.5` (the probe's cases of
 .scratch/wait-for-the-app/spec.md): `ui_act` waits until the control or menu item can be used (ticket 02) and reports what
-comes late, or that nothing came (ticket 03).
+comes late, or that nothing came (ticket 03); a Script step waits the same way (ticket 01), also for
+the app to react before the next action (ticket 05).
 
     py -3 tests/integration/test_late_app.py [pytest args]        # on a hidden desktop of its own
     py -3 -m pytest tests/integration/test_late_app.py            # on this desktop
@@ -58,6 +59,37 @@ def test_what_stays_disabled_fails_with_how_long_it_was(late, action, target, va
     assert late.expect([{"target": STATUS, "name": "Ready"}])["ok"]
 
 
+def play(s, *steps, **kw):
+    """A Script on the same app: its step events."""
+    from uiagent import script
+    from uiagent.explore.backend import PywinautoBackend
+    evs = [e for e in script.run({"title": "late", "steps": list(steps)}, {}, PywinautoBackend(s.pid), **kw)
+           if e["type"] == "step"]
+    print([(e["text"], e["seconds"], e.get("found")) for e in evs])
+    return evs
+
+
+LOAD = {"do": "click", "target": "button#load"}
+
+
+@pytest.mark.parametrize("step, done", [({"do": "click", "target": "button#go"}, "Went 1"),
+                                        ({"do": "menu", "value": "Tools > Run"}, "Ran 1")], ids=["control", "menu"])
+def test_a_script_step_uses_what_is_enabled_late_once_it_can(late, step, done):
+    evs = play(late, LOAD, step, {"do": "expect", "target": STATUS, "name": done})
+    assert all(e["ok"] for e in evs), evs
+    assert LATE - 0.5 < evs[0]["seconds"] + evs[1]["seconds"] < LATE + 1.5
+    time.sleep(0.5)
+    assert late.expect([{"target": STATUS, "name": done}])["ok"]            # once
+
+
+@pytest.mark.parametrize("step", [{"do": "click", "target": "button#go"}, {"do": "menu", "value": "Tools > Run"}],
+                         ids=["control", "menu"])
+def test_a_script_step_on_what_stays_disabled_says_so(late, step):
+    ev = play(late, {**step, "timeout": 1})[0]
+    assert not ev["ok"] and "still disabled after 1." in ev["found"], ev
+    assert late.expect([{"target": STATUS, "name": "Ready"}])["ok"]
+
+
 def test_a_dialog_that_opens_late_is_reported_and_learned(late, tmp_path):
     late.map = GuiMap("demo", path=tmp_path / "demo.json")
     secs, r = timed(late, "click", "button#lateDialog")
@@ -78,6 +110,21 @@ def test_a_press_that_changes_nothing_says_how_long_it_watched(late):
     assert any("#go" in c for c in r["changes"]) and LATE - 0.1 < secs < LATE + 1.2
     secs, r = timed(late, "click", "button#load")                        # already enabled: nothing comes
     assert "after watching it for 2." in r["changes"][-1] and 2 <= secs < 3.5
+
+
+def test_a_script_fills_the_second_page_only_once_it_is_there(late):
+    """The probe's P3: the same field is on both pages, and the second value was written into the first page (ticket 05)."""
+    fill = {"do": "set_value", "target": "edit#answer"}
+    evs = play(late, {**fill, "value": "first"}, {"do": "click", "target": "button#next"}, {**fill, "value": "second"},
+               {"do": "expect", "target": 'listitem "page 1 got first"'}, {"do": "expect", "target": "edit#answer", "value": "second"})
+    assert all(e["ok"] for e in evs) and not any(e.get("no_reaction") for e in evs), evs
+
+
+def test_a_script_step_that_shows_nothing_passes_with_a_mark(late):
+    evs = play(late, LOAD, {"do": "wait", "target": "button#go", "state": "enabled"}, LOAD,       # nothing left to enable
+               {"do": "click", "target": "button#go"}, {"do": "expect", "target": STATUS, "name": "Went 1"})
+    assert all(e["ok"] for e in evs), evs
+    assert [e["index"] for e in evs if e.get("no_reaction")] == [2] and 2 <= evs[2]["seconds"] < 4
 
 
 def test_the_late_dialog_and_the_late_page_come_when_the_fixture_says(late):

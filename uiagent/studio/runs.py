@@ -312,7 +312,7 @@ class Recorder:
 
     def event(self, ev: dict) -> None:
         if ev["type"] == "step":
-            self.rec["steps"].append({k: ev[k] for k in ("index", "text", "ok", "seconds", "busy", "expected", "found",
+            self.rec["steps"].append({k: ev[k] for k in ("index", "text", "ok", "seconds", "busy", "no_reaction", "expected", "found",
                                                          "skipped", "output") if k in ev})
         elif ev["type"] == "done":
             self.rec.update(ok=ev["ok"], failed_step=ev["failed_step"], seconds=ev["seconds"],

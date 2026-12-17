@@ -44,7 +44,8 @@ class Backend(Protocol):
     def now(self) -> float: ...
     def sleep(self, s: float) -> None: ...
     # optional, what can be told without reading the tree (uiagent/windowlist.py, docs/adr/0006; the Script runner works
-    # without them, slower): window_list() -> the app's windows, comparable with ==; has_menu(hwnd); answering()
+    # without them, slower): window_list() -> the app's windows, comparable with ==; has_menu(hwnd); answering();
+    # window_enabled(hwnd) of a control's own window
     # optional: attach(pid) - follow a restarted app (WorkspaceSandbox); without it the Sandbox sets .pid
 
 
@@ -192,6 +193,10 @@ class ListsWindows:
     def has_menu(self, hwnd: int) -> bool:
         from .. import nativemenu
         return nativemenu.has_items(hwnd)
+
+    def window_enabled(self, hwnd: int) -> bool:
+        from ..snapshot import window_enabled
+        return window_enabled(hwnd)
 
     def answering(self) -> bool:
         """The app handles messages now (microseconds when it does)."""

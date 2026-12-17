@@ -33,6 +33,10 @@ class MenuDisabled(MenuError):
     """The item is there but disabled now: it may be enabled later, unlike one that is missing."""
 
 
+class MenuPathError(MenuError):
+    """The path can't name an item to choose, however long one waits (it ends at a submenu, or is empty)."""
+
+
 @dataclass
 class Item:
     text: str            # display text: mnemonic '&' removed, accelerator split off
@@ -141,7 +145,7 @@ def resolve_in(menu: Menu, path) -> Item:
     """The same walk from any menu: a menu bar, or a context menu's popup HMENU (contextmenu.py)."""
     parts = split_path(path)
     if not parts:
-        raise MenuError("empty menu path")
+        raise MenuPathError("empty menu path")
     item = None
     for k, part in enumerate(parts):
         item = _match(_items(menu), part)
@@ -158,7 +162,7 @@ def resolve_in(menu: Menu, path) -> Item:
 def invoke(hwnd: int, path) -> Item:
     item = resolve(hwnd, path)
     if item.has_submenu:
-        raise MenuError(f"{item.text!r} is a submenu; pick one of: {[c.text for c in item.children]}")
+        raise MenuPathError(f"{item.text!r} is a submenu; pick one of: {[c.text for c in item.children]}")
     if not item.enabled:
         raise MenuDisabled(f"{item.text!r} is disabled")
     if not user32.PostMessageW(hwnd, WM_COMMAND, item.id & 0xFFFF, 0):

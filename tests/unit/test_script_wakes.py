@@ -145,7 +145,9 @@ def test_a_window_that_opened_during_the_read_that_shows_it_is_no_reason_to_read
 
 
 def test_after_an_action_the_app_is_read_again():
+    """And only once: the read that shows the first click's reaction is the second one's (ticket 05)."""
     app = make_app()
+    app.rules[("Main", "Go")] = lambda a, *_: a.main.root.add(Node(role="text", name="Done"))
     ok(run(app, {"do": "click", "target": 'button "Go"'}, {"do": "click", "target": 'button "Go"'},
            {"do": "wait", "target": 'button "Go"'}))
     assert app.snapshots == 3

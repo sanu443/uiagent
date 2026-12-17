@@ -626,7 +626,9 @@ follow it with an expect that reads the value back; name the control, not its wi
 "down enter", no Ctrl/Alt chords), select, toggle, check, uncheck, expand, close, wait (a state) or expect (a condition, or \
 "checks": [...]); an action may carry "expect" conditions; states are exists, gone, enabled, disabled, checked, \
 unchecked, selected, expanded, collapsed, and a condition may also have "count" (how many match), "name", \
-"name_contains", "value", "value_contains", "value_matches" (a regex) or "text_contains"; no other keys. Give a step a "say" (plain-language text the user reads) when the generated one would be unclear. \
+"name_contains", "value", "value_contains", "value_matches" (a regex) or "text_contains"; no other keys. \
+After an action that changes the screen (Next, a tab, OK), add a wait for something only the new screen has (its title, or a \
+control the old one lacks): without it the next action comes at the first visible change, or after 2 s, and can land on the old screen. Give a step a "say" (plain-language text the user reads) when the generated one would be unclear. \
 Fill in the obvious steps yourself from the App Model; ask only what it can't tell you. Parameters ("params", \
 used as ${{name}}) are exactly the values the user said should change, nothing else; when the user later asks for \
 another one, add it and send the whole Script again. Each Parameter is {{"name", "label", "kind", "default", \

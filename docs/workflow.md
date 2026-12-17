@@ -52,8 +52,8 @@ redirected stdin under code page 65001.
    looked at every 20 ms), else every 0.25 s, until `diff` shows something, for at most 2 s (`WATCH_SECONDS`). A moved focus
    alone doesn't end it, except for `focus`. Nothing sent (a menu only listed) means one read.
    With `expect` the check waits instead (step 7) and the read it ended on is the report's: no second wait.
-   `changes=false` pauses 0.3 s and skips this and steps 5 and 6. `watch=False` (a batch's and a recipe's steps, `explore`) pauses 0.3 s and
-   reads once; `batch` watches for its combined report, unless its last step was a check.
+   `changes=false` pauses 0.3 s and skips this and steps 5 and 6. `watch=False` (`explore`, a batch's or recipe's step before a check) pauses 0.3 s and
+   reads once; `watch="between"` (such a step before another action) watches too and marks `no_reaction`; `batch` watches for its combined report, unless its last step was a check.
    The action already ran, so a read UIA fails for a moment while a
    window opens or closes (COMError, e.g. Office's Backstage) is retried for up to 3 s (`AFTER_READ_SECONDS`), then
    reported as a change line ("could not be read after the action") instead of an error.
@@ -114,4 +114,4 @@ a recipe captures a whole task, which then runs without any model calls.
 | What a snapshot shows | `model.render`, `Node.is_interactive` / `is_interesting` |
 | Ref stability | `session.RefRegistry` (runtime id first, else position among look-alike siblings) |
 | Reading less than the whole app | `Session._ref_alone` (a ref), `uiagent/scope.py` + `PywinautoBackend.snapshot_scope` + `Runner.look` (a Script step's window), `Runner.keep` (an earlier step's tree); why: [adr/0006](adr/0006-ask-the-cheapest-source-that-can-tell.md); numbers in [limitations.md](limitations.md) ("Speed and turns"), harnesses `tests/integration/measure_reads.py` (reads), `measure_script.py` (a Script, per step) |
-| How a Script step waits | `practice.Runner.until` (the one loop of `find`, `wait` and Script checks), `Runner.changed` (sleep until the window list changes), `uiagent/windowlist.py` |
+| How a Script step waits | `practice.Runner.until` (the one loop of `find`, `wait` and Script checks), `Runner.usable` (an action's control: there and enabled), `Runner._choose_menu` (a menu item), `Runner._after` and `_reacted` (the app's reaction, before the next action; `script.checks_after` says when a check decides instead), `Runner.changed` (sleep until the window list changes), `uiagent/windowlist.py` |

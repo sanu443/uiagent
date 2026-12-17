@@ -56,6 +56,9 @@ from typing import Iterator, Optional
 BUSY_NOTE = ("sent; the app is busy with it and answers no message: never run this step again; the next step waits for "
              "the app to answer within its timeout (give a `wait` step one long enough)")
 
+NO_REACTION_NOTE = ("sent; no visible change in the app within 2 s, so the next step may act on the old screen: if this action "
+                    "changes the screen, add a `wait` for something only the new screen has")
+
 HEADER = re.compile(r"^#\s*uiagent-script:\s*(\{.*\})\s*$")
 
 
@@ -647,8 +650,18 @@ def _read(runner, step: dict) -> dict:
     return {step["as"]: "" if have is None else str(have)}
 
 
-def _do(runner, step: dict) -> Optional[dict]:
-    """Run one step; a `read` step answers {name: value}."""
+def checks_after(steps: list, i: int, post: list = ()) -> Optional[list]:
+    """What is checked right after step `i`: its own `expect`, else the conditions of a `wait` or `expect` step that follows,
+    else (at the end) `post`. None: another action or a `read` follows, which would take the screen as it is."""
+    if steps[i].get("expect"):
+        return steps[i]["expect"]
+    if i + 1 == len(steps):
+        return list(post)
+    return _conditions(steps[i + 1]) if steps[i + 1].get("do") in ("wait", "expect") else None
+
+
+def _do(runner, step: dict, then: Optional[list] = (), next_do: Optional[str] = None) -> Optional[dict]:
+    """Run one step (`then`: `checks_after`, `next_do`: what the next step does); a `read` step answers {name: value}."""
     from .explore.practice import StepFailed
     if step["do"] == "read":
         return _read(runner, step)
@@ -659,7 +672,7 @@ def _do(runner, step: dict) -> Optional[dict]:
             _await(runner, c, c.get("timeout", step.get("timeout")))
         return
     try:
-        runner.run_step(step)
+        runner.run_step(step, then, next_do)
     except StepFailed as e:
         raise _Mismatch(_expected(step), str(e) + _windows(e.change), e.change) from None
     for c in step.get("expect") or []:          # recipe-style checks right after an action
@@ -687,22 +700,27 @@ def run(script: dict, values: Optional[dict], backend, *, timeout: float = 10.0,
     for i, step in enumerate(steps):
         t = time.perf_counter()
         ev = {"type": "step", "index": i, "text": say(step), "ok": True}
-        runner.busy = False
+        runner.busy = runner.no_reaction = False
         try:
             bad = _unknown_folders(step)
             if bad:
                 raise _Mismatch(_expected(step), bad)
+            since = backend.now()
             if step.get("optional") and runner.find(step["target"], step.get("timeout"))[0] is None:
                 ev["skipped"] = True
             else:
                 if step.get("optional"):
                     runner.keep()                   # the step itself starts on the tree that showed its target
-                got = _do(runner, step)
+                    left = float(step.get("timeout") or timeout) - (backend.now() - since)
+                    step = {**step, "timeout": max(0.0, left)}              # one timeout for all of its waiting
+                got = _do(runner, step, checks_after(steps, i), steps[i + 1]["do"] if i + 1 < len(steps) else None)
                 if got:
                     outputs.update(got)
                     ev["output"] = got
                 if runner.busy:
                     ev.update(busy=True, note=BUSY_NOTE)
+                elif runner.no_reaction:
+                    ev.update(no_reaction=True, note=NO_REACTION_NOTE)
         except Cancelled:
             ev.update(ok=False, expected=_expected(step), found="cancelled", change=[])
         except _Mismatch as e:
