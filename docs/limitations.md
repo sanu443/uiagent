@@ -37,7 +37,8 @@ known cost or gap; **risk** = may misbehave, not proven either way. Evidence for
 - **A Script step asks the cheapest source that can tell** ([adr/0006](adr/0006-ask-the-cheapest-source-that-can-tell.md);
   `uiagent/windowlist.py`, `practice.Runner`):
   - *The main window* (for `menu` steps) is the one whose menu bar has items, known from Windows in microseconds. No tree is read
-    for a `menu` step, unless several windows have a menu at the first step or the app doesn't answer.
+    for a `menu` step, unless several windows have a menu at the first step, the app doesn't answer, or another action follows
+    (its reaction is seen by comparing).
   - *A wait* looks at the app's window list every 20 ms while it sleeps, and reads at once when a window came, went, was renamed,
     enabled or disabled. A change inside a window is seen at the next read, every 0.25 s as before. An app that renames a
     window all the time (a percentage in its title) wakes a wait at once the first time, then after longer and longer pauses, up to
@@ -48,7 +49,7 @@ known cost or gap; **risk** = may misbehave, not proven either way. Evidence for
     With none or several, on apps of 1,000 elements or more (`SCOPE_FROM`) a condition search finds every Window element
     wherever UIA nests it and those named X are read; it still walks the whole app (1.8 s beside a 5.7 s whole read at
     5,000 elements), so smaller apps, and windows holding half the app or more, are read whole.
-  - *A window that isn't listed yet* gets up to 0.25 s before the first read. So a target in a window that only UIA knows (no
+  - *A window that isn't listed yet* gets up to 0.25 s before the first read, right after an action 0.5 s. So a target in a window that only UIA knows (no
     window handle) costs up to that much more per step.
   - *The tree of a `wait`, `expect` or `read`* serves the next step for 0.5 s if no action was sent, no window changed and the app
     answers. What it shows can be that old; it never fails a step.
@@ -69,7 +70,7 @@ known cost or gap; **risk** = may misbehave, not proven either way. Evidence for
   | wait until it is gone, check the title | 0.26 | 0.15 | 0.26 → 0.15 |
   | **the Script** | 2.61 + 0.51 | 1.43 | **4.45 → 2.79** (2.65 in 5 more runs) |
 
-  1.25 s of what is left is the pause of 0.25 s after each action. On Eclipse (a new workspace) opening New > Project, filtering
+  1.25 s of what was left was the pause of 0.25 s after each action, since replaced (below). On Eclipse (a new workspace) opening New > Project, filtering
   and cancelling took 4.38 → 1.66 s (median of 5); the Excel table-and-sort Script 38 → 20 s (median of 3).
 - **Measured 2026-12-16** with `tests/integration/measure_reads.py` (median of 3, seconds, on its own hidden
   desktop; the WinForms demo with 5,000 rows, Notepad++ and Eclipse on new settings/workspace). Before = branch
@@ -169,7 +170,21 @@ known cost or gap; **risk** = may misbehave, not proven either way. Evidence for
   - Notepad++ on a hidden desktop, median of 5, before and after: open Find 0.69 → 0.44 s, new tab 0.58 → 0.32 s, open Find
     with an `expect` 0.91 → 0.42 s, Select All (nothing visible) 0.59 → 2.45 s. The Save As dialog takes as long as it takes to open
     (1.5 → 1.4 s). Every dialog was complete in the first read that showed it.
-  - Steps inside a `ui_batch` or a recipe still pause 0.3 s each; only the batch's combined report watches.
+- **Between two actions a Script, a recipe or a `ui_batch` waits for the first visible change**, at most 2 s (2026-12-17, wait-for-the-app
+  ticket 05). That lowers the risk of acting on the old screen and can't remove it:
+  - Anything that changes counts: a clock, a percentage in the title, a button that turns grey before the page turns. Only a `wait` for
+    something that the new screen alone has is sure. A moved focus doesn't count.
+  - A Script compares the windows that the step's target was searched in. A change elsewhere is missed unless a window came, went
+    or was renamed: the step then costs 2 s and is marked `no_reaction`, wrongly. So does an action that really shows nothing.
+  - Typed text that the control doesn't tell (a Scintilla editor) is taken to have arrived after the old pause, or at once before a `menu`
+    step, whose command is posted to the same queue.
+  - Measured 2026-12-17 on a hidden desktop with other work on the PC, old and new code in turn, medians in seconds: "Create
+    hello.txt" 2.6 → 1.9 (4 times 5 runs each), Notepad++ new-tab 1.56 → 1.00 (5), Eclipse's New Project dialog 1.73 → 1.13 (10),
+    Eclipse "Set up a small Java project 2" 38 to 57 → 24 to 30 (3), Excel table-and-sort 27.5 → 21.8 (3; the load varied, pair by
+    pair 27.5/27.8, 28.2/20.0, 21.9/21.8: no slower). No step of them was marked. Not measured: Windows 11 Notepad, which
+    would reopen the user's own tabs.
+  - Rejected: UI Automation events as the signal (above), guessing from loading texts, progress bars or the mouse cursor whether an app
+    is busy, a speed setting per PC, adding `expect` steps to saved Scripts.
 - **A write can be lost while the app swaps a control** (Notepad, 2026-12-16: for about 0.5 s after a new tab the
   tree still shows the old tab's editor). After a Script's `set_value` with a non-empty value, the Runner reads the
   control back once (one more read of the app per such step; not for a file dialog's name, already read back) and, while it is empty, finds it again and writes

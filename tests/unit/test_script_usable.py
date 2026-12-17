@@ -155,8 +155,8 @@ def test_a_cancel_ends_the_wait_and_nothing_is_sent(step):
 
 def test_an_app_that_is_ready_is_not_slowed_down():
     app = make_app()
-    ok(run(app, {"do": "click", "target": 'button "Load"'}, menu_step()))
-    assert app.snapshots == 1 and app.t == pytest.approx(READ + 2 * (ACT + 0.25))
+    ok(run(app, {"do": "click", "target": 'button "Load"', "expect": [{"target": 'button "Load"'}]}, menu_step()))
+    assert app.snapshots == 2 and app.t == pytest.approx(2 * READ + 2 * (ACT + 0.25))
 
 
 # ------------------------------------------------------------------ an app whose title never stands still

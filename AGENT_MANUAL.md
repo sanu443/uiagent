@@ -802,15 +802,15 @@ POST /api/apps/APP/scripts/SCRIPT/run   {set?, values?, published?, test?, proje
     `errors` on invalid values; the questions `danger`, `project_open`, `no_playground`, `real_project`,
     `already_open`. 400 with `operation` while a run of this Script is running. `request_id`: your own id for this
     request; sent again with it, the request answers the run it started and starts nothing (THE CONTRACT, Long
-    operations). Events: `status {text}`, `start`, `step {index, text, ok, seconds, busy?, note?, expected?, found?,
-    change?}` (`busy`: the step was sent and left the app busy, SCRIPTS),
+    operations). Events: `status {text}`, `start`, `step {index, text, ok, seconds, busy?, no_reaction?, note?, expected?, found?,
+    change?}` (`busy`: the step was sent and left the app busy; `no_reaction`: nothing visible changed within 2 s; SCRIPTS),
     `done {ok, failed_step, run, outputs}`, and after a failed Test run `repair {chat}` (the failure put into the Script's chat).
     api POST /api/apps/notepad/scripts/new-tab/run @{published = $true; values = @{text = "Hi"}; wait = $false}
 GET /api/apps/APP/scripts/SCRIPT/runs
     This PC's runs of it, newest first: {runs: [{id, at, title, revision, published, set, values, test, ok, failed_step, seconds, ...}]}.
     api GET /api/apps/notepad/scripts/new-tab/runs
 GET /api/apps/APP/scripts/SCRIPT/runs/RUN
-    One run with its steps (`expected`, `found` and the change of a failed one; `skipped` for an optional step whose
+    One run with its steps (`expected`, `found` and the change of a failed one; `no_reaction` for an action that showed nothing; `skipped` for an optional step whose
     target did not appear; `output` for a `read` step) and its `outputs`.
     api GET /api/apps/notepad/scripts/new-tab/runs/20261216-140233-123
 POST /api/apps/APP/scripts/SCRIPT/runs/RUN/repair   {provider?}
@@ -1951,7 +1951,8 @@ call ui_goto --screen NAME [--timeout SECONDS]
   Open a screen of the map.
   uiagent.exe call ui_goto --screen Find
 call ui_batch --steps JSON [--[no-]stop-on-error]
-  Several steps, one report. A step: {"do": ACTION | "wait" | "expect" | "sleep", "target": ..., "value": ..., "expect": [...]}.
+  Several steps, one report. Between two actions it waits for the first visible change, at most 2 s, as a Script does.
+  A step: {"do": ACTION | "wait" | "expect" | "sleep", "target": ..., "value": ..., "expect": [...]}.
   uiagent.exe call ui_batch --args "@steps.json"
 call ui_park --[no-]on
   Move the app's windows off the monitors, or back.
@@ -2828,6 +2829,9 @@ checks made right after it.
   the run, not a failure). For a dialog that comes only sometimes ("Overwrite?", "Already up to date"): `{"do": "click",
   "target": "window \"Confirm Save As\" >> button \"Yes\"", "optional": true, "timeout": 3}`. More branching than that: a
   Python Script (below).
+- **Between two actions** a Script goes on as soon as the app has visibly changed, at the latest after 2 s; then the step passes with
+  `no_reaction: true` and a `note`. Any change counts (a clock too), so where two screens share a control only a `wait` for something
+  that is on the new one alone makes it sure. A step with its own `expect`, or before a `wait` or `expect`, doesn't wait for a change.
 - **A long busy action** (a flash of 20 minutes): the step that starts it, then one `wait` with a `timeout` above the
   longest time it can take, on what shows the end: a status or result text with `name_contains`, `{"do": "wait",
   "target": "progressbar", "state": "gone", "timeout": 1800}`, or the Start button `enabled` again. When the app runs the work on its own thread (its window
@@ -2864,7 +2868,7 @@ Script saved before that rule still opens, and its run fails at that check.
 
 `"project": true` on a `file` or `folder` Parameter marks the one that names the Project to work on.
 
-**A good Script** waits for each window before it uses it, checks after each action that matters, works from a fresh start of the
+**A good Script** waits, after an action that changes the screen, for something only the new screen has (a window, the next page's title), checks after each action that matters, works from a fresh start of the
 app, says in its title or description what it leaves behind, and has as Parameters only the values that the user wants to change.
 
 **A Python Script** branches and loops where a step list can't. The exe runs it with its own Python (`POST

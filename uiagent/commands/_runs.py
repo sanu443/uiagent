@@ -12,6 +12,8 @@ from . import Failed, Question, run_in_background
 
 def say_step(ctx, s: dict) -> None:
     ctx.say(f"{'ok  ' if s['ok'] else 'FAIL'} {s['index'] + 1:>3}. {s['text']}  ({s.get('seconds') or 0:.2f} s)")
+    if s.get("no_reaction"):
+        ctx.say("          no visible change within 2 s")
     if not s["ok"]:
         ctx.say(f"          expected: {s.get('expected')}")
         ctx.say(f"          found:    {s.get('found')}")

@@ -4,7 +4,7 @@ import pytest
 
 from uiagent import _uia
 from uiagent import actions as A
-from uiagent import nativemenu, windowlist
+from uiagent import nativemenu, recipe, windowlist
 from uiagent import session as SM
 from uiagent.guimap import GuiMap
 from uiagent.session import Session
@@ -49,7 +49,9 @@ class Reacting:
         monkeypatch.setattr(SM, "time", Clock)
         monkeypatch.setattr(A, "click", click)
         monkeypatch.setattr(A, "focus", lambda n: "focus")
+        monkeypatch.setattr(A, "scroll_into_view", lambda n: "scroll")
         monkeypatch.setattr(A, "settle", settle)
+        monkeypatch.setattr(recipe, "time", Clock)
         monkeypatch.setattr(SM.S, "app_root", self.tree)
         monkeypatch.setattr(SM.S, "check_answering", lambda pid: None)
         monkeypatch.setattr(windowlist, "windows", self.windows)
@@ -171,13 +173,41 @@ def test_a_moment_that_cannot_be_read_is_waited_out_and_the_watch_goes_on(monkey
     assert "About" in session().act("click", GO)["opened"] and late.took() < 1.4 + 0.3 + READ
 
 
-def test_a_batch_watches_only_for_its_combined_report(monkeypatch):
+def test_a_batch_watches_for_its_combined_report(monkeypatch):
     late = Reacting(monkeypatch, dialog=1.5)
     r = session().batch([{"do": "focus", "target": GO}, {"do": "click", "target": GO}])
     assert r["ok"] and "About" in r["opened"] and late.settled == [0.3, 0.3] and len(late.pressed) == 1
     late = Reacting(monkeypatch)
     r = session().batch([{"do": "click", "target": GO}, {"do": "focus", "target": GO}])
-    assert nothing_changed(r) and 2 <= late.took() < 4
+    assert nothing_changed(r) and 4 <= late.took() < 5            # between the two, and for the report
+
+
+def test_a_batch_goes_on_at_the_first_visible_change_like_a_script(monkeypatch):
+    """ticket 05: the next action of a batch is not sent to the old screen, and a step without a reaction is marked."""
+    late = Reacting(monkeypatch, focus=0, text=1.5)
+    r = session().batch([{"do": "click", "target": GO}, {"do": "click", "target": GO}, {"do": "wait", "target": GO}])
+    assert r["ok"] and len(late.pressed) == 2 and "no visible change" not in r["report"]
+    assert 1.5 <= late.pressed[1] - late.pressed[0] <= 1.5 + 0.25 + 3 * READ
+    late = Reacting(monkeypatch)
+    r = session().batch([{"do": "click", "target": GO}, {"do": "click", "target": GO}, {"do": "wait", "target": GO}])
+    assert r["ok"] and 2 <= late.pressed[1] - late.pressed[0] < 2.6 and r["report"].count("no visible change within 2 s") == 1
+
+
+@pytest.mark.parametrize("steps", [
+    [{"do": "click", "target": GO, "expect": [{"target": GO}]}, {"do": "click", "target": GO}],
+    [{"do": "click", "target": GO}, {"do": "expect", "checks": [{"target": GO}]}, {"do": "click", "target": GO}],
+    [{"do": "click", "target": GO}, {"do": "sleep", "seconds": 0.1}, {"do": "click", "target": GO}]],
+    ids=["its own expect", "a check next", "a sleep next"])
+def test_the_authors_own_wait_decides_between_the_steps_of_a_batch(monkeypatch, steps):
+    late = Reacting(monkeypatch)
+    assert session().batch(steps)["ok"] and late.pressed[1] - late.pressed[0] < 1
+
+
+def test_a_batch_step_that_cannot_change_anything_is_not_watched(monkeypatch):
+    late = Reacting(monkeypatch)
+    box = {"do": "check", "target": 'checkbox "Box"'}
+    r = session().batch([{"do": "focus", "target": GO}, {"do": "scroll_into_view", "target": GO}, box, {"do": "click", "target": GO}])
+    assert "no visible change" not in r["report"] and late.pressed[0] - START < 2.2
 
 
 def test_a_batch_that_ends_with_a_check_does_not_watch_after_it(monkeypatch):

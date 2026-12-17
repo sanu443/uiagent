@@ -403,3 +403,11 @@ def unique_in(scope: Node, sel: str, target: Node, index=None) -> bool:
     except Exception:
         return False
     return len(r) == 1 and r[0] is target
+
+
+def changes_nothing(action: str, node: Node, value=None) -> bool:
+    """The control was already as `action` wants it (or the action only shows it), so the app owes no visible reaction."""
+    if action in ("set_value", "select") and (value or action == "set_value"):
+        return str(node.value or "") == str("" if value is None else value)
+    return action in ("focus", "scroll_into_view") or action == "select" and bool(node.selected) \
+        or action == "expand" and node.expand == "expanded" or action == "collapse" and node.expand == "collapsed"

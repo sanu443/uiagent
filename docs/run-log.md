@@ -110,7 +110,7 @@ git commit hash and message in the report are uiagent's own (`RAW_FIELDS`).
 
 One JSON object per line: `{"t": "12:03:04.512", "s": 1.234, "src": "test"|"mcp"|"py", "kind": …, …}`. Kinds:
 `run.start` (target, goal, commit, strict, names_only), `run.started_app`, `script.start` (`script_title`, total, steps),
-`script.step` (index, text, ok, seconds; a failure adds expected, found, change, screen), `script.done`,
+`script.step` (index, text, ok, seconds; `no_reaction` when the action showed no change within 2 s; a failure adds expected, found, change, screen), `script.done`,
 `py.step`, `run.done`, `run.error` (stage: load / launch / run / question, the last with `flags`), `run.open` (an app left running in the
 background), `mcp.init`, `mcp.call` (a failed one on the app
 adds `screen`), `agent.plan` / `agent.step` / `agent.finding` (`text`), `agent.result` (`text`, `ok`, and

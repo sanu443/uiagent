@@ -13,7 +13,7 @@ import os
 import re
 import subprocess
 import time
-from typing import Optional
+from typing import Optional, Union
 
 from . import actions as A
 from . import nativemenu
@@ -21,7 +21,7 @@ from . import snapshot as S
 from . import windowlist
 from ._uia import NotAnswering
 from .guimap import GuiMap, screen_name, toplevels, window_of
-from .model import Node, quote, render, stable_selector
+from .model import Node, changes_nothing, quote, render, stable_selector
 from .selector import Index, SelectorError, parse, select
 
 REF_RE = re.compile(r"^e\d+$")
@@ -456,7 +456,7 @@ class Session:
 
     def act(self, action: str, target: Optional[str] = None, value=None, *,
             timeout: float = 5.0, policy: Optional[str] = None, expect: Optional[list] = None,
-            window: Optional[str] = None, changes: bool = True, watch: bool = True) -> dict:
+            window: Optional[str] = None, changes: bool = True, watch: Union[bool, str] = True) -> dict:
         """Perform `action` on `target` (ref or selector) and report what changed.
 
         action "menu" takes `value` = "File > New > Java Project" and fires the item through
@@ -465,6 +465,8 @@ class Session:
         for the report), so the target is found with the smallest read that gives the same answer (`_locate`).
         The report comes at the first visible change (`_watch`), or after `expect` when there is one.
         watch=False: one look after a short pause instead, for a caller that waits for its own thing afterwards.
+        watch="between": another action follows (a batch's and a recipe's steps). As True, but an action that can't change
+        anything isn't watched, posted text gets the pause first, and `no_reaction` says that nothing changed.
         """
         policy = A.check_cap(policy or self.policy)
         if self.pid is not None:                    # a hung app: refused before anything is read or done
@@ -574,8 +576,12 @@ class Session:
                 verify, read = self._expect(expect)
                 after, unreadable = read or self._after_snap()
                 said = _report(before, after, time.time() - since) if after is not None else []
-            elif watch:
+            elif watch and not (watch == "between" and (node is not None and node.password or changes_nothing(action, node, value))):
+                if watch == "between" and action in ("type", "keys"):
+                    A.settle(self.settle)                       # characters arrive one by one: not the first of them
                 after, unreadable, said = self._watch(before, focus=action == "focus")
+                if watch == "between" and after is not None and not _changed(before, after):
+                    result["no_reaction"] = True
             else:
                 A.settle(self.settle)
                 after, unreadable = self._after_snap()

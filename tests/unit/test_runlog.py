@@ -307,3 +307,16 @@ def test_the_window_exe_can_print_with_no_console(monkeypatch):
     sys.stderr.write("note\n")
     sys.stdout.flush()
     assert sys.stdin.read() == ""
+
+
+def test_a_step_that_showed_no_change_is_marked_in_the_log_and_the_run_record(tmp_path):
+    silent = {"title": "t", "steps": [{"do": "click", "target": 'tree "Projects"'}, CREATE["steps"][0]]}
+    p, ev = _test(tmp_path, silent)
+    assert p.returncode == 0, p.stdout + p.stderr
+    steps = [e for e in ev if e["kind"] == "script.step"]
+    assert [e.get("no_reaction") for e in steps] == [True, None] and "no visible change" in steps[0]["note"]
+    from uiagent.studio.runs import Recorder
+    rec = Recorder.__new__(Recorder)
+    rec.rec = {"steps": []}
+    rec.event({"type": "step", **{k: v for k, v in steps[0].items() if k != "kind"}})
+    assert rec.rec["steps"][0]["no_reaction"] is True

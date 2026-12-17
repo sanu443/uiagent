@@ -46,6 +46,8 @@ uiagent's: reads of the whole app (2.2 s), listing the whole menu to learn which
   for its report anyway.
 - **Fewer properties**: 53 ms instead of 90, 201 instead of 302, for trees that lack the value, state or patterns the next step
   needs.
+- **A fixed pause after an action** (0.25 s, dropped by wait-for-the-app ticket 05): too short for a page that turns late, wasted on an
+  app that reacted at once. The window list, then a read that the next step uses, tell which it is.
 - **A shorter poll**: each read costs the app more than the pause; on 5,000 elements a read takes 3.5 s.
 - **Letting the window list alone answer `wait window "X"`**: the dialog would be "there" before its fields are.
 

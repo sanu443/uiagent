@@ -136,8 +136,10 @@ def run(recipe, session: Optional[Session] = None, params: Optional[dict] = None
             else:
                 r = s.act(do, step.get("target"), step.get("value"), timeout=timeout,
                           policy=step.get("policy", recipe.get("policy")), window=step.get("window"),
-                          watch=False)
+                          watch="between" if _acts_next(recipe["steps"], i) else False)
                 entry["method"] = r["method"]
+                if r.get("no_reaction"):
+                    entry["no_reaction"] = True
                 ok = True
                 if step.get("expect"):
                     v = s.expect(step["expect"], timeout=timeout)
@@ -157,6 +159,11 @@ def run(recipe, session: Optional[Session] = None, params: Optional[dict] = None
                 break
     report["secs"] = round(time.time() - t_all, 2)
     return report
+
+
+def _acts_next(steps: list, i: int) -> bool:
+    """Another action follows step `i` with no check between (`script.checks_after` for Scripts): the app must react first."""
+    return not steps[i].get("expect") and i + 1 < len(steps) and steps[i + 1].get("do") in ACTIONS
 
 
 def _attach(s: Session, app: dict) -> dict:
@@ -181,6 +188,8 @@ def format_report(rep: dict) -> str:
         line = f"  [{mark}] {st['i']:>2} {st['do']:<10} {st.get('target') or ''}"
         if st.get("method"):
             line += f"  via {st['method']}"
+        if st.get("no_reaction"):
+            line += "  (no visible change within 2 s)"
         lines.append(line)
         for k in ("error",):
             if st.get(k):
