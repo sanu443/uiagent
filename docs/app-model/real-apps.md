@@ -9,7 +9,8 @@ Part of the [App Model guide](../app-model.md). Read it to run Exploration on a 
 ## Backends
 
 `explore/backend.py` defines the `Backend` protocol: `snapshot()` (synthetic root whose children are
-the top-level windows), `menu_items(window)`, optionally `window_list()` / `has_menu(hwnd)` / `answering()` (told without a read), `invoke_menu(window, path)`, `act(node, action, value)`
+the top-level windows), `menu_items(window)`, optionally `window_list()` / `has_menu(hwnd)` / `answering()` / `window_enabled(hwnd)` (told without a read), optionally `click(node, shown)`
+(a Script's click: also a message click, answers the method, calls `shown()` when it had to show the window first), `invoke_menu(window, path)`, `act(node, action, value)`
 (`invoke`, `select`, `toggle`, `expand`, `set_value`, `close`), `app_version()`, `now()`, `sleep()`.
 
 | Backend | Use |

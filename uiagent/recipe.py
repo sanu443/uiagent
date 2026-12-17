@@ -26,6 +26,7 @@ import time
 from pathlib import Path
 from typing import Optional
 
+from .model import REACTION_SECONDS
 from .session import ACTIONS, Session, TargetError
 
 CONTROL = {"attach", "wait", "expect", "sleep"}
@@ -189,7 +190,7 @@ def format_report(rep: dict) -> str:
         if st.get("method"):
             line += f"  via {st['method']}"
         if st.get("no_reaction"):
-            line += "  (no visible change within 2 s)"
+            line += f"  (no visible change within {REACTION_SECONDS:g} s)"
         lines.append(line)
         for k in ("error",):
             if st.get(k):

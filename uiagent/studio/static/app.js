@@ -1131,6 +1131,11 @@ function openSetMenu(f, anchor) {
     renderStepsView();
   });
 }
+// A step's result below its line: what was expected and found, or that the app showed no reaction to it (it still passed).
+function stepResult(s) {
+  if (!s.ok) return `<div class="run-fail"><div><b>Expected</b> <code>${esc(s.expected)}</code></div><div><b>Found</b> ${esc(s.found)}</div></div>`;
+  return s.no_reaction ? `<div class="hint-inline">No visible change after this step. If it changes the screen, add a wait for something only the new screen has.</div>` : "";
+}
 // Runs on this PC: listed only when opened; a click shows its steps; "Run again" reuses its values.
 function runsHtml(f) {
   if (f.runs == null) return `<div class="values-panel"><div class="hint">Loading…</div></div>`;
@@ -1142,7 +1147,7 @@ function runsHtml(f) {
       <span class="acts"><button class="btn sm ghost" data-again="${esc(r.id)}">Run again with these values</button></span></div>
       ${d && d.id === r.id ? `<div class="run-steps"><div class="hint-inline">${Object.entries(d.values || {}).map(([k, v]) => `${esc(k)} = ${esc(Array.isArray(v) ? v.join(", ") : v)}`).join(" · ")}</div>
         ${(d.steps || []).map(s => `<div class="run-step ${s.ok ? "" : "fail"}"><span class="dot ${s.ok ? "ok" : "bad"}"></span>${s.index + 1}. ${esc(s.text)}</div>
-        ${s.ok ? "" : `<div class="run-fail"><div><b>Expected</b> <code>${esc(s.expected)}</code></div><div><b>Found</b> ${esc(s.found)}</div></div>`}`).join("")}
+        ${stepResult(s)}`).join("")}
         ${d.ok ? "" : `<div class="btn-row"><button class="btn sm" data-repair="${esc(d.id)}">Repair with agent</button></div>`}</div>` : ""}`).join("")}</div></div>`;
 }
 function bindRuns(f) {
@@ -1186,7 +1191,7 @@ function progressHtml(f) {
     : r.done.ok ? `<span class="dot ok"></span>Passed · ${n} steps · ${r.done.seconds.toFixed(1)} s`
     : `<span class="dot bad"></span>Failed at step ${failed ? failed.index + 1 : "?"}${failed ? ": " + esc(failed.text) : ""}`;
   const details = r.steps.map(s => `<div class="run-step ${s.ok ? "" : "fail"}"><span class="dot ${s.ok ? "ok" : "bad"}"></span>${s.index + 1}. ${esc(s.text)}<span class="t">${s.seconds.toFixed(2)} s</span></div>
-      ${s.ok ? "" : `<div class="run-fail"><div><b>Expected</b> <code>${esc(s.expected)}</code></div><div><b>Found</b> ${esc(s.found)}</div></div>`}`).join("");
+      ${stepResult(s)}`).join("");
   const repair = r.done && !r.done.ok && r.done.run ? `<div class="btn-row"><button class="btn sm" data-repair="${esc(r.done.run)}">Repair with agent</button></div>` : "";
   return `<button class="run-line" id="stLine" title="${r.steps.length ? "Show or hide each step" : ""}">${line}${r.steps.length ? icon("chevron", f.runOpen ? "up" : "") : ""}</button>
     ${f.runOpen && r.steps.length ? `<div class="run-steps">${details}${repair}</div>` : ""}`;

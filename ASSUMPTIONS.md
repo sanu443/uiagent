@@ -161,7 +161,7 @@ What this project is betting on. Updated whenever evidence changes.
 ## A19: An app's reaction to an action shows in its tree within 2 s
 - Status: holding for dialogs on Notepad++ and Eclipse; untested on vFlash and on a slow PC
 - Evidence: on 2026-12-17 `ui_act` listed the dialog in all 21 openings (Notepad++: 3 dialogs, 3 times each, reply in 0.6 to 1.1 s; Eclipse: 4 dialogs, 3 times each, about 1 s). With the watch, Notepad++'s Find and Save As dialogs were listed every time on a hidden desktop (5 openings each per run), in 0.4 to 2 s on a loaded PC. The demo app's dialog that opens 1.5 s after the press is listed and learned (`tests/integration/test_late_app.py`).
-- Used by: `Session._watch` (`WATCH_SECONDS`), the report of `ui_act` and `ui_batch`; `practice.Runner._reacted` (`REACTION`), between two actions of a Script.
+- Used by: `model.REACTION_SECONDS` in `Session._watch`, the report of `ui_act` and `ui_batch`, and in `practice.Runner._reacted`, between two actions of a Script.
 - Implication if broken: `ui_act` says "no visible change" although the change is still coming. The reply names the time watched, and the model is told to check or wait before it repeats the action. A Script's next action runs on the old screen; the step before it is marked `no_reaction`, and a `wait` for something only the new screen has repairs the Script.
 - Not checked: vFlash, a slow PC, Eclipse with the watch itself.
 - Last checked: 2026-12-17

@@ -1940,7 +1940,7 @@ call ui_recipe_save --path FILE
   Stop recording and write the recipe.
   uiagent.exe call ui_recipe_save --path new-tab.recipe.json
 call ui_recipe_run --recipe FILE [--params JSON] [--[no-]stop-on-error]
-  Replay a recipe in the attached app.
+  Replay a recipe in the attached app. Between two actions it waits for the app to react, as `ui_batch` does.
   uiagent.exe call ui_recipe_run --recipe new-tab.recipe.json
 call ui_map [--screen NAME]
   The app's screens as earlier runs saw them, with the texts that proved `{clickable}`; `menus`: the menu tree.
@@ -1953,6 +1953,7 @@ call ui_goto --screen NAME [--timeout SECONDS]
   uiagent.exe call ui_goto --screen Find
 call ui_batch --steps JSON [--[no-]stop-on-error]
   Several steps, one report. Between two actions it waits for the first visible change, at most 2 s, as a Script does.
+  "(no visible change within 2 s)" on a step: it was sent, but the next one may have acted on the old screen.
   A step: {"do": ACTION | "wait" | "expect" | "sleep", "target": ..., "value": ..., "expect": [...]}.
   uiagent.exe call ui_batch --args "@steps.json"
 call ui_park --[no-]on

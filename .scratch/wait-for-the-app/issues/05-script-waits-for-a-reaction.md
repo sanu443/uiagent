@@ -22,6 +22,17 @@ Shared decisions: [spec](../spec.md), P3, including its speed condition and fall
 
 ## Comments
 
+2026-12-17, after the code review (branch `wait-for-the-app-review`), each with a test in `test_script_reaction.py` or `test_act_watch.py`
+that failed first:
+
+- After a file dialog's name was read back, the next action was compared with the tree from before the name: the name counted as its
+  reaction. That tree now serves only the search (`Runner._stale`). A click before a check still reads nothing.
+- One check that could not hold before dropped the pause for all. Now one that may have held before brings it back. `ui_act` with
+  `expect` follows the same rule (`Session._old_pause`).
+- An `optional` step's `expect`, and the wait for a message click's effect, have the step's whole timeout, not what finding left.
+- `ui_batch` watches its last action against the tree just before it, and still reports the whole batch.
+- `measure_script.py`: medians 1.56, 1.68, 1.59 and 1.60 s of 5 runs each, the right file every time.
+
 2026-12-17, after the merge: the cause of the failing `measure_script.py` was found and fixed. The dialog fills in its suggested
 name and selects it a moment later; text typed in between lands in front of it, while every step says ok. `type` in a file
 dialog's name box now replaces the name and reads it back (`filedialog.type_name`). After such a read-back the next action uses the

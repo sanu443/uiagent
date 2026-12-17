@@ -26,7 +26,7 @@ class StartPage:
         monkeypatch.setattr(SM.S, "check_answering", lambda pid: None)
         monkeypatch.setattr(A, "click", self.click)
         monkeypatch.setattr(A, "settle", lambda s: None)
-        monkeypatch.setattr(SM, "WATCH_SECONDS", 0)
+        monkeypatch.setattr(SM, "REACTION_SECONDS", 0)
 
     def click(self, node, **kw):
         self.opened += node.aid == "openProject"

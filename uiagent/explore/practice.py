@@ -31,7 +31,7 @@ import weakref
 from pathlib import Path
 from typing import Optional
 
-from ..model import Node, changes_nothing
+from ..model import REACTION_SECONDS, Node, changes_nothing
 from ..selector import literal_star, nearest, select
 from .agent import AgentError, check_capability
 from .appmodel import AppModel, models_dir
@@ -200,7 +200,6 @@ class Cancelled(Exception):
 
 ANY_STATE = ("close",)  # actions that also work on a disabled control (a window behind a dialog can be told to close)
 MENU_POLL = 0.1         # seconds between two tries of a menu item that can't be chosen yet (asks the menu, not the tree)
-REACTION = 2.0          # seconds a step waits at most for the app to react before the next action
 WATCH = 0.1             # seconds only the window list is watched after an action, before the first read for a reaction; as long
                         # as a read takes when that is more (up to the poll): one begun too early costs a second one
 MESSAGE_CLICK = "message:click"     # the Backend's `click` posted it: the app never said the control is clickable
@@ -228,9 +227,10 @@ class Runner:
         self.messages = messages    # a `click` may post a message click (Scripts; never Practice): the Backend's `click`
         self.method = ""            # how the last step's click was done, when the Backend told
         self._partial = weakref.WeakSet()       # trees read by `look` that hold only some windows
+        self._stale = weakref.WeakSet()         # kept trees from before a write: for the next step's search, not to compare
         self.stop = None
         self.busy = False           # the last step's action left the app busy (the Backend's `act` answered "busy")
-        self.no_reaction = False    # the last step's action showed no change within REACTION, and another action follows
+        self.no_reaction = False    # the last step's action showed no change within REACTION_SECONDS, and another action follows
         self._cost = 0.0            # seconds the last read of the tree took
         self._sent = float("-inf")  # when the last action was sent
         self._seen = None           # the window list just before the last read: a change since then wakes a wait
@@ -521,11 +521,18 @@ class Runner:
         self.keep()
         return True
 
-    def run_step(self, step: dict, then: Optional[list] = (), next_do: Optional[str] = None) -> None:
+    def run_step(self, step: dict, then: Optional[list] = (), next_do: Optional[str] = None,
+                 left: Optional[float] = None) -> None:
         """Do one step. `then`: the conditions checked right after it (its own `expect`, or the `wait` / `expect` step
         that follows; none: the end), which decide when the app is ready. None: another action follows, so the step ends
-        when the app has visibly reacted (`_reacted`), or after REACTION with `no_reaction` set. `next_do`: the `do` of the step that follows."""
+        when the app has visibly reacted (`_reacted`), or after REACTION_SECONDS with `no_reaction` set.
+        `next_do`: the `do` of the step that follows. `left`: what is left of the step's timeout for finding the control
+        and acting (an optional step has looked for it already); what comes after the action has the whole timeout."""
         do = step.get("do")
+        find = step if left is None else {**step, "timeout": left}
+        if self._kept is not None and self._kept[0] in self._stale and do != "wait" and (
+                then is None or not then and ACTIONS.get(do) == "invoke" and self.messages and hasattr(self.b, "click")):
+            self._kept = None                       # this action's reaction is told by comparing: read what it starts from
         self.busy, self.no_reaction, self.method = False, False, ""
         node = None
         # a menu needs its window only; the tree before any other step is what `look` reads for the step's target
@@ -537,7 +544,7 @@ class Runner:
             path = step.get("value") or step.get("path")
             if self.deny is not None and self.deny.search(path or ""):
                 raise StepFailed(f"refused: menu {path!r} is on the deny list", [])
-            seen, root = self._choose_menu(path, listed or self.main(before), step.get("timeout"), before, then is None)
+            seen, root = self._choose_menu(path, listed or self.main(before), find.get("timeout"), before, then is None)
             how = None
         elif do == "context_menu":
             path = step.get("value") or step.get("path")
@@ -545,7 +552,7 @@ class Runner:
                 raise StepFailed(f"refused: context menu {path!r} is on the deny list", [])
             if not hasattr(self.b, "context_menu"):
                 raise StepFailed("this Backend has no context menus", [])
-            node, root = self.usable(step, before)
+            node, root = self.usable(find, before)
             seen, how = self.windows(), None
             try:
                 self.b.context_menu(node, path)
@@ -559,7 +566,7 @@ class Runner:
                                  self.report(before, root))
             return
         elif do in ACTIONS:
-            node, root = self.usable(step, before)
+            node, root = self.usable(find, before)
             if _as_wanted(do, node):
                 return
             value = {"check": "on", "uncheck": "off"}.get(do, step.get("value"))
@@ -588,7 +595,8 @@ class Runner:
             return max(0.0, self.poll - (self.b.now() - self._sent))
         if how == "held":                                # read back from a file dialog's name box: nothing to wait for
             if then is None and next_do != "read":       # only that box changed, and the next action finds its own control:
-                self.keep()                              # the tree from before serves it. Never a check, which would see the old name
+                self.keep()                              # the tree from before serves its search (`_stale`: not its comparison).
+                self._stale.add(self._kept[0])           # Never a check, which would see the old name
             return
         typed = _typed_text(step) if then is None and node is not None and node.value is not None and not node.password else ""
         back = None                                      # a tree read after the last write
@@ -605,7 +613,8 @@ class Runner:
         if how == MESSAGE_CLICK and not then:
             self._must_react(step, before, seen)
         elif then is not None:
-            if not any(self._was_false(c, step.get("target"), before, seen) for c in then):     # a check that held before can't tell
+            # one check that held before, and so could pass on the old screen, is enough for the pause
+            if not then or not all(self._was_false(c, step.get("target"), before, seen) for c in then):
                 self.changed(seen, rest())
         elif node is not None and (changes_nothing(do, node, step.get("value")) or node.password):
             self.changed(seen, rest())
@@ -627,15 +636,19 @@ class Runner:
 
     def _was_false(self, cond: dict, target: Optional[str], before, seen) -> bool:
         """`cond` did not hold before the action, as far as that can be told without a read: waiting for it is enough.
-        `before`: the tree read for `target`; a scoped one only tells about the window it was scoped to."""
-        from ..scope import listed, window_step
+        `before`: the tree read for `target`; a scoped one only tells about the window it was scoped to, and one from before a
+        write about none. Then Windows' list tells whether the window was there."""
+        from ..scope import listed, only_window, window_step
         from ..script import _state_of
         sel = cond["target"]
-        if before is None or before in self._partial and window_step(sel) != window_step(target):
-            return seen is not None and listed(seen, sel) == [] and _state_of([], cond) is not None
+        if before is None or before in self._stale or before in self._partial and window_step(sel) != window_step(target):
+            there = None if seen is None else listed(seen, sel)
+            if there:                                       # its title is in the list: only "gone" is surely false
+                return only_window(sel) and cond.get("state") == "gone" and "count" not in cond
+            return there == [] and _state_of([], cond) is not None
         return _state_of(select(before, sel), cond) is not None
 
-    def _reacted(self, step: dict, before, seen, back=None, typed: str = "", limit: float = REACTION) -> bool:
+    def _reacted(self, step: dict, before, seen, back=None, typed: str = "", limit: float = REACTION_SECONDS) -> bool:
         """Wait until the app shows a change since `before` and `seen`, at most `limit`. Another window list is one, with
         no read; else the windows read for the step are read again and compared, and that tree is the next step's
         (`keep`). `typed`: text that must have arrived as well (`_arrived`). An app that stopped answering is at work: True."""

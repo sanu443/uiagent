@@ -19,6 +19,7 @@ from . import __version__
 from . import actions as A
 from . import recipe as R
 from .explore import first as EF
+from .model import REACTION_SECONDS
 from .selector import SelectorError
 from .session import ACTIONS, Session
 
@@ -166,7 +167,7 @@ TOOLS = [
                "(method message:click: sent to its window without the mouse). "
                "A disabled target or menu item is waited for within timeout (default 5 s), then refused with nothing sent; a missing "
                "menu item fails at once. "
-               "The reply comes at the first visible change, or after about 2 s with how long it watched; with expect, when the "
+               f"The reply comes at the first visible change, or after about {REACTION_SECONDS:g} s with how long it watched; with expect, when the "
                "checks hold. When nothing changed, check or wait before repeating the action: it was sent. "
                "changes=false: no change report and no 'opened' (saves reading the whole app, twice on a ref from your "
                "last snapshot); use it for steps whose result you don't need to see, or check with expect.",
@@ -189,7 +190,8 @@ TOOLS = [
     ("ui_recipe_save", "Stop recording and save the recipe JSON (returns it). In a Studio chat the file is always "
                        "saved in the App Model's recipes/ folder: give a file name only; a path outside it is "
                        "refused.", _schema({"path": S}, ["path"])),
-    ("ui_recipe_run", "Replay a recipe (file path or JSON text) step by step with verification.",
+    ("ui_recipe_run", "Replay a recipe (file path or JSON text) step by step with verification. Between two actions it waits "
+                        f"for the app to react, as ui_batch does ('no visible change within {REACTION_SECONDS:g} s').",
      _schema({"recipe": S, "params": {"type": "object"}, "stop_on_error": B}, ["recipe"])),
     ("ui_map", "What this app's GUI looks like, from earlier runs and ui_explore: known screens and "
                "how to open each one. screen=<name> lists its controls with selectors; screen='menus' "
@@ -206,7 +208,9 @@ TOOLS = [
     ("ui_batch", "Run several steps in one call and get one change report. Step format: "
                  "{\"do\": action|wait|expect|sleep, \"target\": selector, \"value\": ..., "
                  "\"expect\": [checks], \"optional\": bool}. Stops at the first failure unless "
-                 "stop_on_error=false.",
+                 "stop_on_error=false. Between two actions it waits for the first visible change, at most "
+                 f"{REACTION_SECONDS:g} s; a step reported with 'no visible change within {REACTION_SECONDS:g} s' was sent, but the next one may "
+                 "have acted on the old screen: put a wait or expect for something only the new screen has between them.",
      _schema({"steps": {"type": "array", "items": {"type": "object"}}, "stop_on_error": B}, ["steps"])),
     ("ui_park", "on=true moves the app's windows (and every dialog it opens later) off all "
                 "monitors; they keep working. on=false brings them back.", _schema({"on": B}, ["on"])),

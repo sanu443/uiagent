@@ -12,16 +12,17 @@ Part of the [App Model guide](../app-model.md). Read it to change how a Goal bec
   "Speed and turns"): `Runner.until` is the one loop of every wait (`find`, `wait`, a Script's checks): `look`, then `_pause`.
   `look` searches the tree an earlier step kept (`keep`, dropped by any action), else reads one window or the app. Something new
   that waits uses `windows()` (before) and `changed(seen, seconds)` (sleeps until the window list differs, cancel ends it). A
-  Backend without `window_list`, `has_menu` and `answering` is polled as before.
+  Backend without `window_list`, `has_menu`, `answering` and `window_enabled` (wakes a wait for a disabled control) is polled as before.
 - **An action waits until it can be done**, within the step's timeout: `usable` (its control is there and enabled; `close`, a checkbox
   already as wanted and a denied control don't wait) and `_choose_menu` (the item is disabled or missing, or there is no menu yet).
   Nothing is sent before. Out of time, the words are `actions.still_disabled`, as for `ui_act`.
-- **After an action** `_after` ends the step when the next one can start. `then` (`script.checks_after`) holds the checks that follow: one
-  that did not hold before the action is enough; one that did gets the old pause. With None another action follows, and `_reacted`
-  waits at most `REACTION` (2 s) for a change: another window list (no read), or another look of the windows read for the step
+- **After an action** `_after` ends the step when the next one can start. `then` (`script.checks_after`) holds the checks that follow: if
+  one of them may have held before the action, it could pass on the old screen, so the app gets the old pause first. With None another action follows, and `_reacted`
+  waits at most `model.REACTION_SECONDS` (2 s) for a change: another window list (no read), or another look of the windows read for the step
   (`_look_of`: not the focus), and keeps that tree for the next step. Past it, `no_reaction`. Not waited for: an action that can't
   change anything (`model.changes_nothing`), a password field, a busy app. Typed text must have arrived (`_arrived`), except before a
-  `menu`, whose command is posted behind it.
+  `menu`, whose command is posted behind it. After a file dialog's name (`held`) the tree from before the write serves the next
+  action's search only (`_stale`): an action whose reaction is told by comparing reads the app again first.
 - **A Script's `click`** goes through the Backend's `click` (`Runner.messages`, set by `script.run`; Practice and Surveys use `act`),
   which posts a message click when no pattern works ([limitations.md](../limitations.md), "Disguised controls") and answers the
   method (`Runner.method`, in the step event). After `message:click`, with no check following, `_must_react` waits up to the step's whole timeout

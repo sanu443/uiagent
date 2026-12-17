@@ -7,6 +7,9 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Any, Iterator, Optional
 
+# How long an app's visible reaction to an action is waited for, by `ui_act`, batches, recipes and Scripts (ASSUMPTIONS A19).
+REACTION_SECONDS = 2.0
+
 # Roles that are only structure unless they carry a name/id.
 WRAPPER_ROLES = {"pane", "custom", "group", "", "unknown"}
 # Roles an agent would act on.

@@ -7,6 +7,7 @@ from uiagent import actions as A
 from uiagent import nativemenu, recipe, windowlist
 from uiagent import session as SM
 from uiagent.guimap import GuiMap
+from uiagent.model import Node
 from uiagent.session import Session
 
 from .fakes import app
@@ -231,3 +232,40 @@ def test_a_menu_that_is_only_listed_is_not_watched(monkeypatch):
     monkeypatch.setattr(nativemenu, "resolve", lambda h, p: nativemenu.Item("Go", "", 0, True, False, True))
     r = session().act("click", GO)
     assert r["method"] == "native_menu:listed" and late.t - START < 0.5
+
+
+# ------------------------------------------------------------------ found by the code review
+def test_an_expect_that_held_before_the_action_does_not_pass_on_the_old_screen(monkeypatch):
+    late = Reacting(monkeypatch, text=0.2)
+    r = session().act("click", GO, expect=[{"target": 'text "Ready"'}])
+    assert r["ok"] is False and any("Done" in c for c in r["changes"]) and late.took() < 6
+
+
+def test_an_expect_that_did_not_hold_before_is_checked_at_once(monkeypatch):
+    late = Reacting(monkeypatch, text=0)
+    assert session().act("click", GO, expect=[{"target": 'text "Done"'}])["ok"]
+    assert late.took() == pytest.approx(READ)
+
+
+def test_the_time_an_expect_watched_is_the_time_it_took(monkeypatch):
+    late = Reacting(monkeypatch)
+    r = session().act("click", GO, expect=[{"target": GO}])
+    assert r["ok"] and f"{late.took():.1f} s" in r["changes"][-1] and late.took() >= 0.3
+
+
+def test_a_batch_watches_its_last_action_also_when_an_earlier_step_changed_something(monkeypatch):
+    late = Reacting(monkeypatch, dialog=1.5)
+    monkeypatch.setattr(A, "set_value", lambda n, v, **kw: late.form.update(value=v) or "value")
+    late.form = {"value": ""}
+    plain = late.tree
+
+    def tree(pid):
+        root = plain(pid)
+        n = Node(role="edit", name="F", patterns=("value",), **late.form)
+        n.ref = "e99"
+        root.children[0].add(n)
+        return root
+    monkeypatch.setattr(SM.S, "app_root", tree)
+    r = session().batch([{"do": "set_value", "target": 'edit "F"', "value": "x"}, {"do": "click", "target": GO}])
+    assert "About" in r["opened"] and any("'x'" in c or '"x"' in c for c in r["changes"])     # of the whole batch
+    assert 1.5 <= late.took() <= 1.5 + 0.25 + 2 * READ

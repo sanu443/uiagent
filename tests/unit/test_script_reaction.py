@@ -266,3 +266,69 @@ def test_a_read_after_it_reads_the_new_value(monkeypatch):
     app = held_app(monkeypatch)
     evs = passed(run(app, {**FILL, "value": "first"}, {"do": "read", "target": 'edit[label="Answer"]', "as": "x"}))
     assert [e["output"] for e in evs if "output" in e] == [{"x": "first"}]
+
+
+# ------------------------------------------------------------------ found by the code review
+def test_the_name_that_was_read_back_is_not_taken_for_the_next_actions_reaction(monkeypatch):
+    """The tree from before the write serves the next action's search, never its comparison."""
+    app = held_app(monkeypatch)
+    passed(run(app, {**FILL, "value": "first"}, NEXT, {**FILL, "value": "second"}))
+    assert app.pages == ["first"]
+    app = held_app(monkeypatch)
+    assert unseen(passed(run(app, {**FILL, "value": "first"}, NOTHING, {**NOTHING, "expect": [{"target": "edit"}]}))) == [1]
+
+
+def test_a_message_click_that_does_nothing_fails_also_after_a_name_that_was_read_back(monkeypatch):
+    app = held_app(monkeypatch)
+    act = app.act
+    app.click = lambda n, shown=None: act(n, "invoke") or "message:click"
+    evs = run(app, {**FILL, "value": "first"}, NOTHING, timeout=3)
+    assert not evs[-1]["ok"] and "nothing changed within 3 s" in evs[-1]["found"]
+
+
+def test_after_a_name_that_was_read_back_a_click_before_a_check_reads_nothing(monkeypatch):
+    """Save, then wait until the dialog is gone: the window list tells that it was there before."""
+    app = held_app(monkeypatch)
+    app.open("Open")
+    app.windows[-1].root.add(Node(role="edit", name="Name", value="", patterns=("value",)))
+    app.rules[("Open", "OK")] = lambda a, win, *_: a.close(win)
+    passed(run(app, {"do": "set_value", "target": 'window "Open" >> edit', "value": "x"},
+               {"do": "click", "target": 'window "Open" >> button "OK"'}, {"do": "wait", "target": 'window "Open"', "state": "gone"}))
+    assert app.reads == 2 and app.t <= 2 * READ + 2 * ACT + TICK
+
+
+def test_one_check_that_could_not_hold_before_does_not_speak_for_the_others():
+    """The State still says "ok" from before; the window's closing says nothing about it."""
+    app = make_app()
+    app.open("Open")
+    app.main.root.add(Node(role="edit", name="State", value="ok"))
+
+    def save(a, *_):
+        def late(a):
+            a.windows = a.windows[:1]
+            next(n for n in a.main.root.walk() if n.name == "State").value = "error"
+        a.later(0.15, late)
+    app.rules[("Main", "Nothing")] = save
+    checks = [{"target": 'edit "State"', "value": "ok", "timeout": 1}, {"target": 'window "Open"', "state": "gone"}]
+    evs = run(app, {**NOTHING, "expect": checks})
+    assert not evs[0]["ok"] and "error" in evs[0]["found"]
+
+
+def late_dialog(after):
+    app = make_app()
+    app.later(after, lambda a: a.open("Open"))
+    app.rules[("Open", "OK")] = lambda a, *_: a.later(1.5, lambda a: a.main.root.add(Node(role="text", name="done")))
+    return app
+
+
+def test_an_optional_steps_expect_has_the_whole_timeout():
+    step = {"do": "click", "target": 'window "Open" >> button "OK"', "timeout": 5, "optional": True}
+    passed(run(late_dialog(4.5), {**step, "expect": [{"target": 'text "done"'}]}))
+
+
+def test_an_optional_message_click_has_the_whole_timeout_to_react():
+    app = late_dialog(4.5)
+    act = app.act
+    app.click = lambda n, shown=None: act(n, "invoke") or "message:click"
+    app.rules[("Open", "OK")] = lambda a, *_: a.later(1.5, lambda a: a.windows[-1].root.add(Node(role="text", name="done")))
+    passed(run(app, {"do": "click", "target": 'window "Open" >> button "OK"', "timeout": 5, "optional": True}))

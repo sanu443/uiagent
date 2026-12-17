@@ -142,7 +142,7 @@ mouse; `uiagent mcp-config --background` prints that entry ([docs/background.md]
 | `ui_map` | the GUI map: known screens and how to open each; `screen=<name>` lists its controls, with the texts that proved `{clickable}`; `screen="menus"` the menu tree |
 | `ui_explore` | fill the map up front (menu tree; `dialogs=true` also opens and cancels `...` dialogs, skipping destructive names); refused on an app without an App Model until the user agreed to explore it |
 | `ui_goto` | open a known screen by replaying the shortest learned path; returns its controls (needs approval in a Studio chat on a real Project) |
-| `ui_batch` | several steps (recipe format) in one call, one change report |
+| `ui_batch` | several steps (recipe format) in one call, one change report. Between two actions it waits for the first visible change, at most 2 s, and says which step showed none |
 | `ui_park` | move the app's windows off all monitors (they keep working) or bring them back |
 | `ui_capability` | App Model lookup: verified Capabilities (proven step lists with params) for a workflow, or "none" plus the nearest known area |
 | `ui_learn` | fill a missing Capability: explore only that branch for the Goal, practise it in the app's Sandbox, save it verified (needs `UIAGENT_AGENT`) |

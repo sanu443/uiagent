@@ -121,7 +121,7 @@ def win(monkeypatch):
     monkeypatch.setattr(A, "_focus_window_of", lambda n: None)
     monkeypatch.setattr(A.inputs, "click_at", lambda x, y, **kw: d.mouse.append((x, y)))
     monkeypatch.setattr(A, "settle", lambda s: None)
-    monkeypatch.setattr(SM, "WATCH_SECONDS", 0)
+    monkeypatch.setattr(SM, "REACTION_SECONDS", 0)
     monkeypatch.setattr(SM.S, "check_answering", lambda pid: None)
     monkeypatch.delenv("UIAGENT_MAX_POLICY", raising=False)
     return d
@@ -174,7 +174,8 @@ def test_the_mouse_is_used_only_after_the_message_click_was_refused(win, monkeyp
     assert win.mouse == [(60, 20)] and win.posted == []
 
 
-def test_a_scripts_and_a_surveys_click_send_no_message(win):
+def test_a_surveys_and_practices_click_on_a_text_sends_no_message(win):
+    """They click through the Backend's `act`; only a Script's click uses `click` (test_script_message_click.py)."""
     n = app(("window", "vFlash", {"hwnd": FORM}, [("text", "Open ...", {"hwnd": LABEL, "rect": (10, 10, 110, 30)})]))
     with pytest.raises(A.ActionError, match="no UIA pattern"):
         PywinautoBackend(1).act(n.children[0].children[0], "invoke")

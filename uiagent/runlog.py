@@ -455,6 +455,7 @@ def leaks(text: str, sanitizer: Optional[Sanitizer] = None) -> list:
     san = sanitizer or Sanitizer.from_env()
     out = []
     for n, line in enumerate(text.splitlines(), 1):
+        line = re.sub(r"^- Commit: [0-9a-f]{7,40}\b", "- Commit:", line)      # a git hash can be digits only (`report`)
         if hide_secrets(line) != line:
             out.append(f"line {n}: a secret")
         for name, rx in ([] if san.names_only else _LEAK_CHECKS):
