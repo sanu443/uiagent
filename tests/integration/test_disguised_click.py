@@ -231,8 +231,8 @@ def script_on(page, client, *steps):
 @pytest.mark.parametrize("client", ["native", "bridge"])
 def test_a_script_clicks_the_text_and_fails_on_the_caption(page, client):
     """Ticket 03: the window minimized first, so it is shown for the click; then the app's answer is checked, or not."""
+    u32.ShowWindow(page.hwnd, 6)            # SW_MINIMIZE: gives the foreground to another window, so noted after it
     before = user_state(page)[:2]
-    u32.ShowWindow(page.hwnd, 6)                                                    # SW_MINIMIZE
     evs = script_on(page, client, {"do": "click", "target": OPEN}, {"do": "read", "target": STATUS, "as": "status"},
                     {"do": "click", "target": OPEN, "expect": [{"target": STATUS, "name": "Opened 2"}]})
     assert all(e["ok"] for e in evs) and evs[0]["method"] == "message:click" and evs[1]["output"] == {"status": "Opened 1"}

@@ -1,6 +1,6 @@
 # Wait for the app, not for the clock
 
-**Status:** ready-for-agent
+**Status:** ready-for-human
 
 **Read [speed.md](speed.md) too**: added later the same day, it comes first and wins where the two disagree.
 

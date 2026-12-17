@@ -23,6 +23,11 @@ Shared decisions: [spec](../spec.md), "The message click", "Before sending" and 
 
 ## Comments
 
+2026-12-17, after the code review: the test file was run on the visible desktop by accident, several times, while the user was
+working. One test failed each time. Three times it was the Script test, which noted the foreground window before it minimized its own
+window; that order is corrected, but not run on a visible desktop since. Once it was `test_minimized_and_covered`, cause not found.
+So the two desktop boxes stay open.
+
 2026-12-17, implementer (branch `wait-for-the-app-dc-01`):
 
 - **Built**: `uiagent/clickmsg.py` (checks, then the click; `Win32` is the fake's place), tried by `actions.click(message=True)`,

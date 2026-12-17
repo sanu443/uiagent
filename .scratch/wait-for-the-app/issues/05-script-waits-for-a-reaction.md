@@ -6,7 +6,7 @@ Shared decisions: [spec](../spec.md), P3, including its speed condition and fall
 
 **Blocked by:** 01 (the fake app that reacts late), 03 (watching for a visible change)
 
-**Status:** ready-for-agent
+**Status:** ready-for-human
 
 - [ ] Speed measured before the change: the Eclipse, Excel and Notepad workspace Scripts (median of 3 runs) and the existing measuring harness
 - [x] When the next step is another action, the runner goes on at the first visible change, or after the 2 s limit

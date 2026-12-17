@@ -1,6 +1,6 @@
 # Disguised controls: clicking what the app doesn't say is clickable
 
-**Status:** ready-for-agent
+**Status:** ready-for-human
 
 Comes from the grilling session of 2026-12-17 (all recommendations accepted) and a probe run the same day (below).
 First case: the start page of Vector vFlash 10 SP3.
