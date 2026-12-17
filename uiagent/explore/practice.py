@@ -48,9 +48,10 @@ class PracticeRefused(RuntimeError):
 
 
 class StepFailed(RuntimeError):
-    def __init__(self, msg, change):
+    def __init__(self, msg, change, expected: str = ""):
         super().__init__(msg)
         self.change = change
+        self.expected = expected                    # what the step wanted, when not just its control (script._expected)
 
 
 class CommandSandbox:
@@ -202,6 +203,7 @@ MENU_POLL = 0.1         # seconds between two tries of a menu item that can't be
 REACTION = 2.0          # seconds a step waits at most for the app to react before the next action
 WATCH = 0.1             # seconds only the window list is watched after an action, before the first read for a reaction; as long
                         # as a read takes when that is more (up to the poll): one begun too early costs a second one
+MESSAGE_CLICK = "message:click"     # the Backend's `click` posted it: the app never said the control is clickable
 TICK = 0.02             # seconds between two looks at the app's window list while a wait sleeps (0.02-0.1 ms each)
 KEEP = 0.5              # seconds a tree read by one step may still serve the next one, when nothing was done since
 
@@ -214,7 +216,8 @@ class Runner:
     wakes every wait (`changed`); one window is read when the target names one (`look`); the tree a looking step ended
     on serves the next step (`keep`). What the app shows is always decided on a tree."""
 
-    def __init__(self, backend, timeout: float = 10.0, poll: float = 0.25, deny=None, scoped: bool = False):
+    def __init__(self, backend, timeout: float = 10.0, poll: float = 0.25, deny=None, scoped: bool = False,
+                 messages: bool = False):
         self.b, self.timeout, self.poll = backend, timeout, poll
         self.deny = deny            # compiled deny list: menu paths and controls Practice refuses (OK/Finish are allowed)
         self.seen_states: list = []
@@ -222,6 +225,8 @@ class Runner:
         # scoped: a step reads only the windows its selector names when the Backend can (`look`); seen_states then
         # misses the other windows, so Practice (which learns from them) keeps whole reads
         self.scoped = scoped
+        self.messages = messages    # a `click` may post a message click (Scripts; never Practice): the Backend's `click`
+        self.method = ""            # how the last step's click was done, when the Backend told
         self._partial = weakref.WeakSet()       # trees read by `look` that hold only some windows
         self.stop = None
         self.busy = False           # the last step's action left the app busy (the Backend's `act` answered "busy")
@@ -521,7 +526,7 @@ class Runner:
         that follows; none: the end), which decide when the app is ready. None: another action follows, so the step ends
         when the app has visibly reacted (`_reacted`), or after REACTION with `no_reaction` set. `next_do`: the `do` of the step that follows."""
         do = step.get("do")
-        self.busy = self.no_reaction = False
+        self.busy, self.no_reaction, self.method = False, False, ""
         node = None
         # a menu needs its window only; the tree before any other step is what `look` reads for the step's target
         listed = self._listed_main() if do == "menu" else None
@@ -561,8 +566,14 @@ class Runner:
             if self._denied(do, node):
                 raise StepFailed(f"refused: {label_of(node)!r} is on the deny list", self.report(before, root))
             seen = self.windows()
-            how = self.b.act(node, ACTIONS[do], value)
+            click = getattr(self.b, "click", None) if self.messages and ACTIONS[do] == "invoke" else None
+
+            def shown() -> None:                        # its window was minimized and is shown: only now is it as it was before
+                nonlocal root, seen
+                root, seen = self.look(step["target"])[0], self.windows()
+            how = click(node, shown) if click else self.b.act(node, ACTIONS[do], value)
             self.busy = how == "busy"                    # sent; the next step's reads wait for it
+            self.method = how if click and not self.busy else ""
         else:
             raise StepFailed(f"unknown step {do!r}", [])
         self._after(step, then, next_do, node, root, seen, how)
@@ -587,7 +598,9 @@ class Runner:
             self.changed(None, rest())
         if self.busy or how == "held":                   # reads wait for a busy app; a file dialog showed the name
             return
-        if then is not None:
+        if how == MESSAGE_CLICK and not then:
+            self._must_react(step, before, seen)
+        elif then is not None:
             if not any(self._was_false(c, step.get("target"), before, seen) for c in then):     # a check that held before can't tell
                 self.changed(seen, rest())
         elif node is not None and (changes_nothing(do, node, step.get("value")) or node.password):
@@ -597,6 +610,16 @@ class Runner:
                 self.no_reaction = not self._reacted(step, before, seen, back, typed)
             except StepFailed:                           # unreadable: the next step's reads wait and say so
                 pass
+
+    def _must_react(self, step: dict, before, seen) -> None:
+        """A message click that no check follows: StepFailed when nothing changes within the step's timeout. It can't be
+        told from the click whether the control takes any, and a run must not pass by doing nothing."""
+        limit = float(self.timeout if step.get("timeout") is None else step["timeout"])
+        if self._reacted(step, before, seen, limit=limit):
+            return
+        raise StepFailed(f"the click was sent to its window ({MESSAGE_CLICK}) and nothing changed within {limit:g} s; the control may "
+                         "take no clicks. If its effect doesn't show in the app, add an `expect`, or a `wait` after it",
+                         self.report(before, self._read[0]), f"something changes after the click on {step['target']}")
 
     def _was_false(self, cond: dict, target: Optional[str], before, seen) -> bool:
         """`cond` did not hold before the action, as far as that can be told without a read: waiting for it is enough.
@@ -608,11 +631,11 @@ class Runner:
             return seen is not None and listed(seen, sel) == [] and _state_of([], cond) is not None
         return _state_of(select(before, sel), cond) is not None
 
-    def _reacted(self, step: dict, before, seen, back=None, typed: str = "") -> bool:
-        """Wait until the app shows a change since `before` and `seen`, at most REACTION. Another window list is one, with
+    def _reacted(self, step: dict, before, seen, back=None, typed: str = "", limit: float = REACTION) -> bool:
+        """Wait until the app shows a change since `before` and `seen`, at most `limit`. Another window list is one, with
         no read; else the windows read for the step are read again and compared, and that tree is the next step's
         (`keep`). `typed`: text that must have arrived as well (`_arrived`). An app that stopped answering is at work: True."""
-        end, last = self.b.now() + REACTION, None
+        end, last = self.b.now() + limit, None
         pause = WATCH if typed else max(WATCH, min(self._cost, self.poll))      # posted text is there at once
         while True:
             if back is None:

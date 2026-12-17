@@ -194,6 +194,14 @@ def test_a_minimized_window_is_shown_first(win, monkeypatch):
     assert win.shown == [FORM] and win.posted == CLICK
 
 
+def test_a_window_is_looked_at_again_after_it_was_shown_and_before_the_click(win):
+    node = app(("window", "vFlash", {"hwnd": FORM}, [("text", "Open ...", {"hwnd": LABEL, "rect": (10, 10, 110, 30)})]))
+    seen = []
+    for win.iconic in (True, False):
+        CM.click(node.children[0].children[0], win, lambda: seen.append(list(win.posted)))
+    assert seen == [[]] and win.posted == CLICK + CLICK
+
+
 def test_a_covered_window_is_brought_to_the_front_first(win, monkeypatch):
     win.over = OTHER
     assert act(monkeypatch)["method"] == "message:click"

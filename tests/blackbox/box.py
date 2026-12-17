@@ -241,12 +241,13 @@ class Box:
             if pids:
                 api.post("/api/background/close", {"pids": pids, "force": True, "timeout": seconds}, ok=None, timeout=120)
 
-    def demo(self, title: str = None) -> App:
-        """The WinForms demo app (tests/fixtures/demo_app.ps1, copied into the Box). Its process is powershell.exe."""
+    def demo(self, title: str = None, options: str = "") -> App:
+        """The WinForms demo app (tests/fixtures/demo_app.ps1, copied into the Box; `options`: its own, "-StartPage"). Its
+        process is powershell.exe."""
         title = title or f"bb demo {uuid.uuid4().hex[:6]}"
         script = self.dir / "demo_app.ps1"
         shutil.copy2(DEMO, script)
-        return self.launch(f'powershell.exe -NoProfile -ExecutionPolicy Bypass -File "{script}" -Title "{title}"',
+        return self.launch(f'powershell.exe -NoProfile -ExecutionPolicy Bypass -File "{script}" -Title "{title}" {options}',
                            f"^{title}$", "demo", "powershell.exe")
 
     def notepad_pp_app(self) -> Path:

@@ -802,8 +802,9 @@ POST /api/apps/APP/scripts/SCRIPT/run   {set?, values?, published?, test?, proje
     `errors` on invalid values; the questions `danger`, `project_open`, `no_playground`, `real_project`,
     `already_open`. 400 with `operation` while a run of this Script is running. `request_id`: your own id for this
     request; sent again with it, the request answers the run it started and starts nothing (THE CONTRACT, Long
-    operations). Events: `status {text}`, `start`, `step {index, text, ok, seconds, busy?, no_reaction?, note?, expected?, found?,
-    change?}` (`busy`: the step was sent and left the app busy; `no_reaction`: nothing visible changed within 2 s; SCRIPTS),
+    operations). Events: `status {text}`, `start`, `step {index, text, ok, seconds, busy?, no_reaction?, method?, note?, expected?, found?,
+
+    change?}` (`busy`: the step was sent and left the app busy; `no_reaction`: nothing visible changed within 2 s; `method`: how a `click` was done; SCRIPTS),
     `done {ok, failed_step, run, outputs}`, and after a failed Test run `repair {chat}` (the failure put into the Script's chat).
     api POST /api/apps/notepad/scripts/new-tab/run @{published = $true; values = @{text = "Hi"}; wait = $false}
 GET /api/apps/APP/scripts/SCRIPT/runs
@@ -2808,7 +2809,7 @@ two WORKED EXAMPLES.
 |---|---|---|
 | `menu` | `value`: `File > Open...` | chooses from the menu bar, without opening it |
 | `context_menu` | `target`; `value`: `New > Folder` | chooses from the target's right-click menu |
-| `click` | `target` | presses a button, opens an item; also where a person would double-click |
+| `click` | `target` | presses a button, opens an item; also where a person would double-click. On a text that offers no action: "A text that can be clicked", below |
 | `set_value` | `target`, `value` | sets the text of a field at once; in a file dialog's `File name:` it types the name and fails when the dialog doesn't keep it |
 | `type` | `target`, `value` | types the text as keystrokes posted to the control: `\n` Enter, `\t` Tab, `{F12}` a named key. For what ignores `set_value`: editors, grid cells. On a whole window: to the control in it that has the keyboard focus; fails when there is none, so better name the control |
 | `keys` | `target`; `value`: `down enter` | single keys: enter, tab, esc, space, backspace, delete, insert, home, end, pageup, pagedown, up, down, left, right, f1 to f24. No Ctrl or Alt |
@@ -2832,6 +2833,10 @@ checks made right after it.
 - **Between two actions** a Script goes on as soon as the app has visibly changed, at the latest after 2 s; then the step passes with
   `no_reaction: true` and a `note`. Any change counts (a clock too), so where two screens share a control only a `wait` for something
   that is on the new one alone makes it sure. A step with its own `expect`, or before a `wait` or `expect`, doesn't wait for a change.
+- **A text that can be clicked** though the tree offers no action on it ("Open ..." on a start page): `click` then posts a click to its own
+  window, and the run says `method: "message:click"`. The app never said that it takes clicks, so the step fails when nothing
+  changes within its `timeout` ("the click was sent ... and nothing changed within 10 s"), unless its own `expect`, or a `wait` or
+  `expect` right after it, decides. It was sent once. On a wrong text, find the right one; on an effect that doesn't show there, add the `expect`.
 - **A long busy action** (a flash of 20 minutes): the step that starts it, then one `wait` with a `timeout` above the
   longest time it can take, on what shows the end: a status or result text with `name_contains`, `{"do": "wait",
   "target": "progressbar", "state": "gone", "timeout": 1800}`, or the Start button `enabled` again. When the app runs the work on its own thread (its window
@@ -3186,7 +3191,8 @@ When one of these applies, tell the user. Don't work around it silently.
   focus, need an unlocked screen and don't work in the background. `click` and `context_menu` need none of that.
 - `click` on a control that offers no action (a text with a click handler) is posted to its own window (`message:click`). It is
   refused when the control has no window of its own (WPF, Electron), stays covered, or is behind a dialog. It may show the app's window
-  or bring it to the front, without the focus. Script steps don't have it yet: `click` fails there on such a control.
+  or bring it to the front, without the focus. In a Script the step fails when nothing changed (SCRIPTS, "A text that can be
+  clicked").
 - `context_menu` works only in apps that react to a window message (Eclipse and Excel do).
 - One session drives one app. For two apps use two sessions (`call ... --session NAME`).
 

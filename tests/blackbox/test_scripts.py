@@ -12,7 +12,7 @@ from pathlib import Path
 
 import pytest
 
-from .box import NOTEPAD_PP
+from .box import NOTEPAD_PP, find
 from .checks import eclipse_new_project, eclipse_project_on_disk, eclipse_state, npp_new_tab_with_text, settled, user_files
 
 SCRIPTS = Path(__file__).resolve().parent / "scripts"
@@ -99,6 +99,29 @@ def test_a_broken_script_fails_at_that_step(box, script, step):
     assert step in report and step in r.result["report"]
     again = box.api.post("/api/report", {"log": str(r.log)})     # the report from the log alone names it too
     assert step in again["report"] and again["log"] == str(r.log)
+
+
+def test_a_script_clicks_a_text_that_only_the_app_knows_is_clickable(box):
+    """The demo's start page: "Open ..." is a Label with a click handler, "Recent projects" one without (AGENT_MANUAL.md,
+    SCRIPTS, "A text that can be clicked"). The witness sees what the first click did; the second one fails its step."""
+    demo = box.demo(options="-StartPage")
+    folder = box.workspace / "apps" / "demo"
+    folder.mkdir(parents=True, exist_ok=True)
+    (folder / "app.json").write_text(json.dumps({
+        "id": "demo", "name": "Demo", "exe": r"C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe",
+        "process": "powershell.exe", "window": demo.window}), encoding="utf-8")
+    for name, target in (("open", "text#openProject"), ("caption", "text#recent")):
+        box.add_script("demo", name, {"title": name, "app": {"window": demo.window, "process": "powershell.exe"},
+                                      "steps": [{"do": "click", "target": target, "timeout": 3}]})
+    with box.witness(pid=demo.pid, name="demo") as w:
+        r = run_test(box, "demo", "open", new_instance=False)
+        assert "::done PASSED" in r.out
+        w.until(lambda x: find(x, id="status")[0]["name"] == "Opened 1", seconds=20)
+        step = next(json.loads(x) for x in r.log.read_text(encoding="utf-8").splitlines() if '"script.step"' in x)
+        assert step["method"] == "message:click", step
+        r = run_test(box, "demo", "caption", ok=1, new_instance=False)
+        assert "nothing changed within 3 s" in r.out and "::done FAILED" in r.out, r.out
+    assert [x["pid"] for x in box.background()] == [demo.pid]
 
 
 def test_a_script_that_passes_but_does_something_else_is_caught(box):

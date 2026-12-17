@@ -213,6 +213,41 @@ def test_a_modal_dialog_opened_by_a_button_or_a_menu_item_is_listed_and_can_be_a
     assert page.expect([{"target": STATUS, "name": "About closed"}])["ok"]
 
 
+def script_on(page, client, *steps):
+    """The step events of a Script with these steps, run through the native UIA client or the .NET bridge."""
+    from uiagent import script
+    from uiagent.explore.backend import PywinautoBackend
+    from uiagent.explore.bridge import BridgeBackend
+    b = (PywinautoBackend if client == "native" else BridgeBackend)(page.pid)
+    try:
+        evs = [e for e in script.run({"title": "t", "steps": list(steps)}, {}, b) if e["type"] == "step"]
+    finally:
+        if client == "bridge":
+            b.close()
+    print(client, *evs, sep="\n")
+    return evs
+
+
+@pytest.mark.parametrize("client", ["native", "bridge"])
+def test_a_script_clicks_the_text_and_fails_on_the_caption(page, client):
+    """Ticket 03: the window minimized first, so it is shown for the click; then the app's answer is checked, or not."""
+    before = user_state(page)[:2]
+    u32.ShowWindow(page.hwnd, 6)                                                    # SW_MINIMIZE
+    evs = script_on(page, client, {"do": "click", "target": OPEN}, {"do": "read", "target": STATUS, "as": "status"},
+                    {"do": "click", "target": OPEN, "expect": [{"target": STATUS, "name": "Opened 2"}]})
+    assert all(e["ok"] for e in evs) and evs[0]["method"] == "message:click" and evs[1]["output"] == {"status": "Opened 1"}
+    u32.ShowWindow(page.hwnd, 6)
+    evs = script_on(page, client, {"do": "click", "target": "text#recent", "timeout": 2})
+    assert not evs[0]["ok"] and "nothing changed within 2 s" in evs[0]["found"] and evs[0]["method"] == "message:click"
+    assert user_state(page)[:2] == before
+
+
+def test_a_minimized_window_shown_for_a_click_on_the_caption_is_no_change(page):
+    u32.ShowWindow(page.hwnd, 6)
+    r = page.act("click", "text#recent")
+    assert r["changes"][-1].startswith("message click sent, nothing changed"), r
+
+
 if __name__ == "__main__":
     from tests.integration.conftest import on_hidden_desktop
     sys.exit(on_hidden_desktop(__file__, DESKTOP))

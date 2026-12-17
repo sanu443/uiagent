@@ -39,7 +39,8 @@ quiz the user on things you can find out by looking at the app.
   Steps: `menu`, `click`/`invoke`, `set_value`, `select`, `check`/`uncheck`, `expand`, `close`, `wait`, `expect`.
   Give it a `postcondition`. After an action that changes the screen, `wait` for something only the new screen has: without
   it the next action comes at the first visible change, or after 2 s, and can land on the old screen. A step marked
-  `no_reaction` in a run is where to add one, unless that action really shows nothing.
+  `no_reaction` in a run is where to add one, unless that action really shows nothing. `click` also works on a text that only
+  the app knows is clickable (`method: message:click`); it fails when nothing changed, unless an `expect` or `wait` follows.
 - **Python Script** (when it must read values back or needs logic):
   `apps/<id>/scripts/<group>/<name>.py`, first line `# uiagent-script: {"title", "group", "status": "draft",
   "params": {...defaults}, "description"}`, every action inside `with W.step("…"):` using `uiwork`. Copy the shape

@@ -22,7 +22,12 @@ Part of the [App Model guide](../app-model.md). Read it to change how a Goal bec
   (`_look_of`: not the focus), and keeps that tree for the next step. Past it, `no_reaction`. Not waited for: an action that can't
   change anything (`model.changes_nothing`), a password field, a busy app. Typed text must have arrived (`_arrived`), except before a
   `menu`, whose command is posted behind it.
-- **Checks:** `tests/unit/test_script_reaction.py`, `test_script_usable.py`, `test_explore_practice.py`, `test_runner_steps.py`, `test_script_wakes.py`; on Eclipse `tests/integration/test_explore_eclipse.py::test_goal_create_java_project_becomes_a_verified_capability`.
+- **A Script's `click`** goes through the Backend's `click` (`Runner.messages`, set by `script.run`; Practice and Surveys use `act`),
+  which posts a message click when no pattern works ([limitations.md](../limitations.md), "Disguised controls") and answers the
+  method (`Runner.method`, in the step event). After `message:click`, with no check following, `_must_react` waits up to the step's whole timeout
+  for a change and fails the step without one. A minimized window is shown for the click, so the tree to compare with is read
+  right after that, before the click is sent (`shown`).
+- **Checks:** `tests/unit/test_script_message_click.py`, `test_script_reaction.py`, `test_script_usable.py`, `test_explore_practice.py`, `test_runner_steps.py`, `test_script_wakes.py`; on Eclipse `tests/integration/test_explore_eclipse.py::test_goal_create_java_project_becomes_a_verified_capability`.
 
 ## Practice: verified Capabilities
 

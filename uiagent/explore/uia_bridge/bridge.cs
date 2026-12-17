@@ -3,10 +3,12 @@
 // Protocol: one JSON command per stdin line, one JSON reply per stdout line.
 //   {"cmd":"tree","pid":123}                 -> {"ok":true,"ms":..,"windows":[node...]}
 //   {"cmd":"act","id":17,"action":"invoke"}  -> {"ok":true,"method":"invoke","pending":false}
+//   {"cmd":"rect","id":17}  -> {"ok":true,"rect":[left,top,right,bottom]}   (null when the element has none)
 // Node ids are valid until the next "tree" call.
 // Build: build.ps1 (csc from .NET Framework 4, C# 5, no install needed). BridgeBackend builds it on first use.
 using System;
 using System.Collections.Generic;
+using System.Runtime.InteropServices;
 using System.Text;
 using System.Threading;
 using System.Windows.Automation;
@@ -28,8 +30,13 @@ class Bridge
         ExpandCollapsePattern.ExpandCollapseStateProperty, SelectionItemPattern.IsSelectedProperty,
     };
 
+    [DllImport("shcore.dll")] static extern int SetProcessDpiAwareness(int awareness);
+    [DllImport("user32.dll")] static extern bool SetProcessDPIAware();
+
     static void Main()
     {
+        try { SetProcessDpiAwareness(2); }                       // per monitor
+        catch (Exception) { SetProcessDPIAware(); }              // Windows before 8.1
         Console.InputEncoding = new UTF8Encoding(false);
         Console.OutputEncoding = new UTF8Encoding(false);
         cr = new CacheRequest();
@@ -49,12 +56,21 @@ class Bridge
                 if (c == "tree") reply = Tree(Convert.ToInt32(cmd["pid"]));
                 else if (c == "act") reply = Act(Convert.ToInt32(cmd["id"]), (string)cmd["action"],
                                                  cmd.ContainsKey("value") ? Convert.ToString(cmd["value"]) : null);
+                else if (c == "rect") reply = Rect(Convert.ToInt32(cmd["id"]));
                 else reply = "{\"ok\":false,\"error\":\"unknown cmd\"}";
             }
             catch (Exception e) { reply = "{\"ok\":false,\"error\":" + Q(e.GetType().Name + ": " + e.Message) + "}"; }
             Console.Out.WriteLine(reply);
             Console.Out.Flush();
         }
+    }
+
+    // Where the element is now, in screen pixels (this process is DPI aware, like the Python side that compares it).
+    static string Rect(int id)
+    {
+        var r = elems[id].Current.BoundingRectangle;
+        if (r.IsEmpty) return "{\"ok\":true,\"rect\":null}";
+        return "{\"ok\":true,\"rect\":[" + (int)r.Left + "," + (int)r.Top + "," + (int)r.Right + "," + (int)r.Bottom + "]}";
     }
 
     static string Tree(int pid)
