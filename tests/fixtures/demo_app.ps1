@@ -6,7 +6,10 @@
 # -Items N: N rows in the list (a big tree).
 # -BusyClick N: a button "Flash" whose click handler blocks the UI thread for N seconds (a flash run synchronously), then
 #   sets the status to "Flashed K" (K = presses so far).
-param([string]$Title = "uiagent demo", [int]$HangAfter = 0, [int]$Items = 0, [int]$BusyClick = 0)
+# -StartPage: like vFlash's start page, a panel with texts that have a click handler (Disguised controls): "Open ..." (the
+#   status says "Opened K") and "About ..." (the modal dialog), and a plain caption "Recent projects"; and a menu bar the
+#   app draws itself (MenuStrip) instead of the native one.
+param([string]$Title = "uiagent demo", [int]$HangAfter = 0, [int]$Items = 0, [int]$BusyClick = 0, [switch]$StartPage)
 
 Add-Type -AssemblyName System.Windows.Forms
 [System.Windows.Forms.Application]::EnableVisualStyles()
@@ -104,6 +107,29 @@ if ($BusyClick -gt 0) {
         $status.Text = "Flashed $($script:flashes)"
     })
     $form.Controls.Add($btnFlash)
+}
+if ($StartPage) {
+    $script:opened = 0
+    $start = New-Object System.Windows.Forms.Panel
+    $start.Name = "startPage"; $start.Left = 12; $start.Top = 350; $start.Width = 480; $start.Height = 60
+    $caption = New-Object System.Windows.Forms.Label
+    $caption.Name = "recent"; $caption.Text = "Recent projects"; $caption.Left = 8; $caption.Top = 6; $caption.AutoSize = $true
+    $open = New-Object System.Windows.Forms.Label
+    $open.Name = "openProject"; $open.Text = "Open ..."; $open.Left = 8; $open.Top = 32; $open.AutoSize = $true
+    $open.Add_Click({ $script:opened++; $status.Text = "Opened $($script:opened)" })
+    $about = New-Object System.Windows.Forms.Label
+    $about.Name = "aboutText"; $about.Text = "About ..."; $about.Left = 120; $about.Top = 32; $about.AutoSize = $true
+    $about.Add_Click($showAbout)
+    $start.Controls.AddRange(@($caption, $open, $about))
+    $form.Controls.Add($start)
+    $form.Height = 480
+    $form.Menu = $null
+    $strip = New-Object System.Windows.Forms.MenuStrip
+    $strip.Name = "drawnMenu"
+    $dFile = New-Object System.Windows.Forms.ToolStripMenuItem "&File"
+    [void]$dFile.DropDownItems.Add("&Open project", $null, { $status.Text = "Opened from the menu bar" })
+    [void]$strip.Items.Add($dFile)
+    $form.Controls.Add($strip); $form.MainMenuStrip = $strip
 }
 if ($HangAfter -gt 0) {
     $hang = New-Object System.Windows.Forms.Timer

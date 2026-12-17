@@ -1902,6 +1902,8 @@ call ui_act --action ACTION [--target TARGET] [--value TEXT] [--expect JSON] [--
   toggle, expand, collapse, menu, context_menu, close (windows and dialogs only), focus, scroll_into_view, set_range.
   `--no-changes` (MCP: `"changes": false`): no change report and no `opened`, so the app is not read again after the action;
   on a ref from the last snapshot only that control is read. For steps whose result you don't need to see on a big app.
+  A text that reads like a command ("Open ...", "New ...") may be clickable although the tree calls it plain text: try `click` on
+  it and check what changed. The method `message:click` means the click was posted to the control's window, without the mouse.
   uiagent.exe call ui_act --action menu --value "File > New"
   uiagent.exe call ui_act --action click --target e12 --no-changes
 call ui_menu [--path PATH] [--window TITLE]
@@ -3157,6 +3159,9 @@ When one of these applies, tell the user. Don't work around it silently.
   instead of `set_value` there.
 - `double_click`, `right_click` and whatever needs the policies `keyboard` or `mouse` use the real mouse and keyboard, take the
   focus, need an unlocked screen and don't work in the background. `click` and `context_menu` need none of that.
+- `click` on a control that offers no action (a text with a click handler) is posted to its own window (`message:click`). It is
+  refused when the control has no window of its own (WPF, Electron), stays covered, or is behind a dialog. It may show the app's window
+  or bring it to the front, without the focus. Script steps don't have it yet: `click` fails there on such a control.
 - `context_menu` works only in apps that react to a window message (Eclipse and Excel do).
 - One session drives one app. For two apps use two sessions (`call ... --session NAME`).
 

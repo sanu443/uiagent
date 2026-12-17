@@ -44,4 +44,5 @@ each; the decisions behind them are in [docs/adr/](docs/adr/).
 | **Witness** | A second, read-only uiagent process (`uiagent tree --watch`) that records what an app shows while another process runs a Script on it. A test judges the run by it. |
 | **Background run** | A run in which the app is on a hidden desktop, so its windows never appear on the user's screen. _Avoid_: headless run. |
 | **Input policy** | What an action may use: `no-input` (accessibility patterns and window messages only, the default), `keyboard` or `mouse`. `headless`, the old name of `no-input`, is still read everywhere and never shown. |
+| **Disguised control** | A control the app reacts to as clickable while its accessibility entry says it isn't (a text or pane with no action). _Avoid_: hidden control, which means one missing from the tree entirely. |
 | **Black-box suite** | The tests that get only the built exe and its manual, and judge it by what the app shows and the files it leaves. Planned, not built. |
