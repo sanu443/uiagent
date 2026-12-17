@@ -366,6 +366,51 @@ class Session:
         }
 
     # ------------------------------------------------------------------- acting
+    def _wait_enabled(self, node: Node, find, target: str, end: float) -> Node:
+        """`node`, found again with `find` until it is enabled; ActionError when it still isn't at `end`."""
+        since = time.time()
+        while not node.enabled:
+            if time.time() >= end:
+                raise A.ActionError(A.still_disabled(node.line(), time.time() - since))
+            self._sleep_while_disabled(node.hwnd, min(0.25, max(0.02, end - time.time())))
+            node = find(target, timeout=max(0.0, end - time.time()))
+        return node
+
+    @staticmethod
+    def _sleep_while_disabled(hwnd: int, seconds: float) -> None:
+        """Sleep, but wake as soon as Windows enables the control's own window: the next read then tells."""
+        until = time.time() + seconds
+        if not hwnd or S.window_enabled(hwnd):          # no window of its own, or disabled in another way
+            time.sleep(seconds)
+            return
+        while time.time() < until and not S.window_enabled(hwnd):
+            time.sleep(0.02)
+
+    def _invoke_when_enabled(self, hwnd: int, path, end: float, before: Optional[Node], changes: bool) -> tuple:
+        """Fire a native menu item that is disabled now as soon as it is enabled: (the item, the tree right before it, for
+        the change report). MenuDisabled when it still isn't at `end`. The menu is asked, not the app's tree."""
+        since = time.time()
+        while True:
+            item = nativemenu.resolve(hwnd, path)
+            if item.enabled:
+                if changes:
+                    before = self.snap()
+                try:
+                    return nativemenu.invoke(hwnd, path), before
+                except nativemenu.MenuDisabled:         # disabled again meanwhile
+                    pass
+            if time.time() >= end:
+                raise nativemenu.MenuDisabled(A.still_disabled(f"menu item {item.text!r}", time.time() - since))
+            time.sleep(0.1)
+            while True:                                 # an app that doesn't answer would hold up the next question
+                try:
+                    S.check_answering(self.pid)
+                    break
+                except NotAnswering:
+                    if time.time() >= end:
+                        raise
+                    time.sleep(0.25)
+
     def _menu_window(self, node: Optional[Node], window: Optional[str]) -> int:
         """hwnd of the top-level window whose native menu bar should be used."""
         tree = self.last or self.snap()
@@ -417,12 +462,13 @@ class Session:
         menu_hwnd = None
         node = None
         if target:
-            node = self.resolve(target, timeout=timeout) if changes else self._locate(target, timeout)
+            find = self.resolve if changes else self._locate
+            node = find(target, timeout=timeout)
+            if action not in ("focus", "close"):
+                node = self._wait_enabled(node, find, target, t_start + timeout)
             before = self.last
             sel = stable_selector(self._in_last(node), before)
             line = node.line()
-            if not node.enabled and action not in ("focus", "close"):
-                raise A.ActionError(f"{line} is disabled")
         else:
             before = self.snap() if changes else None
             sel, line = None, None
@@ -430,7 +476,10 @@ class Session:
 
         if action == "menu":
             hwnd = menu_hwnd = self._menu_window(node, window)
-            item = nativemenu.invoke(hwnd, value)
+            try:
+                item = nativemenu.invoke(hwnd, value)
+            except nativemenu.MenuDisabled:
+                item, before = self._invoke_when_enabled(hwnd, value, t_start + timeout, before, changes)
             method = "native_menu:wm_command"
             line = line or f"menu {value!r}"
             extra["menu_item"] = item.line()

@@ -137,9 +137,22 @@ known cost or gap; **risk** = may misbehave, not proven either way. Evidence for
     (pywinauto is the only dependency allowed), running the app in a VM (IT policy).
 - **Controls missing from the tree entirely** are an open point: uiagent can't find them. Walking the keyboard focus or
   comparing with OCR were not tried.
-- **A WinForms modal dialog opened by Invoke can't be read on the hidden desktop** (seen 2026-12-17 on the demo app's
-  "About..." button, cause unknown): the Invoke call doesn't return while the dialog is open, and every read of the app then fails
-  after 2 s with the COMError -2146233083 (UIA's timeout). The same dialog opened by a posted click reads normally.
+- **UIA's Invoke holds up UI Automation while a WinForms dialog is open** (measured 2026-12-17 on the demo app, hidden
+  desktop). WinForms' Invoke (a button, an item of a `MenuStrip`) returns only when the click's handler has ended. While it
+  runs, UIA gives no new answer about that process: every read failed after the connection timeout (2 s; 22 s with the
+  timeout at 20) with the COMError -2146233083, for each of its windows, also one of another thread. A second process needed
+  53 s for one read, after the first one's call had already been given up. All came back when the dialog closed. The legacy
+  default action does the same; the same press posted as a message doesn't. So the app's side is what is held, not
+  uiagent's client, and nothing in it is particular to a hidden desktop: expect the same on the user's desktop (not tested
+  there).
+  - So `actions.click` presses WinForms buttons with a posted `BM_CLICK`, and an item of an open `MenuStrip` menu with a posted
+    click in its drop-down window (`clickmsg.press`; methods `bm_click`, `message:menu_item`), for `ui_act` and Script
+    steps. The demo's "About..." by `ui_act`: 6.5 s without the dialog before, 0.6-0.9 s with the dialog listed after.
+  - Still by Invoke, so a dialog they open is still not readable until closed: WinForms toolbar buttons (they have no
+    window of their own), buttons a component library draws itself, and everything through the .NET bridge.
+- **A disabled control or menu item is waited for** by `ui_act`, within its `timeout` (5 s unless given), so a call on one that never
+  becomes enabled fails after that time, not at once ("was found but is still disabled after N s"). A missing native menu item still
+  fails at once. A disabled item of a right-click menu does too.
 - **A write can be lost while the app swaps a control** (Notepad, 2026-12-16: for about 0.5 s after a new tab the
   tree still shows the old tab's editor). After a Script's `set_value` with a non-empty value, the Runner reads the
   control back once (one more read of the app per such step; not for a file dialog's name, already read back) and, while it is empty, finds it again and writes

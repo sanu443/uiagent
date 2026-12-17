@@ -9,9 +9,9 @@ On a hidden desktop nothing is ever in the foreground and the cursor is not its 
 and its own focus are proven.
 """
 import ctypes
-import os
 import subprocess
 import sys
+import time
 import uuid
 from pathlib import Path
 
@@ -32,10 +32,10 @@ u32 = ctypes.WinDLL("user32")
 u32.GetForegroundWindow.restype = ctypes.c_void_p
 
 
-def start(title):
-    """A demo app with a start page, attached in a new Session (`hwnd`: its window)."""
+def start(title, *options):
+    """A demo app (by default with a start page), attached in a new Session (`hwnd`: its window)."""
     proc = subprocess.Popen(["powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(DEMO),
-                             "-Title", title, "-StartPage"])
+                             "-Title", title, *(options or ("-StartPage",))])
     s = Session(learn=False)
     s.proc = proc
     try:
@@ -179,9 +179,21 @@ def test_an_item_of_a_menu_bar_the_app_draws_itself(page):
     assert user_state(page)[:2] == (cursor, foreground)
 
 
+@pytest.mark.parametrize("where", ["button#aboutButton", 'menuitem "About..."'])
+def test_a_modal_dialog_opened_by_a_button_or_a_menu_item_is_listed_and_can_be_answered(page, where):
+    """With UIA's Invoke the app can't be read until the dialog is closed (uiagent/clickmsg.py, `press`)."""
+    if "menuitem" in where:
+        page.act("click", 'menubar#drawnMenu > menuitem "File"')
+    t = time.perf_counter()
+    r = page.act("click", where)
+    seconds = time.perf_counter() - t
+    print(round(seconds, 2), r)
+    assert 'button "OK"' in r["opened"]["About demo"] and "busy" not in r
+    assert seconds < 3
+    assert page.act("click", 'window "About demo" >> button "OK"')["method"] == "bm_click"
+    assert page.expect([{"target": STATUS, "name": "About closed"}])["ok"]
+
+
 if __name__ == "__main__":
-    from uiagent import background as B
-    if B.name() != DESKTOP or not B.hidden():
-        os.environ["UIAGENT_DESKTOP"] = DESKTOP
-        sys.exit(B.run(["run-py", __file__, *sys.argv[1:]], desktop=DESKTOP))
-    sys.exit(pytest.main([__file__, "-q", "-p", "no:cacheprovider", *sys.argv[1:]]))
+    from tests.integration.conftest import on_hidden_desktop
+    sys.exit(on_hidden_desktop(__file__, DESKTOP))

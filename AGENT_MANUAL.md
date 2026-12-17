@@ -1902,6 +1902,8 @@ call ui_act --action ACTION [--target TARGET] [--value TEXT] [--expect JSON] [--
   toggle, expand, collapse, menu, context_menu, close (windows and dialogs only), focus, scroll_into_view, set_range.
   `--no-changes` (MCP: `"changes": false`): no change report and no `opened`, so the app is not read again after the action;
   on a ref from the last snapshot only that control is read. For steps whose result you don't need to see on a big app.
+  A disabled control or native menu item is waited for, up to `--timeout` (5 s): no `ui_wait` is needed before it. Then the error says
+  "still disabled" and nothing was sent. A menu item that doesn't exist fails at once with the items there are.
   A text that reads like a command ("Open ...", "New ...") may be clickable although the tree calls it plain text: try `click` on
   it and check what changed. The method `message:click` means the click was posted to the control's window, without the mouse.
   uiagent.exe call ui_act --action menu --value "File > New"

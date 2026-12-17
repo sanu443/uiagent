@@ -49,4 +49,4 @@ doesn't list (decision 3).
 
 For tickets 01 and 05: a reaction is `seen = runner.windows()` before the action, `runner.changed(seen, seconds)` after it (cancel
 ends it); a wait with another condition is `runner.until(selector, holds, timeout)`. `fakeapp.LateApp.later(seconds, fn)` is the fake app
-that reacts late. The WinForms demo has no such option yet.
+that reacts late. On the WinForms demo it is ticket 02's `-Late N`.

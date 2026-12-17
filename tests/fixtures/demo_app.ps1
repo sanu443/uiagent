@@ -8,8 +8,13 @@
 #   sets the status to "Flashed K" (K = presses so far).
 # -StartPage: like vFlash's start page, a panel with texts that have a click handler (Disguised controls): "Open ..." (the
 #   status says "Opened K") and "About ..." (the modal dialog), and a plain caption "Recent projects"; and a menu bar the
-#   app draws itself (MenuStrip) instead of the native one.
-param([string]$Title = "uiagent demo", [int]$HangAfter = 0, [int]$Items = 0, [int]$BusyClick = 0, [switch]$StartPage)
+#   app draws itself (MenuStrip) instead of the native one, with an item "About..." that opens the modal dialog.
+# -Late N: controls that react N seconds (a fraction is fine) after the press, the app staying responsive: "Load" enables
+#   the button "Go" and the menu item Tools > Run, both disabled until then (status "Went K" / "Ran K"); "Late dialog"
+#   opens the About dialog; "Next" turns the wizard's page: label "Page 1" to "Page 2", with the same field "Answer" on both, and
+#   the page being left takes what its field holds at that moment ("page 1 got X" in the list, "default" for the next).
+param([string]$Title = "uiagent demo", [int]$HangAfter = 0, [int]$Items = 0, [int]$BusyClick = 0, [switch]$StartPage,
+      [double]$Late = 0)
 
 Add-Type -AssemblyName System.Windows.Forms
 [System.Windows.Forms.Application]::EnableVisualStyles()
@@ -128,8 +133,44 @@ if ($StartPage) {
     $strip.Name = "drawnMenu"
     $dFile = New-Object System.Windows.Forms.ToolStripMenuItem "&File"
     [void]$dFile.DropDownItems.Add("&Open project", $null, { $status.Text = "Opened from the menu bar" })
+    [void]$dFile.DropDownItems.Add("&About...", $null, $showAbout)
     [void]$strip.Items.Add($dFile)
     $form.Controls.Add($strip); $form.MainMenuStrip = $strip
+}
+if ($Late -gt 0) {
+    $script:went = 0; $script:ran = 0; $script:page = 1
+    function Start-Later([scriptblock]$Do) {
+        $t = New-Object System.Windows.Forms.Timer
+        $t.Interval = [int]($Late * 1000); $t.Tag = $Do
+        $t.Add_Tick({ param($sender) $sender.Stop(); & $sender.Tag })
+        $t.Start()
+    }
+    function New-LateButton([string]$Name, [string]$Text, [int]$Left, [int]$Width) {
+        $b = New-Object System.Windows.Forms.Button
+        $b.Name = $Name; $b.Text = $Text; $b.Left = $Left; $b.Top = 420; $b.Width = $Width
+        $form.Controls.Add($b); $b
+    }
+    $form.Height = 540
+    $btnLoad = New-LateButton "load" "Load" 12 60
+    $btnGo = New-LateButton "go" "Go" 80 60
+    $btnLate = New-LateButton "lateDialog" "Late dialog" 148 90
+    $btnNext = New-LateButton "next" "Next" 430 60
+    $btnGo.Enabled = $false
+    $btnGo.Add_Click({ $script:went++; $status.Text = "Went $($script:went)" })
+    $mTools = $menu.MenuItems.Add("&Tools")
+    $mRun = $mTools.MenuItems.Add("&Run", { $script:ran++; $status.Text = "Ran $($script:ran)" }); $mRun.Enabled = $false
+    $btnLoad.Add_Click({ Start-Later { $btnGo.Enabled = $true; $mRun.Enabled = $true } })
+    $btnLate.Add_Click({ Start-Later $showAbout })
+    $lblPage = New-Object System.Windows.Forms.Label
+    $lblPage.Name = "page"; $lblPage.Text = "Page 1"; $lblPage.Left = 250; $lblPage.Top = 424; $lblPage.Width = 50
+    $txtAnswer = New-Object System.Windows.Forms.TextBox
+    $txtAnswer.Name = "answer"; $txtAnswer.AccessibleName = "Answer"; $txtAnswer.Text = "default"
+    $txtAnswer.Left = 304; $txtAnswer.Top = 420; $txtAnswer.Width = 118
+    $form.Controls.AddRange(@($lblPage, $txtAnswer))
+    $btnNext.Add_Click({ Start-Later {
+        [void]$lst.Items.Add("page $($script:page) got $($txtAnswer.Text)")
+        $script:page++; $lblPage.Text = "Page $($script:page)"; $txtAnswer.Text = "default"
+    } })
 }
 if ($HangAfter -gt 0) {
     $hang = New-Object System.Windows.Forms.Timer

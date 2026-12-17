@@ -29,6 +29,10 @@ class MenuError(LookupError):
     pass
 
 
+class MenuDisabled(MenuError):
+    """The item is there but disabled now: it may be enabled later, unlike one that is missing."""
+
+
 @dataclass
 class Item:
     text: str            # display text: mnemonic '&' removed, accelerator split off
@@ -156,7 +160,7 @@ def invoke(hwnd: int, path) -> Item:
     if item.has_submenu:
         raise MenuError(f"{item.text!r} is a submenu; pick one of: {[c.text for c in item.children]}")
     if not item.enabled:
-        raise MenuError(f"{item.text!r} is disabled")
+        raise MenuDisabled(f"{item.text!r} is disabled")
     if not user32.PostMessageW(hwnd, WM_COMMAND, item.id & 0xFFFF, 0):
         raise MenuError("PostMessage(WM_COMMAND) failed")
     return item

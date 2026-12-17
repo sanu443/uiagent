@@ -37,11 +37,15 @@ redirected stdin under code page 65001.
    closest candidates with their selectors, so the model can fix the call itself.
    With `changes=false` (`Session._locate`) a ref from the last whole read whose element has a runtime id of its own
    is read alone with its subtree (`Session._ref_alone`, `snapshot.refresh`); anything else is resolved as above.
-2. **Guard**: a disabled element is refused, except for `focus`/`close`.
+2. **Wait until usable**: a disabled element is found again until it is enabled or the timeout runs out (`Session._wait_enabled`;
+   a control with its own window is read again as soon as Windows enables that), then refused with how long it was waited
+   for. `focus` and `close` don't wait. A disabled native menu item is waited for the same way
+   (`Session._invoke_when_enabled`); a missing one fails at once.
 3. **Perform**: `menu` goes through `nativemenu.invoke` (posted `WM_COMMAND`). A click on a menu-bar
    item, when the policy is `no-input`, lists the item's children instead of opening the menu. Every
    other action goes through `actions.*`: pattern first, then keyboard/mouse only if the policy allows.
-   A `click` that no pattern can do is posted to the control's own window before the mouse is considered
+   WinForms buttons and menu items are pressed by message instead of Invoke, which would hold up every read while a
+   dialog is open (`clickmsg.press`; [limitations.md](limitations.md)). A `click` that no pattern can do is posted to the control's own window before the mouse is considered
    (`clickmsg.click`, `message:click`; limits: [limitations.md](limitations.md), "Disguised controls").
 4. **Settle** (0.3 s), then snapshot again (not with `changes=false`, which also skips steps 5 and 6). The action already ran, so a read UIA fails for a moment while a
    window opens or closes (COMError, e.g. Office's Backstage) is retried for up to 3 s (`AFTER_READ_SECONDS`), then
@@ -56,7 +60,7 @@ redirected stdin under code page 65001.
    their elements (`Session._refs_alone`); a ref that no longer answers, or a selector, reads the whole app.
 8. **Record**: if a recipe recording is running, the successful step is appended with its stable selector.
 
-The reply names the `method` used (`invoke`, `value`, `native_menu:wm_command`, `input:keyboard` …).
+The reply names the `method` used (`invoke`, `bm_click`, `value`, `native_menu:wm_command`, `input:keyboard` …).
 When physical input was used, it adds a `note`.
 
 ## The two loops the model is told to use (`INSTRUCTIONS` in `mcp_server.py`)
