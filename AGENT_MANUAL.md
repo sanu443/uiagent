@@ -371,10 +371,11 @@ Every release has fixed download URLs. The release `test-latest` always holds th
 |---|---|
 | The exe (every command and the MCP server, one file, about 16 MB) | `https://github.com/sanu443/uiagent/releases/download/test-latest/uiagent.exe` |
 | This manual | `https://github.com/sanu443/uiagent/releases/download/test-latest/AGENT_MANUAL.md` |
+| The release tests (PowerShell only; RELEASE TESTS) | `https://github.com/sanu443/uiagent/releases/download/test-latest/uiagent-tests.zip` |
 | SHA-256 of every file of the release | `https://github.com/sanu443/uiagent/releases/download/test-latest/SHA256SUMS.txt` |
 | The Studio exe (`uiagent-studio.exe`, about 16 MB): not for an agent | `https://github.com/sanu443/uiagent/releases/download/test-latest/uiagent-studio.exe` |
 
-**On the work PC download only `uiagent.exe`, this manual and the release tests** (`uiagent-tests.zip`, when the release has it), never the Studio exe. `uiagent-studio.exe` is the
+**On the work PC download only `uiagent.exe`, this manual and the release tests** (`uiagent-tests.zip`), never the Studio exe. `uiagent-studio.exe` is the
 same build as a window program with no console: a person double-clicks it to open Studio. It shares the data and the engine with
 `uiagent.exe` (what one makes, the other sees), and its `--version` is the same line with `studio exe`. Everything in this manual is
 done with `uiagent.exe`.

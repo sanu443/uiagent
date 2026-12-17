@@ -8,7 +8,7 @@ a failure gets back. Replaces the earlier loop in which the work PC cloned the r
 
 ```
 home: Claude Code fixes code + AGENT_MANUAL.md, commits, pushes
-      .\publish-release.ps1  ──► GitHub release `test-latest` (uiagent.exe, uiagent-studio.exe, AGENT_MANUAL.md, SHA256SUMS.txt)
+      .\publish-release.ps1  ──► GitHub release `test-latest` (uiagent.exe, uiagent-studio.exe, AGENT_MANUAL.md, uiagent-tests.zip, SHA256SUMS.txt)
 work: Copilot: curl.exe the two files ──► uiagent.exe --version ──► reads the manual ──► runs the test
       ──► "PASSED, commit <hash>" or a failure report (names-only: only project names hidden)
 home ◄── the person reads it and pastes it into Claude Code with the fix prompt
@@ -61,7 +61,7 @@ remotely, so it builds and publishes itself; no CI is involved.
 | `uiagent.exe` | The headless exe: commands, MCP server, `test`. What the work PC downloads and runs | about 16 MB | `build-exe.ps1` (PyInstaller one-file): uiagent, Studio, pywinauto, the UIA bridge, and `workspace/apps` (so `uiagent.exe test <app>/<script>` finds the Scripts of that commit). The commit is baked in (`uiagent/_buildinfo.py`, generated and deleted by the build, never committed; `frozen.build_info`), and `--version` prints it |
 | `uiagent-studio.exe` | Studio as a window, for a person at home; not downloaded by the work PC | about 16 MB | `build-exe.ps1`, the same run and content as `uiagent.exe` ([The two exes](#the-two-exes)) |
 | `AGENT_MANUAL.md` | The only documentation the work PC's agent has | about 0.1 MB | hand-written, committed at the repo root; changes in the same commit as the behavior it describes. Its reader has only this file and the exe, so it never points into the repo, and it names no app that only the work PC has (`tests/unit/test_manual.py`) |
-| `uiagent-tests.zip` | The release tests: a PowerShell runner and its guide for the agent; the work PC runs it on the downloaded exe and sends back its report ([release-tests.md](release-tests.md)) | under 0.1 MB | `build-release-tests.ps1`; published by the release script (ticket 11 of exe-blackbox-tests) |
+| `uiagent-tests.zip` | The release tests: a PowerShell runner and its guide for the agent; the work PC runs it on the downloaded exe and sends back its report ([release-tests.md](release-tests.md)) | under 0.1 MB | `build-release-tests.ps1`, called by `publish-release.ps1` (step 4) |
 | `SHA256SUMS.txt` | SHA-256 of every other asset, to check a download | under 1 KB | `publish-release.ps1` |
 
 Copilot CLI is not an asset: the release stays the same size, and `uiagent.exe provider install copilot` puts GitHub's pinned
@@ -79,8 +79,9 @@ version: [copilot-cli.md](copilot-cli.md). Why it is not embedded: [research/cop
 2. `py -3 -m pytest tests/unit` (without the stdio handshake test, which needs visible windows).
 3. `build-exe.ps1`, then `dist\uiagent.exe --version` must show HEAD's short hash, and `dist\uiagent-studio.exe --version` the same
    line with `studio exe`.
-4. Stages both exes, the manual and their checksums in `.release\` (ignored by git). The release tests (`uiagent-tests.zip`) join the
-   assets here, at the marked place in the script (exe-blackbox-tests tickets 11 and 12). `-StageOnly` stops after this step, lists the
+4. Stages both exes, the manual, the release tests (`uiagent-tests.zip`, from `build-release-tests.ps1`) and their checksums in
+   `.release\` (ignored by git). Running the staged zip before publishing is not automated yet (exe-blackbox-tests ticket 11): run it
+   by hand as [release-tests.md](release-tests.md#checks) says. `-StageOnly` stops after this step, lists the
    staged files with their sizes and publishes nothing; it implies `-AllowUnpushed`.
 5. `gh release delete test-latest --cleanup-tag`, `gh release create test-latest --target <sha> --prerelease`.
 6. Downloads both exes back through the public URLs and compares hashes.

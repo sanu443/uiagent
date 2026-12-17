@@ -14,7 +14,7 @@ PowerShell 5.1 or PowerShell 7, and shares no code with it.
 |---|---|
 | `release-tests/run-tests.ps1` | The runner: options, app discovery, isolation, the tests, the witness checks, cleanup, the report. Its header comment has the command line |
 | `release-tests/GUIDE.md` | What the agent that runs it reads: the one command (and a script-block form for PCs that refuse script files), options, time, exit codes, what to send back, what never to do. Shipped in the zip |
-| `build-release-tests.ps1` | Packs both into `uiagent-tests.zip` (one folder `uiagent-tests\`); default `dist\uiagent-tests.zip`, `-Out` for another place. The release script calls it (ticket 11) |
+| `build-release-tests.ps1` | Packs both into `uiagent-tests.zip` (one folder `uiagent-tests\`); default `dist\uiagent-tests.zip`, `-Out` for another place. `publish-release.ps1` calls it and publishes the zip |
 | `tests/unit/test_release_tests.py` | The zip's contents; both PowerShells parse the script (ASCII only); exit 2 without an exe; on a fake exe built with `csc.exe`: no testable app fails, a missing app is skipped, a wrong `-Commit` fails, the report has no user name or home path |
 
 ## A run, in order (`run-tests.ps1`)

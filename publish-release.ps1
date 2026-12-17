@@ -1,5 +1,5 @@
 # Builds uiagent.exe and uiagent-studio.exe from the pushed commit and puts them on GitHub as the rolling release
-# `test-latest`, with AGENT_MANUAL.md and SHA256SUMS.txt. The work PC downloads uiagent.exe and the manual by fixed URLs
+# `test-latest`, with AGENT_MANUAL.md, the release tests uiagent-tests.zip and SHA256SUMS.txt. The work PC downloads uiagent.exe and the manual by fixed URLs
 # (AGENT_MANUAL.md, GET IT), never the Studio exe:
 #   https://github.com/sanu443/uiagent/releases/download/test-latest/uiagent.exe
 # Run at home after `git push`. Usage: .\publish-release.ps1 [-Tag test-latest] [-SkipTests] [-AllowUnpushed] [-StageOnly]
@@ -41,13 +41,15 @@ if ($studioVersion -ne ($version -replace '\(exe, built ', '(studio exe, built '
 & $exe report --help | Out-Null
 if ($LASTEXITCODE) { throw "uiagent.exe report --help failed" }
 
-# 4. Stage the assets: both exes, the manual, checksums of all of them.
+# 4. Stage the assets: both exes, the manual, the release tests, checksums of all of them.
 $stage = Join-Path $PSScriptRoot ".release"
 Remove-Item $stage -Recurse -Force -ErrorAction SilentlyContinue
 New-Item -ItemType Directory $stage | Out-Null
 $assets = @($exe, $studio, (Join-Path $PSScriptRoot "AGENT_MANUAL.md"))
-# Ticket 11 (exe-blackbox-tests): the release tests, uiagent-tests.zip (built by ticket 12's script), join $assets here,
-# and the suite runs on the staged files before step 5.
+# The release tests (docs/release-tests.md): PowerShell only, so a PC with just the exe, the manual and its apps runs them.
+$testsZip = (& "$PSScriptRoot\build-release-tests.ps1" -Out (Join-Path $PSScriptRoot "dist\uiagent-tests.zip")) | Select-Object -Last 1
+if (-not (Test-Path -LiteralPath $testsZip)) { throw "build-release-tests.ps1 made no zip" }
+$assets += $testsZip
 Copy-Item $assets $stage
 $sums = Get-ChildItem $stage -File | ForEach-Object { "$((Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower())  $($_.Name)" }
 $sums | Set-Content -Encoding ascii (Join-Path $stage "SHA256SUMS.txt")
