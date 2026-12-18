@@ -1,0 +1,161 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lesson 2 · How uiagent acts without mouse or keyboard</title>
+<link rel="stylesheet" href="../assets/course.css">
+</head>
+<body>
+<main>
+
+<nav class="crumbs">uiagent course · Lesson 2 ·
+  <a href="../README.md">course index</a> ·
+  <a href="../presentation.html">presentation</a> ·
+  <a href="../reference/cheatsheet.html">cheat sheet</a> ·
+  back: <a href="0001-how-uiagent-sees-a-window.html">Lesson 1</a> ·
+  next: <a href="0003-notepad-plus-plus-walkthrough.html">Lesson 3</a></nav>
+
+<p class="kicker">Lesson 2 of 4</p>
+<h1>How uiagent acts without mouse or keyboard</h1>
+<p class="lede">By the end of this page you can name the three channels into an app, say which one each action
+uses, and predict the <code>method</code> uiagent will report. That one word in every reply tells you <em>how</em>
+the app was touched.</p>
+
+<!-- ============================================================ -->
+<h2>1 · Three channels, one policy</h2>
+
+<table class="data">
+<tr><th>Channel</th><th>What travels</th><th>Allowed under policy</th></tr>
+<tr><td><b>UI Automation patterns</b></td><td>Invoke, SetValue, Toggle, Expand, Select called on the element (COM)</td><td><code>no-input</code> (default)</td></tr>
+<tr><td><b>Window messages</b></td><td><code>WM_COMMAND</code>, <code>WM_CHAR</code>, <code>BM_CLICK</code>, posted to a window handle with <code>user32.PostMessage</code></td><td><code>no-input</code> (default)</td></tr>
+<tr class="hi"><td><b>Physical input</b></td><td>real keystrokes and mouse clicks (pywinauto / SendInput), after bringing the window to the front</td><td><code>keyboard</code> or <code>mouse</code> only</td></tr>
+</table>
+
+<p>The first two never move your mouse, never steal focus and work on a hidden desktop. That is why uiagent can
+run Notepad++ on an invisible desktop while you keep working. A PC can forbid the third channel entirely:
+<code>UIAGENT_MAX_POLICY=no-input</code> (<code>actions.check_cap</code>).</p>
+
+<!-- ============================================================ -->
+<h2>2 · Click: a ladder, not a call</h2>
+
+<p>"Click" sounds like one thing. In UIA it isn't: a control advertises which patterns it supports, and toolkits
+implement them unevenly. So <code>actions.click</code> climbs down a ladder and stops at the first rung that works:</p>
+
+<figure class="diagram"><img src="../diagrams/03-click-ladder.svg" alt="The click fallback ladder">
+<figcaption>Blue = UIA, green = window message, red = physical input. Source: <code>uiagent/actions.py</code> <code>click()</code>.</figcaption></figure>
+
+<p>The real code is short. Each attempt runs in its own thread with a 1.5 s cap, because some providers only
+return from <code>Invoke</code> after the modal dialog it opened is closed:</p>
+
+<pre class="code">attempts = []
+if "invoke" in p: attempts.append(("invoke", w.invoke))
+if "toggle" in p: attempts.append(("toggle", lambda: w.iface_toggle.Toggle()))
+if "select" in p and n.role in ("listitem", "treeitem", "tabitem", "radio", "dataitem"):
+    attempts.append(("select", lambda: w.iface_selection_item.Select()))
+...
+for name, fn in attempts:
+    done, err = _call_with_timeout(fn, timeout)   # MTA worker thread
+    if not done:   return name + BUSY             # still blocked: report, don't hang
+    if err is None: return name                   # this becomes "method" in the reply</pre>
+
+<!-- ============================================================ -->
+<h2>3 · Menus: the trick that makes Eclipse and Notepad++ work</h2>
+
+<p>A classic Win32 menu bar is a kernel object (an <b>HMENU</b>). <code>uiagent/nativemenu.py</code> reads it from
+outside through pywinauto's <code>Menu</code> wrapper (item text, id, enabled, checked, submenus), then fires an
+item by <b>posting</b> <code>WM_COMMAND</code> with that item's id. Microsoft documents <code>WM_COMMAND</code> as
+<a href="https://learn.microsoft.com/en-us/windows/win32/menurc/wm-command">"sent when the user invokes a command item
+from a menu"</a>; it is what the window would get from a person's click.</p>
+
+<ul>
+  <li>Nothing is drawn, nothing is focused: the menu never opens on screen.</li>
+  <li><em>Posted</em>, not sent: if the command opens a modal dialog (Save?), uiagent isn't stuck waiting for it.</li>
+  <li>Why not UIA? Eclipse's menu bar ignores <code>Expand</code> and blocks on <code>Invoke</code>
+    (ASSUMPTIONS.md A2). The native route works on Win32, MFC, WinForms <code>MainMenu</code> and SWT; ribbons and
+    owner-drawn menus still go through UIA.</li>
+</ul>
+
+<!-- ============================================================ -->
+<h2>4 · Typing: characters as messages</h2>
+
+<p><code>set_value</code> first tries the UIA <code>ValuePattern</code>. But some controls lie: Excel's cells accept
+<code>SetValue</code> and ignore it; the Save As file-name box keeps its old name. Notepad++'s editor (Scintilla)
+has no Value pattern at all. For these uiagent's <code>type</code> action posts the text as
+<a href="https://learn.microsoft.com/en-us/windows/win32/inputdev/wm-char"><code>WM_CHAR</code></a> messages,
+one per character, to the control's own window (<code>uiagent/keymsg.py</code>), with Enter and Tab as
+<code>WM_KEYDOWN</code>. Limits: no chords (Ctrl+S needs a real modifier key held down, so it needs policy
+<code>keyboard</code>), and posted messages are fire-and-forget, so <b>check the result</b> with
+<code>expect</code> or <code>ui_read</code>.</p>
+
+<!-- ============================================================ -->
+<h2>5 · After every action: watch, diff, report</h2>
+
+<p>An action is not done when the call returns. <code>Session.act</code> then <b>watches</b>: it looks at Windows'
+list of the app's windows every 20 ms (0.1 ms each, asks the app nothing) and reads the UIA tree every 0.25 s,
+until something visibly changed or 2 s passed. Then it diffs the trees before and after and replies with
+<code>+</code> appeared, <code>−</code> gone, <code>~</code> changed, plus the controls of any window that opened.</p>
+
+<figure class="diagram"><img src="../diagrams/02-one-action.svg" alt="The 8 steps of one ui_act">
+<figcaption>The 8 steps of <code>Session.act</code>, as described in <code>uiagent/docs/workflow.md</code>.</figcaption></figure>
+
+<!-- ============================================================ -->
+<h2>6 · Check yourself: predict the method</h2>
+
+<div class="quiz">
+  <div class="q" data-answer="2">
+    <p>1. <code>ui_act menu "File &gt; New"</code> on Notepad++. Which method does the reply name?</p>
+    <div class="opts">
+      <button class="opt">invoke, on the menu item element</button>
+      <button class="opt">native_menu:wm_command, posted to it</button>
+      <button class="opt">input:keyboard, by pressing Ctrl+N</button>
+    </div>
+    <div class="why">The menu action reads the HMENU and posts WM_COMMAND (<code>nativemenu.invoke</code>). Real reply: <code>"method": "native_menu:wm_command"</code>.</div>
+  </div>
+  <div class="q" data-answer="3">
+    <p>2. You <code>type</code> into Notepad++'s editor under the default policy. What happens?</p>
+    <div class="opts">
+      <button class="opt">Refused: the editor has no Value pattern</button>
+      <button class="opt">The window comes forward and keys are pressed</button>
+      <button class="opt">Each character is posted to it as WM_CHAR</button>
+    </div>
+    <div class="why"><code>keymsg.type_into</code> posts WM_CHAR to the Scintilla window's handle. Real reply: <code>"method": "wm_char"</code>, and the title gained its <code>*</code>.</div>
+  </div>
+  <div class="q" data-answer="1">
+    <p>3. Why does <code>actions.click</code> run each pattern call in a thread with a cap?</p>
+    <div class="opts">
+      <button class="opt">Invoke may not return until a dialog closes</button>
+      <button class="opt">UIA calls must run in parallel to be fast</button>
+      <button class="opt">pywinauto crashes when called on the main thread</button>
+    </div>
+    <div class="why">Win32/SWT providers sometimes return from Invoke only after the modal dialog it opened is closed (<code>_call_with_timeout</code> docstring). The reply then says the app was "still busy with it" instead of hanging.</div>
+  </div>
+  <div class="q" data-answer="2">
+    <p>4. Which action is refused under policy <code>no-input</code>?</p>
+    <div class="opts">
+      <button class="opt">A click on a button with Invoke</button>
+      <button class="opt">A chord such as Ctrl+S via keys</button>
+      <button class="opt">A menu item fired through WM_COMMAND</button>
+    </div>
+    <div class="why">A posted message can't hold a modifier key down (the app reads the real keyboard state), so chords need policy <code>keyboard</code> (<code>keymsg.py</code> docstring). Use the menu item "Save" instead.</div>
+  </div>
+  <p class="score"></p>
+</div>
+
+<div class="source">
+  <span class="label">Primary source to read next</span>
+  Microsoft Learn, <a href="https://learn.microsoft.com/en-us/windows/win32/winauto/uiauto-controlpatternsoverview">UI
+  Automation Control Patterns Overview</a>. Then read <code>uiagent/actions.py</code> from <code>def click</code> to
+  the end of <code>set_value</code> (about 80 lines) and <code>uiagent/docs/workflow.md</code>.
+</div>
+
+<div class="ask">
+  <span class="label">Ask your teacher</span>
+  E.g. "what is the difference between SendMessage and PostMessage here?" or "show me a reply where the method was
+  <code>bm_click</code>".
+</div>
+
+</main>
+<script src="../assets/quiz.js"></script>
+</body>
+</html>

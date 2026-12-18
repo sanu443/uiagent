@@ -1,0 +1,205 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lesson 1 · How uiagent sees a window: the UIA tree, through pywinauto</title>
+<link rel="stylesheet" href="../assets/course.css">
+</head>
+<body>
+<main>
+
+<nav class="crumbs">uiagent course · Lesson 1 ·
+  <a href="../README.md">course index</a> ·
+  <a href="../presentation.html">presentation</a> ·
+  <a href="../reference/cheatsheet.html">cheat sheet</a> ·
+  next: <a href="0002-how-uiagent-acts-without-input.html">Lesson 2</a></nav>
+
+<p class="kicker">Lesson 1 of 4</p>
+<h1>How uiagent sees a window</h1>
+<p class="lede">By the end of this page you can explain, without notes, what uiagent reads from an app, what
+pywinauto contributes, and why one snapshot of Notepad++ costs about a tenth of a second. Everything here is
+the first half of every action uiagent ever takes: <b>you cannot act on what you have not read</b>.</p>
+
+<!-- ============================================================ -->
+<h2>1 · The app describes itself: the UI Automation tree</h2>
+
+<p>Windows has an accessibility framework, <b>Microsoft UI Automation (UIA)</b>. Screen readers use it to
+tell a blind user "button, No". Microsoft describes it as
+<a href="https://learn.microsoft.com/en-us/windows/win32/winauto/entry-uiauto-win32">"an accessibility framework"</a>
+that lets apps "provide and consume programmatic information about user interfaces". Each app (or Windows,
+on its behalf, for old Win32 controls) runs a <b>provider</b> that answers questions about its UI as a tree of
+<b>elements</b>.</p>
+
+<p>Each element carries <b>properties</b> and supports <b>control patterns</b>:</p>
+<table class="data">
+<tr><th>What</th><th>Examples</th><th>Used by uiagent for</th></tr>
+<tr><td>Properties</td><td>ControlType (button, edit, menuitem), Name, AutomationId, ClassName, IsEnabled, NativeWindowHandle, BoundingRectangle</td><td>finding the element (selectors) and showing it to the agent</td></tr>
+<tr><td>Patterns</td><td>Invoke, Value, Toggle, ExpandCollapse, SelectionItem, LegacyIAccessible</td><td>acting on it without a mouse (Lesson 2)</td></tr>
+</table>
+<p>Microsoft's own definition: a control pattern is
+<a href="https://learn.microsoft.com/en-us/windows/win32/winauto/uiauto-controlpatternsoverview">"an interface
+implementation that exposes a particular aspect of a control's functionality"</a>; for example "the Invoke
+control pattern for controls that can be invoked, such as buttons".</p>
+
+<div class="example">
+  <span class="label">Try it now (no code)</span>
+  Open <a href="https://accessibilityinsights.io/docs/windows/overview/">Accessibility Insights for Windows</a>
+  (or <code>Inspect.exe</code>, or FlaUInspect), hover Notepad++, and look at the tree on the left. That tree is
+  exactly what uiagent reads. uiagent's README names these three inspectors.
+</div>
+
+<!-- ============================================================ -->
+<h2>2 · What pywinauto gives, and what uiagent does itself</h2>
+
+<p><a href="https://pywinauto.readthedocs.io/en/latest/getting_started.html">pywinauto</a> is a Python library
+with two backends: <code>win32</code> (old Win32 API, "MFC, VB6, VCL, simple WinForms") and <code>uia</code>
+("WinForms, WPF, Store apps, Qt5, browsers"). uiagent uses the UIA side, and it is its <b>only dependency</b>
+(corporate PCs block package installs). It uses pywinauto for four things:</p>
+
+<ol>
+  <li><b>The COM bootstrap</b>: pywinauto's <code>IUIA()</code> singleton creates the UIA client. uiagent then
+    <em>replaces</em> that client with a <code>CUIAutomation8</code> one that has timeouts
+    (<code>uiagent/_uia.py</code>, <code>_with_timeouts</code>), because the original would wait forever on a hung app.</li>
+  <li><b>Element wrappers</b>: <code>UIAWrapper</code>, the "default wrapper for UIA controls", gives
+    <code>.invoke()</code>, <code>.iface_value</code>, <code>.iface_toggle</code> (<code>_uia.wrap</code>, <code>actions.W</code>).</li>
+  <li><b>Win32 menus</b>: <code>pywinauto.controls.menuwrapper.Menu</code> reads a menu bar's HMENU from
+    another process (<code>uiagent/nativemenu.py</code>).</li>
+  <li><b>Physical input</b>, only when the policy allows (<code>uiagent/inputs.py</code>).</li>
+</ol>
+
+<p>What uiagent does <em>not</em> take from pywinauto is the way it reads the tree. pywinauto walks
+element by element, asking each property in a separate cross-process call. uiagent asks once per window:</p>
+
+<!-- ============================================================ -->
+<h2>3 · One round trip per window: the CacheRequest</h2>
+
+<p>Microsoft's caching guide says reading properties one at a time
+<a href="https://learn.microsoft.com/en-us/windows/win32/winauto/uiauto-cachingforclients">"is slow and inefficient
+because it requires a cross-process call for each property"</a>, and that caching retrieves "all of the desired
+properties for all of the desired elements with a single method call". That is the heart of
+<code>uiagent/_uia.py</code>:</p>
+
+<pre class="code">def cache_request(subtree=True, raw=False, all_patterns=False):
+    cr = uia().CreateCacheRequest()
+    for pid in list(P.values()) + list(PATTERN_AVAIL.values()):   # 24 properties + 10 "is pattern available"
+        cr.AddProperty(pid)
+    cr.TreeScope  = TreeScope_Subtree        # the whole window, not one element
+    cr.TreeFilter = ControlViewCondition     # skip pure layout noise
+    return cr</pre>
+
+<p>Then <code>uiagent/snapshot.py</code> asks for each top-level window of the process with that request and turns
+each cached element into a plain Python <code>Node</code> (<code>_node_from</code>): role, name, AutomationId,
+class, value, enabled, toggle/expand state, the patterns it supports, its window handle, and a reference to the
+live COM element for later actions.</p>
+
+<table class="data">
+<tr><th>Measured (ASSUMPTIONS.md A4)</th><th class="num">Elements</th><th class="num">Time</th></tr>
+<tr><td>Notepad++, whole app, one CacheRequest</td><td class="num">71</td><td class="num">0.11–0.17 s</td></tr>
+<tr><td>Eclipse, whole app, one CacheRequest</td><td class="num">141</td><td class="num">0.34–0.65 s</td></tr>
+<tr class="hi"><td>Eclipse, pywinauto's own <code>descendants()</code>, only 4 properties</td><td class="num">~170–300</td><td class="num">1.5 s</td></tr>
+<tr><td>WinForms list with 5,000 rows</td><td class="num">5,000</td><td class="num">3.4–5.7 s</td></tr>
+</table>
+<p class="muted">The last row is the rule of thumb: the <em>app's</em> provider needs about 1 ms per element. More
+elements, slower reads, whatever the client does.</p>
+
+<!-- ============================================================ -->
+<h2>4 · From Nodes to text the agent can read</h2>
+
+<p><code>uiagent/model.py</code> (pure Python, no COM, so it is unit-tested on fake trees) renders Nodes as one
+compact line each and gives each a <b>ref</b> like <code>e5</code>. This is the real start of Notepad++'s snapshot
+(<a href="../captures/notepad-plus-plus-2026-12-18.md">full capture</a>):</p>
+
+<pre class="capture"><span class="c">$ uiagent call ui_snapshot --interactive-only --background --session npp-lesson</span>
+[app] app "notepad++.exe"
+  [e4] window "new 1 - Notepad++"
+    [e5] pane [class="Scintilla"]
+    [e6] tab "Tab"
+      [e7] tabitem "new 1" {selected}
+    [e17] button
+    [e18] button
+    [e19] button {disabled}
+    …
+    [e55] menubar "Application" #MenuBar
+      [e56] menuitem "File" {collapsed}
+      [e57] menuitem "Edit" {collapsed}
+<span class="c"># native menu bar: read it with ui_menu / menu(path) … (no focus or mouse needed)</span></pre>
+
+<p>Any line without its <code>[ref]</code> is a <b>selector</b>: <code>menuitem "File"</code>,
+<code>pane[class="Scintilla"]</code>, <code>window "new 1 - Notepad++" &gt;&gt; tabitem "new 1"</code>
+(<code>&gt;&gt;</code> = somewhere inside). <code>uiagent/selector.py</code> parses and matches them. Refs survive
+between snapshots (<code>session.RefRegistry</code>: the UIA runtime id first, else the position among look-alike
+siblings), because some providers re-mint runtime ids on every read (ASSUMPTIONS.md A3).</p>
+
+<div class="example">
+  <span class="label">Notice</span>
+  <code>[e17] button</code>, <code>[e18] button</code> … 32 toolbar buttons with <b>no name</b>. Notepad++'s toolbar
+  doesn't tell UIA what they are. uiagent can see them but nobody can tell "Save" from "Print". This is why the
+  walkthrough uses the <b>menu</b> instead. Keep this in mind for <a href="0004-drawbacks-and-ideas.html">Lesson 4</a>.
+</div>
+
+<figure class="diagram"><img src="../diagrams/01-architecture.svg" alt="Layers of uiagent from agent to target app">
+<figcaption>Where reading sits: layers 3 (snapshot.py, model.py, selector.py) and 4 (pywinauto, comtypes) over the
+blue channel in layer 5.</figcaption></figure>
+
+<!-- ============================================================ -->
+<h2>5 · Check yourself</h2>
+<p class="muted">Answer from memory first. One try each.</p>
+
+<div class="quiz">
+  <div class="q" data-answer="3">
+    <p>1. Where does the information in a uiagent snapshot come from?</p>
+    <div class="opts">
+      <button class="opt">From a screenshot read by an OCR model</button>
+      <button class="opt">From pywinauto walking each element in turn</button>
+      <button class="opt">From the app's UIA provider in one request</button>
+    </div>
+    <div class="why">A CacheRequest with TreeScope_Subtree asks the app's provider for every property of every element of a window in one cross-process call (<code>_uia.cache_request</code>, <code>snapshot._build</code>). No pixels are read; pywinauto's own walk is the slow way it avoids.</div>
+  </div>
+  <div class="q" data-answer="1">
+    <p>2. Which of these does uiagent really take from pywinauto?</p>
+    <div class="opts">
+      <button class="opt">The COM bootstrap, element wrappers and menu reading</button>
+      <button class="opt">Its way of walking the tree, one property at a time</button>
+      <button class="opt">An MCP server and the selector grammar for agents</button>
+    </div>
+    <div class="why">pywinauto has no MCP server or agent selectors (README: "What pywinauto gives, and what uiagent adds"). uiagent uses its IUIA bootstrap (then swaps the client for one with timeouts), <code>UIAWrapper</code> and <code>Menu</code>.</div>
+  </div>
+  <div class="q" data-answer="2">
+    <p>3. A window of an app has 5,000 list rows. What happens to a snapshot?</p>
+    <div class="opts">
+      <button class="opt">It stays fast because the request is cached</button>
+      <button class="opt">It takes seconds: the provider pays per element</button>
+      <button class="opt">It fails because UIA refuses big trees outright</button>
+    </div>
+    <div class="why">About 1 ms per element on the app's side: 3.4–5.7 s for 5,000 rows (limitations.md, "Speed and turns"). One round trip removes the per-call overhead, not the app's own work. Toolkits that virtualize (WPF, WinUI) only expose visible rows.</div>
+  </div>
+  <div class="q" data-answer="2">
+    <p>4. Why does the Notepad++ walkthrough use the File menu, not the toolbar?</p>
+    <div class="opts">
+      <button class="opt">Toolbar buttons are disabled on the hidden desktop</button>
+      <button class="opt">Toolbar buttons have no name in the UIA tree</button>
+      <button class="opt">The toolbar is drawn on a canvas, not as elements</button>
+    </div>
+    <div class="why">They are real elements (<code>[e17] button</code>…), some enabled, but with no Name or AutomationId, so no selector can say which is "Save". The menu items have names.</div>
+  </div>
+  <p class="score"></p>
+</div>
+
+<div class="source">
+  <span class="label">Primary source to read next</span>
+  Microsoft Learn, <a href="https://learn.microsoft.com/en-us/windows/win32/winauto/uiauto-cachingforclients">Caching UI
+  Automation Properties and Control Patterns</a> (10 minutes). Then open <code>uiagent/_uia.py</code> and
+  <code>uiagent/snapshot.py</code> side by side: you will recognise every call.
+</div>
+
+<div class="ask">
+  <span class="label">Ask your teacher</span>
+  Anything unclear? Ask Claude in this repo, e.g. "show me where a Node's <code>element</code> is used later", or
+  "what does ControlViewCondition leave out?".
+</div>
+
+</main>
+<script src="../assets/quiz.js"></script>
+</body>
+</html>

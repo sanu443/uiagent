@@ -1,0 +1,75 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 560" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="14">
+  <defs>
+    <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#555"/></marker>
+    <style>
+      .box{fill:#fff;stroke:#bdb9ad;stroke-width:1.2}
+      .n{fill:#8a3b12;font-weight:600;font-size:18px}
+      .t{fill:#1d1d1b;font-weight:600}
+      .m{fill:#6b6b66;font-size:12px}
+      .code{font-family:Consolas,monospace;font-size:11.5px;fill:#2b5c8a}
+      .ln{stroke:#555;stroke-width:1.4;fill:none;marker-end:url(#a)}
+      .loop{stroke:#a3271f;stroke-width:1.2;fill:none;stroke-dasharray:4 3;marker-end:url(#a)}
+    </style>
+  </defs>
+  <rect width="960" height="560" fill="#fffff8"/>
+  <text x="24" y="34" font-size="20" fill="#1d1d1b">One ui_act, step by step (Session.act)</text>
+  <text x="24" y="56" class="m">Example: ui_act  target='window "Save" &gt;&gt; button "No"'  action=click</text>
+
+  <!-- row 1 -->
+  <rect class="box" x="24" y="80" width="210" height="120" rx="8"/>
+  <text x="38" y="106" class="n">1</text><text x="58" y="106" class="t">Resolve</text>
+  <text x="38" y="128" class="m">Read the app's tree, match the</text><text x="38" y="144" class="m">selector to exactly one Node.</text>
+  <text x="38" y="164" class="m">0 or 2+ matches: retry every</text><text x="38" y="180" class="m">0.25 s up to 5 s, then "did you mean"</text>
+
+  <rect class="box" x="258" y="80" width="210" height="120" rx="8"/>
+  <text x="272" y="106" class="n">2</text><text x="292" y="106" class="t">Wait until usable</text>
+  <text x="272" y="128" class="m">Disabled? Read again until</text><text x="272" y="144" class="m">enabled or the timeout ends.</text>
+  <text x="272" y="168" class="code">_wait_enabled</text><text x="272" y="186" class="code">snapshot.check_answering</text>
+
+  <rect class="box" x="492" y="80" width="210" height="120" rx="8"/>
+  <text x="506" y="106" class="n">3</text><text x="526" y="106" class="t">Perform</text>
+  <text x="506" y="128" class="m">menu → WM_COMMAND</text><text x="506" y="144" class="m">click → pattern ladder</text>
+  <text x="506" y="160" class="m">type → WM_CHAR</text>
+  <text x="506" y="184" class="code">actions.click / set_value</text>
+
+  <rect class="box" x="726" y="80" width="210" height="120" rx="8"/>
+  <text x="740" y="106" class="n">4</text><text x="760" y="106" class="t">Watch</text>
+  <text x="740" y="128" class="m">Window list every 20 ms,</text><text x="740" y="144" class="m">tree every 0.25 s, until a</text>
+  <text x="740" y="160" class="m">change shows (max 2 s).</text>
+  <text x="740" y="184" class="code">Session._watch</text>
+
+  <!-- row 2 (right to left) -->
+  <rect class="box" x="726" y="250" width="210" height="120" rx="8"/>
+  <text x="740" y="276" class="n">5</text><text x="760" y="276" class="t">Report the diff</text>
+  <text x="740" y="298" class="m">+ appeared  − gone  ~ changed</text><text x="740" y="314" class="m">rebuilt-but-same is ignored</text>
+  <text x="740" y="338" class="code">session.diff(before, after)</text>
+
+  <rect class="box" x="492" y="250" width="210" height="120" rx="8"/>
+  <text x="506" y="276" class="n">6</text><text x="526" y="276" class="t">Opened windows</text>
+  <text x="506" y="298" class="m">New dialog? Return its controls</text><text x="506" y="314" class="m">and learn it in the GUI map.</text>
+  <text x="506" y="338" class="code">_after_action → guimap</text>
+
+  <rect class="box" x="258" y="250" width="210" height="120" rx="8"/>
+  <text x="272" y="276" class="n">7</text><text x="292" y="276" class="t">Verify (optional)</text>
+  <text x="272" y="298" class="m">expect=[…] polled by reading</text><text x="272" y="314" class="m">the tree until it holds.</text>
+  <text x="272" y="338" class="code">Session.check</text>
+
+  <rect class="box" x="24" y="250" width="210" height="120" rx="8"/>
+  <text x="38" y="276" class="n">8</text><text x="58" y="276" class="t">Record</text>
+  <text x="38" y="298" class="m">If recording, append the step</text><text x="38" y="314" class="m">with its stable selector.</text>
+  <text x="38" y="338" class="code">recipe recording</text>
+
+  <path class="ln" d="M234 140 L258 140"/><path class="ln" d="M468 140 L492 140"/><path class="ln" d="M702 140 L726 140"/>
+  <path class="ln" d="M831 200 L831 250"/>
+  <path class="ln" d="M726 310 L702 310"/><path class="ln" d="M492 310 L468 310"/><path class="ln" d="M258 310 L234 310"/>
+  <path class="loop" d="M200 80 C200 64, 70 64, 70 78"/><text x="100" y="66" fill="#a3271f" font-size="11">retry</text>
+
+  <!-- reply -->
+  <rect x="24" y="400" width="912" height="136" rx="8" fill="#1f1f1c"/>
+  <text x="40" y="424" fill="#9c9a8f" font-family="Consolas,monospace" font-size="12.5">reply (real, Notepad++ 2026-12-18)</text>
+  <text x="40" y="446" fill="#ecebe4" font-family="Consolas,monospace" font-size="12.5">"method": <tspan fill="#ecd48f">"invoke"</tspan>,  "target": "[e75] button \"No\"",  "selector": "button \"No\""</text>
+  <text x="40" y="468" fill="#f0a39a" font-family="Consolas,monospace" font-size="12.5">- [e73] window "Save"</text>
+  <text x="40" y="488" fill="#f0a39a" font-family="Consolas,monospace" font-size="12.5">- [e72] tabitem "new 2" {selected}</text>
+  <text x="40" y="508" fill="#ecd48f" font-family="Consolas,monospace" font-size="12.5">~ [e4] window "*new 2 - Notepad++" {disabled}  -&gt;  window "new 1 - Notepad++"</text>
+  <text x="40" y="528" fill="#ecd48f" font-family="Consolas,monospace" font-size="12.5">~ [e5] pane "Hello from uiagent" [class="Scintilla"]  -&gt;  pane [class="Scintilla"]</text>
+</svg>

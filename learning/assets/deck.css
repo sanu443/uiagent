@@ -1,0 +1,42 @@
+/* Slide deck for presentation.html: one 16:9 slide on screen at a time (deck.js), every slide on its own page in print.
+   Shares colours and fonts with course.css. */
+:root { --ink:#1d1d1b; --muted:#6b6b66; --rule:#dedbd2; --paper:#fffff8; --tint:#f5f3ea; --accent:#8a3b12;
+        --mono:"Cascadia Mono", Consolas, monospace; }
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; background: #2a2a27; }
+body { font-family: "Segoe UI", Helvetica, Arial, sans-serif; color: var(--ink); }
+.slide {
+  display: none; position: absolute; inset: 0; margin: auto; width: min(100vw, 177.78vh); height: min(56.25vw, 100vh);
+  background: var(--paper); padding: 4.2% 5.5%; overflow: hidden; font-size: min(1.55vw, 2.75vh);
+}
+.slide.on { display: flex; flex-direction: column; }
+.slide h1 { font-family: Georgia, "Palatino Linotype", serif; font-weight: 400; font-size: 2.6em; margin: 0 0 .3em; line-height: 1.15; }
+.slide h2 { font-family: Georgia, "Palatino Linotype", serif; font-weight: 400; font-size: 1.85em; margin: 0 0 .5em; color: var(--accent); }
+.slide p, .slide li { line-height: 1.45; margin: .25em 0; }
+.slide ul { margin: .3em 0; padding-left: 1.2em; }
+.slide code { font-family: var(--mono); font-size: .85em; background: var(--tint); padding: .05em .3em; border-radius: 3px; }
+.slide pre { font-family: var(--mono); font-size: .72em; line-height: 1.4; background: #1f1f1c; color: #ecebe4; padding: .8em 1em; border-radius: 6px; margin: .4em 0; overflow: hidden; white-space: pre; }
+.slide pre .c { color: #9c9a8f; } .slide pre .g { color: #9fd3a5; } .slide pre .r { color: #f0a39a; } .slide pre .y { color: #ecd48f; }
+.slide img { max-width: 100%; max-height: 100%; object-fit: contain; display: block; margin: 0 auto; }
+.slide .fill { flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; }
+.slide .two { display: grid; grid-template-columns: 1fr 1fr; gap: 1.6em; flex: 1; min-height: 0; }
+.slide .kicker { text-transform: uppercase; letter-spacing: .12em; color: var(--muted); font-size: .75em; margin-bottom: .4em; }
+.slide .big { font-size: 1.35em; }
+.slide .muted { color: var(--muted); }
+.slide table { border-collapse: collapse; width: 100%; font-size: .85em; }
+.slide th { text-align: left; border-bottom: 2px solid var(--ink); padding: .25em .4em; }
+.slide td { border-bottom: 1px solid var(--rule); padding: .3em .4em; vertical-align: top; }
+.slide .note { margin-top: auto; font-size: .7em; color: var(--muted); }
+.slide.title { justify-content: center; background: var(--ink); color: var(--paper); }
+.slide.title h1 { color: var(--paper); font-size: 3.2em; }
+.slide.title p { color: #c9c6bb; }
+.pill { display: inline-block; font-size: .75em; padding: .05em .55em; border-radius: 99px; border: 1px solid; margin-right: .3em; }
+.pill.b { color:#2b5c8a; border-color:#9db3cf; background:#eef3f9; } .pill.g { color:#2f6b3a; border-color:#a9c9ae; background:#eef6ef; }
+.pill.r { color:#a3271f; border-color:#e3b5aa; background:#fbeeeb; }
+#count { position: fixed; right: 1em; bottom: .6em; color: #bbb; font: 12px "Segoe UI", sans-serif; }
+@media print {
+  @page { size: 13.333in 7.5in; margin: 0; }
+  html, body { background: #fff; height: auto; }
+  .slide { display: flex !important; flex-direction: column; position: relative; width: 13.333in; height: 7.5in; font-size: 15pt; page-break-after: always; break-after: page; }
+  #count { display: none; }
+}

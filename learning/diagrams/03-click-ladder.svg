@@ -1,0 +1,56 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 600" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="14">
+  <defs>
+    <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#555"/></marker>
+    <style>
+      .ui{fill:#eef3f9;stroke:#9db3cf}
+      .wm{fill:#eef6ef;stroke:#a9c9ae}
+      .in{fill:#fbeeeb;stroke:#e3b5aa}
+      .er{fill:#1d1d1b}
+      .t{fill:#1d1d1b;font-weight:600}
+      .m{fill:#6b6b66;font-size:12px}
+      .code{font-family:Consolas,monospace;font-size:12px;fill:#2b5c8a}
+      .ln{stroke:#555;stroke-width:1.3;fill:none;marker-end:url(#a)}
+      .no{fill:#a3271f;font-size:11px}
+    </style>
+  </defs>
+  <rect width="960" height="600" fill="#fffff8"/>
+  <text x="24" y="34" font-size="20" fill="#1d1d1b">How actions.click decides HOW to click (the fallback ladder)</text>
+  <text x="24" y="56" class="m">Top to bottom; the first rung that works wins, and the reply names it in "method". Blue = UI Automation, green = window message, red = physical input.</text>
+
+  <rect class="wm" x="40" y="76" width="560" height="44" rx="6"/><text x="54" y="96" class="t">Menu-bar item?  → native menu (HMENU) / list children</text><text x="54" y="112" class="code">open_menubar_item · native_menu:wm_command</text>
+  <rect class="ui" x="40" y="130" width="560" height="44" rx="6"/><text x="54" y="150" class="t">Collapsed submenu item?  → ExpandCollapse.Expand</text><text x="54" y="166" class="code">open_submenu</text>
+  <rect class="wm" x="40" y="184" width="560" height="44" rx="6"/><text x="54" y="204" class="t">WinForms button / MenuStrip item?  → post BM_CLICK</text><text x="54" y="220" class="code">clickmsg.press · bm_click   (Invoke would freeze reads while a dialog is open)</text>
+  <rect class="ui" x="40" y="238" width="560" height="44" rx="6"/><text x="54" y="258" class="t">Invoke → Toggle → SelectionItem.Select → Expand</text><text x="54" y="274" class="code">invoke · toggle · select · expand   (each in an MTA thread, 1.5 s cap)</text>
+  <rect class="ui" x="40" y="292" width="560" height="44" rx="6"/><text x="54" y="312" class="t">LegacyIAccessible.DoDefaultAction (old MSAA controls)</text><text x="54" y="328" class="code">legacy:default_action</text>
+  <rect class="wm" x="40" y="346" width="560" height="44" rx="6"/><text x="54" y="366" class="t">"Disguised" text with a click handler → post button down/up</text><text x="54" y="382" class="code">clickmsg.click · message:click   (ui_act and Script clicks only)</text>
+  <rect class="in" x="40" y="400" width="560" height="44" rx="6"/><text x="54" y="420" class="t">Policy "mouse"?  → foreground the window, click its centre</text><text x="54" y="436" class="code">physical_click · input:mouse   (centre from the tree, never from pixels)</text>
+  <rect class="er" x="40" y="454" width="560" height="44" rx="6"/><text x="54" y="474" fill="#fffff8" font-weight="600">ActionError: "no UIA pattern could click this element…"</text><text x="54" y="490" fill="#c9c6bb" font-size="12">suggests a shortcut, the native menu, or policy "mouse"</text>
+
+  <g>
+    <path class="ln" d="M320 120 L320 130"/><path class="ln" d="M320 174 L320 184"/><path class="ln" d="M320 228 L320 238"/>
+    <path class="ln" d="M320 282 L320 292"/><path class="ln" d="M320 336 L320 346"/><path class="ln" d="M320 390 L320 400"/><path class="ln" d="M320 444 L320 454"/>
+  </g>
+
+  <text x="630" y="96" class="t">Why a ladder and not one call?</text>
+  <text x="630" y="120" class="m">UIA says what a control *can* do through</text>
+  <text x="630" y="136" class="m">"patterns". Toolkits implement them unevenly:</text>
+  <text x="630" y="160" class="m">• Eclipse's menu bar ignores Expand and blocks</text>
+  <text x="630" y="176" class="m">   on Invoke → native WM_COMMAND instead</text>
+  <text x="630" y="200" class="m">• WinForms Invoke holds the app's UIA while a</text>
+  <text x="630" y="216" class="m">   modal dialog is open → BM_CLICK instead</text>
+  <text x="630" y="240" class="m">• vFlash shows "Open ..." as plain text with a</text>
+  <text x="630" y="256" class="m">   click handler → posted button down/up</text>
+  <text x="630" y="280" class="m">• Excel cells accept SetValue and ignore it</text>
+  <text x="630" y="296" class="m">   → the "type" action posts WM_CHAR instead</text>
+  <text x="630" y="330" class="t">Same idea for typing (set_value)</text>
+  <text x="630" y="354" class="m">file dialog name → WM_CHAR, read back</text>
+  <text x="630" y="370" class="m">→ ValuePattern.SetValue</text>
+  <text x="630" y="386" class="m">→ LegacyIAccessible.SetValue</text>
+  <text x="630" y="402" class="m">→ (policy keyboard) focus, Ctrl+A, type</text>
+  <text x="630" y="440" class="t">Source</text>
+  <text x="630" y="462" class="code">uiagent/actions.py  click(), set_value()</text>
+  <text x="630" y="480" class="code">uiagent/clickmsg.py, keymsg.py</text>
+  <text x="630" y="498" class="code">ASSUMPTIONS.md  A2, A18</text>
+
+  <text x="40" y="540" class="m">Every rung above the red one works with nobody's mouse, keyboard or focus touched, on a hidden desktop, and (for patterns) with the session locked.</text>
+</svg>

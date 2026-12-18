@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lesson 4 · Drawbacks of the approach, and ideas</title>
+<link rel="stylesheet" href="../assets/course.css">
+</head>
+<body>
+<main>
+
+<nav class="crumbs">uiagent course · Lesson 4 ·
+  <a href="../README.md">course index</a> ·
+  <a href="../presentation.html">presentation</a> ·
+  <a href="../reference/cheatsheet.html">cheat sheet</a> ·
+  back: <a href="0003-notepad-plus-plus-walkthrough.html">Lesson 3</a></nav>
+
+<p class="kicker">Lesson 4 of 4</p>
+<h1>Drawbacks of the approach, and ideas</h1>
+<p class="lede">The whole design bets on one thing: <b>the app describes itself truthfully to UI Automation, and
+answers quickly</b>. Every drawback below is a place where that bet fails. By the end you can sort a new app's risk
+in a minute, and say which drawbacks uiagent already works around.</p>
+
+<!-- ============================================================ -->
+<h2>1 · When the app says too little</h2>
+<table class="data">
+<tr><th>Drawback</th><th>Evidence</th><th>Status</th></tr>
+<tr><td><b>Nothing exposed</b>: custom-drawn canvases, many games, some Qt/OpenGL apps, Java <b>Swing</b> (speaks Java Access Bridge, not UIA)</td><td>limitations.md B1</td><td><span class="status todo">blocking</span></td></tr>
+<tr><td><b>Nameless controls</b>: elements are there but cannot be told apart</td><td>Notepad++'s 32 toolbar buttons, <a href="../captures/notepad-plus-plus-2026-12-18.md">capture</a> §1</td><td><span class="status part">limit</span> use the menu</td></tr>
+<tr><td><b>Disguised controls</b>: a text with a click handler, not reported as clickable</td><td>vFlash's start page "Open ..." (ASSUMPTIONS A18)</td><td><span class="status part">mitigated</span> posted button down/up</td></tr>
+<tr><td><b>Empty modern pages</b>: UWP/XAML in ApplicationFrameHost (Windows Settings)</td><td>limitations.md B6</td><td><span class="status todo">blocking</span></td></tr>
+</table>
+
+<!-- ============================================================ -->
+<h2>2 · When the app says something untrue</h2>
+<table class="data">
+<tr><th>Drawback</th><th>Evidence</th><th>Status</th></tr>
+<tr><td><b>A pattern succeeds and does nothing</b>: Excel cells take <code>SetValue</code> but the workbook never gets it; Save As keeps the old name; a Sort combobox changes display only</td><td>ASSUMPTIONS A2 (Excel, 2026-12-15)</td><td><span class="status part">mitigated</span> <code>type</code> by WM_CHAR + <code>expect</code></td></tr>
+<tr><td><b>Unstable identity</b>: toolbar buttons share one runtime id; SWT split buttons get a new one each read</td><td>ASSUMPTIONS A3</td><td><span class="status part">mitigated</span> RefRegistry fallback</td></tr>
+<tr><td><b>A hung app looks like a small app</b>: after the 10 s timeout UIA returns a <em>shortened tree with no error</em> (2 of 13 elements)</td><td>limitations.md "A hung app"</td><td><span class="status done">handled</span> WM_NULL check first, "does not answer"</td></tr>
+</table>
+<p>The lesson: <b>"ok" from an action is not proof.</b> Only reading the result back (an <code>expect</code>, a
+<code>ui_read</code>, the change report) is. Scripts end with a postcondition for this reason.</p>
+
+<!-- ============================================================ -->
+<h2>3 · When it is slow or the platform refuses</h2>
+<table class="data">
+<tr><th>Drawback</th><th>Evidence</th><th>Status</th></tr>
+<tr><td><b>Cost grows with the whole tree</b>: about 1 ms per element on the app's side. 5,000 rows: a read 4.5–6.5 s, a <code>ui_act</code> 11 s</td><td>limitations.md "Speed and turns"</td><td><span class="status part">limit</span> scoped reads, <code>changes:false</code></td></tr>
+<tr><td><b>No change events to wait on</b>: Notepad++ and Eclipse raised none in 10 of 10 changes, so uiagent polls</td><td>ADR 0006, "Rejected"</td><td><span class="status part">limit</span> window list every 20 ms</td></tr>
+<tr><td><b>"Reacts within 2 s"</b> is assumed after each action; a slower app gets "no visible change"</td><td>ASSUMPTIONS A19</td><td><span class="status part">risk</span> untested on slow PCs, vFlash</td></tr>
+<tr><td><b>Elevated apps</b>: a normal process can't automate an administrator one (Microsoft: an app without UIAccess "cannot access elevated … process UI")</td><td>limitations.md B2, <a href="https://learn.microsoft.com/en-us/windows/win32/winauto/uiauto-securityoverview">Microsoft Learn</a></td><td><span class="status todo">blocking</span></td></tr>
+<tr><td><b>No drag and drop, gestures, drawing</b>: there is no pattern for them</td><td>limitations.md B3</td><td><span class="status todo">blocking</span></td></tr>
+<tr><td><b>One app per session</b>: attaching another replaces it</td><td>limitations.md B4</td><td><span class="status part">limit</span></td></tr>
+<tr><td><b>Chords</b> (Ctrl+S) can't be posted; physical input needs an unlocked session and focus</td><td><code>keymsg.py</code> docstring, README "Limits"</td><td><span class="status part">limit</span> use the menu</td></tr>
+<tr><td><b>The UIA client itself broke on this PC</b> after Windows updates: 0 top-level windows, on and off; the .NET bridge fallback was then deleted by the antivirus</td><td>ASSUMPTIONS A9</td><td><span class="status part">risk</span> no fallback today</td></tr>
+</table>
+
+<figure class="diagram"><img src="../diagrams/05-cost-of-asking.svg" alt="Cost of asking different sources, log scale">
+<figcaption>Why uiagent polls Windows' window list, not the UIA tree, while it waits: 5,000 times cheaper.</figcaption></figure>
+
+<!-- ============================================================ -->
+<h2>4 · A one-minute risk check for a new app</h2>
+<ol class="ladder">
+  <li>Open it in Accessibility Insights. Is the tree full, and do the buttons you need have a <b>Name</b> or <b>AutomationId</b>? If not: B1 / nameless.</li>
+  <li>Does it run as administrator? If yes: B2, stop.</li>
+  <li>Does it have a classic menu bar (<code>uiagent menu</code> lists items)? If yes, most commands are safe and fast.</li>
+  <li>Count elements (<code>uiagent snapshot --json</code>): over ~1,000, expect seconds per step.</li>
+  <li>For every field you write, plan an <code>expect</code> that reads it back.</li>
+</ol>
+
+<!-- ============================================================ -->
+<h2>5 · Ideas</h2>
+<p class="muted">Two of these are already on the project's roadmap (<code>docs/roadmap.md</code>); the others are mine,
+<b>untested</b>, offered for discussion.</p>
+<table class="data">
+<tr><th>Idea</th><th>Fixes</th><th>Source</th></tr>
+<tr><td><b>Demonstrations</b>: you do the task once by hand, uiagent records the tree changes and turns them into a Script draft with Parameters</td><td>authoring cost</td><td>roadmap, direction 2</td></tr>
+<tr><td><b>Read less per snapshot</b>: a filtered skeleton (enabled, on-screen, useful types), grid cells on demand</td><td>slow big trees (Excel ~1,300 elements)</td><td>roadmap, from UFO²</td></tr>
+<tr><td><b>Toolbar buttons by command id</b>: a Win32 toolbar (<code>ToolbarWindow32</code>) knows each button's command id (<code>TB_GETBUTTON</code>); posting that id as <code>WM_COMMAND</code> is what a click sends, often the same id as the menu item. Label nameless buttons from their tooltip</td><td>nameless toolbars (Notepad++)</td><td>idea, untested</td></tr>
+<tr><td><b>A Java Access Bridge backend</b> behind the existing <code>Backend</code> seam (<code>explore/backend.py</code>)</td><td>Swing apps (B1)</td><td>limitations.md B1 "way out"</td></tr>
+<tr><td><b>Event-driven waits where they exist</b>: WPF and WinUI do raise UIA events; use them as the wake-up there, keep polling elsewhere</td><td>polling cost</td><td>idea, untested</td></tr>
+<tr><td><b>Pin Scripts to an app version</b>: the App Model export already records it; warn before running a Script on a newer build</td><td>UI drift after updates</td><td>idea, builds on <code>explore/exchange.py</code></td></tr>
+<tr><td><b>Pixels only inside a known hole</b>: when the tree is empty for one region (a canvas), crop a PrintWindow image of that element only and ask a vision model, never for the rest</td><td>canvases (B1), last resort</td><td>idea; the roadmap rejects a general vision fallback</td></tr>
+</table>
+
+<!-- ============================================================ -->
+<h2>Check yourself</h2>
+<div class="quiz">
+  <div class="q" data-answer="2">
+    <p>1. A <code>set_value</code> on an Excel cell replies <code>"ok": true</code>. What do you conclude?</p>
+    <div class="opts">
+      <button class="opt">The cell holds the value and the step is done</button>
+      <button class="opt">Nothing yet: read it back, the pattern may lie</button>
+      <button class="opt">Excel was refused because cells have no pattern</button>
+    </div>
+    <div class="why">Excel shows the text in the UIA tree but the workbook never gets it (A2). Use <code>type</code> (WM_CHAR) and check with <code>expect</code>, and for Excel a file-level oracle.</div>
+  </div>
+  <div class="q" data-answer="3">
+    <p>2. A read of a hung app returns 2 elements and no error. Why is that dangerous?</p>
+    <div class="opts">
+      <button class="opt">It deletes the elements that were not returned</button>
+      <button class="opt">It leaves the app hung for the next ten minutes</button>
+      <button class="opt">It looks like a valid but smaller user interface</button>
+    </div>
+    <div class="why">A selector would then fail with "nothing matches", or worse, a check that something is "gone" would pass. So uiagent first asks each UI thread for WM_NULL and refuses with "does not answer".</div>
+  </div>
+  <div class="q" data-answer="1">
+    <p>3. Which of these apps would you expect uiagent to fail on first?</p>
+    <div class="opts">
+      <button class="opt">A Java Swing tool run as administrator</button>
+      <button class="opt">A WinForms tool with a classic menu bar</button>
+      <button class="opt">An MFC editor with named toolbar buttons</button>
+    </div>
+    <div class="why">Two blocking points at once: Swing speaks Java Access Bridge, not UIA (B1), and an elevated app can't be automated from a normal process (B2).</div>
+  </div>
+  <p class="score"></p>
+</div>
+
+<div class="source">
+  <span class="label">Primary source to read next</span>
+  <code>uiagent/docs/limitations.md</code> ("Blocking points" table, then "A hung app") and
+  <code>uiagent/ASSUMPTIONS.md</code> (A2, A9, A18, A19): every claim above is backed there with a date.
+</div>
+
+<div class="ask">
+  <span class="label">Ask your teacher</span>
+  E.g. "is the toolbar-command-id idea worth a probe on Notepad++?" or "which of these drawbacks matter for vFlash?".
+  For wisdom from practitioners: pywinauto's <a href="https://github.com/pywinauto/pywinauto/issues">GitHub issues</a> are where people report what UIA does on real apps.
+</div>
+
+</main>
+<script src="../assets/quiz.js"></script>
+</body>
+</html>

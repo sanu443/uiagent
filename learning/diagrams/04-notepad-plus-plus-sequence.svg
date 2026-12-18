@@ -1,0 +1,76 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 720" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="13">
+  <defs>
+    <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#555"/></marker>
+    <marker id="b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#2f6b3a"/></marker>
+    <style>
+      .hd{fill:#1d1d1b;font-weight:600;font-size:14px}
+      .life{stroke:#cfcbbf;stroke-width:1.2;stroke-dasharray:5 4}
+      .ln{stroke:#555;stroke-width:1.3;fill:none;marker-end:url(#a)}
+      .ret{stroke:#2f6b3a;stroke-width:1.2;fill:none;stroke-dasharray:5 3;marker-end:url(#b)}
+      .lbl{fill:#1d1d1b}
+      .code{font-family:Consolas,monospace;font-size:11.5px;fill:#2b5c8a}
+      .g{font-family:Consolas,monospace;font-size:11.5px;fill:#2f6b3a}
+      .step{fill:#8a3b12;font-weight:600}
+      .band{fill:#f5f3ea}
+    </style>
+  </defs>
+  <rect width="960" height="720" fill="#fffff8"/>
+  <text x="24" y="32" font-size="20" fill="#1d1d1b">Walkthrough: Notepad++ new tab → type → close without saving</text>
+  <text x="24" y="52" fill="#6b6b66" font-size="12">Captured for real on 2026-12-18 with uiagent call … --background (Notepad++ on uiagent's hidden desktop). Green = what came back.</text>
+
+  <rect x="40" y="70" width="150" height="34" rx="6" fill="#fff" stroke="#bdb9ad"/><text x="62" y="92" class="hd">You / the agent</text>
+  <rect x="270" y="70" width="150" height="34" rx="6" fill="#fff" stroke="#bdb9ad"/><text x="310" y="92" class="hd">uiagent</text>
+  <rect x="500" y="70" width="170" height="34" rx="6" fill="#fff" stroke="#bdb9ad"/><text x="512" y="92" class="hd">Windows (UIA, user32)</text>
+  <rect x="760" y="70" width="160" height="34" rx="6" fill="#fff" stroke="#bdb9ad"/><text x="800" y="92" class="hd">Notepad++</text>
+  <line class="life" x1="115" y1="104" x2="115" y2="700"/><line class="life" x1="345" y1="104" x2="345" y2="700"/>
+  <line class="life" x1="585" y1="104" x2="585" y2="700"/><line class="life" x1="840" y1="104" x2="840" y2="700"/>
+
+  <!-- 1 start -->
+  <rect class="band" x="20" y="112" width="920" height="70"/>
+  <text x="24" y="130" class="step">1</text>
+  <path class="ln" d="M115 132 L345 132"/><text x="124" y="126" class="code">ui_start notepad-plus-plus</text>
+  <path class="ln" d="M345 146 L840 146"/><text x="420" y="141" class="lbl">CreateProcess on the hidden desktop</text>
+  <path class="ret" d="M345 170 L115 170"/><text x="124" y="165" class="g">pid 19892, window "new 1 - Notepad++"</text>
+
+  <!-- 2 snapshot -->
+  <text x="24" y="206" class="step">2</text>
+  <path class="ln" d="M115 208 L345 208"/><text x="124" y="202" class="code">ui_snapshot --interactive-only</text>
+  <path class="ln" d="M345 222 L585 222"/><text x="356" y="217" class="lbl">1 CacheRequest / window</text>
+  <path class="ln" d="M585 236 L840 236"/><text x="596" y="231" class="lbl">provider walks its elements</text>
+  <path class="ret" d="M345 258 L115 258"/><text x="124" y="253" class="g">[e5] pane [class="Scintilla"], [e56] menuitem "File" …</text>
+
+  <!-- 3 menu -->
+  <rect class="band" x="20" y="272" width="920" height="88"/>
+  <text x="24" y="292" class="step">3</text>
+  <path class="ln" d="M115 294 L345 294"/><text x="124" y="288" class="code">ui_act menu "File &gt; New"</text>
+  <path class="ln" d="M345 308 L585 308"/><text x="356" y="303" class="lbl">read HMENU: id of "New"</text>
+  <path class="ln" d="M585 322 L840 322"/><text x="596" y="317" class="lbl">PostMessage WM_COMMAND</text>
+  <path class="ret" d="M345 348 L115 348"/><text x="124" y="343" class="g">native_menu:wm_command  + tabitem "new 2"</text>
+
+  <!-- 4 type -->
+  <text x="24" y="384" class="step">4</text>
+  <path class="ln" d="M115 386 L345 386"/><text x="124" y="380" class="code">ui_act type pane[class="Scintilla"]</text>
+  <path class="ln" d="M345 400 L840 400"/><text x="420" y="395" class="lbl">WM_CHAR × 18, to the Scintilla window's handle</text>
+  <path class="ret" d="M345 424 L115 424"/><text x="124" y="419" class="g">wm_char  ~ window "*new 2 - Notepad++"</text>
+
+  <!-- 5 read -->
+  <rect class="band" x="20" y="436" width="920" height="60"/>
+  <text x="24" y="458" class="step">5</text>
+  <path class="ln" d="M115 460 L345 460"/><text x="124" y="454" class="code">ui_read …Scintilla</text>
+  <path class="ret" d="M345 484 L115 484"/><text x="124" y="479" class="g">"Hello from uiagent"  (it is the pane's Name)</text>
+
+  <!-- 6 close -->
+  <text x="24" y="522" class="step">6</text>
+  <path class="ln" d="M115 524 L345 524"/><text x="124" y="518" class="code">ui_act menu "File &gt; Close"</text>
+  <path class="ln" d="M345 538 L840 538"/><text x="420" y="533" class="lbl">WM_COMMAND (posted: a modal dialog can't block us)</text>
+  <path class="ret" d="M345 562 L115 562"/><text x="124" y="557" class="g">opened: window "Save"  [Yes] [No] [Cancel]</text>
+
+  <!-- 7 no -->
+  <rect class="band" x="20" y="576" width="920" height="88"/>
+  <text x="24" y="598" class="step">7</text>
+  <path class="ln" d="M115 600 L345 600"/><text x="124" y="594" class="code">ui_act click window "Save" &gt;&gt; button "No"</text>
+  <path class="ln" d="M345 614 L585 614"/><text x="356" y="609" class="lbl">InvokePattern.Invoke</text>
+  <path class="ln" d="M585 628 L840 628"/>
+  <path class="ret" d="M345 652 L115 652"/><text x="124" y="647" class="g">invoke  − window "Save"  − tabitem "new 2"</text>
+  <text x="24" y="696" fill="#6b6b66" font-size="12">Focus, mouse and keyboard were never touched. The same 7 steps as a Script: workspace/apps/notepad-plus-plus/scripts/new-tab/script.json</text>
+</svg>

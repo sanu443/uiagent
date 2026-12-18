@@ -1,0 +1,200 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lesson 3 · Walkthrough: driving Notepad++ step by step</title>
+<link rel="stylesheet" href="../assets/course.css">
+</head>
+<body>
+<main>
+
+<nav class="crumbs">uiagent course · Lesson 3 ·
+  <a href="../README.md">course index</a> ·
+  <a href="../presentation.html">presentation</a> ·
+  <a href="../reference/cheatsheet.html">cheat sheet</a> ·
+  back: <a href="0002-how-uiagent-acts-without-input.html">Lesson 2</a> ·
+  next: <a href="0004-drawbacks-and-ideas.html">Lesson 4</a></nav>
+
+<p class="kicker">Lesson 3 of 4</p>
+<h1>Walkthrough: driving Notepad++, step by step</h1>
+<p class="lede">A real run, recorded on this PC on 2026-12-18: open a new tab, type a sentence, check it, close
+the tab without saving. For each step: what was asked, which channel carried it, and what came back. Then the
+same task as a Script that runs with no AI at all. Before each reply, <b>predict it</b>, then read it.</p>
+
+<figure class="diagram"><img src="../diagrams/04-notepad-plus-plus-sequence.svg" alt="Sequence diagram of the Notepad++ walkthrough">
+<figcaption>Who talks to whom. Every command and reply below is in
+<a href="../captures/notepad-plus-plus-2026-12-18.md">the full capture</a>.</figcaption></figure>
+
+<!-- ============================================================ -->
+<h2>Step 0 · Start it where you can't see it</h2>
+<pre class="capture"><span class="c">$ py -m uiagent call ui_start --app notepad-plus-plus --no-explore --background --session npp-lesson</span>
+session 'npp-lesson' started in the background; it ends when the app closes, after 120 minutes …
+{ "pid": 19892, "process": "notepad++.exe", "window": "new 1 - Notepad++", "started": true }</pre>
+<p><code>notepad-plus-plus</code> is a registered app (<code>workspace/apps/notepad-plus-plus/app.json</code>: exe path,
+process name, a title regex). <code>--background</code> starts it on uiagent's own hidden Win32 desktop
+(<code>uiagent/background.py</code>). <code>--session</code> keeps one process attached between commands, so refs like
+<code>e5</code> stay valid (<code>uiagent/sessions.py</code>).</p>
+
+<!-- ============================================================ -->
+<h2>Step 1 · Look before you act</h2>
+<pre class="capture"><span class="c">$ … ui_snapshot --interactive-only</span>
+  [e4] window "new 1 - Notepad++"
+    [e5] pane [class="Scintilla"]           <span class="c">← the editor: no name, found by class</span>
+    [e6] tab "Tab"
+      [e7] tabitem "new 1" {selected}
+    [e17] button                            <span class="c">← 32 toolbar buttons, all nameless</span>
+    …
+    [e55] menubar "Application" #MenuBar
+      [e56] menuitem "File" {collapsed}</pre>
+<p>Then the menu, read from its HMENU without opening it:</p>
+<pre class="capture"><span class="c">$ … ui_menu --path File</span>
+New &lt;Ctrl+N&gt;
+Open... &lt;Ctrl+O&gt;
+Save {disabled} &lt;Ctrl+S&gt;          <span class="c">← disabled: nothing to save yet</span>
+Save As... &lt;Ctrl+Alt+S&gt;
+Close &lt;Ctrl+W&gt;
+…</pre>
+
+<!-- ============================================================ -->
+<h2>Step 2 · File &gt; New</h2>
+<p class="muted">Predict: which method, and which lines change?</p>
+<pre class="capture"><span class="c">$ … ui_act --action menu --value "File &gt; New"</span>
+"method": <span class="y">"native_menu:wm_command"</span>,
+<span class="g">+ [e72] tabitem "new 2" {selected}</span>
+<span class="y">~ [e4] window "new 1 - Notepad++"  -&gt;  window "new 2 - Notepad++"</span>
+<span class="y">~ [e7] tabitem "new 1" {selected}  -&gt;  tabitem "new 1"</span></pre>
+<p>The new tab is a <code>+</code>; the old one lost <code>{selected}</code>; the window title changed. You never
+had to look: the diff <em>is</em> the confirmation.</p>
+
+<!-- ============================================================ -->
+<h2>Step 3 · Type into the editor</h2>
+<pre class="capture"><span class="c">$ … ui_act --target 'window "new 2 - Notepad++" &gt;&gt; pane[class="Scintilla"]' --action type --value "Hello from uiagent"</span>
+"method": <span class="y">"wm_char"</span>,
+<span class="y">~ [e4] window "new 2 - Notepad++"  -&gt;  window "*new 2 - Notepad++"</span>
+<span class="y">~ [e5] pane [class="Scintilla"]  -&gt;  pane "Hello from uiagent" [class="Scintilla"]</span>
+<span class="y">~ [e10] text "length: 0    lines: 1"  -&gt;  text "length: 18    lines: 1"</span>
+<span class="y">~ [e19] button {disabled}  -&gt;  button</span>      <span class="c">← Save/Save All woke up</span></pre>
+<p>Three independent witnesses: the <code>*</code> (unsaved) in the title, the editor's Name (Scintilla reports its
+text there), and the status bar's length of 18. The selector names the window first
+(<code>window "…" &gt;&gt;</code>), which lets a Script read only that window (ADR 0006).</p>
+
+<!-- ============================================================ -->
+<h2>Step 4 · Read it back, and see a mistake</h2>
+<pre class="capture"><span class="c">$ … ui_read --target 'window "*new 2 - Notepad++" &gt;&gt; pane[class="Scintilla"]'</span>
+Hello from uiagent
+<span class="c">$ … ui_act --target 'button "Save"' --action click --timeout 1</span>
+<span class="r">TargetError: nothing matches 'button "Save"'. Did you mean:</span>
+  [e52] button "Minimize" #Minimize-Restore
+  [e53] button "Maximize" #Maximize-Restore
+  [e54] button "Close" #Close</pre>
+<p>The toolbar's Save button exists, but has no name, so <code>button "Save"</code> can't match. The error lists the
+nearest candidates <em>with their selectors</em>, so an agent can correct itself in the next turn.</p>
+
+<!-- ============================================================ -->
+<h2>Step 5 · Close, and answer the dialog</h2>
+<pre class="capture"><span class="c">$ … ui_act --action menu --value "File &gt; Close"</span>
+"method": <span class="y">"native_menu:wm_command"</span>,
+<span class="g">+ [e73] window "Save" (+7 inside)</span>
+<span class="y">~ [e4] window "*new 2 - Notepad++"  -&gt;  window "*new 2 - Notepad++" {disabled}</span>
+"opened": { "Save": "[e73] window \"Save\"
+  [e74] button \"Yes\"   [e75] button \"No\"   [e76] button \"Cancel\" …" }
+
+<span class="c">$ … ui_act --target 'window "Save" &gt;&gt; button "No"' --action click</span>
+"method": <span class="y">"invoke"</span>,
+<span class="r">- [e73] window "Save"</span>
+<span class="r">- [e72] tabitem "new 2" {selected}</span>
+<span class="y">~ [e4] window "*new 2 - Notepad++" {disabled}  -&gt;  window "new 1 - Notepad++"</span></pre>
+<p>Two details worth remembering. The modal "Save" dialog <b>disabled</b> the main window, and uiagent reported it.
+And because the menu command was <em>posted</em>, uiagent was not stuck inside it while the dialog waited for an
+answer. "No" is a normal Win32 button with the Invoke pattern, so the first rung of the ladder worked.</p>
+
+<!-- ============================================================ -->
+<h2>Step 6 · The same task, with no AI: a Script</h2>
+<p>Once a path works, it is written down as a <b>Script</b>: a JSON list of steps with selectors that were seen,
+replayed by <code>practice.Runner</code> with no model calls (ADR 0003). This one is in the repo,
+<code>workspace/apps/notepad-plus-plus/scripts/new-tab/script.json</code> (shortened):</p>
+<pre class="code">{"title": "Type text in a new tab",
+ "params": [{"name": "text", "kind": "text", "default": "Typed by uiagent in a new tab"}],
+ "steps": [
+  {"do": "menu",   "value": "File &gt; New"},
+  {"do": "wait",   "target": "window[name~=\"^new [0-9]+ - Notepad\"] &gt;&gt; pane[class=\"Scintilla\"][name=\"\"]"},
+  {"do": "type",   "target": "…same…", "value": "${text}"},
+  {"do": "expect", "target": "window[name~=\"^[*]new [0-9]+ - Notepad\"] &gt;&gt; pane[class=\"Scintilla\"][name=\"${text}\"]"},
+  {"do": "menu",   "value": "File &gt; Close"},
+  {"do": "click",  "target": "window \"Save\" &gt;&gt; button \"No\""},
+  {"do": "wait",   "target": "window \"Save\"", "state": "gone"}]}</pre>
+<p>Compare with the manual run: the Script uses a <b>regex</b> (<code>^new [0-9]+</code>) instead of
+<code>"new 2"</code>, because on another day the tab may be "new 5". It adds <code>wait</code> steps where you, by
+eye, waited. And <code>expect</code> checks the editor holds <em>exactly</em> the text. Run it with
+<code>py -m uiagent test notepad-plus-plus/new-tab --start</code> (<code>docs/run-log.md</code>).</p>
+
+<div class="example">
+  <span class="label">For contrast: plain pywinauto (a sketch, not run here)</span>
+<pre class="code">from pywinauto import Application
+app = Application(backend="uia").start(r"C:\Program Files\Notepad++\notepad++.exe")
+win = app.window(title_re=r".* - Notepad\+\+")
+win.print_control_identifiers()                 # the tree, but long and verbose
+win.child_window(class_name="Scintilla").type_keys("Hello", with_spaces=True)  # real keyboard, needs focus
+win.child_window(title="No", control_type="Button").invoke()</pre>
+  It works on your visible desktop, but it types with the real keyboard, has no change report, no refs, no "did you
+  mean", no wait-for-the-app, and nothing that turns a working run into a replayable, checked Script. Those are what
+  uiagent adds on top (README, "What pywinauto gives, and what uiagent adds").
+</div>
+
+<!-- ============================================================ -->
+<h2>Check yourself</h2>
+<div class="quiz">
+  <div class="q" data-answer="3">
+    <p>1. Which reply line proves the typed text reached the document?</p>
+    <div class="opts">
+      <button class="opt">"method": "wm_char" in the reply header</button>
+      <button class="opt">The Save buttons changed from disabled to enabled</button>
+      <button class="opt">The editor pane's name became the typed text</button>
+    </div>
+    <div class="why">The method only says how it was sent (posted messages can be ignored). Enabled buttons hint at it. The pane's Name holding the exact text (and <code>ui_read</code>) is the proof; the Script's <code>expect</code> checks exactly that.</div>
+  </div>
+  <div class="q" data-answer="1">
+    <p>2. Why does the Script match the tab title with a regex?</p>
+    <div class="opts">
+      <button class="opt">The tab number differs from one run to the next</button>
+      <button class="opt">Selectors cannot match a window by its exact title</button>
+      <button class="opt">Notepad++ hides the title from UI Automation reads</button>
+    </div>
+    <div class="why">Today it was "new 2"; with other tabs open it would be "new 3". <code>window "new 1 - Notepad++"</code> is a valid exact selector, it just wouldn't be stable.</div>
+  </div>
+  <div class="q" data-answer="2">
+    <p>3. After File &gt; Close, what did uiagent report about the main window?</p>
+    <div class="opts">
+      <button class="opt">It was closed and its tabs were removed</button>
+      <button class="opt">It became disabled behind the modal Save dialog</button>
+      <button class="opt">It moved behind the dialog and lost its focus</button>
+    </div>
+    <div class="why"><code>~ [e4] window "*new 2 - Notepad++"  -&gt;  … {disabled}</code>. A modal dialog disables its owner; that is how uiagent and a Script know the dialog must be answered first.</div>
+  </div>
+  <p class="score"></p>
+</div>
+
+<div class="example">
+  <span class="label">Your turn (10 minutes, real app)</span>
+  Repeat steps 0–5 yourself in PowerShell from <code>uiagent\</code>, but use <b>Search &gt; Find...</b> instead of
+  File &gt; New. Predict the <code>opened</code> window's name and its first button before you run it. Finish with
+  <code>py -m uiagent session detach npp-lesson</code> and <code>py -m uiagent background close &lt;pid&gt;</code>.
+</div>
+
+<div class="source">
+  <span class="label">Primary source to read next</span>
+  <code>uiagent/docs/workflow.md</code> (the 8 steps of one <code>ui_act</code> and the fast/slow loops), then
+  <code>uiagent/docs/adr/0003-script-is-a-step-list.md</code>.
+</div>
+
+<div class="ask">
+  <span class="label">Ask your teacher</span>
+  E.g. "turn my Find run into a Script and test it", or "why is the window list checked every 20 ms but the tree only
+  every 0.25 s?" (answer preview: <a href="../diagrams/05-cost-of-asking.svg">this chart</a>).
+</div>
+
+</main>
+<script src="../assets/quiz.js"></script>
+</body>
+</html>

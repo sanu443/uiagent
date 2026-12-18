@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 420" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="13">
+  <style>
+    .t{fill:#1d1d1b}.m{fill:#6b6b66;font-size:12px}.v{font-family:Consolas,monospace;font-size:12px;fill:#1d1d1b}
+    .grid{stroke:#e4e1d8;stroke-width:1}
+  </style>
+  <rect width="960" height="420" fill="#fffff8"/>
+  <text x="24" y="32" font-size="20" class="t">Ask the cheapest source that can tell (ADR 0006)</text>
+  <text x="24" y="52" class="m">Notepad++, main window only. Log scale: each grid line is 10× the one before. Measured by the project, 2026-12-17.</text>
+  <!-- axis: x = 330 + 100*log10(ms/0.01) ; 0.01ms->330, 0.1->430, 1->530, 10->630, 100->730, 1000->830 -->
+  <g>
+    <line class="grid" x1="330" y1="70" x2="330" y2="330"/><line class="grid" x1="430" y1="70" x2="430" y2="330"/>
+    <line class="grid" x1="530" y1="70" x2="530" y2="330"/><line class="grid" x1="630" y1="70" x2="630" y2="330"/>
+    <line class="grid" x1="730" y1="70" x2="730" y2="330"/><line class="grid" x1="830" y1="70" x2="830" y2="330"/>
+    <text x="318" y="348" class="m">0.01 ms</text><text x="418" y="348" class="m">0.1</text><text x="522" y="348" class="m">1</text>
+    <text x="620" y="348" class="m">10</text><text x="716" y="348" class="m">100</text><text x="814" y="348" class="m">1000 ms</text>
+  </g>
+  <!-- bars: value -> width = 100*log10(v/0.01) -->
+  <text x="24" y="96" class="t">Windows' window list (titles, enabled)</text><rect x="330" y="82" width="30" height="20" fill="#2f6b3a"/><text x="368" y="97" class="v">0.02 ms</text>
+  <text x="24" y="136" class="t">Has this window a menu bar?</text><rect x="330" y="122" width="30" height="20" fill="#2f6b3a"/><text x="368" y="137" class="v">0.02 ms</text>
+  <text x="24" y="176" class="t">Does the app answer a message (WM_NULL)</text><rect x="330" y="162" width="190" height="20" fill="#2f6b3a" opacity=".75"/><text x="528" y="177" class="v">&lt; 1 ms</text>
+  <text x="24" y="216" class="t">One window by its handle (UIA)</text><rect x="330" y="202" width="396" height="20" fill="#2b5c8a"/><text x="734" y="217" class="v">91 ms</text>
+  <text x="24" y="256" class="t">The whole app (UIA)</text><rect x="330" y="242" width="403" height="20" fill="#2b5c8a"/><text x="741" y="257" class="v">107 ms</text>
+  <text x="24" y="296" class="t">Every menu item (517)</text><rect x="330" y="282" width="476" height="20" fill="#a3271f"/><text x="814" y="297" class="v">578 ms</text>
+  <text x="24" y="384" class="m">Rule built from this: the window list WAKES a wait (polled every 20 ms), the UIA tree DECIDES (read at most every 0.25 s).</text>
+  <text x="24" y="402" class="m">Effect on the "Create hello.txt" Script: 4.45 s → 2.65 s.  Source: uiagent/docs/adr/0006-ask-the-cheapest-source-that-can-tell.md</text>
+</svg>
